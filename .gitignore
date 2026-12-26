@@ -1,0 +1,7 @@
+node_modules
+dist
+dist-server
+dist-solo
+*.log
+test-results
+.env

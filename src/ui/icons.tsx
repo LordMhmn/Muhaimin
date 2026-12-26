@@ -1,0 +1,11 @@
+const P = ({ d, fill }: { d: string; fill?: boolean }) => (
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+);
+export const Left = () => <P d="M14.5 5.5 8 12l6.5 6.5" />;
+export const Right = () => <P d="M9.5 5.5 16 12l-6.5 6.5" />;
+export const Gear = () => <P d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" />;
+export const Exit = () => <P d="M14 4H6v16h8M11 12h9M16.5 8.5 20 12l-3.5 3.5" />;
+export const Close = () => <P d="M6 6l12 12M18 6 6 18" />;
+export const Link = () => <P d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1" />;
+export const People = () => <P d="M9 11a3.200 3.200 0 1 0 0-6.400A3.200 3.200 0 0 0 9 11ZM3 19.500c.4-3.300 2.800-5 6-5s5.600 1.700 6 5M16 5a3 3 0 0 1 0 5.800M18 14.800c1.800.7 2.800 2.300 3 4.700" />;
+export const Eye = () => <P d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />;

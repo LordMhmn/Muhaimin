@@ -1,0 +1,160 @@
+/**
+ * Plays the production build in real browsers. Needs `npm run build` first and Playwright available
+ * (`npm i -D playwright && npx playwright install chromium`). Run one scenario with: npm run test:e2e -- touch
+ */
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+
+let pw;
+try { pw = await import('playwright'); } catch { pw = createRequire('/')('playwright'); }
+const { chromium, devices } = pw.default ?? pw;
+const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (ok, what) => { if (!ok) throw new Error(`FAILED: ${what}`); console.log(`  ok  ${what}`); };
+
+function startServer(port) {
+  const p = spawn(process.execPath, ['dist-server/index.mjs'], { env: { ...process.env, PORT: String(port) } });
+  return new Promise((ok) => p.stdout.on('data', () => ok(p)));
+}
+
+async function open(browser, port, { ctx = {}, path = '/', name = 'Tester', left = false } = {}) {
+  const c = await browser.newContext({ viewport: { width: 760, height: 460 }, ...ctx });
+  await c.addInitScript(() => localStorage.setItem('palmera.settings', JSON.stringify({ quality: 'low' })));
+  const page = await c.newPage();
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/WebSocket|ERR_/.test(m.text())) page.errors.push(m.text()); });
+  await page.goto(`http://localhost:${port}${path}`);
+  await page.waitForSelector('.menu', { timeout: 60000 });
+  await page.fill('input[placeholder=Golfer]', name);
+  if (left) await page.click('text=Left-handed');
+  return page;
+}
+const stats = (p) => p.evaluate(() => window.__game.stats());
+const skipIntro = async (p) => { await p.waitForSelector('.hud'); await p.evaluate(() => { window.__game.rig.introT = 9; }); await until(p, (s) => s.cameraMode === 'address', 'camera at address'); };
+async function until(p, f, what, ms = 45000) {
+  const end = Date.now() + ms;
+  for (;;) { const s = await stats(p); if (f(s)) return s; if (Date.now() > end) throw new Error(`timed out: ${what} ${JSON.stringify(s)}`); await sleep(60); }
+}
+/**
+ * Real browser input: press, pull back, sweep through, release. Each event carries an explicit
+ * timestamp, so the swing has human timing even when the test machine is slow to deliver it.
+ */
+async function gesture(p, points, touch = false) {
+  p.cdp ??= await p.context().newCDPSession(p);
+  const t0 = Date.now() / 1000;
+  for (let i = 0; i < points.length; i++) {
+    const [x, y, ms] = points[i], first = i === 0, last = i === points.length - 1, timestamp = t0 + ms / 1000;
+    if (touch) await p.cdp.send('Input.dispatchTouchEvent', { type: first ? 'touchStart' : last ? 'touchEnd' : 'touchMove', touchPoints: last ? [] : [{ x, y }], timestamp });
+    else await p.cdp.send('Input.dispatchMouseEvent', { type: first ? 'mousePressed' : last ? 'mouseReleased' : 'mouseMoved', x, y, button: 'left', buttons: last ? 0 : 1, clickCount: first || last ? 1 : 0, timestamp });
+  }
+}
+function swingPath({ x, y, dir, back, fwd, rise = 0 }) {
+  const pts = [[x, y, 0]];
+  if (back) for (let i = 1; i <= 8; i++) pts.push([x - (dir * back * i) / 8, y, i * 65]);
+  const t = back ? 520 : 0;
+  for (let i = 1; i <= 10; i++) pts.push([x - dir * back + (dir * fwd * i) / 10, y - (rise * i) / 10, t + i * 18]);
+  pts.push([...pts[pts.length - 1].slice(0, 2), t + 182]);
+  return pts;
+}
+const swing = (p, { dir = -1, back = 90, fwd = 255, y = 330, rise = 0 } = {}) => gesture(p, swingPath({ x: 380 - dir * 40, y, dir, back, fwd, rise }));
+const lastDistance = async (p) => parseFloat(await p.textContent('.shot-head b'));
+
+const scenarios = {
+  async mouse(b, port) {
+    const p = await open(b, port); await p.click('text=Practise alone'); await skipIntro(p);
+    await p.keyboard.press('ArrowUp'); check((await p.textContent('.club-name')) === '6 Iron', 'arrow key changes club');
+    await p.click('.club-main'); await p.click('.bag button:has-text("Driver")');
+    check((await p.textContent('.club-name')) === 'Driver', 'bag selects the driver');
+    await p.keyboard.press('d'); await p.keyboard.press('d'); check((await p.textContent('.aim-value')).startsWith('2.0° right'), 'aim keys turn the shot');
+    await p.click('.aim-value');
+    await p.mouse.move(420, 330); await p.mouse.down(); await p.mouse.move(480, 330); await p.mouse.up(); await sleep(400);
+    check((await stats(p)).phase === 'address', 'pulling back and letting go does not hit');
+
+    await swing(p);
+    const seen = { fly: false, roll: false }, heights = [], eyes = [];
+    let end = Date.now() + 40000;
+    while (Date.now() < end) {
+      const s = await stats(p); eyes.push(s.eyeHeight);
+      const f = s.flightPositions[0]; if (f) { heights.push(f.y); if (f.phase === 'fly') seen.fly = true; if (f.phase === 'roll') seen.roll = true; }
+      if (s.phase === 'result') break; if (Math.max(0, ...heights) > 12 && !seen.shot) { seen.shot = true; await p.screenshot({ path: `${OUT}/mouse-flight.png` }); } await sleep(60);
+    }
+    check(seen.fly && seen.roll, 'ball flies, then rolls'); check(Math.max(...heights) > 5, `ball climbs (peak ${Math.max(...heights).toFixed(1)} m)`);
+    check(eyes.every((e) => e > 1.3 && e < 1.75), 'camera stays at the golfer\'s eye height throughout');
+    await p.screenshot({ path: `${OUT}/mouse-result.png` });
+    const d = await lastDistance(p); check(d > 200 && d < 300, `shot measured: ${d} m`);
+    check(/km\/h/.test(await p.textContent('.shot dl')), 'ball speed shown');
+    await until(p, (s) => s.phase === 'address', 'returns to address'); check(true, 'camera returns to a fresh ball');
+    await p.evaluate(() => window.__game.setClub('SW')); await swing(p); await until(p, (s) => s.phase === 'result', 'second shot');
+    check((await lastDistance(p)) < 110, 'sand wedge goes much shorter than the driver');
+    check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
+  async left(b, port) {
+    const p = await open(b, port, { left: true }); await p.click('text=Practise alone'); await skipIntro(p);
+    await swing(p, { dir: -1, back: 0 }); await sleep(500); check((await stats(p)).phase === 'address', 'left-hander: a right-hander\'s swipe does nothing');
+    await swing(p, { dir: 1 }); await until(p, (s) => s.phase === 'flight', 'flight'); check(true, 'left-hander: mirrored swipe hits');
+    await until(p, (s) => s.phase === 'result', 'result'); check((await lastDistance(p)) > 140, 'left-handed shot measured');
+    check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
+  async touch(b, port) {
+    const { defaultBrowserType: _, ...phone } = devices['Pixel 7'];
+    const p = await open(b, port, { ctx: { ...phone, deviceScaleFactor: 1 } }); await p.tap('text=Practise alone'); await skipIntro(p);
+    await p.tap('.club-main'); await p.tap('.bag button:has-text("8 Iron")'); check((await p.textContent('.club-name')) === '8 Iron', 'club changed by touch');
+    const { width: w, height: h } = p.viewportSize();
+    await gesture(p, swingPath({ x: w * 0.6, y: h * 0.62, dir: -1, back: w * 0.28, fwd: w * 0.57 }), true);
+    await until(p, (s) => s.phase === 'flight', 'flight'); check(true, 'finger swipe hits the ball');
+    await until(p, (s) => s.phase === 'result', 'result'); check((await lastDistance(p)) > 120, `touch shot measured: ${await lastDistance(p)} m`);
+    await p.screenshot({ path: `${OUT}/touch-result.png` });
+    await until(p, (s) => s.phase === 'address', 'address');
+    // Drag in the upper view: aims, and must not scroll or zoom the page.
+    await gesture(p, [0, 1, 2, 3, 4, 5, 6].map((i) => [200 - i * 14, h * 0.3 - i * 20, i * 25]), true);
+    check((await p.textContent('.aim-value')) !== 'Straight', 'dragging the view aims');
+    const page = await p.evaluate(() => [scrollX, scrollY, visualViewport.scale, document.documentElement.scrollWidth <= innerWidth]);
+    check(page[0] === 0 && page[1] === 0 && page[2] === 1 && page[3], 'page never scrolls, zooms or overflows');
+    check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
+  async multiplayer(b, port) {
+    const [a, c] = await Promise.all([open(b, port, { name: 'Aisha' }), open(b, port, { name: 'Ben' })]);
+    await a.click('text=Create private room'); await a.waitForSelector('.room'); const code = (await a.textContent('.room')).trim();
+    await c.fill('.code input', code); await c.click(`text=Join range ${code}`);
+    await Promise.all([skipIntro(a), skipIntro(c)]);
+    await until(a, (s) => s.remotes === 1, 'A sees B'); await until(c, (s) => s.remotes === 1, 'B sees A');
+    check((await a.textContent('.roster')).includes('Ben') && (await c.textContent('.roster')).includes('Aisha'), 'players see each other by name');
+    check((await stats(a)).bay !== (await stats(c)).bay, 'each player has their own bay');
+    await a.click('[aria-label="Look at Ben"]'); await sleep(1800); await a.screenshot({ path: `${OUT}/watching-other-player.png` }); check((await stats(a)).cameraMode === 'watch', 'A can turn to watch B');
+    await swing(c);
+    const s1 = await until(a, (s) => s.flights === 1, 'B\'s ball appears for A'); const f1 = s1.flightPositions[0];
+    const s2 = await until(a, (s) => s.flightPositions[0] && f1.z - s.flightPositions[0].z > 30, 'B\'s ball travels for A'); check(s2.flightPositions[0].y > 1, 'A watches B\'s ball fly');
+    check((await stats(a)).phase === 'address', 'B\'s shot does not disturb A');
+    await swing(a); await until(a, (s) => s.flights === 2 || s.phase === 'flight', 'both practising at once'); check(true, 'both can play at the same time');
+    await until(c, (s) => s.phase === 'result', 'B result'); const own = await lastDistance(c);
+    await until(a, (s) => s.phase === 'result' || s.flights === 0, 'A result'); await sleep(1500);
+    check((await a.textContent('.roster')).includes(`${own.toFixed(0)} m`), `both see the same result (${own} m)`);
+    await c.close(); await a.waitForSelector('li.away', { timeout: 8000 }); check(true, 'a dropped player shows as reconnecting');
+    check(a.errors.length + c.errors.length === 0, `no page errors ${a.errors} ${c.errors}`);
+  },
+  async reconnect(b, port) {
+    const own = port + 50; let server = await startServer(own);
+    const p = await open(b, own); await p.click('text=Play on the public range'); await skipIntro(p); await p.waitForSelector('.room');
+    server.kill(); await p.waitForFunction(() => document.querySelector('.roster-toggle')?.textContent.includes('Reconnecting'), null, { timeout: 15000 }); check(true, 'losing the server shows Reconnecting');
+    await swing(p); await until(p, (s) => s.phase === 'flight', 'flight'); check(true, 'still playable while offline');
+    server = await startServer(own); await p.waitForFunction(() => document.querySelector('.roster-toggle')?.textContent.includes('Public range'), null, { timeout: 25000 }); check(true, 'rejoins by itself when the server is back');
+    await until(p, (s) => s.phase !== 'flight', 'landed'); check(p.errors.length === 0, `no page errors ${p.errors}`);
+    const code = (await p.textContent('.room')).trim(), bay = (await stats(p)).bay;
+    await p.reload(); await p.waitForSelector('.menu', { timeout: 60000 }); await p.click(`text=Join range ${code}`); await p.waitForSelector('.room');
+    check((await stats(p)).remotes === 0 && (await stats(p)).bay === bay, 'refreshing the page returns to the same bay with no ghost');
+    server.kill();
+  },
+};
+
+const pick = process.argv.slice(2).filter((n) => scenarios[n]);
+const port = 19000 + (process.pid % 900), server = await startServer(port), browser = await chromium.launch();
+let failed = 0;
+for (const name of pick.length ? pick : Object.keys(scenarios)) {
+  console.log(name);
+  try { await scenarios[name](browser, port); } catch (e) { failed++; console.log(`  ${e.message}`); }
+  for (const c of browser.contexts()) await c.close();
+}
+await browser.close(); server.kill();
+process.exit(failed ? 1 : 0);

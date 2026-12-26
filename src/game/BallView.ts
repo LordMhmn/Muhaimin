@@ -1,0 +1,176 @@
+import * as THREE from 'three';
+import { DEG } from '../../shared/math';
+import { BALL_RADIUS, BallSim, STEP, type BallEvent, type Launch } from '../../shared/physics';
+import { groundHeight } from '../../shared/range';
+import type { Vec3 } from '../../shared/math';
+
+const MAX_POINTS = 420;
+
+/** Camera-facing light trail, widened in screen space so it stays visible at any distance. */
+class Tracer {
+  readonly mesh: THREE.Mesh;
+  private pos = new Float32Array(MAX_POINTS * 6);
+  private dir = new Float32Array(MAX_POINTS * 6);
+  private n = 0;
+  private last = new THREE.Vector3(1e9, 0, 0);
+  private geo = new THREE.BufferGeometry();
+  readonly uniforms: Record<string, THREE.IUniform>;
+
+  constructor(color: string, width: number) {
+    const side = new Float32Array(MAX_POINTS * 2), along = new Float32Array(MAX_POINTS * 2), idx = new Uint16Array((MAX_POINTS - 1) * 6);
+    for (let i = 0; i < MAX_POINTS; i++) {
+      side[i * 2] = -1; side[i * 2 + 1] = 1; along[i * 2] = along[i * 2 + 1] = i;
+      if (i < MAX_POINTS - 1) idx.set([i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2], i * 6);
+    }
+    const dyn = (a: Float32Array, k: number) => { const b = new THREE.BufferAttribute(a, k); b.setUsage(THREE.DynamicDrawUsage); return b; };
+    this.geo.setAttribute('position', dyn(this.pos, 3)); this.geo.setAttribute('dir', dyn(this.dir, 3));
+    this.geo.setAttribute('side', new THREE.BufferAttribute(side, 1)); this.geo.setAttribute('along', new THREE.BufferAttribute(along, 1));
+    this.geo.setIndex(new THREE.BufferAttribute(idx, 1)); this.geo.setDrawRange(0, 0);
+    this.uniforms = { uColor: { value: new THREE.Color(color) }, uWidth: { value: width }, uRes: { value: new THREE.Vector2(1, 1) }, uCount: { value: 0 }, uFade: { value: 1 } };
+    this.mesh = new THREE.Mesh(this.geo, new THREE.ShaderMaterial({
+      uniforms: this.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `attribute vec3 dir; attribute float side, along; uniform vec2 uRes; uniform float uWidth, uCount; varying float vT, vS;
+        void main(){ vec4 a = projectionMatrix * modelViewMatrix * vec4(position, 1.); vec4 b = projectionMatrix * modelViewMatrix * vec4(position + dir * .5, 1.);
+          vec2 d = (b.xy / max(b.w, .01) - a.xy / max(a.w, .01)) * uRes; d = length(d) < 1e-5 ? vec2(0., 1.) : normalize(d);
+          vT = along / max(uCount - 1., 1.); vS = side;
+          a.xy += vec2(-d.y, d.x) * side * uWidth * (.45 + .55 * vT) / uRes * a.w; gl_Position = a; }`,
+      fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uFade; varying float vT, vS;
+        void main(){ float e = 1. - smoothstep(.35, 1., abs(vS)); gl_FragColor = vec4(uColor, e * uFade * smoothstep(0., .12, vT) * (.35 + .6 * vT));
+        #include <colorspace_fragment>
+        }`,
+    }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 3;
+  }
+  push(p: Vec3, force = false): void {
+    if (this.n >= MAX_POINTS) return;
+    const gap = this.last.distanceTo(p as THREE.Vector3);
+    if (!force && gap < 0.75) return;
+    const i = this.n, d = this.n ? [p.x - this.last.x, p.y - this.last.y, p.z - this.last.z] : [0, 0, -1], l = Math.hypot(d[0], d[1], d[2]) || 1;
+    for (let k = 0; k < 2; k++) { this.pos.set([p.x, p.y, p.z], (i * 2 + k) * 3); this.dir.set([d[0] / l, d[1] / l, d[2] / l], (i * 2 + k) * 3); }
+    if (i === 1) for (let k = 0; k < 2; k++) this.dir.set([d[0] / l, d[1] / l, d[2] / l], k * 3);
+    this.last.set(p.x, p.y, p.z);
+    this.n++;
+    this.uniforms.uCount.value = this.n;
+    this.geo.attributes.position.needsUpdate = true; this.geo.attributes.dir.needsUpdate = true;
+    this.geo.setDrawRange(0, Math.max(0, (this.n - 1) * 6));
+  }
+  dispose() { this.geo.dispose(); (this.mesh.material as THREE.Material).dispose(); }
+}
+
+const ballGeo = new THREE.IcosahedronGeometry(BALL_RADIUS, 4);
+let ballMat: THREE.MeshStandardMaterial | null = null;
+
+/** White ball with real dimples from a small bump map. */
+export function ballMaterial(): THREE.MeshStandardMaterial {
+  if (ballMat) return ballMat;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 256);
+  const rows = 15;
+  for (let j = 0; j < rows; j++) {
+    const lat = ((j + 0.5) / rows) * Math.PI, n = Math.max(4, Math.round(30 * Math.sin(lat)));
+    for (let i = 0; i < n; i++) {
+      const x = ((i + (j % 2) * 0.5) / n) * 512, y = (lat / Math.PI) * 256, rx = Math.min(80, 6.6 / Math.sin(lat));
+      for (const o of [-512, 0, 512]) {
+        g.save(); g.translate(x + o, y); g.scale(rx / 6.6, 1);
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, 6.6); gr.addColorStop(0, '#555'); gr.addColorStop(0.75, '#888'); gr.addColorStop(1, '#fff');
+        g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 6.6, 0, 7); g.fill(); g.restore();
+      }
+    }
+  }
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+  ballMat = new THREE.MeshStandardMaterial({ color: 0xfafaf7, roughness: 0.32, bumpMap: t, bumpScale: 1.6, envMapIntensity: 0.75 });
+  return ballMat;
+}
+export const makeBall = () => { const m = new THREE.Mesh(ballGeo, ballMaterial()); m.castShadow = true; return m; };
+
+/** A ball in motion: advances the shared physics in fixed steps and draws it. */
+export class Flight {
+  sim: BallSim;
+  readonly ball = makeBall();
+  private tracer: Tracer;
+  private acc = 0;
+  private prev: Vec3;
+  private fade = 0;
+  private quat = new THREE.Quaternion();
+  readonly position = new THREE.Vector3();
+  finished = false;
+  onRest?: () => void;
+
+  constructor(private scene: THREE.Scene, launch: Launch, origin: Vec3, color: string, width: number, private onEvent: (e: BallEvent) => void) {
+    this.sim = new BallSim(launch, origin);
+    this.sim.onEvent = onEvent;
+    this.prev = { ...origin };
+    this.position.set(origin.x, origin.y, origin.z);
+    this.tracer = new Tracer(color, width);
+    this.tracer.push(origin, true);
+    scene.add(this.ball, this.tracer.mesh);
+  }
+
+  /** Swap in the server's launch, replaying up to the current moment. */
+  correct(launch: Launch): void {
+    const t = this.sim.t, next = new BallSim(launch, this.sim.origin);
+    while (next.t < t && !next.done) next.step();
+    next.onEvent = this.onEvent;
+    this.sim = next;
+  }
+  fastForward(seconds: number): void {
+    this.sim.onEvent = undefined;
+    for (let n = Math.floor(seconds / STEP); n > 0 && !this.sim.done; n--) { this.sim.step(); this.tracer.push(this.sim.pos); }
+    this.sim.onEvent = this.onEvent;
+    this.prev = { ...this.sim.pos };
+  }
+
+  /** Returns false once the trail has faded and the flight can be dropped. */
+  update(dt: number, camera: THREE.PerspectiveCamera, res: THREE.Vector2): boolean {
+    const s = this.sim;
+    this.acc += Math.min(dt, 0.25);
+    while (this.acc >= STEP && !s.done) {
+      this.prev.x = s.pos.x; this.prev.y = s.pos.y; this.prev.z = s.pos.z;
+      s.step(); this.acc -= STEP;
+      if (s.phase === 'fly' || s.done) this.tracer.push(s.pos, s.done); else this.tracer.push(s.pos);
+    }
+    const k = s.done ? 1 : this.acc / STEP, p = this.position;
+    p.set(this.prev.x + (s.pos.x - this.prev.x) * k, this.prev.y + (s.pos.y - this.prev.y) * k, this.prev.z + (s.pos.z - this.prev.z) * k);
+    const w = Math.hypot(s.spin.x, s.spin.y, s.spin.z);
+    if (w > 0.5 && !s.done) {
+      // Above ~40 rad/s rotation aliases on screen, so slow what is drawn.
+      this.quat.setFromAxisAngle(new THREE.Vector3(s.spin.x / w, s.spin.y / w, s.spin.z / w), Math.min(w, 40) * dt);
+      this.ball.quaternion.premultiply(this.quat);
+    }
+    // Never let the ball shrink below a couple of pixels.
+    const dist = camera.position.distanceTo(p), px = (dist * Math.tan((camera.fov * DEG) / 2) * 2) / res.y;
+    const size = Math.max(1, (px * 1.9) / BALL_RADIUS);
+    this.ball.scale.setScalar(size);
+    this.ball.position.copy(p);
+    const floor = groundHeight(p.x, p.z) + BALL_RADIUS * size * 0.9;
+    if (s.phase !== 'water') this.ball.position.y = Math.max(p.y, floor);
+    this.ball.visible = s.phase !== 'water';
+    this.tracer.uniforms.uRes.value.copy(res);
+    if (s.done) {
+      if (!this.finished) { this.finished = true; this.onRest?.(); }
+      this.fade += dt;
+      this.tracer.uniforms.uFade.value = Math.max(0, 1 - Math.max(0, this.fade - 1.2) / 1.6);
+      return this.fade < 3;
+    }
+    return true;
+  }
+  dispose(): void { this.scene.remove(this.ball, this.tracer.mesh); this.tracer.dispose(); }
+}
+
+/** Balls already hit stay out on the range, like the real thing. */
+export class LandedBalls {
+  private mesh: THREE.InstancedMesh;
+  private n = 0;
+  constructor(scene: THREE.Scene, private cap = 80) {
+    this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(BALL_RADIUS * 1.5, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }), cap);
+    this.mesh.count = 0; this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+  }
+  add(p: Vec3): void {
+    this.mesh.setMatrixAt(this.n % this.cap, new THREE.Matrix4().makeTranslation(p.x, p.y + BALL_RADIUS * 0.5, p.z));
+    this.n++;
+    this.mesh.count = Math.min(this.n, this.cap);
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}

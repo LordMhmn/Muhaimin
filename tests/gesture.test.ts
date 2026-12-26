@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { analyseSwipe, sanitiseSwing, type Sample } from '../shared/swing';
+
+/** Pull back `back` px then swipe `fwd` px, in screen space for the given hand. */
+function swipe({ hand = 'right', back = 150, fwd = 400, backMs = 500, fwdMs = 180, rise = 0, bow = 0 } = {}): Sample[] {
+  const s = hand === 'right' ? 1 : -1, out: Sample[] = [];
+  for (let i = 0; i <= 20; i++) out.push({ x: 600 + (s * back * i) / 20, y: 500, t: (backMs * i) / 20 });
+  for (let i = 1; i <= 20; i++) { const k = i / 20; out.push({ x: 600 + s * (back - fwd * k), y: 500 - rise * k - bow * Math.sin(Math.PI * k), t: backMs + fwdMs * k }); }
+  return out;
+}
+
+describe('gesture reading', () => {
+  it('measures a clean right-handed swing', () => {
+    const g = analyseSwipe(swipe(), 'right', 400)!;
+    expect(g.length).toBeCloseTo(1, 1); expect(g.path).toBeCloseTo(0, 5); expect(g.back).toBeCloseTo(0.375, 2);
+    expect(g.rhythm).toBeGreaterThan(2); expect(g.speed).toBeGreaterThan(4.5);
+  });
+  it('gives a left-hander the same result for the mirrored swipe', () =>
+    expect(analyseSwipe(swipe({ hand: 'left', rise: 40 }), 'left', 400)).toEqual(analyseSwipe(swipe({ rise: 40 }), 'right', 400)));
+  it('ignores a pull-back with no swing', () => expect(analyseSwipe(swipe({ fwd: 0 }).slice(0, 21), 'right', 400)).toBeNull());
+  it('ignores a tap', () => expect(analyseSwipe([{ x: 5, y: 5, t: 0 }, { x: 6, y: 5, t: 60 }], 'right', 400)).toBeNull());
+  it('works without a pull-back', () => expect(analyseSwipe(swipe({ back: 0, backMs: 1 }), 'right', 400)!.length).toBeCloseTo(1, 1));
+  it('a right-hander swiping only the wrong way does not hit', () => expect(analyseSwipe(swipe({ hand: 'left', back: 0, backMs: 1 }), 'right', 400)).toBeNull());
+  it('reads rising and falling lines', () => {
+    expect(analyseSwipe(swipe({ rise: 60 }), 'right', 400)!.path).toBeGreaterThan(6);
+    expect(analyseSwipe(swipe({ rise: -60 }), 'right', 400)!.path).toBeLessThan(-6);
+  });
+  it('reads bend separately from line', () => {
+    const g = analyseSwipe(swipe({ bow: 45 }), 'right', 400)!;
+    expect(Math.abs(g.path)).toBeLessThan(3); expect(g.bend).toBeLessThan(-15);
+  });
+  it('a pause at the top does not count as a slow swing', () => {
+    const p = swipe(), late = p.map((s, i) => (i > 20 ? { ...s, t: s.t + 900 } : s));
+    late.splice(21, 0, { ...p[20], t: p[20].t + 899 });
+    expect(analyseSwipe(late, 'right', 400)!.speed).toBeCloseTo(analyseSwipe(p, 'right', 400)!.speed, 0);
+  });
+  it('is the same swing on a phone and a monitor when scaled', () => {
+    const big = analyseSwipe(swipe(), 'right', 400)!, small = analyseSwipe(swipe({ back: 75, fwd: 200 }), 'right', 200)!;
+    expect(small.length).toBeCloseTo(big.length, 5); expect(small.speed).toBeCloseTo(big.speed, 5);
+  });
+  it('rejects forged input', () => {
+    for (const bad of [null, 5, {}, { length: 1 }, { length: NaN, speed: 1, path: 0, bend: 0, back: 0, rhythm: 0 }, { length: 1, speed: -4, path: 0, bend: 0, back: 0, rhythm: 0 }]) expect(sanitiseSwing(bad)).toBeNull();
+    expect(sanitiseSwing({ length: 1e9, speed: 1e9, path: 9e9, bend: 0, back: 0, rhythm: 0 })).toMatchObject({ length: 4, speed: 80, path: 90 });
+  });
+});

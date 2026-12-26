@@ -1,0 +1,110 @@
+import { PROTOCOL, type ClientMessage, type JoinMode, type Profile, type ServerMessage } from '../../shared/protocol';
+
+export type NetStatus = 'solo' | 'connecting' | 'online' | 'reconnecting';
+interface Saved { room: string; token: string }
+const KEY = 'palmera.session';
+
+const load = (): Saved | null => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
+const save = (s: Saved | null) => { try { if (s) sessionStorage.setItem(KEY, JSON.stringify(s)); else sessionStorage.removeItem(KEY); } catch { /* private mode */ } };
+
+export const serverUrl = (): string =>
+  (import.meta.env.VITE_SERVER_URL as string | undefined) || `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+
+/** Owns the socket: joins, heartbeats, and quietly reclaims the same bay after a dropped connection. */
+export class NetClient {
+  status: NetStatus = 'solo';
+  onStatus?: (s: NetStatus) => void;
+  onMessage?: (m: ServerMessage) => void;
+  private ws: WebSocket | null = null;
+  private profile!: Profile;
+  private session: Saved | null = null;
+  private isPublic = true;
+  private wanted = false;
+  private tries = 0;
+  private retry = 0; private beat = 0; private lastSeen = 0;
+  rtt = 0;
+
+  private set(s: NetStatus) { if (s !== this.status) { this.status = s; this.onStatus?.(s); } }
+
+  /** Resolves once inside a room, or rejects with a readable reason. */
+  join(mode: JoinMode, profile: Profile, code?: string): Promise<void> {
+    this.profile = profile; this.wanted = true; this.tries = 0;
+    const old = load();
+    // Refreshing the page puts you back in your own bay.
+    const token = old && mode === 'code' && old.room === code?.toUpperCase() ? old.token : undefined;
+    this.set('connecting');
+    return this.open(mode, code, token).catch((e) => { this.wanted = false; this.close(); this.set('solo'); throw e; });
+  }
+
+  private open(mode: JoinMode, code?: string, token?: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      let settled = false, ws: WebSocket;
+      const fail = (m: string) => { if (!settled) { settled = true; clearTimeout(timer); reject(new Error(m)); } };
+      try { ws = new WebSocket(serverUrl()); } catch { reject(new Error('Could not reach the multiplayer server.')); return; }
+      this.close();
+      this.ws = ws;
+      const timer = window.setTimeout(() => { fail('The multiplayer server did not respond.'); ws.close(); }, 8000);
+      ws.onopen = () => this.raw({ t: 'join', v: PROTOCOL, mode, code, token, profile: this.profile });
+      ws.onmessage = (e) => {
+        if (this.ws !== ws) return;
+        this.lastSeen = performance.now();
+        const m = JSON.parse(e.data) as ServerMessage;
+        if (m.t === 'pong') { this.rtt = performance.now() - m.c; return; }
+        if (m.t === 'error') {
+          if (m.code === 'replaced') { this.wanted = false; this.session = null; }
+          fail(m.message);
+          this.onMessage?.(m);
+          return;
+        }
+        if (m.t === 'welcome') {
+          this.session = { room: m.room, token: m.token }; this.isPublic = m.isPublic; save(this.session);
+          this.tries = 0; settled = true; clearTimeout(timer);
+          this.set('online'); this.startBeat();
+          this.onMessage?.(m); resolve(); return;
+        }
+        this.onMessage?.(m);
+      };
+      ws.onclose = () => {
+        fail('Could not reach the multiplayer server.');
+        if (this.ws !== ws) return;
+        this.ws = null; clearInterval(this.beat);
+        if (this.wanted && this.session) this.scheduleRetry(); else this.set('solo');
+      };
+    });
+  }
+
+  private scheduleRetry(): void {
+    this.set('reconnecting');
+    clearTimeout(this.retry);
+    this.retry = window.setTimeout(async () => {
+      const s = this.session; if (!s || !this.wanted) return;
+      try { await this.open('code', s.room, s.token); }
+      catch (e) {
+        if (!this.wanted) return;
+        if (/No range is open|taken/.test(String(e))) {
+          // The room ended while we were away. Public players move on; private players choose again.
+          this.session = null; save(null);
+          if (this.isPublic) { try { await this.open('quick'); return; } catch { /* fall through */ } }
+          this.wanted = false; this.close(); this.set('solo');
+          this.onMessage?.({ t: 'error', code: 'not-found', message: 'That range has closed. You are practising solo.' });
+          return;
+        }
+        this.tries++; this.scheduleRetry();
+      }
+    }, Math.min(8000, 500 * 2 ** this.tries) * (0.8 + Math.random() * 0.4));
+  }
+
+  private startBeat(): void {
+    clearInterval(this.beat); this.lastSeen = performance.now();
+    this.beat = window.setInterval(() => {
+      // Phones can lose the network without closing the socket; notice and recover.
+      if (performance.now() - this.lastSeen > 14_000) { const w = this.ws; this.ws = null; w?.close(); clearInterval(this.beat); this.scheduleRetry(); return; }
+      this.raw({ t: 'ping', c: performance.now() });
+    }, 5000);
+  }
+  private raw(m: ClientMessage): boolean { if (this.ws?.readyState !== WebSocket.OPEN) return false; this.ws.send(JSON.stringify(m)); return true; }
+  /** False when offline, so the caller can carry on locally. */
+  send(m: ClientMessage): boolean { return this.status === 'online' && this.raw(m); }
+  private close(): void { const w = this.ws; this.ws = null; clearInterval(this.beat); if (w) { w.onclose = null; w.close(); } }
+  leave(): void { this.raw({ t: 'leave' }); this.wanted = false; this.session = null; save(null); clearTimeout(this.retry); this.close(); this.set('solo'); }
+}

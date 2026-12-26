@@ -1,0 +1,110 @@
+import * as THREE from 'three';
+import { getClub, type ClubId } from '../../shared/clubs';
+import { DEG } from '../../shared/math';
+import type { Profile } from '../../shared/protocol';
+import { ClubModel, LEAD_WRIST, TRAIL_WRIST, buildHands } from './ClubModel';
+import { Sculpt, bone, clothMaterial, loft, rgb, shade, solveJoint } from './body';
+import { SwingAnimator } from './SwingAnimator';
+
+/** Arm bones are longer than life: the first-person view stands a step back so ball and horizon share the frame. */
+const UP = 0.5, LOW = 0.44;
+
+type P3 = [number, number, number];
+/** Swing keyframes seen from the golfer's own eyes. head: clubhead, hands: grip end, relative to the ball. */
+interface Key { s: number; hands: P3; dir: P3; face: P3 }
+const KEYS: Key[] = [
+  { s: -1, hands: [-0.36, 1.62, 1.18], dir: [0.25, 0.42, 0.35], face: [0.5, 0.6, -0.3] },
+  { s: -0.72, hands: [0.02, 1.2, 1.12], dir: [0.62, 0.62, 0.3], face: [0.1, 0.45, -0.9] },
+  { s: -0.42, hands: [-0.12, 0.93, 0.92], dir: [0.86, -0.14, 0.42], face: [0.35, 0.35, -0.85] },
+  { s: -0.18, hands: [-0.36, 0.86, 0.72], dir: [0.52, -0.82, 0.02], face: [0.2, 0.02, -1] },
+  { s: 0, hands: [0, 0, 0], dir: [0, 0, 0], face: [0, 0, -1] }, // filled in from the address position
+  { s: 0.2, hands: [-0.58, 0.88, 0.5], dir: [0.16, -0.72, -0.66], face: [-0.3, 0.2, -0.9] },
+  { s: 0.48, hands: [-0.92, 1.12, 0.22], dir: [-0.42, 0.1, -0.88], face: [-0.8, 0.3, 0.2] },
+  { s: 0.75, hands: [-1.12, 1.42, 0.36], dir: [-0.5, 0.85, -0.12], face: [-0.6, -0.2, 0.7] },
+  { s: 1, hands: [-1.1, 1.6, 0.6], dir: [0.1, 0.6, 0.75], face: [-0.6, 0.6, 0.4] },
+];
+
+/** The player's own arms and club, as they see them. The clubhead always starts exactly behind the ball. */
+export class ViewModel extends THREE.Group {
+  readonly anim = new SwingAnimator();
+  private rig = new THREE.Group();
+  private club = new ClubModel(true);
+  private hands: THREE.Mesh;
+  private upper: THREE.Mesh[] = []; private fore: THREE.Mesh[] = [];
+  private mat = clothMaterial();
+  private curve: { hands: THREE.CatmullRomCurve3; dir: THREE.CatmullRomCurve3; face: THREE.CatmullRomCurve3 } | null = null;
+  private eye = new THREE.Vector3(-0.72, 1.5, 0.8);
+  private time = 0;
+
+  constructor() {
+    super();
+    this.add(this.rig);
+    this.rig.add(this.club);
+    this.hands = new THREE.Mesh(undefined, this.mat);
+    this.club.add(this.hands);
+    for (let i = 0; i < 2; i++) {
+      this.upper.push(new THREE.Mesh(undefined, this.mat)); this.fore.push(new THREE.Mesh(undefined, this.mat));
+      this.rig.add(this.upper[i], this.fore[i]);
+    }
+    this.traverse((o) => { o.frustumCulled = false; });
+  }
+
+  setProfile(p: Profile): void {
+    const skin = rgb(p.outfit.skin), shirt = rgb(p.outfit.shirt), glove: P3 = [0.8, 0.8, 0.77];
+    this.rig.scale.x = p.hand === 'right' ? 1 : -1;
+    this.hands.geometry?.dispose(); this.hands.geometry = buildHands(p.outfit.skin);
+    for (let i = 0; i < 2; i++) {
+      this.upper[i].geometry?.dispose(); this.fore[i].geometry?.dispose();
+      this.upper[i].geometry = new Sculpt()
+        .add(loft([[0, 0.062, 0.062], [-0.19, 0.062, 0.062]], 18), shirt).add(loft([[-0.18, 0.064, 0.064], [-0.2, 0.064, 0.064]], 18), shade(shirt, 0.62))
+        .add(loft([[-0.15, 0.045, 0.046], [-0.34, 0.038, 0.04]], 16), skin).add(new THREE.SphereGeometry(0.0395, 14, 10), skin, [0, -0.34, 0]).geometry().scale(1, UP / 0.34, 1);
+      this.fore[i].geometry = new Sculpt()
+        .add(loft([[0, 0.039, 0.04], [-0.08, 0.043, 0.043], [-0.2, 0.033, 0.035], [-0.3, 0.025, 0.029]], 18), skin)
+        .add(loft([[-0.262, 0.0285, 0.0325], [-0.302, 0.028, 0.032]], 18), i ? skin : glove).geometry().scale(1, LOW / 0.3, 1);
+    }
+  }
+  setEye(eye: THREE.Vector3): void { this.eye.copy(eye); this.curve = null; }
+  setClub(id: ClubId): void { this.club.set(id); this.curve = null; }
+
+  private buildCurve() {
+    const L = getClub(this.club.clubId).length;
+    // Grip end lies on the line from the ball toward the golfer's hands, just below the eyes.
+    const toward = new THREE.Vector3(this.eye.x * 0.6 - 0.13, 0.66 + (this.eye.y - 1.5) * 0.6, this.eye.z * 0.57).normalize();
+    const headAt = new THREE.Vector3(-0.036, 0.0, 0.036);
+    const h0 = headAt.clone().addScaledVector(toward, L);
+    const drop = (1.0 - L) * 0.55;
+    const pts = KEYS.map((k) => (k.s === 0 ? h0.clone() : new THREE.Vector3(...k.hands).add(new THREE.Vector3(0, -drop * (1 - Math.abs(k.s)), 0))));
+    const dirs = KEYS.map((k) => (k.s === 0 ? toward.clone().negate() : new THREE.Vector3(...k.dir).normalize()));
+    const faces = KEYS.map((k) => new THREE.Vector3(...k.face).normalize());
+    this.curve = { hands: new THREE.CatmullRomCurve3(pts, false, 'centripetal'), dir: new THREE.CatmullRomCurve3(dirs, false, 'centripetal'), face: new THREE.CatmullRomCurve3(faces, false, 'centripetal') };
+  }
+
+  update(dt: number, aimDeg: number): void {
+    this.time += dt;
+    this.anim.update(dt);
+    if (!this.curve) this.buildCurve();
+    this.rotation.y = -aimDeg * DEG;
+    const breathe = this.anim.busy ? 0 : Math.sin(this.time * 1.4) * 0.004;
+    const s = Math.max(-1, Math.min(1, this.anim.s + breathe - (this.anim.busy ? 0 : 0.004)));
+    let i = 0;
+    while (i < KEYS.length - 2 && KEYS[i + 1].s <= s) i++;
+    const u = (i + (s - KEYS[i].s) / (KEYS[i + 1].s - KEYS[i].s)) / (KEYS.length - 1);
+    const { hands, dir, face } = this.curve!;
+    const butt = hands.getPoint(u), D = dir.getPoint(u).normalize(), F = face.getPoint(u);
+    const y = D.negate(), z = F.negate();
+    z.addScaledVector(y, -z.dot(y)).normalize();
+    this.club.position.copy(butt);
+    this.club.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z));
+
+    const turn = s * 0.5, c = Math.cos(0.75 + turn), sn = Math.sin(0.75 + turn);
+    const chest = new THREE.Vector3(this.eye.x - 0.1, this.eye.y - 0.24, this.eye.z + 0.1);
+    const across = new THREE.Vector3(-sn * 0.19, 0, -c * 0.19); // toward the lead shoulder
+    const fwd = new THREE.Vector3(c, 0, -sn);
+    [LEAD_WRIST, TRAIL_WRIST].forEach((w, k) => {
+      const wrist = w.clone().applyQuaternion(this.club.quaternion).add(butt);
+      const sh = chest.clone().addScaledVector(across, k ? -1 : 1);
+      const elbow = solveJoint(sh, wrist, UP, LOW, new THREE.Vector3(0, -1, 0).addScaledVector(across, k ? -2.5 : 2.5), new THREE.Vector3());
+      bone(this.upper[k], sh, elbow, fwd); bone(this.fore[k], elbow, wrist, fwd);
+    });
+  }
+}

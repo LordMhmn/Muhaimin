@@ -1,0 +1,293 @@
+/**
+ * Golf ball physics. Deterministic fixed-step simulation, run identically in the browser
+ * (for drawing) and on the server (for the official result).
+ *
+ * Flight:  gravity + quadratic drag + Magnus lift, integrated with the midpoint method.
+ * Bounce:  speed-dependent restitution + friction impulse at the contact point, so spin matters.
+ * Roll:    slip friction until the ball rolls true, then rolling resistance + slope.
+ */
+import { DEG, type Vec3 } from './math';
+import {
+  PALMS, TRUNK_RADIUS, groundHeight, groundNormal, surfaceAt, trunkCurve, waterLevelAt, type Palm, type Surface,
+} from './range';
+
+export const BALL_RADIUS = 0.02135;
+const BALL_MASS = 0.04593;
+const BALL_AREA = Math.PI * BALL_RADIUS * BALL_RADIUS;
+const G = 9.81;
+export const STEP = 1 / 120;
+const MAX_TIME = 40;
+
+export interface Environment { airDensity: number; wind: Vec3 }
+export const CALM: Environment = { airDensity: 1.19, wind: { x: 0, y: 0, z: 0 } };
+
+/** Everything the ball can touch. A future golf hole only has to supply another one of these. */
+export interface Ground {
+  height(x: number, z: number): number;
+  normal(x: number, z: number): Vec3;
+  surface(x: number, z: number): Surface;
+  waterLevel(x: number, z: number): number;
+  trunks: Palm[];
+}
+export const RANGE_GROUND: Ground = {
+  height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: waterLevelAt, trunks: PALMS,
+};
+
+export interface Launch {
+  /** m/s */ speed: number;
+  /** degrees above horizontal */ launchDeg: number;
+  /** degrees, 0 = straight down-range, positive = right */ azimuthDeg: number;
+  /** rpm */ backspin: number;
+  /** rpm, positive curves right */ sidespin: number;
+}
+
+interface SurfaceProps { bounce: number; grip: number; roll: number; soften: number }
+const SURFACES: Record<Surface, SurfaceProps> = {
+  tee: { bounce: 0.85, grip: 0.4, roll: 0.13, soften: 0.05 },
+  fairway: { bounce: 0.78, grip: 0.45, roll: 0.21, soften: 0.27 },
+  green: { bounce: 0.68, grip: 0.5, roll: 0.08, soften: 0.27 },
+  rough: { bounce: 0.55, grip: 0.5, roll: 0.45, soften: 0.42 },
+  sand: { bounce: 0.22, grip: 0.7, roll: 1.1, soften: 0.6 },
+  beach: { bounce: 0.3, grip: 0.7, roll: 0.9, soften: 0.5 },
+  water: { bounce: 0, grip: 1, roll: 2, soften: 1 },
+};
+
+export type BallPhase = 'fly' | 'roll' | 'rest' | 'water';
+export interface BallEvent { type: 'bounce' | 'splash' | 'trunk' | 'rest'; surface: Surface; speed: number; pos: Vec3 }
+
+const rpm = (Math.PI * 2) / 60;
+
+export class BallSim {
+  pos: Vec3;
+  vel: Vec3;
+  /** Angular velocity, rad/s. */
+  spin: Vec3;
+  phase: BallPhase = 'fly';
+  t = 0;
+  apex = 0;
+  /** Distance to first ground contact, once it has happened. */
+  carry: number | null = null;
+  readonly origin: Vec3;
+  onEvent?: (e: BallEvent) => void;
+
+  constructor(launch: Launch, origin: Vec3, private ground: Ground = RANGE_GROUND, private env: Environment = CALM) {
+    this.origin = { ...origin };
+    this.pos = { ...origin };
+    const a = launch.azimuthDeg * DEG, e = launch.launchDeg * DEG;
+    const h = launch.speed * Math.cos(e);
+    this.vel = { x: Math.sin(a) * h, y: launch.speed * Math.sin(e), z: -Math.cos(a) * h };
+    // Backspin turns about the horizontal axis pointing right of the flight; sidespin about the vertical.
+    this.spin = {
+      x: Math.cos(a) * launch.backspin * rpm,
+      y: -launch.sidespin * rpm,
+      z: Math.sin(a) * launch.backspin * rpm,
+    };
+  }
+
+  get done() { return this.phase === 'rest' || this.phase === 'water'; }
+  get restSurface(): Surface { return this.ground.surface(this.pos.x, this.pos.z); }
+  get distance() { return Math.hypot(this.pos.x - this.origin.x, this.pos.z - this.origin.z); }
+  get speed() { return Math.hypot(this.vel.x, this.vel.y, this.vel.z); }
+
+  step(): void {
+    if (this.done) return;
+    this.t += STEP;
+    if (this.phase === 'fly') this.fly(); else this.roll();
+    this.apex = Math.max(this.apex, this.pos.y - this.origin.y);
+    if (!this.done && this.t > MAX_TIME) this.settle();
+  }
+
+  private accel(v: Vec3): Vec3 {
+    const { wind, airDensity } = this.env;
+    const x = v.x - wind.x, y = v.y - wind.y, z = v.z - wind.z;
+    const s = Math.sqrt(x * x + y * y + z * z);
+    if (s < 0.01) return { x: 0, y: -G, z: 0 };
+    const w = this.spin;
+    const wm = Math.sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
+    const ratio = (wm * BALL_RADIUS) / s;
+    const cd = 0.215 + 0.22 * Math.min(ratio, 0.6);
+    const cl = wm > 1 ? Math.min(0.34, 0.5 * Math.pow(ratio, 0.55)) : 0;
+    const k = (0.5 * airDensity * BALL_AREA) / BALL_MASS;
+    const drag = k * cd * s;
+    const lift = wm > 1 ? (k * cl * s) / wm : 0;
+    return {
+      x: -drag * x + lift * (w.y * z - w.z * y),
+      y: -G - drag * y + lift * (w.z * x - w.x * z),
+      z: -drag * z + lift * (w.x * y - w.y * x),
+    };
+  }
+
+  private fly(): void {
+    const v = this.vel, p = this.pos;
+    const a1 = this.accel(v);
+    const mid = { x: v.x + a1.x * STEP * 0.5, y: v.y + a1.y * STEP * 0.5, z: v.z + a1.z * STEP * 0.5 };
+    const a2 = this.accel(mid);
+    p.x += mid.x * STEP; p.y += mid.y * STEP; p.z += mid.z * STEP;
+    v.x += a2.x * STEP; v.y += a2.y * STEP; v.z += a2.z * STEP;
+    const decay = 1 - 0.045 * STEP;
+    this.spin.x *= decay; this.spin.y *= decay; this.spin.z *= decay;
+
+    this.hitTrunks();
+    if (p.y < -7 && this.checkWater()) return;
+    const ground = this.ground.height(p.x, p.z) + BALL_RADIUS;
+    if (p.y <= ground) this.bounce(ground);
+  }
+
+  private checkWater(): boolean {
+    const p = this.pos;
+    if (this.ground.surface(p.x, p.z) !== 'water') return false;
+    const level = this.ground.waterLevel(p.x, p.z);
+    if (p.y > level) return false;
+    p.y = level;
+    if (this.carry === null) this.carry = this.distance;
+    this.phase = 'water';
+    this.emit('splash', 'water', this.speed);
+    this.vel = { x: 0, y: 0, z: 0 };
+    return true;
+  }
+
+  private bounce(ground: number): void {
+    const p = this.pos, v = this.vel, w = this.spin;
+    const surface = this.ground.surface(p.x, p.z);
+    const props = SURFACES[surface];
+    if (this.carry === null) this.carry = this.distance;
+    p.y = ground;
+    const n = this.ground.normal(p.x, p.z);
+    const vn = v.x * n.x + v.y * n.y + v.z * n.z;
+    if (vn >= 0) return;
+    const impact = -vn;
+    let e = impact < 20 ? 0.51 - 0.0375 * impact + 0.000903 * impact * impact : 0.12;
+    e *= props.bounce;
+    // Tangential velocity, and slip of the contact patch including spin.
+    const keep = 1 - props.soften * Math.min(1, impact / 8);
+    const tx = (v.x - vn * n.x) * keep, ty = (v.y - vn * n.y) * keep, tz = (v.z - vn * n.z) * keep;
+    const R = BALL_RADIUS;
+    const sx = tx - R * (w.y * n.z - w.z * n.y);
+    const sy = ty - R * (w.z * n.x - w.x * n.z);
+    const sz = tz - R * (w.x * n.y - w.y * n.x);
+    const slip = Math.hypot(sx, sy, sz);
+    let ix = 0, iy = 0, iz = 0;
+    if (slip > 1e-4) {
+      const j = Math.min((2 / 7) * slip, props.grip * (1 + e) * impact) / slip;
+      ix = -sx * j; iy = -sy * j; iz = -sz * j;
+    }
+    const up = impact * e;
+    v.x = tx + ix + n.x * up; v.y = ty + iy + n.y * up; v.z = tz + iz + n.z * up;
+    // Torque from the friction impulse: dw = (5 / 2R) (-n x j).
+    const q = 5 / (2 * R);
+    w.x -= q * (n.y * iz - n.z * iy);
+    w.y -= q * (n.z * ix - n.x * iz);
+    w.z -= q * (n.x * iy - n.y * ix);
+    if (impact > 0.4) this.emit('bounce', surface, impact);
+    if (up < 0.45) this.phase = 'roll';
+  }
+
+  private roll(): void {
+    const p = this.pos, v = this.vel, w = this.spin;
+    const surface = this.ground.surface(p.x, p.z);
+    if (surface === 'water') {
+      if (p.y <= this.ground.waterLevel(p.x, p.z) + 0.02) {
+        this.phase = 'water';
+        this.emit('splash', 'water', Math.max(1, this.speed));
+        this.vel = { x: 0, y: 0, z: 0 };
+        return;
+      }
+    }
+    const props = SURFACES[surface];
+    const n = this.ground.normal(p.x, p.z);
+    const vn = v.x * n.x + v.y * n.y + v.z * n.z;
+    v.x -= vn * n.x; v.y -= vn * n.y; v.z -= vn * n.z;
+
+    // Skid: leftover spin pushes or drags the ball until the contact patch stops slipping.
+    const R = BALL_RADIUS;
+    const sx = v.x - R * (w.y * n.z - w.z * n.y);
+    const sz = v.z - R * (w.x * n.y - w.y * n.x);
+    const slip = Math.hypot(sx, sz);
+    if (slip > 0.05) {
+      const dv = Math.min((2 / 7) * slip, props.grip * G * STEP);
+      const ix = (-sx / slip) * dv, iz = (-sz / slip) * dv;
+      v.x += ix; v.z += iz;
+      const q = 5 / (2 * R);
+      w.x -= q * n.y * iz;
+      w.z += q * n.y * ix;
+    }
+    w.y *= 0.97;
+
+    // Slope pull (5/7 for a rolling sphere) and rolling resistance.
+    const gx = G * n.y * n.x * (5 / 7), gz = G * n.y * n.z * (5 / 7);
+    v.x += gx * STEP; v.z += gz * STEP;
+    const s = Math.hypot(v.x, v.z);
+    const brake = props.roll * G * STEP;
+    if (s <= brake || (s < 0.05 && Math.hypot(gx, gz) < props.roll * G)) { this.settle(); return; }
+    const f = (s - brake) / s;
+    v.x *= f; v.z *= f;
+    if (slip <= 0.05) { w.x = v.z / R; w.z = -v.x / R; }
+
+    const before = p.y;
+    p.x += v.x * STEP; p.z += v.z * STEP;
+    const ground = this.ground.height(p.x, p.z) + R;
+    // Leave the ground if it drops away faster than gravity would pull the ball down.
+    const free = before + v.y * STEP - 0.5 * G * STEP * STEP;
+    if (free > ground + 0.012 && s > 2) { p.y = free; this.phase = 'fly'; return; }
+    v.y = (ground - before) / STEP;
+    p.y = ground;
+    this.hitTrunks();
+  }
+
+  private settle(): void {
+    this.phase = 'rest';
+    this.vel = { x: 0, y: 0, z: 0 };
+    this.emit('rest', this.ground.surface(this.pos.x, this.pos.z), 0);
+  }
+
+  private hitTrunks(): void {
+    const p = this.pos, v = this.vel;
+    for (const palm of this.ground.trunks) {
+      const dx0 = p.x - palm.x, dz0 = p.z - palm.z;
+      if (dx0 * dx0 + dz0 * dz0 > 9) continue;
+      const t = (p.y - palm.y) / palm.height;
+      if (t < 0 || t > 1) continue;
+      const c = trunkCurve(t);
+      const dx = dx0 - palm.leanX * c, dz = dz0 - palm.leanZ * c;
+      const dist = Math.hypot(dx, dz), reach = TRUNK_RADIUS + BALL_RADIUS;
+      if (dist >= reach || dist < 1e-5) continue;
+      const nx = dx / dist, nz = dz / dist;
+      const vn = v.x * nx + v.z * nz;
+      p.x += nx * (reach - dist); p.z += nz * (reach - dist);
+      if (vn < 0) {
+        v.x = (v.x - 1.4 * vn * nx) * 0.7; v.z = (v.z - 1.4 * vn * nz) * 0.7; v.y *= 0.7;
+        this.spin.x *= 0.3; this.spin.y *= 0.3; this.spin.z *= 0.3;
+        this.emit('trunk', 'rough', -vn);
+      }
+    }
+  }
+
+  private emit(type: BallEvent['type'], surface: Surface, speed: number) {
+    this.onEvent?.({ type, surface, speed, pos: { ...this.pos } });
+  }
+}
+
+export interface ShotResult {
+  carry: number; total: number; apex: number;
+  /** Metres right (+) or left (-) of the aim line. */
+  offline: number;
+  duration: number;
+  rest: Vec3;
+  surface: Surface;
+}
+
+export function finishResult(sim: BallSim, aimDeg: number): ShotResult {
+  const dx = sim.pos.x - sim.origin.x, dz = sim.pos.z - sim.origin.z, a = aimDeg * DEG;
+  return {
+    carry: sim.carry ?? sim.distance, total: sim.distance, apex: sim.apex,
+    offline: dx * Math.cos(a) + dz * Math.sin(a),
+    duration: sim.t, rest: { ...sim.pos },
+    surface: sim.phase === 'water' ? 'water' : sim.restSurface,
+  };
+}
+
+export function simulateShot(launch: Launch, origin: Vec3, aimDeg: number, ground: Ground = RANGE_GROUND, env: Environment = CALM): ShotResult {
+  const sim = new BallSim(launch, origin, ground, env);
+  while (!sim.done) sim.step();
+  return finishResult(sim, aimDeg);
+}
