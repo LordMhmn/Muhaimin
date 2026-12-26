@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import type { JoinMode, Profile } from '../../shared/protocol';
 import { SHIRTS, SKINS, outfit } from '../outfits';
 import type { Game } from '../game/Game';
@@ -13,12 +13,12 @@ export function Menu({ game }: { game: Game }) {
   const [p, setP] = useState<Profile>(saved);
   const [code, setCode] = useState(invited);
   const go = (mode: JoinMode | 'solo') => void game.play(mode, { ...p, name: p.name.trim() || 'Golfer' }, code);
-  const submit = (e: FormEvent) => { e.preventDefault(); if (joining) return; if (SOLO) { go('solo'); return; } if (code.length === 4) go('code'); else if (!code) go('quick'); else setState({ menuError: 'Room codes have four characters.' }); };
+  const start = () => { if (joining) return; if (SOLO) { go('solo'); return; } if (code.length === 4) go('code'); else if (!code) go('quick'); else setState({ menuError: 'Room codes have four characters.' }); };
   const shirt = (c: string) => setP({ ...p, outfit: outfit(c, p.outfit.skin) });
 
   return (
     <div className="menu">
-      <form className="menu-card" onSubmit={submit}>
+      <div className="menu-card" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) start(); }}>
         <header>
           <h1 className="wordmark">Palmera</h1>
           <p>{SOLO ? 'Ocean-side driving range. Solo preview: multiplayer needs the full game with its server.' : 'Ocean-side driving range. Ten bays, real players.'}</p>
@@ -43,7 +43,7 @@ export function Menu({ game }: { game: Game }) {
 
         {error && <p className="error" role="alert">{error}</p>}
 
-        <button className="btn primary big" type="submit" disabled={joining}>
+        <button className="btn primary big" type="button" disabled={joining} onClick={start}>
           {SOLO ? 'Start practising' : joining ? 'Joining…' : code.length === 4 ? `Join range ${code}` : 'Play on the public range'}
         </button>
         {!SOLO && <div className="row">
@@ -54,7 +54,7 @@ export function Menu({ game }: { game: Game }) {
           <button className="btn" type="button" disabled={joining} onClick={() => go('create')}>Create private room</button>
         </div>}
         {!SOLO && <button className="textlink" type="button" disabled={joining} onClick={() => go('solo')}>Practise alone, offline</button>}
-      </form>
+      </div>
     </div>
   );
 }
