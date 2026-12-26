@@ -1,12 +1,13 @@
 import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
 import { clamp } from '../../shared/math';
-import { BUNKERS, PALMS, POND, TARGETS, bayPosition, bunkerSdf, fairwayHalfWidth, greenSdf, groundNormal, type Ellipse } from '../../shared/range';
+import { BUNKERS, PALMS, POND, TARGETS, bunkerSdf, fairwayHalfWidth, greenSdf, groundNormal, type Ellipse } from '../../shared/range';
 import { CLUB_DISTANCE } from '../../shared/swing';
 import { greenYardage, type GreenYardage } from '../../shared/yardage';
 
 export const PAGE_W = 1024, PAGE_H = 1420;
 export interface OwnDistance { average: number; shots: number }
-export interface BookData { bay: number; own: Partial<Record<ClubId, OwnDistance>> }
+/** `from` is where the distances are measured from: the ball, or the player's feet. */
+export interface BookData { from: { x: number; z: number }; atBall: boolean; own: Partial<Record<ClubId, OwnDistance>> }
 export const PAGE_COUNT = TARGETS.length + 2;
 
 type G = CanvasRenderingContext2D;
@@ -66,8 +67,8 @@ function plan(g: G, box: [number, number, number, number], far: number, mid: num
     const [px, py] = to(p.x, -p.z), r = clamp(k * 2.1, 5, 13);
     g.beginPath(); for (let i = 0; i < 6; i++) { const a = p.spin + (i * Math.PI) / 3; g.moveTo(px, py); g.lineTo(px + Math.cos(a) * r, py + Math.sin(a) * r); } g.stroke();
   }
-  const from = bayPosition(data.bay), [bx, by] = to(from.x, 0);
-  // Distance arcs from this player's own bay.
+  const [bx, by] = to(data.from.x, -data.from.z);
+  // Distance arcs from where the player is.
   const every = far > 170 ? 50 : far > 70 ? 25 : 10;
   g.setLineDash([3, 9]); g.strokeStyle = 'rgba(35,35,29,.55)'; g.lineWidth = 2;
   for (let r = every; r <= far; r += every) { g.beginPath(); g.arc(bx, by, r * k, -Math.PI * 0.82, -Math.PI * 0.18); g.stroke(); }
@@ -96,10 +97,10 @@ function footer(g: G, big: string, title: string, sub: string): void {
 function overview(g: G, data: BookData): void {
   plan(g, [44, 86, 520, 1130], 318, 0, data, null);
   text(g, 'Flags', 604, 142, SERIF(58));
-  text(g, 'To the flag from', 604, 184, SANS(27, 500), FAINT); text(g, `bay ${data.bay + 1}, in metres`, 604, 217, SANS(27, 500), FAINT);
+  text(g, 'To the flag from', 604, 184, SANS(27, 500), FAINT); text(g, data.atBall ? 'your ball, in metres' : 'here, in metres', 604, 217, SANS(27, 500), FAINT);
   let y = 296;
   for (const t of TARGETS) {
-    const q = greenYardage(t, data.bay);
+    const q = greenYardage(t, data.from);
     g.fillStyle = t.color; g.strokeStyle = INK; g.lineWidth = 2.5; g.beginPath(); g.moveTo(610, y - 40); g.lineTo(650, y - 25); g.lineTo(610, y - 10); g.closePath(); g.fill(); g.stroke();
     g.beginPath(); g.moveTo(610, y - 42); g.lineTo(610, y + 8); g.stroke();
     text(g, m(q.flag), 676, y, SANS(54, 600)); text(g, `plays ${m(q.plays)}`, 802, y, SANS(31, 500), RED);
@@ -154,12 +155,12 @@ export function suggestClub(plays: number, data: BookData): { id: ClubId; distan
 }
 
 function green(g: G, distance: number, data: BookData): void {
-  const q = greenYardage(TARGETS.find((t) => t.distance === distance)!, data.bay), t = q.target;
-  plan(g, [44, 86, 440, 1130], t.d + Math.max(16, t.rd * 1.4), (t.x + bayPosition(data.bay).x) / 2, data, distance);
+  const q = greenYardage(TARGETS.find((t) => t.distance === distance)!, data.from), t = q.target;
+  plan(g, [44, 86, 440, 1130], t.d + Math.max(16, t.rd * 1.4), (t.x + clamp(data.from.x, -30, 30)) / 2, data, distance);
   greenDetail(g, [516, 86, 464, 470], q);
   const rows: [number, string][] = [[q.back, 'back'], [q.flag, 'flag'], [q.front, 'front']];
   rows.forEach(([v, s], i) => { const y = 646 + i * 76; text(g, m(v), 520, y, SANS(i === 1 ? 72 : 60, 600), i === 1 ? RED : INK); text(g, s, 660, y, SANS(31, 500), FAINT); });
-  text(g, `metres from bay ${data.bay + 1}`, 520, 842, SANS(26, 500), FAINT);
+  text(g, data.atBall ? 'metres from your ball' : 'metres from here', 520, 842, SANS(26, 500), FAINT);
   const drop = Math.round(Math.abs(q.rise));
   text(g, drop ? `${drop} m ${q.rise < 0 ? 'downhill' : 'uphill'}` : 'Level', 520, 908, SANS(33, 600)); text(g, `Plays ${m(q.plays)}`, 520, 952, SANS(33, 600), RED);
   [['gentle', 0.02], ['firm', 0.04], ['severe', 0.06]].forEach(([s, v], i) => { arrow(g, 790, 886 + i * 34, 1, 0, 40, slopeColor(v as number)); text(g, s as string, 846, 895 + i * 34, SANS(25, 500)); });

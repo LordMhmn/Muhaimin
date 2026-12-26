@@ -46,6 +46,7 @@ function cleanProfile(v: unknown): Profile {
     outfit: {
       shirt: colour(outfit.shirt, '#f4f1e6'), trousers: colour(outfit.trousers, '#2c3a4a'),
       cap: colour(outfit.cap, '#f4f1e6'), skin: colour(outfit.skin, '#c68e64'),
+      figure: outfit.figure === 'female' ? 'female' : 'male', hair: colour(outfit.hair, '#2b1d17'),
     },
   };
 }
@@ -143,6 +144,7 @@ wss.on('connection', (ws: WebSocket) => {
     const { room, member } = session;
     switch (msg.t) {
       case 'set': room.update(member, msg.club, msg.aim, msg.hand); break;
+      case 'move': room.move(member, msg); break;
       case 'pose': room.pose(member, msg.s); break;
       case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing); break;
       case 'leave': room.remove(member); session = null; break;

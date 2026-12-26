@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm2, rng } from '../../../shared/math';
-import { BAY_COUNT, BAY_SPACING, MARKER_DISTANCES, TARGETS, bayPosition, groundHeight } from '../../../shared/range';
+import { BAY_COUNT, BAY_SPACING, CABANAS, MARKER_DISTANCES, SIGN_X, TARGETS, bayPosition, groundHeight } from '../../../shared/range';
 import { flagHeight } from '../../../shared/yardage';
 import { canvas } from './textures';
 import { paint } from './Vegetation';
@@ -41,8 +41,6 @@ function signTexture(distance: number): THREE.CanvasTexture {
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
-
-const SIGN_X: Record<number, number> = { 50: 11, 100: -11, 150: 13, 200: -19, 250: 19, 300: -24 };
 
 function thatchedCabana(s: Solids, x: number, z: number, ry: number): void {
   const m = new THREE.Group(); m.position.set(x, groundHeight(x, z), z); m.rotation.y = ry; m.updateMatrix();
@@ -136,7 +134,7 @@ export function buildProps(): Props {
 
   // Stepping-stone walk and cabanas behind the tee line.
   for (let x = -23; x <= 23; x += 1.15) s.add(cyl(0.48 + r() * 0.08, 0.5, 0.05, 9), [STONE[0] * (0.85 + r() * 0.3), STONE[1] * (0.85 + r() * 0.3), STONE[2] * (0.85 + r() * 0.3)], x, 0.012, 7.6 + Math.sin(x * 0.3) * 0.25, 0, r() * 3);
-  thatchedCabana(s, -13, 13.2, 0.08); thatchedCabana(s, 0, 13.6, 0); thatchedCabana(s, 13, 13.2, -0.08);
+  for (const c of CABANAS) thatchedCabana(s, c.x, c.z, c.ry);
 
   const solids = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMapIntensity: 0.55 }));
   solids.castShadow = solids.receiveShadow = true;

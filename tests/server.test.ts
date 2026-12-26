@@ -18,7 +18,7 @@ class Client {
   constructor() { this.ws.on('message', (m) => { this.log.push(JSON.parse(String(m))); this.wake.forEach((w) => w()); }); }
   async join(name: string, mode: 'quick' | 'create' | 'code', code?: string, token?: string) {
     if (this.ws.readyState !== WebSocket.OPEN) await new Promise((r) => this.ws.once('open', r));
-    this.send({ t: 'join', v: PROTOCOL, mode, code, token, profile: { name, hand: 'right', outfit: { shirt: '#112233', trousers: '#112233', cap: '#112233', skin: '#112233' } } });
+    this.send({ t: 'join', v: PROTOCOL, mode, code, token, profile: { name, hand: 'right', outfit: { shirt: '#112233', trousers: '#112233', cap: '#112233', skin: '#112233', hair: '#112233', figure: 'female' } } });
     return this;
   }
   send(m: ClientMessage) { this.ws.send(JSON.stringify(m)); }
@@ -33,6 +33,8 @@ class Client {
   close() { this.ws.close(); }
 }
 const shot = (n: number): ClientMessage => ({ t: 'shot', n, club: 'DR', aim: 0, swing: pureSwing() });
+/** Puts a ball down on the player's own bay. */
+const tee = (c: Client, w: Of<'welcome'>) => { const p = w.players.find((x) => x.id === w.you)!; c.send({ t: 'move', x: p.x, z: p.z, yaw: 0, lift: 0, ball: { x: p.x, z: 0 } }); };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('multiplayer server', () => {
@@ -45,10 +47,11 @@ describe('multiplayer server', () => {
     expect((await a.next('joined')).player.name).toBe('Ann 2'); // duplicate names stay distinguishable
 
     b.send({ t: 'set', club: 'SW', aim: 90 });
-    expect(await a.next('player')).toMatchObject({ id: wb.you, club: 'SW', aim: 35 });
+    expect(await a.next('player')).toMatchObject({ id: wb.you, club: 'SW', aim: 90 });
     b.send({ t: 'pose', s: -0.5 });
     expect((await a.next('pose')).s).toBe(-0.5);
 
+    tee(b, wb); expect(await a.next('move')).toMatchObject({ id: wb.you, ball: { z: 0 } });
     b.send(shot(1));
     const [sa, sb] = [await a.next('shot'), await b.next('shot')];
     expect(sa).toEqual(sb);
@@ -61,7 +64,8 @@ describe('multiplayer server', () => {
   });
 
   it('refuses duplicate, rapid and forged shots', async () => {
-    const a = await new Client().join('Cheat', 'create'); await a.next('welcome');
+    const a = await new Client().join('Cheat', 'create'), w = await a.next('welcome');
+    a.send(shot(1)); expect((await a.next('rejected')).reason).toBe('no-ball'); tee(a, w);
     a.send(shot(1)); await a.next('shot');
     a.send(shot(1)); expect((await a.next('rejected')).reason).toBe('duplicate');
     a.send(shot(2)); expect((await a.next('rejected')).reason).toBe('too-soon');
@@ -72,10 +76,23 @@ describe('multiplayer server', () => {
     a.close();
   });
 
+  it('shares walking, and refuses teleporting, walls and bad ball spots', async () => {
+    const a = await new Client().join('Walker', 'create'), w = await a.next('welcome'), b = await new Client().join('Other', 'code', w.room), wb = await b.next('welcome');
+    const me = w.players[0], at = { yaw: 10, lift: 0, ball: null };
+    a.send({ t: 'move', ...at, x: me.x + 1, z: me.z - 3, lift: 0.4 }); expect(await b.next('move')).toMatchObject({ id: w.you, x: me.x + 1, z: me.z - 3, yaw: 10, lift: 0.4 });
+    a.send({ t: 'move', ...at, x: me.x, z: -200 }); expect(await a.next('placed')).toMatchObject({ reason: 'too-far', x: me.x + 1 });
+    a.send({ t: 'move', ...at, x: me.x + 1.12, z: -1 }); expect((await a.next('placed')).reason).toBe('blocked');
+    a.send({ t: 'move', ...at, x: me.x + 1, z: me.z - 3, ball: { x: me.x + 1, z: -30 } }); expect((await a.next('placed')).reason).toBe('Too far away');
+    tee(b, wb); await a.next('move'); const other = wb.players.find((p) => p.id === wb.you)!;
+    a.send({ t: 'move', ...at, x: other.x - 1, z: 1, ball: { x: other.x + 0.5, z: 0 } }); expect((await a.next('placed')).reason).toMatch(/another ball|too-far/);
+    a.send({ t: 'move', x: 'here' } as unknown as ClientMessage); a.send({ t: 'ping', c: 1 }); await a.next('pong');
+    a.close(); b.close();
+  });
+
   it('holds the bay through a dropped connection', async () => {
     const a = await new Client().join('Host', 'create'), w = await a.next('welcome');
     const b = await new Client().join('Drop', 'code', w.room), wb = await b.next('welcome');
-    b.send(shot(1)); await b.next('shot');
+    tee(b, wb); b.send(shot(1)); await b.next('shot');
     b.ws.terminate();
     expect(await a.next('player')).toMatchObject({ id: wb.you, connected: false });
     const c = await new Client().join('Drop', 'code', w.room, wb.token), wc = await c.next('welcome');

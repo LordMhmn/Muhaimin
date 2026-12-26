@@ -2,16 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { CLUBS, getClub } from '../../shared/clubs';
 import { CLUB_DISTANCE } from '../../shared/swing';
 import type { Game } from '../game/Game';
-import { setState, toast, useStore, type ShotCard } from '../store';
+import { isTurned, setState, toast, useStore, type ShotCard } from '../store';
 import { SettingsSheet } from './SettingsSheet';
 import { SwingGuide } from './SwingGuide';
-import { Book, Close, Exit, Eye, Gear, Left, Link, People, Rehearse, Right, Scope } from './icons';
+import { Ball, Book, Close, Exit, Eye, Gear, Jump, Left, Link, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
 
 export function Hud({ game }: { game: Game }) {
   const [bag, setBag] = useState(false), [settings, setSettings] = useState(false);
   const phase = useStore((s) => s.phase), tool = useStore((s) => s.tool), practice = useStore((s) => s.practice);
+  const mode = useStore((s) => s.mode), aiming = useStore((s) => s.aiming), [touch] = useState(() => matchMedia('(pointer: coarse)').matches);
   return (
-    <div className={`hud phase-${phase} tool-${tool} ${practice ? 'practising' : ''}`}>
+    <div className={`hud mode-${mode} ${aiming ? 'aiming' : ''} ${touch ? 'touch' : ''} phase-${phase} tool-${tool} ${practice ? 'practising' : ''}`}
+      // After a click or tap the page keeps the keyboard, so Space never presses the last button again.
+      onClick={(e) => { if (e.detail > 0) { const b = document.activeElement; if (b instanceof HTMLButtonElement && !b.closest('[role=dialog]')) b.blur(); } }}>
       {tool === 'scope' && <Rangefinder game={game} />}
       <SwingGuide game={game} />
       <Roster game={game} />
@@ -20,7 +23,9 @@ export function Hud({ game }: { game: Game }) {
         <button className="icon" aria-label="Leave the range" onClick={() => game.leave()}><Exit /></button>
       </div>
       <Tools game={game} />
-      <Aim game={game} />
+      {mode === 'ball' && tool === 'none' && <Aim game={game} />}
+      <Actions game={game} touch={touch} />
+      {touch && mode === 'walk' && tool === 'none' && <Pad game={game} />}
       <FlightReadout game={game} />
       <ClubCard game={game} open={() => setBag(true)} />
       {practice ? <PracticePanel /> : <ShotPanel />}
@@ -67,15 +72,14 @@ function Roster({ game }: { game: Game }) {
 }
 
 function Tools({ game }: { game: Game }) {
-  const tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), practice = useStore((s) => s.practice);
-  // Keep focus on the page so the keyboard still drives the game.
+  const tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), third = useStore((s) => s.settings.third);
   const btn = (id: 'book' | 'scope', label: string, key: string, icon: React.ReactNode) => (
-    <button className="tool" aria-pressed={tool === id} aria-label={label} title={`${label} (${key})`} onClick={(e) => { game.setTool(id); e.currentTarget.blur(); }}>{tool === id ? <Close /> : icon}<span>{tool === id ? 'Put away' : label}</span></button>
+    <button className="tool" aria-pressed={tool === id} aria-label={label} title={`${label} (${key})`} onClick={() => game.setTool(id)}>{tool === id ? <Close /> : icon}<span>{tool === id ? 'Put away' : label}</span></button>
   );
   return (
     <>
       {phase !== 'swinging' && <div className="tools">{btn('book', 'Yardage book', 'Y', <Book />)}{btn('scope', 'Rangefinder', 'R', <Scope />)}
-        <button className="tool" aria-pressed={practice} aria-label={practice ? 'Back to the ball' : 'Practice swing'} title="Practice swing (P)" onClick={(e) => { game.setPractice(!practice); e.currentTarget.blur(); }}>{practice ? <Close /> : <Rehearse />}<span>{practice ? 'Back to the ball' : 'Practice swing'}</span></button>
+        <button className="tool" aria-pressed={third} aria-label={third ? 'First person view' : 'Third person view'} title="First or third person (V)" onClick={() => game.toggleView()}><Person /><span>{third ? 'Third person' : 'First person'}</span></button>
       </div>}
       {tool === 'book' && (
         <div className="pager panel">
@@ -83,6 +87,62 @@ function Tools({ game }: { game: Game }) {
           <button className="icon" aria-label="Next page" onClick={() => game.turnPage(1)}><Right /></button>
         </div>
       )}
+    </>
+  );
+}
+
+/** What the player can do right now, with its key. */
+function Actions({ game, touch }: { game: Game; touch: boolean }) {
+  const mode = useStore((s) => s.mode), tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), practice = useStore((s) => s.practice), aiming = useStore((s) => s.aiming), problem = useStore((s) => s.placeProblem), plan = useStore((s) => s.plan), club = useStore((s) => s.club);
+  const last = useRef<{ x: number; y: number } | null>(null);
+  useEffect(() => () => game.setAimHeld(false), [game]);
+  if (tool !== 'none') return null;
+  const key = (k: string) => !touch && <kbd>{k}</kbd>;
+  // On a phone the same thumb that holds the button moves the target.
+  const at = (e: React.PointerEvent) => (isTurned() ? { x: e.clientY, y: -e.clientX } : { x: e.clientX, y: e.clientY });
+  const release = () => { if (last.current) { last.current = null; game.setAimHeld(false); } };
+  if (mode === 'walk') return (
+    <div className="actions">
+      <button className={`act main ${problem ? 'bad' : ''}`} aria-label="Put a ball down" onClick={() => game.placeHere()}><Ball />{problem ?? 'Put a ball down'}{key('E')}</button>
+    </div>
+  );
+  return (
+    <>
+      {aiming && plan && <div className="plan" aria-live="off"><b>{Math.round(plan.metres)}<small> m</small></b><span>{club === 'PT' ? 'Rolls' : 'Lands'} here with a {Math.round(plan.size * 100)}% swing</span><small>Left and right turns the shot. Up and down changes the swing.</small></div>}
+      <div className="actions">
+        {phase === 'address'
+          ? <>
+            <button className="act main hold" aria-label="Hold to aim" aria-pressed={aiming}
+              onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); last.current = at(e); game.setAimHeld(true); }}
+              onPointerMove={(e) => { const p = at(e), l = last.current; if (!l) return; last.current = p; game.aimBy((p.x - l.x) * (touch ? 2 : 1), (p.y - l.y) * (touch ? 2 : 1)); }}
+              onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} onContextMenu={(e) => e.preventDefault()}><Target />{aiming ? 'Drag to aim' : 'Hold to aim'}{key('Space')}</button>
+            <button className="act" aria-pressed={practice} aria-label={practice ? 'Back to the ball' : 'Practice swing'} onClick={() => game.setPractice(!practice)}><Rehearse />{practice ? 'Back to the ball' : 'Practice'}{key('P')}</button>
+          </>
+          : <button className="act main" onClick={() => game.nextBall()}><Ball />Next ball{key('N')}</button>}
+        <button className="act" aria-label="Step away" onClick={() => game.stepAway()}><Step />Step away{key('E')}</button>
+      </div>
+    </>
+  );
+}
+
+/** Thumb stick and jump for touch screens. Push the stick to its edge to run. */
+function Pad({ game }: { game: Game }) {
+  const base = useRef<HTMLDivElement>(null), knob = useRef<HTMLElement>(null), id = useRef<number | null>(null);
+  useEffect(() => () => game.setStick(0, 0), [game]);
+  const move = (e: React.PointerEvent) => {
+    if (e.pointerId !== id.current) return;
+    const b = base.current!.getBoundingClientRect(), half = b.width / 2, px = e.clientX - b.left - half, py = e.clientY - b.top - b.height / 2;
+    let x = (isTurned() ? py : px) / (half * 0.72), y = (isTurned() ? -px : py) / (half * 0.72);
+    const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    knob.current!.style.transform = `translate(${x * half * 0.6}px, ${y * half * 0.6}px)`;
+    if (l < 0.12) x = y = 0;
+    game.setStick(x, y);
+  };
+  const stop = (e: React.PointerEvent) => { if (e.pointerId !== id.current) return; id.current = null; knob.current!.style.transform = ''; game.setStick(0, 0); };
+  return (
+    <>
+      <div className="stick" ref={base} role="application" aria-label="Walk" onPointerDown={(e) => { if (id.current !== null) return; id.current = e.pointerId; e.currentTarget.setPointerCapture(e.pointerId); move(e); }} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}><i ref={knob} /></div>
+      <button className="jump" aria-label="Jump" onPointerDown={() => game.pressJump()} onClick={(e) => { if (e.detail === 0) game.pressJump(); }}><Jump /></button>
     </>
   );
 }
@@ -208,7 +268,7 @@ function FlightReadout({ game }: { game: Game }) {
     <div className={`readout ${done ? 'done' : ''}`} aria-live="polite">
       {done && <span className={`grade g-${shot.grade.toLowerCase()}`}>{shot.grade}</span>}
       <div className="metres">{done ? shot.total!.toFixed(1) : <span ref={live}>0</span>}<small>m</small></div>
-      {done ? <p>{shot.note ?? `${getClub(shot.club).name}, ${side(shot.offline!)}`}</p> : <p className="skip">Tap or press space for the next ball</p>}
+      {done ? <p>{shot.note ?? `${getClub(shot.club).name}, ${side(shot.offline!)}`}</p> : <p className="skip">Click or tap for the next ball</p>}
     </div>
   );
 }

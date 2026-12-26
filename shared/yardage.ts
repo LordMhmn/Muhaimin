@@ -1,5 +1,5 @@
 /** Everything a golfer would measure: used by the yardage book and the rangefinder, so they always agree. */
-import { PALMS, TARGETS, bayPosition, greenSdf, groundHeight, surfaceAt, waterLevelAt, type Surface, type Target } from './range';
+import { PALMS, TARGETS, greenSdf, groundHeight, surfaceAt, waterLevelAt, type Surface, type Target } from './range';
 import type { Vec3 } from './math';
 
 /** Height of the flag stick, taller further out so it stays readable. */
@@ -10,8 +10,8 @@ export interface GreenYardage { target: Target; flag: number; front: number; bac
 /** Flat distance adjusted for height: downhill plays shorter, uphill longer, about a metre per metre. */
 export const playsLike = (flat: number, rise: number) => Math.max(0, flat + rise);
 
-export function greenYardage(t: Target, bay: number): GreenYardage {
-  const from = bayPosition(bay), dx = t.x - from.x, dd = t.d, flag = Math.hypot(dx, dd), ux = dx / flag, ud = dd / flag;
+export function greenYardage(t: Target, from: { x: number; z: number }): GreenYardage {
+  const dx = t.x - from.x, dd = t.d + from.z, flag = Math.max(0.01, Math.hypot(dx, dd)), ux = dx / flag, ud = dd / flag;
   const edge = (x: number, d: number, sx: number, sd: number) => { let r = 0; while (r < 40 && greenSdf(x + sx * r, d + sd * r) < 0) r += 0.25; return r; };
   const front = flag - edge(t.x, t.d, -ux, -ud), back = flag + edge(t.x, t.d, ux, ud);
   const width = edge(t.x, t.d, ud, -ux) + edge(t.x, t.d, -ud, ux);

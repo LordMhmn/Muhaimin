@@ -10,6 +10,12 @@ export interface Gesture {
 }
 
 interface Handlers {
+  /** What a drag means right now. */
+  mode(): 'swing' | 'look' | 'none';
+  /** Mouse movement while the pointer is captured, or while aiming without a button held. */
+  free(dx: number, dy: number): boolean;
+  /** A click while walking: capture the mouse if the browser allows it. */
+  grab(): void;
   canSwing(): boolean;
   hand(): Hand;
   turned(): boolean;
@@ -25,12 +31,8 @@ interface Handlers {
   /** A tool is raised, so every drag turns the head and a tap goes to the tool. */
   holdingTool(): boolean;
   tap(x: number, y: number): void;
-  look(dx: number, dy: number): void;
-  lookEnd(): void;
+  look(dx: number, dy: number, touch: boolean): void;
 }
-
-/** Share of the screen height, from the top, that turns the head instead of swinging. */
-export const LOOK_ZONE = 0.42;
 
 /** Pixels of pull-back that make a full swing: a comfortable mouse stroke, or a relaxed thumb movement. */
 export function fullSwingPx(width: number, touch: boolean): number {
@@ -43,8 +45,9 @@ export class SwipeInput {
   private mode: 'swing' | 'look' = 'swing';
   private samples: Sample[] = [];
   private touch = false;
+  private full = 200;
   private struck = false;
-  private last = { x: 0, y: 0 };
+  private last = { x: 0, y: 0 }; private seen = { x: 0, y: 0 };
   private off: (() => void)[] = [];
 
   constructor(private el: HTMLElement, private h: Handlers) {
@@ -54,6 +57,14 @@ export class SwipeInput {
     on('pointerdown', this.down); on('pointermove', this.move); on('pointerup', this.up); on('pointercancel', this.cancel);
     on('lostpointercapture', (e) => { if (e.pointerId === this.id) this.cancel(e); });
     on('contextmenu', (e) => e.preventDefault());
+    const free = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      // Browsers disagree about movementX, so it is only used while the pointer is captured and has no position.
+      const locked = !!document.pointerLockElement, dx = locked ? e.movementX : e.clientX - this.seen.x, dy = locked ? e.movementY : e.clientY - this.seen.y;
+      this.seen = { x: e.clientX, y: e.clientY };
+      if ((dx || dy) && this.h.free(dx, dy)) this.last = this.at(e);
+    };
+    addEventListener('pointermove', free); this.off.push(() => removeEventListener('pointermove', free));
     // Belt and braces for iOS Safari: no scroll, bounce, zoom or text-selection while playing.
     for (const k of ['touchstart', 'touchmove'] as const) on(k, (e) => { if (e.cancelable) e.preventDefault(); });
   }
@@ -64,20 +75,24 @@ export class SwipeInput {
 
   private down = (e: PointerEvent): void => {
     if (this.id !== null || (e.pointerType === 'mouse' && e.button > 2)) return;
-    const at = this.at(e), y = at.y / this.el.clientHeight;
-    const wantsLook = this.h.holdingTool() || e.button !== 0 || y < LOOK_ZONE;
-    if (!wantsLook && !this.h.canSwing()) { this.h.skip(); return; }
+    const at = this.at(e), mode = this.h.mode(), wantsLook = mode === 'look';
+    if (mode === 'none') return;
+    if (!wantsLook && (e.button !== 0 || !this.h.canSwing())) { if (e.button === 0) this.h.skip(); return; }
     this.struck = false;
     this.id = e.pointerId; this.touch = e.pointerType !== 'mouse'; this.mode = wantsLook ? 'look' : 'swing';
     this.last = at;
     this.samples = [{ ...at, t: e.timeStamp }];
+    if (wantsLook && !this.touch) this.h.grab();
+    // Near the edge there is less room to pull back, so a full swing takes less travel. Fixed when the drag begins.
+    const room = handSign(this.h.hand()) > 0 ? this.el.clientWidth - at.x : at.x;
+    this.full = Math.min(fullSwingPx(this.el.clientWidth, this.touch), Math.max(60, room - 14));
     try { this.el.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ }
     if (this.mode === 'swing') this.emit();
     e.preventDefault();
   };
   private move = (e: PointerEvent): void => {
     if (e.pointerId !== this.id) return;
-    if (this.mode === 'look') { const at = this.at(e); this.h.look(at.x - this.last.x, at.y - this.last.y); this.last = at; return; }
+    if (this.mode === 'look') { if (document.pointerLockElement) return; const at = this.at(e); this.h.look(at.x - this.last.x, at.y - this.last.y, this.touch); this.last = at; return; }
     const batch = e.getCoalescedEvents?.() ?? [];
     for (const c of batch.length ? batch : [e]) { this.push(c); this.contact(); }
     this.emit();
@@ -93,7 +108,6 @@ export class SwipeInput {
     if (e.pointerId !== this.id) return;
     this.id = null;
     if (this.mode === 'look') {
-      this.h.lookEnd();
       const a = this.samples[0], at = this.at(e);
       if (this.h.holdingTool() && Math.hypot(at.x - a.x, at.y - a.y) < 8 && e.timeStamp - a.t < 500) this.h.tap(at.x, at.y);
       return;
@@ -104,16 +118,15 @@ export class SwipeInput {
   private cancel = (e: PointerEvent): void => {
     if (e.pointerId !== this.id) return;
     this.id = null;
-    if (this.mode === 'look') this.h.lookEnd(); else if (this.struck) this.h.finish(); else this.h.cancel();
+    if (this.mode === 'look') return; if (this.struck) this.h.finish(); else this.h.cancel();
   };
-  private full() { return fullSwingPx(this.el.clientWidth, this.touch); }
 
   /** Checked on every sample, so the ball leaves while the hand is still moving. */
   private contact(): void {
     if (this.struck) return;
     const hand = this.h.hand(), hit = throughBall(this.samples, hand);
     if (!hit) return;
-    const stroke = [...this.samples.slice(0, -1), hit], swing = analyseSwipe(stroke, hand, this.full());
+    const stroke = [...this.samples.slice(0, -1), hit], swing = analyseSwipe(stroke, hand, this.full);
     // Easing the club back to the ball is a change of mind, not a shot: start again from here.
     if (!swing) { this.samples = [this.samples[0], this.samples[this.samples.length - 1]].map((p) => ({ ...p, t: hit.t })); return; }
     this.struck = true;
@@ -121,7 +134,7 @@ export class SwipeInput {
   }
 
   private emit(): void {
-    const s = handSign(this.h.hand()), n = this.samples.length - 1, a = this.samples[0], z = this.samples[n], full = this.full();
+    const s = handSign(this.h.hand()), n = this.samples.length - 1, a = this.samples[0], z = this.samples[n], full = this.full;
     const f = this.samples.map((p) => (a.x - p.x) * s), top = strokeTop(this.samples, f, full), at = -f[n] / full;
     const forward = !this.struck && f[n] - f[top] > full * 0.05;
     this.h.move({ x0: a.x, y0: a.y, x: z.x, y: z.y, full, back: Math.max(0, at), through: Math.max(0, -at), size: Math.max(0, -f[forward ? top : n] / full), forward, struck: this.struck, trace: this.samples });

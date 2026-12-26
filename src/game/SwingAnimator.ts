@@ -15,6 +15,8 @@ export class SwingAnimator {
   private lowest = 0;
   private mode: 'idle' | 'live' | 'back' | 'down' | 'through' | 'hold' | 'return' = 'idle';
   private t = 0;
+  /** Seconds the finish is held before the club comes back down. */
+  pose = 1.3;
   private from = 0;
   private live = 0;
   private hand = 0;
@@ -86,7 +88,7 @@ export class SwingAnimator {
         break;
       }
       case 'hold':
-        if (this.t > 1.3) { this.mode = 'return'; this.from = this.s; this.t = 0; }
+        if (this.t > this.pose) { this.mode = 'return'; this.from = this.s; this.t = 0; }
         break;
       case 'return': {
         const k = clamp(this.t / 0.8, 0, 1);

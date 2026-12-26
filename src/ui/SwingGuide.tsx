@@ -1,11 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Game } from '../game/Game';
 import { useStore } from '../store';
 
 /** Follows the drag: a level track, a full-backswing mark, and the size of the swing so far. Updated directly for zero lag. */
 export function SwingGuide({ game }: { game: Game }) {
-  const root = useRef<SVGSVGElement>(null), fill = useRef<SVGLineElement>(null), track = useRef<SVGLineElement>(null), dot = useRef<SVGCircleElement>(null), full = useRef<SVGGElement>(null), text = useRef<SVGTextElement>(null);
-  const watching = useStore((s) => s.watching), shots = useStore((s) => s.shots), phase = useStore((s) => s.phase), tool = useStore((s) => s.tool), practice = useStore((s) => s.practice), rehearsal = useStore((s) => s.rehearsal), hand = useStore((s) => s.profile.hand);
+  const root = useRef<SVGSVGElement>(null), fill = useRef<SVGLineElement>(null), track = useRef<SVGLineElement>(null), dot = useRef<SVGCircleElement>(null), full = useRef<SVGGElement>(null), mark = useRef<SVGLineElement>(null), text = useRef<SVGTextElement>(null);
+  const watching = useStore((s) => s.watching), shots = useStore((s) => s.shots), phase = useStore((s) => s.phase), tool = useStore((s) => s.tool), practice = useStore((s) => s.practice), rehearsal = useStore((s) => s.rehearsal), mode = useStore((s) => s.mode), aiming = useStore((s) => s.aiming), size = useStore((s) => s.plan?.size ?? 1), hand = useStore((s) => s.profile.hand);
+
+  const [touch] = useState(() => matchMedia('(pointer: coarse)').matches), [walked, setWalked] = useState(false);
+  useEffect(() => { if (mode === 'ball') setWalked(true); }, [mode]);
 
   useEffect(() => {
     const line = (el: SVGLineElement | null, x1: number, y1: number, x2: number, y2: number) => { el?.setAttribute('x1', `${x1}`); el?.setAttribute('y1', `${y1}`); el?.setAttribute('x2', `${x2}`); el?.setAttribute('y2', `${y2}`); };
@@ -14,20 +17,22 @@ export function SwingGuide({ game }: { game: Game }) {
       svg.dataset.on = g ? '1' : '0';
       if (!g) return;
       // The ball is where the drag began; the mark is a full backswing.
-      const dir = hand === 'right' ? 1 : -1, end = g.x0 + dir * g.full, p = Math.round(g.size * 100);
+      const dir = hand === 'right' ? 1 : -1, end = g.x0 + dir * g.full, p = Math.round(g.size * 100), shown = Math.min(p, 105);
       line(track.current, g.x0, g.y0, end, g.y0);
+      // The size of swing chosen while aiming.
+      const m = g.x0 + dir * g.full * size; line(mark.current, m, g.y0 - 11, m, g.y0 + 11); mark.current!.style.display = size < 0.97 ? '' : 'none';
       line(fill.current, g.x0, g.y0, g.x, g.y);
       dot.current?.setAttribute('cx', `${g.x}`); dot.current?.setAttribute('cy', `${g.y}`);
       full.current?.setAttribute('transform', `translate(${end} ${g.y0})`);
       svg.dataset.zone = g.struck ? 'hit' : p > 106 ? 'over' : g.forward ? 'in' : 'back';
       if (g.struck) return;
       const t = text.current!;
-      t.textContent = p < 4 ? '' : practice ? `${p}%  ·  about ${Math.round(game.estimate(g.size))} m` : `${p}%`;
+      t.textContent = p < 4 ? '' : practice ? `${shown}%  ·  about ${Math.round(game.estimate(g.size))} m` : `${shown}%`;
 // A fixed spot in the eye line, clear of the ball, the club and the hand.
       t.setAttribute('x', `${svg.clientWidth / 2}`); t.setAttribute('y', `${Math.max(100, svg.clientHeight * 0.24)}`);
     };
     return () => { game.onGesture = null; };
-  }, [game, hand, practice]);
+  }, [game, hand, practice, size]);
 
   return (
     <>
@@ -35,15 +40,21 @@ export function SwingGuide({ game }: { game: Game }) {
         <line ref={track} className="g-track" />
         <line ref={fill} className="g-fill" />
         <g ref={full}><line y1="-16" y2="16" className="g-mark" /><text y="-24" className="g-label">Full</text></g>
+        <line ref={mark} className="g-target" />
         <circle ref={dot} r="15" className="g-dot" />
         <text ref={text} className="g-power" />
       </svg>
-      {(practice ? !rehearsal : shots < 2) && !watching && tool === 'none' && phase === 'address' && (
+      {mode === 'walk' && !walked && !watching && tool === 'none' && (
+        <div className="hint walk">{touch
+          ? <p><b>Walk with the left thumb, look around with the right.</b> Put a ball down anywhere on the grass to start hitting.</p>
+          : <p><b>Walk with W A S D. Click the view to look around with the mouse.</b> Press E to put a ball down on the ring. Esc brings the pointer back.</p>}</div>
+      )}
+      {mode === 'ball' && !aiming && (practice ? !rehearsal : shots < 2) && !watching && tool === 'none' && phase === 'address' && (
         <div className={`hint ${hand}`}>
           <div className="hint-track"><i /></div>
           {practice
             ? <p><b>Practice swing.</b> Pull back {hand === 'right' ? 'right' : 'left'} and swipe through. Nothing is hit; you see the path and how far it would go.</p>
-            : <p><b>Pull back {hand === 'right' ? 'right' : 'left'} for power, then swipe {hand === 'right' ? 'left' : 'right'} through the ball.</b> It is hit as you pass through. Let go early to start again. Drag the view above to aim.</p>}
+            : <p><b>Pull back {hand === 'right' ? 'right' : 'left'} for power, then swipe {hand === 'right' ? 'left' : 'right'} through the ball.</b> It is hit as you pass through. Let go early to start again. {touch ? 'Hold the aim button' : 'Hold Space'} to look at the target and move it.</p>}
         </div>
       )}
     </>

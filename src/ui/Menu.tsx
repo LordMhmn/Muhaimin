@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { JoinMode, Profile } from '../../shared/protocol';
-import { SHIRTS, SKINS, outfit } from '../outfits';
+import type { Figure, JoinMode, Profile } from '../../shared/protocol';
+import { LOOKS, SKINS, outfit } from '../outfits';
 import type { Game } from '../game/Game';
 import { setState, useStore } from '../store';
 
@@ -10,11 +10,13 @@ const SOLO = import.meta.env.VITE_SOLO === '1';
 export function Menu({ game }: { game: Game }) {
   const saved = useStore((s) => s.profile), joining = useStore((s) => s.joining), error = useStore((s) => s.menuError);
   const invited = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 4);
-  const [p, setP] = useState<Profile>(saved);
+  const [p, set] = useState<Profile>(saved);
+  // The golfer standing on the tee tries everything on straight away.
+  const setP = (n: Profile) => { set(n); game.preview(n); };
   const [code, setCode] = useState(invited);
   const go = (mode: JoinMode | 'solo') => void game.play(mode, { ...p, name: p.name.trim() || 'Golfer' }, code);
   const start = () => { if (joining) return; if (SOLO) { go('solo'); return; } if (code.length === 4) go('code'); else if (!code) go('quick'); else setState({ menuError: 'Room codes have four characters.' }); };
-  const shirt = (c: string) => setP({ ...p, outfit: outfit(c, p.outfit.skin) });
+  const wear = (o: { figure?: Figure; shirt?: string; skin?: string }) => { const n = { ...p.outfit, ...o }; setP({ ...p, outfit: outfit(n.figure, n.shirt, n.skin) }); };
 
   return (
     <div className="menu">
@@ -25,20 +27,30 @@ export function Menu({ game }: { game: Game }) {
         </header>
 
         <label className="field"><span>Your name</span>
-          <input value={p.name} maxLength={16} placeholder="Golfer" autoComplete="nickname" onChange={(e) => setP({ ...p, name: e.target.value })} />
+          <input value={p.name} maxLength={16} placeholder="Golfer" autoComplete="nickname" onChange={(e) => set({ ...p, name: e.target.value })} />
         </label>
 
-        <div className="field"><span id="hand-l">You swing</span>
-          <div className="seg" role="radiogroup" aria-labelledby="hand-l">
-            {(['right', 'left'] as const).map((h) => (
-              <button type="button" key={h} role="radio" aria-checked={p.hand === h} onClick={() => setP({ ...p, hand: h })}>{h === 'right' ? 'Right-handed' : 'Left-handed'}</button>
+        <div className="pair">
+        <div className="field"><span id="fig-l">Golfer</span>
+          <div className="seg" role="radiogroup" aria-labelledby="fig-l">
+            {(['male', 'female'] as const).map((f) => (
+              <button type="button" key={f} role="radio" aria-checked={p.outfit.figure === f} onClick={() => wear({ figure: f })}>{f === 'male' ? 'Male' : 'Female'}</button>
             ))}
           </div>
         </div>
 
+        <div className="field"><span id="hand-l">Swings</span>
+          <div className="seg" role="radiogroup" aria-labelledby="hand-l">
+            {(['right', 'left'] as const).map((h) => (
+              <button type="button" key={h} role="radio" aria-checked={p.hand === h} aria-label={`${h === 'right' ? 'Right' : 'Left'}-handed`} onClick={() => setP({ ...p, hand: h })}>{h === 'right' ? 'Right' : 'Left'}</button>
+            ))}
+          </div>
+        </div>
+        </div>
+
         <div className="field two">
-          <Swatches label="Shirt" options={SHIRTS} value={p.outfit.shirt} onPick={shirt} />
-          <Swatches label="Skin" options={SKINS} value={p.outfit.skin} onPick={(c) => setP({ ...p, outfit: { ...p.outfit, skin: c } })} />
+          <Swatches label="Outfit" options={LOOKS[p.outfit.figure].map((l) => l.shirt)} names={LOOKS[p.outfit.figure].map((l) => l.name)} value={p.outfit.shirt} onPick={(shirt) => wear({ shirt })} />
+          <Swatches label="Skin" options={SKINS} value={p.outfit.skin} onPick={(skin) => wear({ skin })} />
         </div>
 
         {error && <p className="error" role="alert">{error}</p>}
@@ -59,11 +71,11 @@ export function Menu({ game }: { game: Game }) {
   );
 }
 
-function Swatches({ label, options, value, onPick }: { label: string; options: string[]; value: string; onPick: (c: string) => void }) {
+function Swatches({ label, options, names, value, onPick }: { label: string; options: string[]; names?: string[]; value: string; onPick: (c: string) => void }) {
   return (
     <div className="field"><span>{label}</span>
       <div className="swatches" role="radiogroup" aria-label={label}>
-        {options.map((c, i) => <button type="button" key={c} role="radio" aria-checked={value === c} aria-label={`${label} ${i + 1}`} style={{ background: c }} onClick={() => onPick(c)} />)}
+        {options.map((c, i) => <button type="button" key={c} role="radio" aria-checked={value === c} aria-label={names?.[i] ?? `${label} ${i + 1}`} title={names?.[i]} style={{ background: c }} onClick={() => onPick(c)} />)}
       </div>
     </div>
   );

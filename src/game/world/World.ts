@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { groundHeight, groundNormal, surfaceAt } from '../../../shared/range';
 import type { Quality } from '../quality';
 import { buildLieGrass, buildTerrain, type TreeShadow } from './Terrain';
 import { bakeSky, HAZE, SUN } from './Sky';
@@ -73,11 +74,19 @@ export class World {
     this.lie.instanceMatrix.needsUpdate = true;
   }
 
-  /** Centre the close-up grass and crisp shadows on the player's bay. */
+  /** Grow the close-up grass around a ball, lying along the slope there. */
   focus(x: number, y: number, z: number): void {
-    if (x !== this.lie.position.x) { this.lie.instanceMatrix.array.set(this.grown); this.lie.instanceMatrix.needsUpdate = true; }
-    this.lie.position.set(x, y, z);
-    this.sun.target.position.set(x, 0, z - 1);
+    const p = this.lie.position, n = groundNormal(x, z), on = surfaceAt(x, z);
+    if (x !== p.x || z !== p.z) { this.lie.instanceMatrix.array.set(this.grown); this.lie.instanceMatrix.needsUpdate = true; }
+    p.set(x, y, z); this.lie.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(n.x, n.y, n.z));
+    this.lie.visible = on !== 'sand' && on !== 'beach' && on !== 'water';
+    this.light(x, z);
+  }
+  /** Keep the crisp shadows around the player. Moves in steps so their edges do not crawl. */
+  light(x: number, z: number): void {
+    const t = this.sun.target.position, y = groundHeight(x, z);
+    if (Math.hypot(t.x - x, t.z + 1 - z) < 1.5 && Math.abs(t.y - y) < 1) return;
+    t.set(x, y, z - 1);
     this.sun.position.copy(this.sun.target.position).addScaledVector(SUN, 32);
     this.sun.target.updateMatrixWorld();
   }

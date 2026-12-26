@@ -1,13 +1,19 @@
-import type { Outfit } from '../shared/protocol';
+import type { Figure, Outfit } from '../shared/protocol';
 
-export const SHIRTS = ['#e4573d', '#f4f1e6', '#2f6fb5', '#1f7a63', '#f0a93b', '#33343c'];
-export const SKINS = ['#f0c9a6', '#d9a57c', '#c68e64', '#9a6743', '#6b4429'];
-/** Trousers and cap that suit each shirt. */
-const MATCH: Record<string, [string, string]> = {
-  '#e4573d': ['#efe7d6', '#fbf8f0'], '#f4f1e6': ['#2c3a4a', '#1f7a63'], '#2f6fb5': ['#efe7d6', '#fbf8f0'],
-  '#1f7a63': ['#d8c7a3', '#fbf8f0'], '#f0a93b': ['#2c3a4a', '#fbf8f0'], '#33343c': ['#8d9196', '#e4573d'],
+export interface Look { name: string; shirt: string; /** Trousers for him, skirt for her. */ bottom: string }
+const BURGUNDY = '#6a1634', NAVY = '#1b2850', BLACK = '#17171a', CREAM = '#ece4d6', GREY = '#8b8d91', WHITE = '#f6f5f1';
+/** The outfits on the character sheet. */
+export const LOOKS: Record<Figure, Look[]> = {
+  male: [{ name: 'Burgundy', shirt: BURGUNDY, bottom: WHITE }, { name: 'Navy', shirt: NAVY, bottom: WHITE }, { name: 'Black', shirt: BLACK, bottom: WHITE }, { name: 'Cream', shirt: CREAM, bottom: WHITE }, { name: 'Grey', shirt: GREY, bottom: WHITE }],
+  female: [{ name: 'Burgundy', shirt: BURGUNDY, bottom: BLACK }, { name: 'Navy', shirt: NAVY, bottom: WHITE }, { name: 'Cream', shirt: CREAM, bottom: BLACK }, { name: 'Black', shirt: BLACK, bottom: WHITE }, { name: 'Grey', shirt: GREY, bottom: BLACK }],
 };
-export const outfit = (shirt: string, skin: string): Outfit => ({ shirt, skin, trousers: MATCH[shirt][0], cap: MATCH[shirt][1] });
+export const SKINS = ['#f0c9a6', '#d9a57c', '#bf8258', '#94603d', '#64402a'];
+const HAIR = '#2a1b16', CAP = '#747a84';
+
+export const outfit = (figure: Figure, shirt: string, skin: string): Outfit => {
+  const look = LOOKS[figure].find((l) => l.shirt === shirt) ?? LOOKS[figure][0];
+  return { figure, shirt: look.shirt, trousers: look.bottom, cap: figure === 'male' ? CAP : WHITE, skin: SKINS.includes(skin) ? skin : SKINS[2], hair: HAIR };
+};
 const any = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 /** First-time visitors arrive in different colours, so a new group is easy to tell apart. */
-export const randomOutfit = () => outfit(any(SHIRTS), any(SKINS));
+export const randomOutfit = () => { const f = any<Figure>(['male', 'female']); return outfit(f, any(LOOKS[f]).shirt, any(SKINS)); };

@@ -7,7 +7,7 @@ import type { Vec3 } from '../../shared/math';
 const MAX_POINTS = 420;
 
 /** Camera-facing light trail, widened in screen space so it stays visible at any distance. */
-class Tracer {
+export class Tracer {
   readonly mesh: THREE.Mesh;
   private pos = new Float32Array(MAX_POINTS * 6);
   private dir = new Float32Array(MAX_POINTS * 6);
@@ -54,6 +54,7 @@ class Tracer {
     this.geo.attributes.position.needsUpdate = true; this.geo.attributes.dir.needsUpdate = true;
     this.geo.setDrawRange(0, Math.max(0, (this.n - 1) * 6));
   }
+  clear(): void { this.n = 0; this.last.set(1e9, 0, 0); this.geo.setDrawRange(0, 0); }
   dispose() { this.geo.dispose(); (this.mesh.material as THREE.Material).dispose(); }
 }
 

@@ -50,6 +50,15 @@ describe('gesture reading', () => {
     for (let i = 1; i <= 10; i++) eased.push({ x: 749 - i * 14.9, y: 500, t: 1200 + i * 18 });
     expect(analyseSwipe(eased, 'right', 200)!.length).toBeCloseTo(0.75, 1);
   });
+  it('waiting perfectly still at the top, when no pointer events arrive, costs nothing', () => {
+    const stroke = (back: number, pause: number) => {
+      const s: Sample[] = [{ x: 600, y: 500, t: 0 }];
+      for (let i = 1; i <= 30; i++) s.push({ x: 600 + (back * i) / 30, y: 500, t: i * 20 });
+      for (let i = 1; i <= 13; i++) s.push({ x: 600 + back - (back * i) / 13, y: 500, t: 600 + pause + i * 16 });
+      const g = evaluateSwing(analyseSwipe(s, 'right', 200)!, '7I', 'right', 0); return [Math.round(g.power * 100), g.tempo];
+    };
+    for (const back of [200, 150, 100]) for (const pause of [50, 120, 200, 300, 500, 800, 1500, 4000]) expect(stroke(back, pause)).toEqual([back / 2, 'Smooth']);
+  });
   it('creeping back to the ball is a change of mind, not a shot', () => expect(analyseSwipe(swipe({ back: 200, fwd: 200, fwdMs: 6000 }), 'right', 200)).toBeNull());
   it('rejects forged input', () => {
     for (const bad of [null, 5, {}, { length: 1 }, { length: NaN, speed: 1, path: 0, bend: 0, back: 0, rhythm: 0 }, { length: 1, speed: -4, path: 0, bend: 0, back: 0, rhythm: 0 }]) expect(sanitiseSwing(bad)).toBeNull();

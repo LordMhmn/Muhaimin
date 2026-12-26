@@ -85,7 +85,7 @@ export function analyseSwipe(samples: Sample[], hand: Hand, fullSwingPx: number)
   let a = top, b = peak;
   while (a < peak - 1 && f[a + 1] - f[top] < px * 0.03) a++;
   while (b > a + 1 && f[b - 1] - f[top] > px * 0.97) b--;
-  const ms = Math.max(samples[b].t - samples[a].t, 16);
+  const ms = Math.max(samples[b].t - moved(samples, f, a, b), 16);
   const travelled = Math.max(f[b] - f[a], px * 0.5);
 
   const angle = (i: number, j: number) => {
@@ -104,6 +104,17 @@ export function analyseSwipe(samples: Sample[], hand: Hand, fullSwingPx: number)
     back: backPx / fullSwingPx,
     rhythm: backPx > 8 ? backswingMs(samples, f, top) / ms : 0,
   };
+}
+
+/**
+ * When the stroke after sample `a` really began. A mouse held perfectly still sends nothing, so the gap before the next
+ * sample is mostly waiting. Only the time that first piece of travel needed, at the speed that follows, is swinging.
+ */
+function moved(samples: Sample[], f: number[], a: number, b: number): number {
+  const gap = samples[a + 1].t - samples[a].t;
+  if (a + 2 > b || gap < 24) return samples[a].t;
+  const next = (f[b] - f[a + 1]) / Math.max(1, samples[b].t - samples[a + 1].t);
+  return samples[a + 1].t - Math.min(gap, Math.max(16, (f[a + 1] - f[a]) / Math.max(next, 1e-3)));
 }
 
 /** Time spent moving back, without any wait before starting or at the top. */
@@ -184,9 +195,17 @@ export function evaluateSwing(input: SwingInput, clubId: ClubId, hand: Hand, aim
   };
 }
 
-export function ballOrigin(bay: number, clubId: ClubId): Vec3 {
-  const p = bayPosition(bay);
-  return { x: p.x, y: groundHeight(p.x, p.z) + BALL_RADIUS + getClub(clubId).tee, z: p.z };
+/** Centre of a ball put down at (x, z), on a peg if the club uses one. */
+export function ballAt(x: number, z: number, clubId: ClubId): Vec3 {
+  return { x, y: groundHeight(x, z) + BALL_RADIUS + getClub(clubId).tee, z };
+}
+export function ballOrigin(bay: number, clubId: ClubId): Vec3 { const p = bayPosition(bay); return ballAt(p.x, p.z, clubId); }
+
+/** A club's loft is relative to the ground it swings along, so an uphill lie launches higher and a downhill one lower. */
+export function fromLie(launch: Launch, x: number, z: number, aimDeg: number): Launch {
+  const a = (aimDeg * Math.PI) / 180, dx = Math.sin(a) * 0.4, dz = -Math.cos(a) * 0.4;
+  const slope = (Math.atan2(groundHeight(x + dx, z + dz) - groundHeight(x - dx, z - dz), 0.8) * 180) / Math.PI;
+  return Math.abs(slope) < 0.01 ? launch : { ...launch, launchDeg: launch.launchDeg + slope };
 }
 
 const PURE: SwingInput = { length: 1, speed: 4.6, path: 0, bend: 0, back: 0.5, rhythm: 3 };

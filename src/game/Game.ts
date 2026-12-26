@@ -2,13 +2,15 @@ import * as THREE from 'three';
 import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
 import { DEG, clamp } from '../../shared/math';
 import { finishResult, simulateShot, type Launch, type ShotResult } from '../../shared/physics';
-import { MAX_AIM, MIN_SHOT_GAP_MS, type JoinMode, type PlayerState, type Profile, type ServerMessage, type ShotEvent } from '../../shared/protocol';
-import { SEA_LEVEL, TARGETS, bayPosition, groundHeight } from '../../shared/range';
+import { MIN_SHOT_GAP_MS, wrapAim, type JoinMode, type PlayerState, type Profile, type ServerMessage, type ShotEvent, type Spot } from '../../shared/protocol';
+import { SEA_LEVEL, TARGETS, bayPosition, groundHeight, groundNormal, surfaceAt } from '../../shared/range';
 import { range as laser, type Reading } from '../../shared/yardage';
-import { ballOrigin, evaluateSwing, handSign, pureSwing, type Sample, type SwingGrade, type SwingInput } from '../../shared/swing';
+import { canStand, floorAt, onGrid, placeProblem, standing, walk, RUN_SPEED } from '../../shared/walk';
+import { ballAt, evaluateSwing, fromLie, handSign, pureSwing, type Sample, type SwingGrade, type SwingInput } from '../../shared/swing';
 import { NetClient } from '../net/client';
 import { getState, isTurned, persist, setState, toast, type Settings, type ShotCard } from '../store';
-import { Avatar } from './Avatar';
+import { AimGuide, PlaceMarker } from './AimGuide';
+import { Avatar, strideLength, type Gait } from './Avatar';
 import { Flight, LandedBalls, makeBall } from './BallView';
 import { CameraRig } from './CameraRig';
 import { Divots, divotSize } from './Divots';
@@ -21,10 +23,13 @@ import type { BookData, OwnDistance } from './bookPages';
 import { AdaptiveResolution, QUALITY, detectQuality, learnLighter, type Quality } from './quality';
 import { World } from './world/World';
 
-interface Remote { state: PlayerState; avatar: Avatar; ball: THREE.Mesh; tee: THREE.Mesh; shadow: THREE.Mesh; last: string | null; idleBallAt: number }
+interface Remote { state: PlayerState; avatar: Avatar; ball: THREE.Mesh; tee: THREE.Mesh; shadow: THREE.Mesh; last: string | null; idleBallAt: number; /** Where they are drawn, easing toward where the server says. */ at: { x: number; z: number; lift: number; yaw: number }; gait: Gait }
 interface MyShot { n: number; card: ShotCard; flight: Flight | null; launch: Launch; aim: number; official: ShotResult | null; settledAt: number | null; hitAt: number; origin: { x: number; y: number; z: number } }
 
 const RESULT_HOLD = 2.1;
+/** Mouse turn per pixel, in radians. */
+const TURN = 0.0022;
+const spinTo = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 /** Eyes stay on the turf for a heartbeat after contact. */
 const EYES_DOWN = 0.16;
 const STEP_BACK = 0.5;
@@ -80,12 +85,21 @@ export class Game {
   private poseSent = 0; private poseValue = 0;
   private aimTimer = 0;
   private menuAngle = 0;
+  // On foot
+  private me = standing(0, 1.2); private bodyYaw = 0; private gait: Gait = { speed: 0, stride: 0, lift: 0 };
+  private held = new Set<string>(); private jump = false; private holdAim = false;
+  /** On-screen stick, -1..1 each way. */
+  private stick = { x: 0, y: 0 };
+  private spot: Spot = { x: 0, z: 0 };
+  private wanted: Spot = { x: 0, z: 0 };
+  private marker!: PlaceMarker; private guide!: AimGuide;
+  private size = 1; private planKey = '';
+  private moveSent = 0; private moveKey = '';
   private lastLive = -1;
   private disposed = false;
   private sized = new ResizeObserver(() => { if (!this.disposed) this.resize(); });
   private wantsNext = false;
   private forward = false;
-  private riseAt = Infinity;
   private estimates = new Map<string, number>();
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -106,13 +120,24 @@ export class Game {
       canSwing: () => this.canSwing(),
       skip: () => this.nextBall(),
       move: (g) => this.onDrag(g),
+      mode: () => {
+        const st = getState();
+        if (st.screen !== 'playing' || this.rig.mode === 'intro' || st.aiming) return 'none';
+        return st.tool !== 'none' || st.mode === 'walk' ? 'look' : 'swing';
+      },
+      free: (dx, dy) => {
+        const st = getState();
+        if (st.aiming && !this.holdAim) { this.aimBy(dx, dy); return true; }
+        if (!document.pointerLockElement || st.tool === 'book') return false;
+        this.turn(dx * TURN, dy * TURN); return true;
+      },
+      grab: () => { if (getState().mode === 'walk' && getState().tool === 'none') this.capture(true); },
       cancel: () => { this.view.anim.lower(); this.rig.press(false); this.sendPose(0); this.onGesture?.(null); },
       strike: (sw, trace) => { if (getState().practice) this.rehearse(sw, trace); else this.takeShot(sw); },
-      finish: () => { this.rig.press(false, getState().practice); this.onGesture?.(null); },
+      finish: () => { this.rig.press(false); this.onGesture?.(null); },
       holdingTool: () => getState().tool !== 'none',
       tap: (x) => this.toolTap(x),
-      look: (dx, dy) => { if (getState().screen === 'playing' && this.rig.mode !== 'intro') this.setAim(this.rig.look(dx, dy, MAX_AIM)); if (getState().watching) setState({ watching: null }); },
-      lookEnd: () => this.rig.lookEnd(),
+      look: (dx, dy, touch) => { const k = touch ? 0.0055 : 0.0036; this.turn(dx * k, dy * k); },
     });
     this.net.onStatus = (net) => {
       setState({ net });
@@ -121,7 +146,7 @@ export class Game {
     };
     this.net.onMessage = (m) => this.onServer(m);
     this.sized.observe(canvas);
-    addEventListener('keydown', this.onKey);
+    addEventListener('keydown', this.onKey); addEventListener('keyup', this.onKeyUp); addEventListener('blur', this.letGo);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setState({ fatal: 'The graphics device was reset. Reload the page to keep playing.' }); });
   }
 
@@ -132,12 +157,12 @@ export class Game {
     const { scene } = this.world;
     this.effects = new Effects(scene); this.divots = new Divots(scene);
     this.book = new YardageBook(Math.min(8, this.renderer.capabilities.getMaxAnisotropy())); scene.add(this.book);
-    this.landed = new LandedBalls(scene);
+    this.landed = new LandedBalls(scene); this.guide = new AimGuide(scene); this.marker = new PlaceMarker(scene);
     this.tee = teePeg(); this.contact = contactShadow();
     scene.add(this.view, this.ball, this.tee, this.contact);
     this.dress(getState().profile);
     this.applySettings(getState().settings);
-    this.placeAtBay(this.bay);
+    this.startAt(this.bay);
     this.setClub(getState().club);
     this.resize(); this.rig.snap();
     this.renderer.compile(scene, this.cam);
@@ -148,7 +173,7 @@ export class Game {
   dispose(): void {
     this.disposed = true;
     this.renderer.setAnimationLoop(null); this.input.dispose(); this.net.leave();
-    this.sized.disconnect(); removeEventListener('keydown', this.onKey);
+    this.sized.disconnect(); removeEventListener('keydown', this.onKey); removeEventListener('keyup', this.onKeyUp); removeEventListener('blur', this.letGo);
     this.renderer.dispose();
   }
 
@@ -164,24 +189,25 @@ export class Game {
     } catch (e) { setState({ joining: false, menuError: (e as Error).message }); return; }
     if (this.disposed) return;
     this.resize();
-    setState({ joining: false, screen: 'playing', phase: 'address', current: null, history: [] });
+    setState({ joining: false, screen: 'playing', phase: 'address', mode: 'walk', aiming: false, current: null, history: [] });
+    this.startAt(this.bay);
     this.refreshRoster();
     if (isTurned()) toast('Turn your phone sideways to play');
-    this.rig.intro();
+    this.showOff(false); this.rig.intro();
   }
   leave(): void {
     if (getState().room) history.replaceState(null, '', location.pathname);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     this.net.leave(); this.clearRemotes(); this.mine = null;
-    setState({ screen: 'menu', room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none', practice: false, rehearsal: null });
-    this.rig.stepBack = 0; this.book.show(false); this.rig.address(); this.setAim(0); this.ball.visible = true;
+    setState({ screen: 'menu', room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none', practice: false, rehearsal: null, mode: 'walk', aiming: false });
+    this.capture(false); this.letGo(); this.rig.stepBack = 0; this.book.show(false); this.setAim(0); this.startAt(this.bay); this.showOff(true);
     this.onLive?.(null);
   }
 
   // ------------------------------------------------------------ player options
   setClub(id: ClubId): void {
     if (getState().phase === 'swinging') return;
-    if (getState().phase !== 'address') this.nextBall();
+    if (getState().phase !== 'address') this.nextBall(true);
     setState({ club: id, rehearsal: null });
     this.view.setClub(id); this.body?.setClub(id);
     this.placeBall();
@@ -192,7 +218,7 @@ export class Game {
     this.setClub(CLUBS[(i + step + CLUBS.length) % CLUBS.length].id);
   }
   setAim(deg: number): void {
-    const aim = clamp(Math.round(deg * 10) / 10, -MAX_AIM, MAX_AIM);
+    const aim = wrapAim(Math.round(deg * 10) / 10);
     this.rig.aim = aim;
     if (aim === getState().aim) return;
     setState({ aim });
@@ -203,7 +229,7 @@ export class Game {
     persist('palmera.settings', s);
     setState({ settings: s });
     this.audio.setMuted(!s.sound);
-    this.rig.zoom = s.ballCam; this.rig.headDown = s.headDown; this.rig.height = s.height; this.rig.stand = s.stand;
+    this.rig.zoom = s.ballCam; this.rig.third = s.third; this.rig.height = s.height;
     this.view.setEye(this.rig.layout(this.cam.aspect));
   }
   setHand(hand: 'left' | 'right'): void {
@@ -222,53 +248,60 @@ export class Game {
     this.rig.watch(r.avatar.focusPoint(new THREE.Vector3()));
     setState({ watching: id });
   }
-  private stopWatching(): void { if (getState().watching) setState({ watching: null }); if (this.rig.mode === 'watch') this.rig.address(); }
+  private stopWatching(): void { if (getState().watching) setState({ watching: null }); if (this.rig.mode === 'watch') this.rig.rest(); }
 
   // ------------------------------------------------------------ yardage book and rangefinder
   /** Dress the first-person arms and the body that casts the player's own shadow. */
   private dress(p: Profile): void {
     this.view.setProfile(p); this.book.setProfile(p);
     if (this.body) { this.world.scene.remove(this.body); this.body.dispose(); }
-    this.body = new Avatar({ id: 'me', name: p.name || 'Golfer', hand: p.hand, outfit: p.outfit, bay: this.bay, club: getState().club, aim: getState().aim, shots: 0, best: 0, connected: true }, true, true);
-    this.body.position.copy(this.view.position);
-    this.body.visible = false;
+    this.body = new Avatar({ id: 'me', name: p.name || 'Golfer', hand: p.hand, outfit: p.outfit, bay: this.bay, club: getState().club, aim: getState().aim, shots: 0, best: 0, connected: true, x: 0, z: 0, yaw: 0, lift: 0, ball: null }, true, true);
+    this.body.visible = false; this.showOff(getState().screen !== 'playing');
     this.world.scene.add(this.body);
   }
-  private get bookData(): BookData { return { bay: this.bay, own: this.own }; }
+  private get bookData(): BookData { const atBall = getState().mode === 'ball'; return { from: atBall ? this.spot : { x: this.me.x, z: this.me.z }, atBall, own: this.own }; }
   setTool(tool: 'none' | 'book' | 'scope'): void {
     const s = getState();
     if (s.screen !== 'playing' || this.rig.mode === 'intro' || s.phase === 'swinging' || (s.phase === 'address' && this.rig.pressing)) return;
     if (tool === s.tool) tool = 'none';
     if (tool === s.tool) return;
-    if (tool !== 'none') { this.setPractice(false); this.stopWatching(); if (s.phase !== 'address') { this.nextBall(); if (getState().phase !== 'address') return; } }
-    setState({ tool });
+    if (tool !== 'none') { this.setPractice(false); this.stopWatching(); if (s.phase !== 'address') { this.nextBall(); if (getState().phase !== 'address') return; } this.letGo(); }
+    if (tool === 'book') this.capture(false);
+    if (s.tool === 'scope') this.lowerScope();
+    setState({ tool, aiming: false });
     this.book.show(tool === 'book', this.bookData);
     this.resize();
     if (tool !== 'none') this.audio.page();
     if (tool === 'scope') {
       // Raise it at the height of whichever flag is closest to where the player is already looking.
-      const from = this.cam.position, a = s.aim * DEG;
+      const from = this.rig.standing(new THREE.Vector3()), a = s.mode === 'walk' ? this.rig.walkYaw : s.aim * DEG;
       let pitch = -0.05, off = Infinity;
       for (const t of TARGETS) {
-        const dx = t.x - from.x, dz = -t.d - from.z, gap = Math.abs(Math.atan2(dx, -dz) - a);
+        const dx = t.x - from.x, dz = -t.d - from.z, turn = Math.atan2(dx, -dz) - a, gap = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
         if (gap < off && t.distance >= 50) { off = gap; pitch = Math.atan2(groundHeight(t.x, -t.d) + 1.4 - from.y, Math.hypot(dx, dz)); }
       }
       this.laserKey = ''; this.laserShown = null; this.onRange?.(null);
-      this.rig.scope(pitch);
-    } else if (this.rig.mode === 'scope') this.rig.address();
+      this.rig.scope(a, pitch);
+    }
+  }
+  /** Put the rangefinder away, still facing whatever it was pointed at. */
+  private lowerScope(): void {
+    const t = this.laserShown?.startsWith('flag') ? TARGETS.find((f) => this.laserKey === `flag${f.distance}`) : undefined;
+    const bearing = (x: number, z: number) => (t ? Math.atan2(t.x - x, t.d + z) : this.rig.scopeYaw);
+    if (getState().mode === 'ball') this.setAim(bearing(this.spot.x, this.spot.z) / DEG); else { this.rig.walkYaw = bearing(this.me.x, this.me.z); this.rig.walkPitch = -0.1; }
+    this.rig.rest();
   }
   /** Tap the book to turn the page, or the rangefinder to jump to the next flag. */
   private toolTap(x: number): void {
     if (getState().tool === 'book') { this.turnPage(x < this.canvas.clientWidth * 0.4 ? -1 : 1); return; }
     const from = this.cam.position, look = (t: (typeof TARGETS)[number]) => Math.atan2(t.x - from.x, t.d + from.z);
     const i = this.laserKey.startsWith('flag') ? TARGETS.findIndex((t) => `flag${t.distance}` === this.laserKey) : -1, t = TARGETS[(i + 1) % TARGETS.length];
-    this.setAim(look(t) / DEG);
-    this.rig.scope(Math.atan2(groundHeight(t.x, -t.d) + 1.5 - from.y, Math.hypot(t.x - from.x, t.d + from.z)));
+    this.rig.scope(look(t), Math.atan2(groundHeight(t.x, -t.d) + 1.5 - from.y, Math.hypot(t.x - from.x, t.d + from.z)));
   }
   turnPage(step: number): void { if (getState().tool === 'book') { this.book.flip(step, this.bookData); this.audio.page(); } }
 
   private updateScope(dt: number): void {
-    const dir = this.cam.getWorldDirection(new THREE.Vector3()), b = this.view.position;
+    const dir = this.cam.getWorldDirection(new THREE.Vector3()), b = getState().mode === 'ball' ? this.ball.position : new THREE.Vector3(this.me.x, floorAt(this.me.x, this.me.z), this.me.z);
     const r = laser(this.cam.position, dir, b), key = r.kind === 'flag' ? `flag${r.target.distance}` : r.kind;
     // A real unit needs a moment to settle on something new.
     if (key !== this.laserKey) { this.laserKey = key; this.laserHeld = 0; }
@@ -292,32 +325,37 @@ export class Game {
   // ------------------------------------------------------------ swinging
   private canSwing(): boolean {
     const s = getState();
-    return s.screen === 'playing' && s.tool === 'none' && s.phase === 'address' && this.rig.mode !== 'intro' && performance.now() - this.lastShotAt > MIN_SHOT_GAP_MS + 150;
+    return s.screen === 'playing' && s.tool === 'none' && s.mode === 'ball' && !s.aiming && s.phase === 'address' && this.rig.mode !== 'intro' && performance.now() - this.lastShotAt > MIN_SHOT_GAP_MS + 150;
   }
   /** Step away from the ball to rehearse, or back in to hit. */
   setPractice(on: boolean): void {
     const s = getState();
-    if (s.screen !== 'playing' || this.rig.mode === 'intro' || this.rig.pressing) return;
+    if (s.screen !== 'playing' || s.mode !== 'ball' || this.rig.mode === 'intro' || this.rig.pressing) return;
     if (on && s.phase !== 'address') { this.nextBall(); if (getState().phase !== 'address') return; }
     if (on) { if (s.tool !== 'none') this.setTool('none'); this.stopWatching(); }
-    this.view.anim.lower(); this.view.anim.ready(); this.riseAt = Infinity; this.rig.address();
+    this.view.anim.lower(); this.view.anim.ready(); this.rig.address();
     this.rig.stepBack = on ? STEP_BACK : 0;
     setState({ practice: on, rehearsal: null });
   }
   /** Expected distance of a clean swing of this size, for distance control. */
   estimate(size: number): number {
-    const { club } = getState(), k = Math.round(clamp(size, 0.05, 1.05) * 50) / 50, key = `${club}${k}`;
+    const { club, aim } = getState(), k = Math.round(clamp(size, 0.05, 1.05) * 50) / 50, key = `${club}${k}|${aim}|${this.spot.x}|${this.spot.z}`;
     let m = this.estimates.get(key);
     if (m === undefined) {
-      const grade = evaluateSwing({ ...pureSwing(), length: k, speed: 2.2 + 2.4 * Math.min(1, k) }, club, 'right', 0);
-      this.estimates.set(key, m = simulateShot(grade.launch, ballOrigin(this.bay, club), 0).total);
+      if (this.estimates.size > 400) this.estimates.clear();
+      this.estimates.set(key, m = simulateShot(this.clean(k), this.origin, aim).total);
     }
     return m;
   }
+  /** The launch of a clean swing of this size from where the ball lies. */
+  private clean(size: number): Launch {
+    const { club, aim } = getState();
+    return fromLie(evaluateSwing({ ...pureSwing(), length: size, speed: 2.2 + 2.4 * Math.min(1, size) }, club, 'right', aim).launch, this.spot.x, this.spot.z, aim);
+  }
+  private get origin() { return ballAt(this.spot.x, this.spot.z, getState().club); }
   private rehearse(swing: SwingInput, trace: Sample[]): void {
-    const { club, aim, profile } = getState(), g = evaluateSwing(swing, club, profile.hand, aim), r = simulateShot(g.launch, ballOrigin(this.bay, club), aim);
-    this.audio.brush(g.power); this.view.anim.strike(g.power, ARC[getClub(club).kind]); this.sendPose(0);
-    this.riseAt = this.clock + 1.1;
+    const { club, aim, profile } = getState(), g = evaluateSwing(swing, club, profile.hand, aim), r = simulateShot(fromLie(g.launch, this.spot.x, this.spot.z, aim), this.origin, aim);
+    this.audio.brush(g.power); this.view.anim.pose = 1.3; this.view.anim.strike(g.power, ARC[getClub(club).kind]); this.sendPose(0);
     const o = trace[0], full = Math.max(1, Math.max(...trace.map((p) => Math.abs(p.x - o.x))) / Math.max(swing.length, 0.01)), step = Math.max(1, Math.floor(trace.length / 60));
     setState({ rehearsal: {
       id: ++this.counter, club, power: g.power, metres: r.total, offline: r.offline, path: swing.path, bend: swing.bend, tempo: g.tempo, grade: g.label,
@@ -331,7 +369,6 @@ export class Game {
     const arc = ARC[getClub(getState().club).kind];
     if (g.struck) this.view.anim.through(g.through / 0.9);
     else {
-      this.riseAt = Infinity;
       if (g.back > 0.05 && getState().rehearsal) setState({ rehearsal: null });
       // The clubhead is wherever the hand is, all the way back and all the way down.
       const s = -clamp(g.back, 0, 1) * arc;
@@ -355,12 +392,14 @@ export class Game {
     const n = ++this.counter;
     this.lastShotAt = performance.now(); this.poseValue = 0;
     const grade = evaluateSwing(swing, club, profile.hand, aim);
+    grade.launch = fromLie(grade.launch, this.spot.x, this.spot.z, aim);
+    this.sendMove(true); // the server must know about the ball before the shot
     const online = this.net.send({ t: 'shot', n, club, aim, swing });
     const card = this.card(n, club, grade);
-    const shot: MyShot = this.mine = { n, card, flight: null, launch: grade.launch, aim, official: null, settledAt: null, hitAt: this.clock, origin: ballOrigin(this.bay, club) };
+    const shot: MyShot = this.mine = { n, card, flight: null, launch: grade.launch, aim, official: null, settledAt: null, hitAt: this.clock, origin: this.origin };
     setState({ watching: null });
     if (!online) setState((s) => ({ shots: s.shots + 1 }));
-    this.rig.holdDown();
+    this.view.anim.pose = 60; // hold the finish until the next ball
     this.view.anim.strike(grade.power, ARC[getClub(club).kind]);
     this.impact(shot, grade);
   }
@@ -417,13 +456,13 @@ export class Game {
   }
 
   /** Bring a fresh ball. The previous one keeps flying and still gets measured. */
-  nextBall(): void {
+  nextBall(now = false): void {
     const { phase } = getState();
     if (phase === 'address') return;
-    if (phase === 'swinging' || performance.now() - this.lastShotAt < 900) { this.wantsNext = true; return; }
+    if (!now && (phase === 'swinging' || performance.now() - this.lastShotAt < 900)) { this.wantsNext = true; return; }
     this.wantsNext = false; this.mine = null;
     this.view.anim.ready();
-    this.rig.address();
+    this.rig.address(); this.planKey = '';
     this.placeBall();
     this.onLive?.(null);
     setState({ phase: 'address' });
@@ -436,7 +475,8 @@ export class Game {
         this.meId = m.you;
         this.clearRemotes();
         const me = m.players.find((p) => p.id === m.you)!;
-        this.placeAtBay(me.bay);
+        this.bay = me.bay; this.moveKey = '';
+        if (getState().screen === 'playing') this.sendMove(true); else this.startAt(me.bay);
         for (const p of m.players) if (p.id !== m.you) this.addRemote(p);
         setState((s) => ({ room: m.room, isPublic: m.isPublic, shots: Math.max(s.screen === 'playing' ? s.shots : 0, me.shots), best: Math.max(s.screen === 'playing' ? s.best : 0, me.best) }));
         history.replaceState(null, '', `${location.pathname}?room=${m.room}`);
@@ -452,11 +492,22 @@ export class Game {
         const r = this.remotes.get(m.id); if (!r) break;
         const { t: _t, id: _id, ...change } = m; Object.assign(r.state, change);
         if (m.club) { r.avatar.setClub(m.club); this.placeRemoteBall(r); }
-        if (m.aim !== undefined) r.avatar.setAim(m.aim);
+        if (m.aim !== undefined && r.state.ball) r.avatar.setAim(m.aim);
         if (m.hand) r.avatar.setHand(m.hand);
         if (m.connected !== undefined) r.avatar.setConnected(m.connected);
         break;
       }
+      case 'move': {
+        const r = this.remotes.get(m.id); if (!r) return;
+        const { t: _t, id: _id, ...at } = m, had = r.state.ball; Object.assign(r.state, at);
+        if (had?.x !== at.ball?.x || had?.z !== at.ball?.z) this.placeRemoteBall(r);
+        return;
+      }
+      case 'placed':
+        // The server disagrees about where we are, or where the ball can go. It decides.
+        if (getState().mode === 'ball' && !m.ball) { this.stepAway(); toast(m.reason === 'too-far' || m.reason === 'blocked' ? 'Put the ball down again' : m.reason); }
+        this.me = standing(m.x, m.z); this.moveKey = '';
+        return;
       case 'pose': this.remotes.get(m.id)?.avatar.anim.follow(m.s); return;
       case 'shot': if (m.shot.playerId === this.meId) this.confirm(m.shot); else this.remoteShot(m.shot); break;
       case 'rejected':
@@ -483,8 +534,8 @@ export class Game {
   private remoteShot(s: ShotEvent): void {
     const r = this.remotes.get(s.playerId); if (!r) return;
     r.state.shots = s.shots; r.state.best = s.best; r.state.club = s.club; r.state.aim = s.aim;
-    r.avatar.setClub(s.club); r.avatar.setAim(s.aim); r.avatar.setHand(s.hand);
-    const origin = ballOrigin(s.bay, s.club);
+    r.avatar.setClub(s.club); r.avatar.setHand(s.hand); r.state.ball ??= s.from; this.poseRemote(r, 1);
+    const origin = ballAt(s.from.x, s.from.z, s.club);
     const go = (skip: number) => {
       const f = this.launch(s.grade.launch, origin, r.state.outfit.shirt, 2.4);
       if (skip > 0) f.fastForward(skip);
@@ -506,14 +557,27 @@ export class Game {
 
   private addRemote(p: PlayerState): void {
     this.removeRemote(p.id);
-    const avatar = new Avatar(p, this.quality.avatarShadows), b = bayPosition(p.bay);
-    avatar.position.set(b.x, groundHeight(b.x, b.z), b.z);
-    const r: Remote = { state: { ...p }, avatar, ball: makeBall(), tee: teePeg(), shadow: contactShadow(), last: null, idleBallAt: 0 };
+    const avatar = new Avatar(p, this.quality.avatarShadows);
+    const r: Remote = { state: { ...p }, avatar, ball: makeBall(), tee: teePeg(), shadow: contactShadow(), last: null, idleBallAt: 0, at: { x: p.x, z: p.z, lift: 0, yaw: p.yaw * DEG }, gait: { speed: 0, stride: 0, lift: 0 } };
     this.world.scene.add(avatar, r.ball, r.tee, r.shadow);
     this.remotes.set(p.id, r);
-    this.placeRemoteBall(r);
+    this.placeRemoteBall(r); this.poseRemote(r, 1);
   }
-  private placeRemoteBall(r: Remote): void { setBall(r.ball, r.tee, r.shadow, r.state.bay, r.state.club, 2.2); }
+  private placeRemoteBall(r: Remote): void { setBall(r.ball, r.tee, r.shadow, r.state.ball, r.state.club, 2.2); }
+  /** Put another player where they are: over their ball, or walking smoothly toward their latest position. */
+  private poseRemote(r: Remote, dt: number): void {
+    const { state: p, at, avatar, gait } = r;
+    if (p.ball) {
+      avatar.position.set(p.ball.x, groundHeight(p.ball.x, p.ball.z), p.ball.z); avatar.setGait(null); avatar.setAim(p.aim);
+      at.x = p.x; at.z = p.z; at.yaw = p.yaw * DEG; at.lift = 0; gait.speed = 0; return;
+    }
+    const far = Math.hypot(p.x - at.x, p.z - at.z), k = far > 8 ? 1 : 1 - Math.exp(-dt * 9), step = Math.min(far * k, dt * 9);
+    if (far > 1e-4) { const f = far > 8 ? 1 : step / far; at.x += (p.x - at.x) * f; at.z += (p.z - at.z) * f; }
+    at.lift += (p.lift - at.lift) * (1 - Math.exp(-dt * 18)); at.yaw = spinTo(at.yaw, p.yaw * DEG, 1 - Math.exp(-dt * 10));
+    gait.speed += (Math.min(RUN_SPEED, far > 8 ? 0 : step / dt) - gait.speed) * (1 - Math.exp(-dt * 10)); if (gait.speed < 0.05) gait.speed = 0;
+    gait.lift = at.lift; gait.stride += (gait.speed * dt * Math.PI) / (2 * strideLength(gait.speed));
+    avatar.position.set(at.x, floorAt(at.x, at.z) + at.lift, at.z); avatar.setGait(gait, at.yaw);
+  }
   private removeRemote(id: string): void {
     const r = this.remotes.get(id); if (!r) return;
     this.world.scene.remove(r.avatar, r.ball, r.tee, r.shadow); r.avatar.dispose();
@@ -534,21 +598,144 @@ export class Game {
   }
 
   // ------------------------------------------------------------ scene upkeep
-  private placeAtBay(bay: number): void {
-    this.bay = bay;
-    const p = bayPosition(bay), y = groundHeight(p.x, p.z);
-    this.world.focus(p.x, y, p.z);
-    this.view.position.set(p.x, y, p.z); this.body?.position.set(p.x, y, p.z);
-    this.rig.setBall(p.x, y, p.z);
-    this.placeBall();
+  /** On foot at a bay, facing down the range with the tee just ahead. */
+  private startAt(bay: number): void {
+    this.bay = bay; const p = bayPosition(bay);
+    this.me = standing(p.x, 1.2); this.bodyYaw = 0; this.spot = { x: p.x, z: p.z };
+    this.rig.walkYaw = 0; this.rig.walkPitch = -0.12; this.rig.feet.set(p.x, floorAt(p.x, 1.2), 1.2); this.rig.walk();
+    this.focus(); this.placeBall();
+  }
+  private focus(): void {
+    const { x, z } = this.spot, y = groundHeight(x, z);
+    this.world.focus(x, y, z); this.rig.setBall(x, y, z);
   }
   /** The golfer's own body stands at the ball, or half a step back from it. */
-  private place(aim: number): void {
-    const p = bayPosition(this.bay), a = aim * DEG, d = -this.rig.stepped * this.rig.side;
-    this.view.position.set(p.x + d * Math.cos(a), groundHeight(p.x, p.z), p.z + d * Math.sin(a));
-    this.body?.position.copy(this.view.position);
+  private standAt(aim: number): void {
+    const { x, z } = this.spot, a = aim * DEG, d = -this.rig.stepped * this.rig.side;
+    this.view.position.set(x + d * Math.cos(a), groundHeight(x, z), z + d * Math.sin(a));
   }
-  private placeBall(): void { if (this.tee) setBall(this.ball, this.tee, this.contact, this.bay, getState().club, 1); }
+  private placeBall(): void { if (this.tee) setBall(this.ball, this.tee, this.contact, getState().mode === 'ball' ? this.spot : null, getState().club, 1); }
+
+  // ------------------------------------------------------------ on foot
+  /** Turn the head. */
+  private turn(yaw: number, down: number): void {
+    const s = getState();
+    if (s.screen !== 'playing' || this.rig.mode === 'intro') return;
+    const k = Math.tan((this.cam.fov * DEG) / 2) / Math.tan(32 * DEG); // through the rangefinder the same movement turns less
+    this.stopWatching();
+    this.rig.look(yaw * (s.tool === 'scope' ? k : 1), -down * (s.tool === 'scope' ? k : 1));
+  }
+  /** Hide the pointer and let the mouse steer the head. Where that is refused, dragging does the same. */
+  private capture(on: boolean): void {
+    try {
+      if (on && !document.pointerLockElement && matchMedia('(pointer: fine)').matches) { const p = this.canvas.requestPointerLock?.() as unknown as Promise<void> | undefined; p?.catch?.(() => undefined); }
+      else if (!on && document.pointerLockElement) document.exitPointerLock();
+    } catch { /* not available here */ }
+  }
+  /** On-screen stick: x right, y back, each -1..1. */
+  setStick(x: number, y: number): void { this.stick.x = x; this.stick.y = y; }
+  pressJump(): void { this.audio.unlock(); this.jump = true; }
+  toggleView(): void { const s = getState().settings; this.applySettings({ ...s, third: !s.third }); toast(s.third ? 'First person' : 'Third person'); }
+  /** Put a ball down on the marked spot and step up to it. */
+  placeHere(): void {
+    const s = getState();
+    if (s.screen !== 'playing' || s.mode !== 'walk' || s.tool !== 'none' || this.rig.mode === 'intro') return;
+    this.audio.unlock();
+    const why = this.problem(this.wanted);
+    if (why) { toast(why); return; }
+    this.stopWatching(); this.capture(false); this.letGo();
+    this.spot = { ...this.wanted }; this.lastShotAt = -1e9; this.size = 1;
+    setState({ mode: 'ball', phase: 'address', rehearsal: null });
+    this.setAim(this.rig.walkYaw / DEG);
+    // Stand to the ball's side, or stay put if something is in the way there.
+    const a = this.rig.aim * DEG, side = this.rig.side * 0.85, x = this.spot.x - side * Math.cos(a), z = this.spot.z - side * Math.sin(a);
+    this.me = canStand(x, z) ? standing(x, z) : standing(this.me.x, this.me.z);
+    this.focus(); this.placeBall(); this.rig.address(); this.view.anim.lower(); this.audio.brush(0.2); this.sendMove(true);
+  }
+  /** Pick the ball up and walk off. A ball already in the air carries on and is still measured. */
+  stepAway(): void {
+    const s = getState();
+    if (s.mode !== 'ball' || this.rig.pressing) return;
+    if (s.practice) this.setPractice(false);
+    if (s.tool !== 'none') this.setTool('none');
+    this.stopWatching(); this.mine = null; this.wantsNext = false; this.onLive?.(null); this.letGo();
+    this.view.anim.ready(); this.rig.stepBack = 0;
+    const a = getState().aim * DEG;
+    this.rig.walkYaw = this.bodyYaw = a; this.rig.walkPitch = -0.12;
+    setState({ mode: 'walk', phase: 'address', aiming: false, plan: null });
+    this.rig.walk(); this.placeBall(); this.guide.show(false); this.sendMove(true);
+  }
+  private problem(at: Spot): string | null {
+    return placeProblem(at.x, at.z, [...this.remotes.values()].flatMap((r) => (r.state.ball ? [r.state.ball] : [])));
+  }
+  private walkAbout(dt: number): void {
+    const s = getState(), on = (...k: string[]) => (k.some((c) => this.held.has(c)) ? 1 : 0), free = s.screen === 'playing' && s.tool === 'none' && this.rig.mode !== 'intro';
+    let x = on('KeyD') - on('KeyA') + this.stick.x, y = on('KeyS') - on('KeyW') + this.stick.y;
+    const push = Math.hypot(x, y); if (push > 1) { x /= push; y /= push; }
+    if (!free) x = y = 0;
+    if (x || y) this.stopWatching();
+    const a = this.rig.walkYaw, c = Math.cos(a), n = Math.sin(a), run = on('ShiftLeft', 'ShiftRight') > 0 || Math.hypot(this.stick.x, this.stick.y) > 0.96, before = this.me.lift;
+    walk(this.me, { x: x * c - y * n, z: x * n + y * c, run, jump: free && (this.jump || this.held.has('Space')) }, dt);
+    this.jump = false;
+    const m = this.me, speed = Math.hypot(m.vx, m.vz), step = this.gait.stride, floor = floorAt(m.x, m.z);
+    // The body turns the way it walks; standing still it faces where the eyes do.
+    this.bodyYaw = spinTo(this.bodyYaw, speed > 0.4 ? Math.atan2(m.vx, -m.vz) : a, 1 - Math.exp(-dt * (speed > 0.4 ? 11 : 6)));
+    this.gait.speed = speed < 0.05 ? 0 : speed; this.gait.lift = m.lift; this.gait.stride += (speed * dt * Math.PI) / (2 * strideLength(speed));
+    const ground = surfaceAt(m.x, m.z), soft = ground !== 'sand' && ground !== 'beach';
+    if (m.lift === 0 && (before > 0 || (speed > 0.6 && Math.floor(this.gait.stride / Math.PI) !== Math.floor(step / Math.PI)))) this.audio.step(speed > 3.4 || before > 0, soft);
+    const f = this.rig.feet, ease = 1 - Math.exp(-dt * 16);
+    f.set(m.x, f.y + (floor + m.lift - f.y) * (m.lift > 0 || before > 0 ? 1 : ease), m.z);
+    this.rig.bob = m.lift ? 0 : Math.cos(this.gait.stride * 2) * 0.016 * Math.min(1, speed / 2.5);
+    this.world.light(m.x, m.z);
+    if (free) this.markSpot(speed); else this.marker.mesh.visible = false;
+    this.sendMove(false);
+  }
+  /** The spot a ball would go: where the player is looking, if that is within reach, or just ahead of their feet. */
+  private markSpot(speed: number): void {
+    const a = this.rig.walkYaw, eye = this.cam.position, d = this.cam.getWorldDirection(new THREE.Vector3());
+    let reach = 1.2;
+    if (this.rig.out < 0.5 && d.y < -0.05) reach = clamp(((eye.y - floorAt(this.me.x, this.me.z)) / -d.y) * Math.hypot(d.x, d.z), 0.75, 3);
+    const at = this.wanted = { x: onGrid(this.me.x + Math.sin(a) * reach), z: onGrid(this.me.z - Math.cos(a) * reach) };
+    const why = this.problem(at);
+    this.marker.mesh.visible = speed < 3.4 && this.me.lift === 0; this.marker.set(at.x, at.z, groundNormal(at.x, at.z), !why);
+    if (why !== getState().placeProblem) setState({ placeProblem: why });
+  }
+  private sendMove(now: boolean): void {
+    if (getState().screen !== 'playing') return;
+    const t = performance.now(), m = this.me, ball = getState().mode === 'ball' ? this.spot : null, r = (v: number, k: number) => Math.round(v * k) / k;
+    const msg = { x: r(m.x, 1000), z: r(m.z, 1000), yaw: r(wrapAim(this.bodyYaw / DEG), 10), lift: r(m.lift, 100), ball }, key = JSON.stringify(msg);
+    if (key === this.moveKey || (!now && t - this.moveSent < 95)) return;
+    if (this.net.send({ t: 'move', ...msg })) { this.moveKey = key; this.moveSent = t; }
+  }
+
+  // ------------------------------------------------------------ aiming
+  /** Hold-to-aim button. The keyboard uses Space. */
+  setAimHeld(on: boolean): void { this.holdAim = on; if (on && getState().phase !== 'address') this.nextBall(); }
+  /** Move the target: sideways turns the shot, up and down changes how big a swing is planned. */
+  aimBy(dx: number, dy: number): void {
+    if (!getState().aiming) return;
+    this.setAimFine(this.rig.aim + dx * 0.05);
+    this.size = clamp(this.size - dy * 0.0022, 0.1, 1);
+  }
+  private aimExact = 0;
+  /** Keeps the fraction the display rounds off, so slow movements still add up. */
+  private setAimFine(deg: number): void {
+    if (Math.abs(this.aimExact - this.rig.aim) > 0.06) this.aimExact = this.rig.aim;
+    this.aimExact = wrapAim(this.aimExact + (deg - this.rig.aim)); this.setAim(this.aimExact);
+  }
+  private updatePlan(): void {
+    const s = getState(), ready = s.mode === 'ball' && s.phase === 'address' && s.tool === 'none';
+    const aiming = ready && !this.rig.pressing && (this.holdAim || this.held.has('Space')) && this.rig.mode !== 'intro';
+    if (aiming !== s.aiming) { if (aiming) this.stopWatching(); setState({ aiming }); this.guide.show(aiming); this.view.anim.lower(); }
+    this.rig.aiming = aiming;
+    if (!ready) return;
+    const size = Math.round(this.size * 100) / 100, key = `${s.club}|${s.aim}|${size}|${this.spot.x}|${this.spot.z}`;
+    if (key === this.planKey) return;
+    this.planKey = key;
+    const p = this.guide.plan(this.clean(size), this.origin, s.aim, s.club === 'PT');
+    this.rig.aimPoint.set(p.land.x, Math.max(p.land.y, groundHeight(p.land.x, p.land.z)), p.land.z);
+    setState({ plan: { size, metres: p.metres, offline: p.offline } });
+  }
 
   private resize = (): void => {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
@@ -558,25 +745,44 @@ export class Game {
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
     this.view.setEye(this.rig.layout(this.cam.aspect));
   };
+  /** Each situation answers only to its own keys; everything else is ignored until it is over. */
   private onKey = (e: KeyboardEvent): void => {
-    if (getState().screen !== 'playing' || (e.target as HTMLElement)?.closest?.('input,[role=dialog]')) return;
-    const fine = e.shiftKey ? 0.2 : 1;
-    switch (e.key) {
-      case 'ArrowLeft': case 'a': case 'A': this.setAim(getState().aim - fine); break;
-      case 'ArrowRight': case 'd': case 'D': this.setAim(getState().aim + fine); break;
-      case 'ArrowUp': case 'w': case 'W': this.cycleClub(-1); break;
-      case 'ArrowDown': case 's': case 'S': this.cycleClub(1); break;
-      case ' ': this.nextBall(); break;
-      case 'y': case 'Y': this.setTool('book'); break;
-      case 'r': case 'R': this.setTool('scope'); break;
-      case 'e': case 'E': case 'PageDown': this.turnPage(1); break;
-      case 'q': case 'Q': case 'PageUp': this.turnPage(-1); break;
-      case 'p': case 'P': this.setPractice(!getState().practice); break;
-      case 'Escape': this.setTool('none'); this.setPractice(false); break;
-      default: return;
+    const s = getState(), at = e.target as HTMLElement | null;
+    if (s.screen !== 'playing' || e.ctrlKey || e.metaKey || e.altKey || at?.closest?.('input,[role=dialog]')) return;
+    // Someone moving through the buttons with the keyboard keeps normal button behaviour.
+    if (at?.closest?.('button') && ['Space', 'Enter'].includes(e.code)) return;
+    const first = !e.repeat, k = e.code, once = (f: () => void) => { if (first) f(); };
+    if (this.rig.mode === 'intro') return;
+    let used = true;
+    if (s.tool === 'book') {
+      if (k === 'KeyE' || k === 'ArrowRight' || k === 'PageDown') once(() => this.turnPage(1));
+      else if (k === 'KeyQ' || k === 'ArrowLeft' || k === 'PageUp') once(() => this.turnPage(-1));
+      else if (k === 'KeyY' || k === 'Escape') once(() => this.setTool('none'));
+      else if (k === 'KeyR') once(() => this.setTool('scope')); else used = false;
+    } else if (s.tool === 'scope') {
+      if (k === 'KeyR' || k === 'Escape') once(() => this.setTool('none'));
+      else if (k === 'KeyY') once(() => this.setTool('book')); else used = false;
+    } else if (s.mode === 'walk') {
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'].includes(k)) { this.held.add(k); if (k === 'Space' && first) this.jump = true; }
+      else if (k === 'KeyE') once(() => this.placeHere()); else used = false;
+    } else if (k === 'Space') { if (first && s.phase !== 'address') this.nextBall(); this.held.add(k); }
+    else if (k === 'KeyE') once(() => this.stepAway());
+    else if (k === 'KeyN') once(() => this.nextBall());
+    else if (k === 'KeyP') once(() => this.setPractice(!getState().practice));
+    else if (k === 'Escape') this.setPractice(false);
+    else if (k === 'ArrowLeft' || k === 'ArrowRight') this.setAim(s.aim + (k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.2 : 1));
+    else used = false;
+    if (!used && s.tool === 'none') {
+      used = true;
+      if (k === 'ArrowUp') this.cycleClub(-1); else if (k === 'ArrowDown') this.cycleClub(1);
+      else if (k === 'KeyY') once(() => this.setTool('book')); else if (k === 'KeyR') once(() => this.setTool('scope'));
+      else if (k === 'KeyV') once(() => this.toggleView()); else used = false;
     }
-    e.preventDefault();
+    if (used) e.preventDefault();
   };
+  private onKeyUp = (e: KeyboardEvent): void => { this.held.delete(e.code); };
+  /** Drop every held control, so nothing sticks when the window loses focus or the situation changes. */
+  private letGo = (): void => { this.held.clear(); this.stick.x = this.stick.y = 0; this.jump = this.holdAim = false; };
 
   private frame = (now: number): void => {
     const dt = Math.min((now - this.lastFrame) / 1000, 0.25);
@@ -589,7 +795,9 @@ export class Game {
     this.audio.update(dt);
 
     if (this.wantsNext) this.nextBall();
-    if (this.clock > this.riseAt && !this.rig.pressing) { this.riseAt = Infinity; this.rig.address(); }
+    const onFoot = getState().mode === 'walk';
+    if (onFoot && screen === 'playing') this.walkAbout(dt); else this.marker.mesh.visible = false;
+    this.updatePlan();
     const shot = this.mine;
     if (shot?.flight && phase !== 'address') {
       if (shot.settledAt !== null && this.clock - shot.settledAt > RESULT_HOLD) this.nextBall();
@@ -601,33 +809,47 @@ export class Game {
     }
     for (const f of this.flights) if (!f.update(dt, this.cam, this.res)) { f.dispose(); this.flights.delete(f); }
     for (const r of this.remotes.values()) {
-      if (!r.ball.visible && this.clock > r.idleBallAt) this.placeRemoteBall(r);
-      r.avatar.update(dt, this.cam);
+      if (r.state.ball && !r.ball.visible && this.clock > r.idleBallAt) this.placeRemoteBall(r);
+      this.poseRemote(r, dt); r.avatar.update(dt, this.cam);
+      if (getState().watching === r.state.id) this.rig.watch(r.avatar.focusPoint(new THREE.Vector3()));
     }
-    this.place(aim);
+    this.standAt(aim);
     this.view.update(dt, aim, this.rig.down);
     this.divots.update(dt);
     this.effects.update(dt, this.res.y / (2 * Math.tan((this.cam.fov * DEG) / 2)));
 
     if (screen === 'playing') this.rig.update(dt, this.view.anim.s);
     else this.menuCamera(dt);
-    this.view.visible = screen === 'playing' && this.rig.mode !== 'intro' && this.rig.mode !== 'watch' && this.rig.mode !== 'scope';
+    this.guide.update(this.cam, this.res);
+    const { mode, out } = this.rig;
+    this.view.visible = screen === 'playing' && !onFoot && out < 0.4 && mode !== 'watch' && mode !== 'scope';
     this.book.update(dt, this.cam, this.rig.side, this.clock);
     if (this.rig.mode === 'scope') this.updateScope(dt);
     if (this.body) {
-      this.body.visible = screen === 'playing' && this.rig.mode !== 'intro';
-      if (this.body.visible) { const { anim } = this.body; anim.s = this.view.anim.s; anim.open = this.view.anim.open; this.body.setAim(aim); this.body.showFeet(this.rig.down > 0.55); this.body.update(dt, this.cam); }
+      const b = this.body, { anim } = b, playing = screen === 'playing';
+      b.visible = playing ? mode !== 'intro' : true;
+      if (playing && !onFoot) { b.position.copy(this.view.position); b.setGait(null); b.setAim(aim); b.show(out > 0.25 ? 'all' : this.rig.down > 0.55 ? 'feet' : 'shadow'); }
+      else {
+        const y = playing ? this.rig.feet.y : floorAt(this.me.x, this.me.z);
+        b.position.set(this.me.x, y, this.me.z); b.setGait(this.gait, playing ? this.bodyYaw : this.menuYaw); b.show(!playing || out > 0.25 ? 'all' : 'shadow');
+      }
+      anim.s = this.view.anim.s; anim.open = this.view.anim.open; b.update(dt, this.cam);
     }
     this.renderer.render(this.world.scene, this.cam);
   };
 
-  /** Slow drift over the range behind the menu. */
+  private menuYaw = 0;
+  /** In the menu the player's golfer stands on the tee, so clothes can be tried on. */
+  private showOff(on: boolean): void { if (on) { const p = bayPosition(this.bay); this.me = standing(p.x, 0.4); this.gait = { speed: 0, stride: 0, lift: 0 }; } }
+  /** Try on a different golfer, hand or outfit in the menu. */
+  preview(p: Profile): void { if (getState().screen === 'menu') this.dress(p); }
   private menuCamera(dt: number): void {
-    this.menuAngle += dt * 0.035;
-    const a = Math.sin(this.menuAngle) * 0.22;
-    this.cam.position.set(9 + a * 14, 6.2, 9.5);
-    this.cam.rotation.set(-0.13, 0.12 + a, 0);
-    const fov = this.cam.aspect < 1 ? 66 : 50;
+    this.menuAngle += dt * 0.3;
+    const wide = this.cam.aspect > 1.1, a = Math.sin(this.menuAngle * 0.5) * 0.05, x = this.me.x - (wide ? 1.05 : 0) + a * 3, y = floorAt(this.me.x, this.me.z);
+    this.menuYaw = Math.PI - 0.35 + Math.sin(this.menuAngle) * 0.5;
+    this.cam.position.set(x, y + 1.35, this.me.z + 3.5);
+    this.cam.rotation.set(-0.075, a, 0);
+    const fov = wide ? 46 : 60;
     if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
   }
 
@@ -637,9 +859,9 @@ export class Game {
   stats() {
     const i = this.renderer.info;
     return {
-      bay: this.bay, phase: getState().phase, flights: this.flights.size, remotes: this.remotes.size, calls: i.render.calls, triangles: i.render.triangles,
+      bay: this.bay, mode: getState().mode, aiming: getState().aiming, plan: getState().plan, club: getState().club, aim: getState().aim, me: { x: this.me.x, z: this.me.z, lift: this.me.lift }, spot: this.spot, walkYaw: this.rig.walkYaw / DEG, out: this.rig.out, others: [...this.remotes.values()].map((o) => ({ x: o.at.x, z: o.at.z, lift: o.at.lift, ball: o.state.ball, speed: o.gait.speed })), phase: getState().phase, flights: this.flights.size, remotes: this.remotes.size, calls: i.render.calls, triangles: i.render.triangles,
       tool: getState().tool, practice: getState().practice, down: this.rig.down, swing: this.view.anim.s, overBall: Math.hypot(this.cam.position.x - this.ball.position.x, this.cam.position.z - this.ball.position.z), page: this.book.page, scars: this.divots.scarTotal, turf: this.divots.flying, reading: this.laserShown, fov: this.cam.fov, scale: this.adaptive.scale, quality: this.quality.level, cameraMode: this.rig.mode, eyeHeight: this.cam.position.y - groundHeight(this.cam.position.x, this.cam.position.z),
-      flightPositions: [...this.flights].map((f) => ({ x: f.position.x, y: f.position.y, z: f.position.z, phase: f.sim.phase })),
+      flightPositions: [...this.flights].map((f) => ({ x: f.position.x, y: f.position.y, z: f.position.z, phase: f.sim.phase, from: f.sim.origin })),
     };
   }
 }
@@ -670,8 +892,10 @@ function contactShadow(): THREE.Mesh {
   m.renderOrder = 1;
   return m;
 }
-function setBall(ball: THREE.Mesh, tee: THREE.Mesh, shadow: THREE.Mesh, bay: number, club: ClubId, scale: number): void {
-  const o = ballOrigin(bay, club), lift = getClub(club).tee, ground = groundHeight(o.x, o.z);
+/** Puts a ball on the ground at `at`, or hides it. */
+function setBall(ball: THREE.Mesh, tee: THREE.Mesh, shadow: THREE.Mesh, at: Spot | null, club: ClubId, scale: number): void {
+  if (!at) { ball.visible = tee.visible = shadow.visible = false; return; }
+  const o = ballAt(at.x, at.z, club), lift = getClub(club).tee, ground = groundHeight(o.x, o.z);
   ball.position.set(o.x, o.y, o.z); ball.scale.setScalar(scale); ball.visible = true;
   tee.position.set(o.x, ground + lift - 0.042, o.z); tee.visible = lift > 0;
   shadow.position.set(o.x + lift * 0.6, ground + 0.006, o.z - lift * 0.35); shadow.visible = true;

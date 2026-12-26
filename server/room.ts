@@ -4,11 +4,12 @@ import { isClubId, type ClubId } from '../shared/clubs';
 import { clamp } from '../shared/math';
 import { simulateShot } from '../shared/physics';
 import {
-  MAX_AIM, MIN_SHOT_GAP_MS, RECONNECT_GRACE_MS,
-  type PlayerState, type Profile, type ServerMessage, type ShotEvent,
+  MIN_SHOT_GAP_MS, RECONNECT_GRACE_MS,
+  wrapAim, type Place, type PlayerState, type Profile, type ServerMessage, type ShotEvent,
 } from '../shared/protocol';
-import { BAY_COUNT } from '../shared/range';
-import { ballOrigin, evaluateSwing, sanitiseSwing, type Hand } from '../shared/swing';
+import { BAY_COUNT, bayPosition } from '../shared/range';
+import { PLACE_REACH, RUN_SPEED, canStand, onGrid, placeProblem } from '../shared/walk';
+import { ballAt, evaluateSwing, fromLie, sanitiseSwing, type Hand } from '../shared/swing';
 
 export interface Member {
   state: PlayerState;
@@ -18,7 +19,11 @@ export interface Member {
   lastShotAt: number;
   lastClientShot: number;
   dropTimer: NodeJS.Timeout | null;
+  /** Metres this player may still cover, topped up with time: nobody can outrun a sprint. */
+  stride: number; strideAt: number;
 }
+/** Steps saved up while messages are delayed. */
+const STRIDE_MAX = 14;
 
 export const send = (ws: WebSocket | null, msg: ServerMessage) => {
   if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
@@ -41,11 +46,13 @@ export class Room {
   }
 
   join(ws: WebSocket, profile: Profile): Member {
+    const bay = this.freeBay(), home = bayPosition(bay);
     const member: Member = {
+      stride: STRIDE_MAX, strideAt: Date.now(),
       token: randomUUID(), socket: ws, lastShotAt: 0, lastClientShot: 0, dropTimer: null,
       state: {
-        ...profile, name: this.uniqueName(profile.name), id: randomUUID().slice(0, 8), bay: this.freeBay(),
-        club: '7I', aim: 0, shots: 0, best: 0, connected: true,
+        ...profile, name: this.uniqueName(profile.name), id: randomUUID().slice(0, 8), bay,
+        x: home.x, z: home.z + 1.2, yaw: 0, lift: 0, ball: null, club: '7I', aim: 0, shots: 0, best: 0, connected: true,
       },
     };
     this.members.set(member.state.id, member);
@@ -64,6 +71,7 @@ export class Room {
       old.close(4001, 'replaced');
     }
     member.lastClientShot = 0;
+    member.stride = 1000; // they kept walking while the line was down
     member.state.connected = true;
     member.state.hand = profile.hand;
     member.state.outfit = profile.outfit;
@@ -100,9 +108,31 @@ export class Room {
   update(m: Member, club: unknown, aim: unknown, hand: unknown): void {
     const change: { club?: ClubId; aim?: number; hand?: Hand } = {};
     if (isClubId(club)) change.club = m.state.club = club;
-    if (typeof aim === 'number' && Number.isFinite(aim)) change.aim = m.state.aim = clamp(aim, -MAX_AIM, MAX_AIM);
+    if (typeof aim === 'number' && Number.isFinite(aim)) change.aim = m.state.aim = wrapAim(aim);
     if (hand === 'left' || hand === 'right') change.hand = m.state.hand = hand;
     if (Object.keys(change).length) this.broadcast({ t: 'player', id: m.state.id, ...change }, m);
+  }
+
+  move(m: Member, p: Partial<Place>): void {
+    const { x, z, yaw, lift, ball } = p, st = m.state, ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+    if (!ok(x) || !ok(z) || !ok(yaw) || !ok(lift)) return;
+    const now = Date.now(), far = Math.hypot(x - st.x, z - st.z);
+    m.stride = Math.max(m.stride > STRIDE_MAX ? m.stride : 0, Math.min(STRIDE_MAX, m.stride + ((now - m.strideAt) / 1000) * RUN_SPEED * 1.25)); m.strideAt = now;
+    const refuse = (reason: string) => send(m.socket, { t: 'placed', reason, x: st.x, z: st.z, yaw: st.yaw, lift: 0, ball: st.ball });
+    if (far > m.stride) return refuse('too-far');
+    if (!canStand(x, z, clamp(lift, 0, 1))) return refuse('blocked');
+    let spot: PlayerState['ball'] = null;
+    if (ball) {
+      if (!ok(ball.x) || !ok(ball.z)) return;
+      spot = { x: onGrid(ball.x), z: onGrid(ball.z) };
+      const same = st.ball && st.ball.x === spot.x && st.ball.z === spot.z;
+      const others = [...this.members.values()].flatMap((o) => (o !== m && o.state.ball ? [o.state.ball] : []));
+      const why = same ? null : Math.hypot(spot.x - x, spot.z - z) > PLACE_REACH + 0.3 ? 'Too far away' : placeProblem(spot.x, spot.z, others);
+      if (why) { st.ball = null; return refuse(why); }
+    }
+    m.stride = Math.min(m.stride - far, STRIDE_MAX);
+    Object.assign(st, { x, z, yaw: wrapAim(yaw), lift: clamp(lift, 0, 1), ball: spot });
+    this.broadcast({ t: 'move', id: st.id, x: st.x, z: st.z, yaw: st.yaw, lift: st.lift, ball: st.ball }, m);
   }
 
   pose(m: Member, s: unknown): void {
@@ -116,6 +146,8 @@ export class Room {
     if (num <= m.lastClientShot) return reject('duplicate');
     const swing = sanitiseSwing(rawSwing);
     if (!swing || !isClubId(club) || typeof aim !== 'number' || !Number.isFinite(aim)) return reject('invalid');
+    const spot = m.state.ball;
+    if (!spot) return reject('no-ball');
     const now = Date.now();
     if (now - m.lastShotAt < MIN_SHOT_GAP_MS) return reject('too-soon');
     m.lastClientShot = num;
@@ -123,14 +155,15 @@ export class Room {
 
     const st = m.state;
     st.club = club;
-    st.aim = clamp(aim, -MAX_AIM, MAX_AIM);
+    st.aim = wrapAim(aim);
     const grade = evaluateSwing(swing, club, st.hand, st.aim);
-    const result = simulateShot(grade.launch, ballOrigin(st.bay, club), st.aim);
+    grade.launch = fromLie(grade.launch, spot.x, spot.z, st.aim);
+    const result = simulateShot(grade.launch, ballAt(spot.x, spot.z, club), st.aim);
     st.shots += 1;
     if (result.surface !== 'water') st.best = Math.max(st.best, result.total);
     const event: ShotEvent = {
       shotId: `${this.code}-${++this.shotCounter}`, playerId: st.id, clientShot: num, club, hand: st.hand,
-      aim: st.aim, bay: st.bay, grade, result, shots: st.shots, best: st.best, elapsed: 0,
+      aim: st.aim, from: { ...spot }, grade, result, shots: st.shots, best: st.best, elapsed: 0,
     };
     this.live = this.live.filter((l) => now - l.at < l.event.result.duration * 1000);
     this.live.push({ event, at: now });

@@ -7,7 +7,7 @@ export function SettingsSheet({ game, close }: { game: Game; close: () => void }
   const s = useStore((x) => x.settings), hand = useStore((x) => x.profile.hand);
   const ref = useDialog(close);
   const set = (p: Partial<Settings>) => game.applySettings({ ...s, ...p });
-  const slider = (key: 'height' | 'stand', label: string, lo: string, hi: string) => (
+  const slider = (key: 'height', label: string, lo: string, hi: string) => (
     <label className="field"><span>{label}</span>
       <input type="range" min={-1} max={1} step={0.05} value={s[key]} onChange={(e) => set({ [key]: Number(e.target.value) })} />
       <small className="ends"><i>{lo}</i><i>{hi}</i></small>
@@ -23,8 +23,12 @@ export function SettingsSheet({ game, close }: { game: Game; close: () => void }
           </div>
         </div>
         {slider('height', 'Eye height', 'Lower', 'Taller')}
-        {slider('stand', 'Distance from the ball', 'Closer', 'Further')}
-        <label className="switch"><input type="checkbox" checked={s.headDown} onChange={(e) => set({ headDown: e.target.checked })} /><span>Look down at the ball while swinging</span></label>
+        <div className="field"><span>View while walking</span>
+          <div className="seg" role="radiogroup">
+            {([false, true] as const).map((t) => <button key={String(t)} role="radio" aria-checked={s.third === t} onClick={() => set({ third: t })}>{t ? 'Third person' : 'First person'}</button>)}
+          </div>
+          <small>Over the ball the view is always straight down.</small>
+        </div>
         <label className="switch"><input type="checkbox" checked={s.ballCam} onChange={(e) => set({ ballCam: e.target.checked })} /><span>Zoom in while watching the ball</span></label>
         <label className="switch"><input type="checkbox" checked={s.sound} onChange={(e) => set({ sound: e.target.checked })} /><span>Sound</span></label>
         <div className="field"><span>Graphics</span>
@@ -33,7 +37,11 @@ export function SettingsSheet({ game, close }: { game: Game; close: () => void }
           </div>
           <small>Applies the next time the page loads.</small>
         </div>
-        <p className="keys">Keyboard: ← → aim, ↑ ↓ change club, space for the next ball, Y yardage book (Q and E turn pages), R rangefinder, P practice swing.</p>
+        <dl className="keys">
+          <dt>Walking</dt><dd>W A S D move, Shift run, Space jump, mouse look, E put a ball down, V first or third person</dd>
+          <dt>Over the ball</dt><dd>Hold Space to look at the target and move it, drag to swing, P practice swing, E step away, N next ball, ← → fine aim</dd>
+          <dt>Any time</dt><dd>↑ ↓ change club, Y yardage book (Q and E turn pages), R rangefinder</dd>
+        </dl>
       </div>
     </div>
   );

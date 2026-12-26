@@ -13,6 +13,11 @@ export interface Target extends Ellipse { distance: number; color: string }
 
 export const MARKER_DISTANCES = [50, 100, 150, 200, 250, 300] as const;
 
+/** Where each distance board stands, left or right of centre. */
+export const SIGN_X: Record<number, number> = { 50: 11, 100: -11, 150: 13, 200: -19, 250: 19, 300: -24 };
+/** Shaded decks behind the tee. */
+export const CABANAS = [{ x: -13, z: 13.2, ry: 0.08 }, { x: 0, z: 13.6, ry: 0 }, { x: 13, z: 13.2, ry: -0.08 }] as const;
+
 export const TARGETS: Target[] = [
   { distance: 25, x: 0, d: 25, rx: 13, rd: 5, rot: 0, color: '#f2b632' },
   { distance: 50, x: -5, d: 50, rx: 8, rd: 7, rot: 0.2, color: '#f4f1e6' },

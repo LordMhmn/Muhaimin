@@ -24,8 +24,9 @@ export function loft(rings: Ring[], sides = 16): THREE.BufferGeometry {
   const cap = (ri: number, flip: boolean) => {
     const c = pos.length / 3, r = rings[ri];
     pos.push(r[3] ?? 0, r[0], r[4] ?? 0);
+    row(r); // its own edge, so the flat end does not shade the sides
     for (let j = 0; j < sides; j++) {
-      const a = ri * sides + j, b = ri * sides + ((j + 1) % sides);
+      const a = c + 1 + j, b = c + 1 + ((j + 1) % sides);
       if (flip) idx.push(c, a, b); else idx.push(c, b, a);
     }
   };
@@ -36,6 +37,21 @@ export function loft(rings: Ring[], sides = 16): THREE.BufferGeometry {
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
+}
+
+/** Loft through a few rings with eased curves between them, for cloth and skin without visible bands. */
+export function smooth(rings: Ring[], sides = 20, steps = 4): THREE.BufferGeometry {
+  const out: Ring[] = [], at = (i: number, k: number) => rings[Math.min(rings.length - 1, Math.max(0, i))][k] ?? 0;
+  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < steps; j++) {
+    const t = j / steps, r = [0, 1, 2, 3, 4].map((k) => {
+      const p0 = at(i - 1, k), p1 = at(i, k), p2 = at(i + 1, k), p3 = at(i + 2, k);
+      if (k === 0) return p1 + (p2 - p1) * t;
+      return 0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t);
+    });
+    out.push([r[0], Math.max(0.0005, r[1]), Math.max(0.0005, r[2]), r[3], r[4]]);
+  }
+  out.push(rings[rings.length - 1]);
+  return loft(out, sides);
 }
 
 export class Sculpt {

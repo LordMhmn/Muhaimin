@@ -61,6 +61,7 @@ export class GameAudio {
     else if (e.type === 'bounce') { if (e.surface === 'sand') this.hiss(t, 0.2, 'bandpass', 1500, 0.6, 0.6 * v, 500); else { this.tone(t, 0.08, 150, 0.8 * v, 'sine', 70); this.hiss(t, 0.05, 'lowpass', 600, 0.6, 0.4 * v); } }
   }
   brush(power: number): void { if (this.ctx) this.hiss(this.ctx.currentTime, 0.14, 'bandpass', 1500, 0.7, 0.16 * (0.4 + power), 600); }
+  step(run: boolean, soft: boolean): void { if (this.ctx) this.hiss(this.ctx.currentTime, 0.07, 'lowpass', soft ? 900 : 1500, 0.6, run ? 0.075 : 0.045, 300); }
   page(): void { if (!this.ctx) return; const t = this.ctx.currentTime; this.hiss(t, 0.16, 'bandpass', 2600, 0.7, 0.13, 5200); this.hiss(t + 0.13, 0.07, 'bandpass', 1500, 0.8, 0.1, 700); }
   lock(): void { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(t, 0.05, 2100, 0.05); this.tone(t + 0.08, 0.07, 2100, 0.05); }
   chime(good: boolean): void {

@@ -1,84 +1,147 @@
 import * as THREE from 'three';
 import { getClub, type ClubId } from '../../shared/clubs';
 import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
-import type { PlayerState } from '../../shared/protocol';
+import type { Figure, PlayerState } from '../../shared/protocol';
 import { ClubModel, LEAD_WRIST, TRAIL_WRIST, buildHands, lieAngle } from './ClubModel';
-import { Sculpt, bone, clothMaterial, loft, orient, rgb, shade, solveJoint } from './body';
-import { SwingAnimator, handsAhead, wristHinge } from './SwingAnimator';
+import { Sculpt, bone, clothMaterial, loft, orient, rgb, shade, smooth, solveJoint, type RGB, type Ring } from './body';
+import { SwingAnimator, handsAhead } from './SwingAnimator';
 
-const UPPER = 0.295, FORE = 0.262, THIGH = 0.435, SHIN = 0.42;
+/** Proportions, in metres. Both golfers share one skeleton layout, so every pose fits either of them. */
+interface Build { thigh: number; shin: number; upper: number; fore: number; /** Hip to shoulder line. */ chest: number; shoulder: number; hip: number; stand: number }
+const BUILDS: Record<Figure, Build> = {
+  male: { thigh: 0.41, shin: 0.4, upper: 0.29, fore: 0.258, chest: 0.455, shoulder: 0.174, hip: 0.09, stand: 0.952 },
+  female: { thigh: 0.395, shin: 0.385, upper: 0.27, fore: 0.243, chest: 0.42, shoulder: 0.143, hip: 0.08, stand: 0.92 },
+};
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const WHITE: RGB = [0.82, 0.82, 0.8], BLACK: RGB = [0.012, 0.012, 0.014], SOLE: RGB = [0.05, 0.05, 0.055];
+
+/** How far ahead of the hips each foot lands. A full cycle covers about four of these. */
+export const strideLength = (speed: number) => 0.33 + 0.14 * smoothstep(3, 5.2, speed);
 
 /**
- * A golfer posed procedurally from one swing value. Authored right-handed: ball at the origin,
- * target along -Z, golfer on the -X side facing +X. Left-handers are a true mirror image.
+ * Positions of a full swing, read off the reference footage. Each row: how far through (0..1), where the hands are from
+ * the middle of the chest, which way the shaft points and which way the toe points. +x is toward the ball, -z the target.
+ * The missing first row is the address, which depends on the club.
+ */
+type Key = [number, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+const BACKSWING: Key[] = [
+  [0.16, v3(0.16, -0.51, 0.19), v3(0.3, -0.72, 0.62), v3(0.9, 0.5, 0.1)],
+  [0.36, v3(0.12, -0.37, 0.4), v3(0.02, 0.05, 1), v3(0.4, 1, 0)],
+  [0.66, v3(0.02, -0.03, 0.47), v3(-0.42, 0.88, 0.2), v3(-0.25, 0.1, -1)],
+  [1, v3(-0.14, 0.27, 0.33), v3(-0.1, 0.06, -1), v3(-0.45, -1, 0)],
+];
+const FOLLOW: Key[] = [
+  [0.12, v3(0.18, -0.52, -0.17), v3(0.28, -0.75, -0.6), v3(0.9, 0.5, -0.1)],
+  [0.3, v3(0.14, -0.36, -0.42), v3(0.05, 0.0, -1), v3(0.4, 1, 0)],
+  [0.58, v3(0.0, 0.08, -0.47), v3(-0.42, 0.9, 0.0), v3(-0.25, 0.1, 1)],
+  [0.8, v3(-0.17, 0.26, -0.25), v3(0.25, 0.55, 0.8), v3(0.1, -0.8, 0.6)],
+  [1, v3(-0.25, 0.225, -0.07), v3(0.84, -0.16, 0.5), v3(0.1, -1, 0.1)],
+];
+/** Smooth curve through one column of a key table, starting from `first`. */
+function keyed(keys: Key[], a: number, col: 1 | 2 | 3, first: THREE.Vector3): THREE.Vector3 {
+  const at = (i: number) => (i < 0 ? first : i >= keys.length ? keys[keys.length - 1][col] : keys[i][col]);
+  const when = (i: number) => (i < 0 ? 0 : i >= keys.length ? 1.2 : keys[i][0]);
+  let i = 0; while (i < keys.length - 1 && a > keys[i][0]) i++;
+  const p1 = at(i - 1), p2 = at(i), t1 = when(i - 1), t2 = when(i), h = t2 - t1, t = clamp((a - t1) / h, 0, 1);
+  const m1 = i === 0 ? p2.clone().sub(p1).divideScalar(h) : p2.clone().sub(at(i - 2)).divideScalar(t2 - when(i - 2));
+  const m2 = i === keys.length - 1 ? v3() : at(i + 1).clone().sub(p1).divideScalar(when(i + 1) - t1);
+  const t3 = t * t * t, tt = t * t;
+  return p1.clone().multiplyScalar(2 * t3 - 3 * tt + 1).addScaledVector(m1, (t3 - 2 * tt + t) * h).addScaledVector(p2, 3 * tt - 2 * t3).addScaledVector(m2, (t3 - tt) * h);
+}
+
+/** How a walking golfer looks this instant. */
+export interface Gait { speed: number; stride: number; lift: number }
+
+/**
+ * A golfer posed procedurally from one swing value, or from a stride when walking. Authored right-handed: ball at the
+ * origin, target along -Z, golfer on the -X side facing +X. Left-handers are a true mirror image.
  */
 export class Avatar extends THREE.Group {
   readonly anim = new SwingAnimator();
+  /** Set while walking about; null when standing over a ball. */
+  gait: Gait | null = null;
   private rig = new THREE.Group();
-  private pelvis: THREE.Mesh; private torso: THREE.Mesh; private head: THREE.Mesh; private hands: THREE.Mesh;
-  private upper: THREE.Mesh[]; private fore: THREE.Mesh[]; private thigh: THREE.Mesh[]; private shin: THREE.Mesh[]; private shoe: THREE.Mesh[];
+  private b: Build;
+  private pelvis: THREE.Mesh; private torso: THREE.Mesh; private head: THREE.Mesh; private hands: THREE.Mesh; private tail: THREE.Mesh | null = null; private skirt: THREE.Mesh | null = null;
+  private upper: THREE.Mesh[]; private fore: THREE.Mesh[]; private thigh: THREE.Mesh[]; private shin: THREE.Mesh[]; private shoe: THREE.Mesh[]; private palms: THREE.Mesh[];
   private club: ClubModel;
   private label: THREE.Sprite;
   private mat = clothMaterial();
   /** Draws nothing but still casts a shadow. */
   private ghost: THREE.Material | null = null;
+  private real = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private phase = Math.random() * 10;
   private time = 0;
+  private flick = 0;
 
-  /** `self` makes the player's own body: seen only as a shadow on the grass, plus their feet when they look down. */
+  /** `self` makes the player's own body: a shadow on the grass, their feet when they look down, and all of it in third person. */
   constructor(p: PlayerState, shadows: boolean, private self = false) {
     super();
-    const o = p.outfit, shirt = rgb(o.shirt), trousers = rgb(o.trousers), cap = rgb(o.cap), skin = rgb(o.skin);
+    const o = p.outfit, shirt = rgb(o.shirt), trousers = rgb(o.trousers), cap = rgb(o.cap), skin = rgb(o.skin), hair = rgb(o.hair), her = o.figure === 'female';
+    const b = this.b = BUILDS[o.figure];
     const mesh = (s: Sculpt) => { const m = new THREE.Mesh(s.geometry(), this.mat); m.castShadow = shadows; m.receiveShadow = true; this.rig.add(m); return m; };
     const pair = (f: (side: 0 | 1) => Sculpt) => [mesh(f(0)), mesh(f(1))];
+    const trim = shade(shirt, 0.7), seam = shade(shirt, 0.5);
 
-    this.pelvis = mesh(new Sculpt()
-      .add(loft([[-0.13, 0.085, 0.13], [-0.08, 0.112, 0.165], [0, 0.12, 0.172], [0.07, 0.112, 0.16], [0.115, 0.108, 0.152]], 20), trousers)
-      .add(loft([[0.082, 0.114, 0.159], [0.118, 0.112, 0.156]], 20), [0.05, 0.03, 0.02])
-      .add(new THREE.BoxGeometry(0.012, 0.034, 0.042), [0.62, 0.6, 0.55], [0.113, 0.1, 0]));
+    // Hips. He wears a belt; she wears a pleated skirt, which is its own mesh so it can sway.
+    if (her) {
+      this.pelvis = mesh(new Sculpt().add(loft([[-0.13, 0.05, 0.09], [-0.08, 0.078, 0.13], [0, 0.09, 0.138], [0.08, 0.095, 0.122], [0.12, 0.093, 0.114]], 22), trousers));
+      this.skirt = mesh(new Sculpt().add(pleats(), trousers).add(loft([[0.095, 0.099, 0.123], [0.132, 0.097, 0.118]], 26), shade(trousers, 0.8)));
+    } else {
+      const s = new Sculpt()
+        .add(loft([[-0.14, 0.05, 0.09], [-0.09, 0.098, 0.148], [-0.02, 0.124, 0.166], [0.05, 0.121, 0.155], [0.1, 0.119, 0.15]], 26), trousers)
+        .add(loft([[0.082, 0.126, 0.157], [0.122, 0.125, 0.155]], 26), BLACK)
+        .add(new THREE.BoxGeometry(0.01, 0.034, 0.05), [0.5, 0.5, 0.52], [0.1255, 0.102, 0]).add(new THREE.BoxGeometry(0.012, 0.018, 0.032), BLACK, [0.126, 0.102, 0]);
+      for (const a of [0.55, -0.55, 2.2, -2.2, 3.14]) s.add(new THREE.BoxGeometry(0.008, 0.046, 0.014), shade(trousers, 0.9), [Math.cos(a) * 0.127, 0.1, Math.sin(a) * 0.158], [0, -a, 0]);
+      this.pelvis = mesh(s);
+    }
 
-    const trim = shade(shirt, 0.62);
-    this.torso = mesh(new Sculpt()
-      .add(loft([[0.015, 0.123, 0.172], [0.06, 0.122, 0.17], [0.1, 0.122, 0.165], [0.2, 0.113, 0.158], [0.32, 0.12, 0.176, 0.006], [0.41, 0.118, 0.187, 0.006], [0.47, 0.098, 0.182], [0.515, 0.072, 0.135, -0.004], [0.54, 0.056, 0.07, 0]], 24), shirt)
-      .add(loft([[0.53, 0.062, 0.066, 0.004], [0.572, 0.066, 0.068, -0.006], [0.566, 0.056, 0.058, -0.004]], 18), trim)
-      .add(new THREE.BoxGeometry(0.006, 0.12, 0.03), trim, [0.115, 0.45, 0], [0, 0, 0.17])
-      .add(loft([[0.52, 0.047, 0.049], [0.62, 0.046, 0.047, 0.01]], 14), skin));
+    // Polo shirt: soft shoulders, folded collar, buttoned placket and a small chevron.
+    const c = b.chest, sh = b.shoulder;
+    const body: Ring[] = her
+      ? [[0.1, 0.084, 0.1], [0.13, 0.088, 0.106], [0.18, 0.088, 0.11, 0.002], [0.27, 0.108, 0.129, 0.014], [0.325, 0.108, 0.138, 0.012], [c - 0.02, 0.09, 0.152], [c + 0.018, 0.078, 0.148, -0.004], [c + 0.042, 0.066, 0.118, -0.006], [c + 0.062, 0.056, 0.076, -0.005], [c + 0.078, 0.05, 0.054, -0.004]]
+      : [[0.1, 0.104, 0.13], [0.125, 0.114, 0.142], [0.19, 0.113, 0.148, 0.002], [0.29, 0.122, 0.168, 0.008], [0.365, 0.123, 0.183, 0.008], [c - 0.02, 0.108, 0.19, 0.002], [c + 0.018, 0.094, 0.182, -0.003], [c + 0.045, 0.08, 0.145, -0.006], [c + 0.066, 0.068, 0.096, -0.006], [c + 0.084, 0.058, 0.064, -0.004]];
+    const fx = (y: number) => { let i = 0; while (i < body.length - 2 && body[i + 1][0] < y) i++; const [p0, p1] = [body[i], body[i + 1]], t = (y - p0[0]) / (p1[0] - p0[0]); return lerp(p0[1] + (p0[3] ?? 0), p1[1] + (p1[3] ?? 0), t); };
+    const neck = c + (her ? 0.076 : 0.084), t = new Sculpt().add(smooth(body, 32), shirt)
+      .add(loft([[neck - 0.02, 0.043, 0.045], [neck + 0.1, 0.041, 0.043, 0.012]], 16), skin)
+      .add(collar(neck, her ? 0.057 : 0.066), trim);
+    for (let i = 0; i < 6; i++) { const y = c + 0.052 - i * 0.021; t.add(new THREE.BoxGeometry(0.004, 0.022, 0.026), shade(shirt, 0.9), [fx(y) + 0.0005, y, 0], [0, 0, Math.atan2(fx(y + 0.01) - fx(y - 0.01), 0.02) * -1]); }
+    for (let i = 0; i < 3; i++) { const y = c + 0.04 - i * 0.038; t.add(new THREE.SphereGeometry(0.005, 8, 6), shade(WHITE, 0.8), [fx(y) + 0.004, y, 0]); }
+    for (const k of [-1, 1]) { const y = c - 0.085, z = -sh * 0.45; t.add(new THREE.BoxGeometry(0.003, 0.024, 0.0045), WHITE, [fx(y) * 0.955 + 0.003, y, z + k * 0.0065], [k * -0.55, 0.42, 0]); }
+    this.torso = mesh(t);
 
-    this.head = mesh(new Sculpt()
-      .add(loft([[-0.118, 0.03, 0.028, 0.045], [-0.105, 0.05, 0.044, 0.034], [-0.07, 0.075, 0.062, 0.016], [-0.02, 0.093, 0.073, 0.002], [0.035, 0.097, 0.077, -0.002], [0.085, 0.09, 0.073, -0.004], [0.118, 0.06, 0.05, -0.004]], 20), skin)
-      .add(new THREE.SphereGeometry(0.018, 10, 8), shade(skin, 0.96), [0.096, -0.028, 0], [0, 0, 0.3], [0.9, 1.35, 0.85])
-      .add(new THREE.SphereGeometry(0.02, 10, 8), shade(skin, 0.9), [-0.005, -0.012, 0.075], [0, 0, 0], [0.8, 1.35, 0.45])
-      .add(new THREE.SphereGeometry(0.02, 10, 8), shade(skin, 0.9), [-0.005, -0.012, -0.075], [0, 0, 0], [0.8, 1.35, 0.45])
-      .add(new THREE.BoxGeometry(0.008, 0.007, 0.036), shade(skin, 0.62), [0.083, -0.067, 0])
-      // Wrap-around sunglasses.
-      .add(new THREE.CylinderGeometry(0.097, 0.092, 0.03, 20, 1, false, Math.PI / 2 - 0.98, 1.96), [0.012, 0.014, 0.018], [0.004, 0.012, 0], [0, 0, 0], [1, 1, 0.84])
-      // Hair below the cap line.
-      .add(loft([[-0.055, 0.055, 0.062, -0.042], [-0.01, 0.084, 0.079, -0.018], [0.05, 0.096, 0.082, -0.008]], 18), [0.045, 0.028, 0.018])
-      // Cap: crown, panel button, curved peak.
-      .add(loft([[0.036, 0.107, 0.088, -0.002], [0.068, 0.106, 0.087, -0.003], [0.108, 0.088, 0.073, -0.004], [0.136, 0.052, 0.044, -0.004], [0.144, 0.012, 0.01, -0.004]], 22), cap)
-      .add(new THREE.SphereGeometry(0.009, 8, 6), shade(cap, 0.7), [-0.004, 0.146, 0])
-      .add(peak(), shade(cap, 0.86), [0.07, 0.045, 0]));
+    this.head = mesh(her ? herHead(skin, hair, cap) : hisHead(skin, hair, cap));
+    this.head.scale.set(1.08, 1.05, 1.22);
+    if (her) this.tail = mesh(new Sculpt().add(smooth([[0.012, 0.02, 0.02], [0, 0.03, 0.03, -0.012], [-0.06, 0.041, 0.045, -0.036], [-0.14, 0.043, 0.05, -0.04], [-0.22, 0.033, 0.041, -0.03], [-0.285, 0.018, 0.024, -0.014], [-0.32, 0.004, 0.006, 0]], 16), hair)
+      .add(new THREE.TorusGeometry(0.024, 0.009, 8, 16), shade(cap, 0.9), [-0.002, 0.004, 0], [Math.PI / 2, 0, 0]));
 
+    // Arms and hands.
+    const U = b.upper, F = b.fore, a = her ? 0.82 : 1.05;
     this.upper = pair(() => new Sculpt()
-      .add(new THREE.SphereGeometry(0.062, 14, 10), shirt, [0, -0.012, 0])
-      .add(loft([[0, 0.058, 0.06], [-0.09, 0.058, 0.06], [-0.17, 0.061, 0.063]], 14), shirt)
-      .add(loft([[-0.163, 0.062, 0.064], [-0.18, 0.062, 0.064]], 14), trim)
-      .add(loft([[-0.15, 0.044, 0.046], [-0.24, 0.041, 0.042], [-UPPER, 0.036, 0.038]], 12), skin)
-      .add(new THREE.SphereGeometry(0.0375, 10, 8), skin, [0, -UPPER, 0]));
+      .add(smooth([[0.022, 0.008, 0.008], [0.018, 0.028 * a, 0.026 * a], [-0.001, 0.049 * a, 0.044 * a], [-0.042, 0.0565 * a, 0.0535 * a], [-0.1, 0.0565 * a, 0.0575 * a], [-U * 0.62, 0.06 * a, 0.063 * a]], 20), shirt)
+      .add(loft([[-U * 0.62 + 0.012, 0.0602 * a, 0.0632 * a], [-U * 0.62 - 0.003, 0.0604 * a, 0.0634 * a]], 20), seam)
+      .add(smooth([[-U * 0.45, 0.044 * a, 0.047 * a], [-U * 0.75, 0.043 * a, 0.045 * a], [-U, 0.0365 * a, 0.0385 * a]], 16), skin)
+      .add(new THREE.SphereGeometry(0.0366 * a, 18, 14), skin, [0, -U, 0], [0, 0, 0], [0.99, 0.99, 1.04]));
     this.fore = pair((side) => new Sculpt()
-      .add(loft([[0, 0.037, 0.038], [-0.07, 0.041, 0.041], [-0.17, 0.032, 0.034], [-FORE, 0.025, 0.028]], 12), skin)
-      .add(loft([[-FORE + 0.035, 0.0275, 0.0305], [-FORE - 0.004, 0.0275, 0.0305]], 12), side === 0 ? [0.8, 0.8, 0.77] : skin));
+      .add(smooth([[0, 0.0365 * a, 0.0385 * a], [-0.065, 0.0415 * a, 0.042 * a], [-0.15, 0.035 * a, 0.037 * a], [-F, 0.025 * a, 0.0285 * a]], 16), skin)
+      .add(loft(side === 0 ? [[-F + 0.035, 0.0285 * a, 0.0315 * a], [-F - 0.004, 0.028 * a, 0.031 * a]] : [[-F + 0.03, 0.0262 * a, 0.0292 * a], [-F - 0.004, 0.025 * a, 0.028 * a]], 16), side === 0 ? WHITE : skin));
+    this.palms = pair((side) => openHand(side === 0 ? WHITE : skin, a));
 
-    this.thigh = pair(() => new Sculpt()
-      .add(loft([[0.05, 0.075, 0.075], [-0.03, 0.09, 0.089], [-0.2, 0.079, 0.078], [-THIGH, 0.062, 0.06]], 16), trousers)
-      .add(new THREE.SphereGeometry(0.0625, 12, 10), trousers, [0, -THIGH, 0]));
-    this.shin = pair(() => new Sculpt()
-      .add(loft([[0, 0.061, 0.06], [-0.12, 0.066, 0.061, -0.01], [-0.3, 0.056, 0.054], [-SHIN - 0.03, 0.059, 0.055]], 14), trousers));
-    this.shoe = pair(() => new Sculpt()
-      .add(loft([[-0.085, 0.135, 0.047, 0.055], [-0.068, 0.14, 0.05, 0.055], [-0.062, 0.137, 0.048, 0.055]], 20), [0.9, 0.9, 0.87])
-      .add(loft([[-0.064, 0.132, 0.045, 0.054], [-0.035, 0.125, 0.045, 0.05], [-0.005, 0.085, 0.042, 0.018], [0.03, 0.05, 0.041, -0.012]], 20), [0.78, 0.77, 0.73])
-      .add(new THREE.BoxGeometry(0.05, 0.006, 0.034), shirt, [0.095, -0.012, 0], [0, 0, -0.42]));
+    // Legs: long pressed trousers that break over the shoe, or bare legs and white ankle socks.
+    const T = b.thigh, N = b.shin;
+    this.thigh = pair(() => her
+      ? new Sculpt().add(smooth([[0.04, 0.07, 0.066], [-0.05, 0.078, 0.074], [-0.2, 0.068, 0.066], [-T + 0.05, 0.05, 0.05], [-T, 0.0465, 0.0465]], 20), skin).add(new THREE.SphereGeometry(0.0464, 18, 14), skin, [0, -T, 0])
+      : new Sculpt().add(smooth([[0.05, 0.08, 0.078], [-0.03, 0.093, 0.09], [-0.2, 0.08, 0.077], [-T, 0.0655, 0.0635]], 20), trousers).add(new THREE.SphereGeometry(0.0652, 18, 14), trousers, [0, -T, 0], [0, 0, 0], [1, 1, 0.97]));
+    this.shin = pair(() => her
+      ? new Sculpt().add(smooth([[0, 0.0465, 0.0465], [-0.05, 0.047, 0.047, -0.004], [-0.13, 0.052, 0.05, -0.014], [-0.24, 0.04, 0.039, -0.008], [-N + 0.03, 0.03, 0.031]], 20), skin).add(smooth([[-N + 0.095, 0.0355, 0.0355, -0.001], [-N + 0.08, 0.037, 0.037, -0.001], [-N + 0.02, 0.036, 0.036], [-N - 0.04, 0.036, 0.036, 0.004]], 18), WHITE)
+      : new Sculpt().add(smooth([[0, 0.0655, 0.0635], [-0.12, 0.066, 0.061, -0.006], [-0.27, 0.063, 0.059, -0.004], [-N + 0.03, 0.068, 0.062], [-N - 0.045, 0.078, 0.067, 0.012]], 20), trousers));
+    this.shoe = pair(() => {
+      const w = her ? 0.9 : 1, s = new Sculpt()
+        .add(sole(0.02, 1, w), SOLE, [0, -0.09, 0]).add(sole(0.014, 1.015, w), WHITE, [0, -0.074, 0])
+        .add(smooth([[-0.064, 0.128, 0.044 * w, 0.053], [-0.045, 0.126, 0.045 * w, 0.052], [-0.022, 0.108, 0.043 * w, 0.036], [0, 0.074, 0.041 * w, 0.006], [0.022, 0.05, 0.038 * w, -0.012], [0.032, 0.042, 0.034 * w, -0.014]], 24), WHITE);
+      for (let i = 0; i < 3; i++) s.add(new THREE.BoxGeometry(0.007, 0.005, 0.044 * w), shade(WHITE, 0.72), [0.068 + i * 0.019, 0.004 - i * 0.0105, 0], [0, 0, -0.52]);
+      return s;
+    });
 
     this.hands = new THREE.Mesh(buildHands(o.skin), this.mat);
     this.club = new ClubModel(shadows);
@@ -90,19 +153,30 @@ export class Avatar extends THREE.Group {
     if (self) {
       this.label.visible = false;
       this.ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-      this.traverse((o) => { if (o instanceof THREE.Mesh) { o.material = this.ghost!; o.castShadow = true; } });
+      this.rig.traverse((m) => { if (m instanceof THREE.Mesh) { this.real.set(m, m.material); m.castShadow = true; } });
+      this.show('shadow');
     }
     this.setHand(p.hand); this.setClub(p.club); this.setAim(p.aim); this.setConnected(p.connected);
     this.pose(0);
   }
 
-  showFeet(on: boolean): void { if (this.ghost) for (const m of [...this.shoe, ...this.shin, ...this.thigh]) m.material = on ? this.mat : this.ghost; }
+  /** How much of the player's own body is drawn. Its shadow always is. */
+  show(what: 'shadow' | 'feet' | 'all'): void {
+    if (!this.ghost) return;
+    const feet = new Set<THREE.Object3D>([...this.shoe, ...this.shin, ...this.thigh]);
+    for (const [m, real] of this.real) m.material = what === 'all' || (what === 'feet' && feet.has(m)) ? real : this.ghost;
+  }
   setHand(h: 'left' | 'right') { this.rig.scale.x = h === 'right' ? 1 : -1; this.label.position.set(h === 'right' ? -0.8 : 0.8, 2.12, 0); }
   setClub(c: ClubId) { this.club.set(c); }
   setAim(deg: number) { this.rotation.y = -deg * DEG; }
+  /** On foot, facing `yaw` radians (0 is down-range). Pass null to stand over the ball again. */
+  setGait(g: Gait | null, yaw = 0) {
+    this.gait = g;
+    if (g) { this.rotation.y = this.rig.scale.x * (Math.PI / 2) - yaw; this.label.position.x = 0; } else this.label.position.x = this.rig.scale.x * -0.8;
+  }
   setConnected(on: boolean) { this.label.material.opacity = on ? 1 : 0.4; }
   /** Point other players look at when they choose to watch this golfer. */
-  focusPoint(out: THREE.Vector3) { return out.copy(this.position).add(v3(this.rig.scale.x * -0.6, 1.0, 0)); }
+  focusPoint(out: THREE.Vector3) { return out.copy(this.position).add(v3(this.gait ? 0 : this.rig.scale.x * -0.6, 1.0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.rotation.y)); }
 
   update(dt: number, camera: THREE.PerspectiveCamera): void {
     this.time += dt;
@@ -112,96 +186,167 @@ export class Avatar extends THREE.Group {
     // Constant on-screen size, faded in from arm's length.
     const dist = camera.position.distanceTo(this.position);
     const k = Math.max(0.34, dist * Math.tan((camera.fov * DEG) / 2) * 0.07);
-    this.label.scale.set(k * 4, k, 1);
+    this.label.scale.set(k * 4, k, 1); this.label.visible = dist > 1.9;
   }
 
   private pose(s: number, w = 0): void {
-    const club = getClub(this.club.clubId), L = club.length, lie = lieAngle(club) * DEG;
+    const walking = this.gait !== null;
+    this.hands.visible = !walking;
+    for (const p of this.palms) p.visible = walking;
+    if (this.gait) this.poseWalk(this.gait); else this.poseSwing(s, w);
+    if (this.tail) {
+      // The ponytail hangs from the back of the head and trails whatever the head just did.
+      const root = v3(-0.098, 0.05, 0).applyQuaternion(this.head.quaternion).add(this.head.position);
+      const back = v3(-1, 0, 0).applyQuaternion(this.head.quaternion);
+      const sway = this.gait ? Math.sin(this.gait.stride * 2) * 0.1 * Math.min(1, this.gait.speed / 3) : 0;
+      this.flick += ((this.gait ? Math.min(0.5, this.gait.speed * 0.07) + Math.max(0, this.gait.lift) * 0.8 : 0.45 * smoothstep(0.1, 0.5, s) * (1 - smoothstep(0.7, 1, s))) - this.flick) * 0.15;
+      this.tail.position.copy(root);
+      orient(this.tail, v3(0, 1, 0).addScaledVector(back, -this.flick - 0.12 + sway), back.negate());
+    }
+  }
+
+  /** Arms, given both shoulders and wrists. `out` spreads the elbows. */
+  private arms(shoulders: THREE.Vector3[], wrists: THREE.Vector3[], hints: THREE.Vector3[], front: THREE.Vector3): void {
+    for (let i = 0; i < 2; i++) {
+      const elbow = solveJoint(shoulders[i], wrists[i], this.b.upper, this.b.fore, hints[i], v3());
+      bone(this.upper[i], shoulders[i], elbow, front); bone(this.fore[i], elbow, wrists[i], front);
+    }
+  }
+  private leg(i: number, hip: THREE.Vector3, ankle: THREE.Vector3, f: THREE.Vector3, up: number, hint: THREE.Vector3): void {
+    const knee = solveJoint(hip, ankle, this.b.thigh, this.b.shin, hint, v3());
+    bone(this.thigh[i], hip, knee, f); bone(this.shin[i], knee, ankle, f);
+    this.shoe[i].position.copy(ankle);
+    orient(this.shoe[i], v3(0, Math.cos(up), 0).addScaledVector(f, Math.sin(up)), f.clone().multiplyScalar(Math.cos(up)).add(v3(0, -Math.sin(up), 0)));
+  }
+
+  private poseSwing(s: number, w: number): void {
+    const b = this.b, club = getClub(this.club.clubId), L = club.length, lie = lieAngle(club) * DEG;
     const idle = this.anim.busy ? 0 : Math.sin(this.time * 1.5 + this.phase);
-    const back = Math.max(0, -s), fin = smoothstep(0.35, 1, s);
+    const a = Math.abs(s), back = Math.max(0, -s), fin = smoothstep(0.3, 1, s), rise = smoothstep(0.02, 0.5, s);
 
     // Address geometry from the club: butt of the grip, then the body behind it.
     const butt = v3(-L * Math.cos(lie), L * Math.sin(lie), 0);
     const dist = L * Math.cos(lie) + 0.36;
-    // A small squat into the downswing, then the legs push up through the ball.
-    const squat = w * smoothstep(0.02, 0.4, back) * 0.028;
-    const hipY = 0.865 - 0.01 * back - squat + 0.035 * fin + idle * 0.0015;
-    const P = v3(-dist + fin * 0.05, hipY, 0.035 * back - 0.065 * w * (1 - fin) - 0.13 * fin);
-    const tilt = lerp(lerp(40, 31, clamp((L - 0.87) / 0.27, 0, 1)), 3, fin) * DEG;
-    const spine = v3(Math.sin(tilt), Math.cos(tilt), 0.03 + 0.05 * fin + 0.11 * w * (1 - fin)).normalize();
+    // Weight loads onto the trail side, sinks as the downswing starts, then the legs push up through the ball.
+    const squat = w * smoothstep(0.02, 0.45, back) * 0.045;
+    const P = v3(-dist + fin * 0.06 - 0.02 * (1 - fin), b.stand - 0.05 - squat + 0.03 * rise + 0.01 * fin + idle * 0.0015, 0.04 * back * (1 - w) - 0.075 * w * (1 - fin) - 0.15 * fin);
+    const tilt = lerp(lerp(38, 29, clamp((L - 0.87) / 0.27, 0, 1)), 2, fin) * DEG;
+    const spine = v3(Math.sin(tilt), Math.cos(tilt), 0.03 + 0.03 * back + 0.13 * w * (1 - fin) + 0.02 * fin).normalize();
     // Hips lead, chest follows: both are already opening while the arms are still coming down.
-    const hipLead = 38 * w, chestLead = 15 * w;
-    const hipTurn = (s < 0 ? s * 45 + hipLead : hipLead + s * (88 - hipLead)) * DEG, turn = (s < 0 ? s * 94 + chestLead : chestLead + s * (106 - chestLead)) * DEG;
+    const hipLead = 40 * w, chestLead = 16 * w;
+    const hipTurn = (s < 0 ? s * 48 + hipLead : hipLead + smoothstep(0, 1, s) * (92 - hipLead)) * DEG, turn = (s < 0 ? s * 96 + chestLead : chestLead + Math.pow(s, 0.8) * (108 - chestLead)) * DEG;
 
     const front = v3(Math.cos(tilt), -Math.sin(tilt), 0);
-    const facing = (a: number, axis: THREE.Vector3) => front.clone().applyAxisAngle(axis, a);
-    const pelvisUp = v3(Math.sin(tilt * 0.45), Math.cos(tilt * 0.45), 0);
-    this.pelvis.position.copy(P); orient(this.pelvis, pelvisUp.lerp(spine, fin), facing(hipTurn, pelvisUp));
+    const facing = (r: number, axis: THREE.Vector3) => front.clone().applyAxisAngle(axis, r);
+    const pelvisUp = v3(Math.sin(tilt * 0.72), Math.cos(tilt * 0.72), 0).lerp(spine, fin).normalize();
+    this.pelvis.position.copy(P); orient(this.pelvis, pelvisUp, facing(hipTurn, pelvisUp));
+    if (this.skirt) { // hangs from the waist, falling forward over the thighs
+      const up = v3(-0.12 * (1 - fin), 1, 0).lerp(pelvisUp, 0.42).normalize();
+      this.skirt.position.copy(P).addScaledVector(pelvisUp, 0.115).addScaledVector(up, -0.115); orient(this.skirt, up, facing(hipTurn, pelvisUp)); this.skirt.scale.set(1.26 - 0.18 * fin, 1, 1.04 + 0.08 * a);
+    }
     this.torso.position.copy(P); orient(this.torso, spine, facing(turn, spine));
     const chestFront = v3(1, 0, 0).applyQuaternion(this.torso.quaternion), right = v3(0, 0, 1).applyQuaternion(this.torso.quaternion);
-    const C = P.clone().addScaledVector(spine, 0.465);
-    const lead = C.clone().addScaledVector(right, -0.178), trail = C.clone().addScaledVector(right, 0.178);
+    const C = P.clone().addScaledVector(spine, b.chest);
+    const lead = C.clone().addScaledVector(right, -b.shoulder), trail = C.clone().addScaledVector(right, b.shoulder);
 
-    // Double pendulum: arms swing in a tilted plane, wrists hinge the club against them.
-    const target = v3(0, 0, -1);
-    const D0 = butt.clone().negate().normalize();
-    const C0 = v3(-dist + Math.sin(tilt) * 0.465, 0.865 + Math.cos(tilt) * 0.465, 0);
-    const mid0 = butt.clone().addScaledVector(D0, 0.09);
-    const arm = mid0.clone().sub(fin > 0 ? C0.lerp(v3(-dist + 0.24, 1.265, 0), 0.6) : C0), r0 = arm.length();
-    arm.normalize();
-    const th = s * 122 * DEG, hinge = wristHinge(s, w);
-    const reach = r0 * (1 - 0.06 * back - 0.18 * fin);
-    const base = s === 0 && !fin ? mid0.clone().sub(arm.clone().multiplyScalar(r0)) : C.clone().lerp(mid0.clone().sub(arm.clone().multiplyScalar(r0)), 1 - smoothstep(0.02, 0.5, Math.abs(s)));
-    const mid = base.addScaledVector(arm, Math.cos(th) * reach).addScaledVector(target, Math.sin(th) * reach);
-    if (s < 0) mid.x += back * back * 0.05;
-    const ca = th + hinge;
-    const D = D0.clone().multiplyScalar(Math.cos(ca)).addScaledVector(target, Math.sin(ca)).normalize();
-    const face = D0.clone().multiplyScalar(-Math.sin(ca)).addScaledVector(target, Math.cos(ca));
+    // Hands and club travel through the positions of a real swing; coming down the club lags behind the hands.
+    const D0 = butt.clone().negate().normalize(), mid0 = butt.clone().addScaledVector(D0, 0.09), k = (b.upper + b.fore) / 0.557;
+    const C0 = v3(-dist - 0.02 + Math.sin(tilt) * b.chest, b.stand - 0.05 + Math.cos(tilt) * b.chest, 0);
+    const near = smoothstep(0, 0.45, a), path = s < 0 ? BACKSWING : FOLLOW;
+    const mid = keyed(path, a, 1, mid0.clone().sub(C0).divideScalar(k)).multiplyScalar(k).add(C0.lerp(C, near));
+    const late = s < 0 ? Math.pow(a, 1 - 0.48 * w) : a;
+    const D = keyed(path, late, 2, D0).normalize(), toe0 = v3(Math.sin(lie), Math.cos(lie), 0);
+    const toe = keyed(path, late, 3, toe0);
+    // Neither arm can stretch: bring the hands back to what the shoulders allow.
+    const wristsAt = () => {
+      this.placeClub(mid.clone().addScaledVector(D, -0.09), D, toe);
+      return [LEAD_WRIST, TRAIL_WRIST].map((p) => p.clone().applyQuaternion(this.club.quaternion).add(this.club.position));
+    };
     const lean = handsAhead(s, w);
-    if (lean > 0.001) { const sole = mid.clone().addScaledVector(D, L - 0.09); mid.z -= lean; D.copy(sole).sub(mid).normalize(); }
-    this.placeClub(mid.clone().addScaledVector(D, -0.09), D, face);
+    if (lean > 0.001) { const head = mid.clone().addScaledVector(D, L - 0.09); mid.z -= lean; D.copy(head).sub(mid).normalize(); }
+    let wrists = wristsAt();
+    for (let n = 0; n < 4; n++) {
+      let moved = false;
+      [lead, trail].forEach((sh, i) => { const v = wrists[i].clone().sub(sh), over = v.length() - (b.upper + b.fore - 0.004); if (over > 0.0005) { mid.addScaledVector(v.normalize(), -over); moved = true; } });
+      if (!moved) break;
+      wrists = wristsAt();
+    }
 
-    // Arms reach for the wrists on the grip.
-    const wrists = [LEAD_WRIST, TRAIL_WRIST].map((w) => w.clone().applyQuaternion(this.club.quaternion).add(this.club.position));
-    const down = v3(0, -1, 0).addScaledVector(chestFront, -0.25);
-    [lead, trail].forEach((sh, i) => {
-      const hint = down.clone().addScaledVector(right, i ? 0.55 : -0.55);
-      const elbow = solveJoint(sh, wrists[i], UPPER, FORE, hint, v3());
-      bone(this.upper[i], sh, elbow, chestFront); bone(this.fore[i], elbow, wrists[i], chestFront);
-    });
+    const down = v3(0, -1, 0).addScaledVector(chestFront, -0.25), wide = smoothstep(0.35, 1, a);
+    this.arms([lead, trail], wrists, [
+      down.clone().addScaledVector(right, -0.55 - 0.35 * fin).addScaledVector(chestFront, 0.5 * fin),
+      down.clone().addScaledVector(right, 0.55 + 0.35 * wide * (s < 0 ? 1 : -1)).addScaledVector(chestFront, s < 0 ? 0.1 * wide : 0.7 * wide),
+    ], chestFront);
 
     // Head stays on the ball through impact, then turns to watch it go.
-    const watch = smoothstep(0.15, 0.7, s);
-    const hp = C.clone().addScaledVector(spine, 0.225).add(v3(0.035, 0.05, 0));
+    const watch = smoothstep(0.22, 0.75, s);
+    const hp = C.clone().addScaledVector(spine, b.chest * 0.445).add(v3(0.03, 0.045, 0));
     this.head.position.copy(hp);
-    const look = v3(-hp.x * 0.9, -hp.y * 0.72, 0).normalize().lerp(v3(0.12, 0.08, -1), watch).normalize();
+    const look = v3(-hp.x * 0.9, -hp.y * 0.6, 0).normalize().lerp(v3(0.12, 0.08, -1), watch).normalize();
     const headUp = v3(0, 1, 0).addScaledVector(spine, 0.6);
     headUp.addScaledVector(look, -headUp.dot(look));
     orient(this.head, headUp, look);
 
-    // Legs: lead foot planted, trail heel rolls up through the finish.
-    const width = club.kind === 'driver' ? 0.23 : club.kind === 'putter' ? 0.13 : 0.18;
+    // Legs: lead leg posts up straight, trail knee kicks in and the heel comes up onto the toe.
+    const width = club.kind === 'driver' ? 0.235 : club.kind === 'putter' ? 0.13 : 0.185;
     const hipRight = v3(0, 0, 1).applyQuaternion(this.pelvis.quaternion);
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
-      const hip = P.clone().addScaledVector(hipRight, side * 0.092).add(v3(0, -0.06, 0));
-      // The trail foot rolls onto its toe, which stays put; the lead foot stays planted.
-      const roll = i ? Math.max(fin, w * 0.22 * (1 - smoothstep(0.1, 0.6, back))) : 0, up = roll * 1.12;
-      const yaw0 = i ? -0.12 : 0.3, yaw = yaw0 + roll * 1.15, f = v3(Math.cos(yaw), 0, -Math.sin(yaw));
-      const toe = v3(-dist + 0.045 + Math.cos(yaw0) * 0.15, 0, side * width - Math.sin(yaw0) * 0.15);
-      const ankle = toe.addScaledVector(f, -0.15 * Math.cos(up)).add(v3(0, 0.09 * Math.cos(up) + 0.15 * Math.sin(up), 0));
-      const knee = solveJoint(hip, ankle, THIGH, SHIN, v3(Math.cos(yaw) + 0.2, 0.1, -Math.sin(yaw) * (0.4 + roll)), v3());
-      bone(this.thigh[i], hip, knee, f); bone(this.shin[i], knee, ankle, f);
-      this.shoe[i].position.copy(ankle);
-      orient(this.shoe[i], v3(0, Math.cos(up), 0).addScaledVector(f, Math.sin(up)), f.clone().multiplyScalar(Math.cos(up)).add(v3(0, -Math.sin(up), 0)));
+      const hip = P.clone().addScaledVector(hipRight, side * b.hip).add(v3(0, -0.06, 0));
+      const roll = i ? Math.max(smoothstep(0, 0.8, s), w * 0.3 * (1 - smoothstep(0.05, 0.6, back))) : 0, up = roll * 1.2;
+      const yaw0 = i ? -0.12 : 0.32, yaw = yaw0 + roll * 1.3, f = v3(Math.cos(yaw), 0, -Math.sin(yaw));
+      const toe = v3(-dist + 0.045 + Math.cos(yaw0) * 0.15, 0, side * width - Math.sin(yaw0) * 0.15 - (i ? 0.06 * fin : 0));
+      const ankle = toe.addScaledVector(f, -0.15 * Math.cos(up)).add(v3(0, 0.095 * Math.cos(up) + 0.15 * Math.sin(up), 0));
+      this.leg(i, hip, ankle, f, up, v3(Math.cos(yaw) + 0.2, 0.1, -Math.sin(yaw) * (0.4 + roll)));
     }
   }
 
-  private placeClub(butt: THREE.Vector3, dir: THREE.Vector3, face: THREE.Vector3): void {
-    const y = dir.clone().negate(), z = face.clone().negate();
-    z.addScaledVector(y, -z.dot(y)).normalize();
+  /** Strolling, running, jumping or just standing with a club in hand. The feet are under the origin. */
+  private poseWalk(g: Gait): void {
+    const b = this.b, go = clamp(g.speed / 1.6, 0, 1), run = smoothstep(3, 5.2, g.speed), air = smoothstep(0, 0.12, g.lift);
+    const c = Math.cos(g.stride), breath = Math.sin(this.time * 1.5 + this.phase) * (1 - go);
+    const P = v3(0, b.stand - 0.004 - 0.024 * go - 0.03 * run + Math.cos(g.stride * 2) * (0.014 + 0.02 * run) * go * (1 - air), 0);
+    const spine = v3(0.02 + 0.03 * go + 0.13 * run, 1, 0).normalize(), sway = c * 0.13 * go;
+    const f = v3(1, 0, 0), hipF = v3(Math.cos(sway), 0, Math.sin(sway)), chestF = v3(Math.cos(sway * 0.9), 0, -Math.sin(sway * 0.9));
+    this.pelvis.position.copy(P); orient(this.pelvis, v3(spine.x * 0.5, 1, 0), hipF);
+    if (this.skirt) { this.skirt.position.copy(P); orient(this.skirt, v3(-0.05 * go, 1, 0), hipF); this.skirt.scale.set(1.04 + (0.34 + 0.2 * run) * go + 0.2 * air, 1, 1.02); }
+    this.torso.position.copy(P); orient(this.torso, spine, chestF);
+    const C = P.clone().addScaledVector(spine, b.chest + breath * 0.002), right = v3(0, 0, 1).applyQuaternion(this.torso.quaternion);
+    this.head.position.copy(C).addScaledVector(spine, b.chest * 0.445).add(v3(0.012, 0.045, 0));
+    orient(this.head, v3(0.02, 1, 0), f);
+
+    // Legs: the foot is planted for half the cycle and swings through for the other half.
+    const reach = strideLength(g.speed) * go;
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1, p = g.stride + (i ? Math.PI : 0), fwd = Math.cos(p), lifted = Math.max(0, -Math.sin(p));
+      const x = (fwd * reach - 0.02) * (1 - air) + air * (i ? -0.2 : 0.14), y = (lifted * (0.1 + 0.16 * run) * go + Math.max(0, -fwd) * 0.05 * go) * (1 - air) + air * (i ? 0.2 : 0.1);
+      const pitch = ((Math.max(0, -fwd) * 0.6 + lifted * 0.35) * go - Math.max(0, fwd) * 0.28 * go * (1 - lifted)) * (1 - air) + air * 0.45;
+      const hip = P.clone().addScaledVector(v3(0, 0, 1).applyQuaternion(this.pelvis.quaternion), side * b.hip).add(v3(0, -0.06, 0));
+      this.leg(i, hip, v3(x - 0.02, 0.097 + y, side * (0.1 - 0.02 * go)), v3(1, 0, side * 0.1).normalize(), pitch, v3(1, 0.05, side * 0.08));
+    }
+
+    // Arms swing against the legs; the trail hand carries the club by its middle.
+    const sh = [-1, 1].map((k) => C.clone().addScaledVector(right, k * b.shoulder)), len = b.upper + b.fore;
+    const wrists = [0, 1].map((i) => {
+      const swing = (i ? c : -c) * (0.42 + 0.35 * run) * go * (i ? 0.6 : 1), bend = 0.03 + 0.3 * run * (i ? 0.5 : 1) + 0.12 * air;
+      return sh[i].clone().add(v3(Math.sin(swing) * len + bend * 0.5, -Math.cos(swing) * len * (1 - bend * 0.55), (i ? 1 : -1) * (0.075 + 0.08 * air)));
+    });
+    const outs = [-1, 1].map((k) => v3(-1, -0.2, k * 0.35));
+    this.arms(sh, wrists, outs, f);
+    for (let i = 0; i < 2; i++) {
+      const along = this.fore[i].quaternion;
+      this.palms[i].position.copy(wrists[i]); this.palms[i].quaternion.copy(along); this.palms[i].scale.set(1, 1, i ? -1 : 1);
+    }
+    const D = v3(1, -0.3 + (c * 0.12 * go), 0.05).normalize(), hand = v3(0.012, -0.075, -0.012).applyQuaternion(this.fore[1].quaternion).add(wrists[1]);
+    this.placeClub(hand.addScaledVector(D, -Math.min(0.36, this.club.length * 0.36)), D, v3(0.3, 1, 0));
+  }
+
+  /** Butt of the grip, direction of the shaft, and which way the toe points. */
+  private placeClub(butt: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3): void {
+    const y = dir.clone().negate(), x = toe.clone();
+    x.addScaledVector(y, -x.dot(y)).normalize();
     this.club.position.copy(butt);
-    this.club.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z));
+    this.club.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
   }
 
   dispose(): void {
@@ -210,13 +355,56 @@ export class Avatar extends THREE.Group {
   }
 }
 
-/** Curved cap peak. */
-function peak(): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry(), pos: number[] = [], idx: number[] = [], n = 14;
-  for (const y of [0, -0.005]) for (let i = 0; i <= n; i++) {
-    const a = (i / n - 0.5) * 2.3, arch = -0.02 * (1 - Math.cos(a * 0.9));
-    pos.push(Math.cos(a) * 0.036 - 0.002, y + arch * 0.6, Math.sin(a) * 0.083);
-    pos.push(Math.cos(a) * 0.115 + 0.0, y - 0.018 + arch * 1.6, Math.sin(a) * 0.078);
+/** Shared skull, ears, nose and mouth. `n` narrows it. */
+function face(skin: RGB, n: number): Sculpt {
+  const s = new Sculpt()
+    .add(smooth([[-0.124, 0.022, 0.024 * n, 0.05], [-0.112, 0.045, 0.043 * n, 0.036], [-0.08, 0.07, 0.061 * n, 0.018], [-0.03, 0.089, 0.073 * n, 0.004], [0.03, 0.095, 0.077 * n, -0.002], [0.08, 0.088, 0.072 * n, -0.004], [0.115, 0.058, 0.048 * n, -0.004], [0.128, 0.012, 0.01, -0.004]], 28), skin)
+    .add(loft([[0.02, 0.006, 0.009], [-0.012, 0.012, 0.012, 0.005], [-0.032, 0.016, 0.0165, 0.008], [-0.041, 0.006, 0.01, 0.003]], 10), shade(skin, 0.98), [0.086, 0, 0])
+    .add(new THREE.BoxGeometry(0.006, 0.0045, 0.032), shade(skin, 0.45), [0.0815, -0.068, 0]);
+  for (const z of [-1, 1]) s.add(new THREE.SphereGeometry(0.022, 12, 10), shade(skin, 0.9), [-0.006, -0.012, z * 0.074 * n], [0, 0, -0.12], [0.72, 1.3, 0.42]);
+  return s;
+}
+/** Flat cap leaning over a short peak, wrap-around sunglasses, cropped hair. */
+function hisHead(skin: RGB, hair: RGB, cap: RGB): Sculpt {
+  return face(skin, 1)
+    .add(smooth([[-0.075, 0.05, 0.05, -0.045], [-0.03, 0.078, 0.074, -0.022], [0.03, 0.093, 0.0805, -0.012], [0.07, 0.09, 0.078, -0.012]], 22), hair)
+    .add(smooth([[0.034, 0.101, 0.085, -0.002], [0.05, 0.118, 0.1, 0.001], [0.078, 0.127, 0.108, 0.006], [0.108, 0.118, 0.1, 0.012], [0.133, 0.088, 0.075, 0.014], [0.146, 0.03, 0.026, 0.012]], 30), cap, [0, 0, 0], [0, 0, -0.13])
+    .add(loft([[0.028, 0.1025, 0.0865, -0.002], [0.05, 0.106, 0.089, -0.001]], 28), shade(cap, 0.66), [0, 0, 0], [0, 0, -0.1])
+    .add(peak(0.05, 0.08), shade(cap, 0.8), [0.062, 0.05, 0], [0, 0, -0.1])
+    .add(shades(), BLACK, [0, 0.002, 0], [0, 0, 0], [1, 1.12, 1]);
+}
+/** Visor over hair drawn back into a ponytail (the tail itself is separate, so it can swing). */
+function herHead(skin: RGB, hair: RGB, visor: RGB): Sculpt {
+  const s = face(skin, 0.94)
+    .add(smooth([[-0.085, 0.036, 0.046, -0.055], [-0.05, 0.066, 0.07, -0.034], [0.01, 0.092, 0.081, -0.016], [0.06, 0.1, 0.083, -0.01], [0.1, 0.086, 0.071, -0.01], [0.13, 0.05, 0.042, -0.012], [0.139, 0.012, 0.01, -0.012]], 26), hair)
+    .add(loft([[0.026, 0.108, 0.09, -0.004], [0.07, 0.109, 0.0915, -0.005]], 30), visor)
+    .add(peak(0.085, 0.087), visor, [0.064, 0.038, 0])
+    .add(shades(), shade(skin, 0.42), [-0.0045, 0.012, 0], [0, 0, 0], [0.99, 1.05, 0.94]); // eyes lost in the visor's shade, as drawn
+  for (const k of [-1, 1]) {
+    s.add(new THREE.BoxGeometry(0.003, 0.017, 0.0038), [0.09, 0.09, 0.1], [0.1045, 0.052, k * 0.005], [k * -0.55, 0, 0]);
+    s.add(smooth([[0.04, 0.03, 0.012], [-0.02, 0.026, 0.014, -0.004], [-0.06, 0.016, 0.01, -0.012], [-0.095, 0.004, 0.003, -0.02]], 12), hair, [0.046, 0, k * 0.068]); // loose strands in front of the ears
+  }
+  return s;
+}
+/** Wrap-around lenses with arms back to the ears. */
+function shades(): THREE.BufferGeometry {
+  const pos: number[] = [], idx: number[] = [], n = 28;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n - 0.5) * 2 * 1.62, k = Math.abs(a), rx = 0.0985, rz = 0.0815;
+    const top = 0.02 - 0.004 * k, low = k < 1.05 ? -0.019 + 0.011 * Math.exp(-((k / 0.13) ** 2)) + 0.012 * smoothstep(0.75, 1.05, k) : 0.006; // bridge, lens, then a thin arm
+    pos.push(Math.cos(a) * rx, top, Math.sin(a) * rz, Math.cos(a) * rx * 1.012, low, Math.sin(a) * rz * 1.0);
+    if (i < n) { const v = i * 2; idx.push(v, v + 2, v + 1, v + 1, v + 2, v + 3, v, v + 1, v + 2, v + 1, v + 3, v + 2); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const f = g.toNonIndexed(); f.computeVertexNormals(); return f;
+}
+/** Curved cap peak or visor brim. */
+function peak(length: number, half: number): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry(), pos: number[] = [], idx: number[] = [], n = 16;
+  for (const y of [0.0025, -0.0035]) for (let i = 0; i <= n; i++) {
+    const a = (i / n - 0.5) * 2.5, out = length * Math.pow(Math.max(0, 1 - Math.abs(a / 1.25) ** 3), 0.6), arch = -0.022 * (1 - Math.cos(a));
+    pos.push(Math.cos(a) * 0.036 - 0.002, y + arch * 0.7, Math.sin(a) * half);
+    pos.push(Math.cos(a) * (0.036 + out), y - out * 0.3 + arch * (0.7 + out / length), Math.sin(a) * (half + 0.002));
   }
   const row = (n + 1) * 2;
   for (let i = 0; i < n; i++) {
@@ -227,6 +415,50 @@ function peak(): THREE.BufferGeometry {
   }
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   return g;
+}
+/** Folded polo collar, open at the throat (+X). */
+function collar(y: number, r: number): THREE.BufferGeometry {
+  const pos: number[] = [], idx: number[] = [], n = 26, rows: [number, number][] = [[0.006, -0.012], [0.004, 0.02], [0.013, 0.021], [0.021, -0.01], [0.017, -0.013]];
+  for (let i = 0; i <= n; i++) {
+    const a = 0.2 + (i / n) * (Math.PI * 2 - 0.4), front = Math.exp(-((Math.min(a, Math.PI * 2 - a) / 0.62) ** 2));
+    rows.forEach(([out, up], k) => pos.push(Math.cos(a) * (r + out * (k > 2 ? 1 + front * 0.5 : 1)) - 0.003 + front * 0.004, y + up - front * (k > 2 ? 0.034 : 0.016) - (Math.cos(a) + 1) * 0.004, Math.sin(a) * (r + out) * 1.02));
+  }
+  const m = rows.length;
+  for (let i = 0; i < n; i++) for (let k = 0; k < m - 1; k++) { const p = i * m + k; idx.push(p, p + 1, p + m, p + 1, p + m + 1, p + m, p, p + m, p + 1, p + 1, p + m, p + m + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const f = g.toNonIndexed(); f.computeVertexNormals(); return f;
+}
+/** Knife-pleated skirt hanging from the waist, both faces. */
+function pleats(): THREE.BufferGeometry {
+  const pos: number[] = [], idx: number[] = [], n = 16, per = 4, sides = n * per, rows = [[0.115, 0.097, 0.119, 0], [0.05, 0.112, 0.148, 0.12], [-0.04, 0.132, 0.178, 0.5], [-0.16, 0.156, 0.203, 0.85], [-0.27, 0.176, 0.222, 1]];
+  for (const [y, rx, rz, open] of rows) for (let j = 0; j < sides; j++) {
+    const f = (j % per) / per, a = ((j - (f > 0.7 ? 0.62 : 0)) / sides) * Math.PI * 2, r = 1 + open * (f > 0.7 ? -0.07 : 0.045 * f);
+    pos.push(Math.cos(a) * rx * r, y, Math.sin(a) * rz * r);
+  }
+  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < sides; j++) {
+    const k = (j + 1) % sides, a = i * sides + j, b = i * sides + k, c = a + sides, d = b + sides;
+    idx.push(a, b, c, b, d, c, a, c, b, b, c, d);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  const f = g.toNonIndexed(); f.computeVertexNormals(); return f;
+}
+/** Shoe sole outline: rounded heel, waisted middle, broad toe. */
+function sole(h: number, k: number, w: number): THREE.BufferGeometry {
+  const s = new THREE.Shape(), n = 40;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2, x = 0.052 + Math.cos(a) * 0.134 * k, z = Math.sin(a) * (0.0455 + 0.006 * Math.cos(a) - 0.006 * Math.cos(2 * a)) * k * w;
+    if (i) s.lineTo(x, z); else s.moveTo(x, z);
+  }
+  return new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2);
+}
+/** A relaxed hand hanging from the wrist at the origin, fingers down. */
+function openHand(c: RGB, a: number): Sculpt {
+  const s = new Sculpt().add(smooth([[0.012, 0.024, 0.016], [-0.02, 0.031, 0.0165], [-0.06, 0.035, 0.0165], [-0.088, 0.032, 0.014]], 14), c, [0, 0, 0], [0, 0, 0], [a, a, a]);
+  for (let i = 0; i < 4; i++) {
+    const x = (i - 1.5) * 0.0165, l = [0.05, 0.062, 0.058, 0.043][i];
+    s.add(new THREE.CapsuleGeometry(0.0078, l, 3, 8), shade(c, 0.97), [x * a, (-0.088 - l * 0.45) * a, 0.007], [0.28, 0, x * 1.4], [a, a, a]);
+  }
+  return s.add(new THREE.CapsuleGeometry(0.009, 0.045, 3, 8), c, [0.036 * a, -0.052 * a, 0.01], [0.2, 0, 0.45], [a, a, a]);
 }
 
 function nameTag(name: string, accent: string): THREE.Sprite {
