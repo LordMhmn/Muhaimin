@@ -4,6 +4,9 @@ import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
 const damp = (a: number, b: number, rate: number, dt: number) => a + (b - a) * (1 - Math.exp(-rate * dt));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+/** Where a right-handed golfer's eyes really are at address: directly above their toes, facing the ball. */
+const OVER = { x: -0.62, y: 1.55, z: 0.02 };
+
 /**
  * First-person camera. It never leaves the golfer's head: after impact the head lifts and
  * turns to follow the ball, with the eye "focusing" (a gentle zoom) as the ball gets far away.
@@ -12,6 +15,11 @@ export class CameraRig {
   mode: 'intro' | 'address' | 'follow' | 'watch' = 'address';
   readonly eye = new THREE.Vector3();
   zoom = true;
+  /** Look down over the ball during the swing, then up to the flight. */
+  headDown = true;
+  /** 0 = looking down-range at address, 1 = standing right over the ball. */
+  down = 0;
+  private wantDown = false;
   /** -1..1 user stance tweaks. */
   height = 0; stand = 0;
   private yaw = 0; private pitch = -0.35; private fov = 68; private roll = 0;
@@ -48,11 +56,13 @@ export class CameraRig {
     return aim;
   }
   lookEnd(): void { this.looking = false; }
-  press(on: boolean): void { if (on) { this.lookYaw = 0; this.lookPitch = 0; if (this.mode !== 'follow') this.mode = 'address'; } this.pressed = on ? 1 : 0; }
+  press(on: boolean): void { if (on) { this.lookYaw = 0; this.lookPitch = 0; if (this.mode !== 'follow') this.mode = 'address'; } this.pressed = on ? 1 : 0; this.wantDown = on; }
+  /** Keep the eyes on the ball from release until contact. */
+  holdDown(): void { this.wantDown = true; }
   intro(): void { this.mode = 'intro'; this.introT = 0; }
-  follow(p: THREE.Vector3): void { if (this.mode !== 'follow') { this.mode = 'follow'; this.settle = 0; this.lookYaw = this.lookPitch = 0; } this.target.copy(p); }
+  follow(p: THREE.Vector3): void { this.wantDown = false; if (this.mode !== 'follow') { this.mode = 'follow'; this.settle = 0; this.lookYaw = this.lookPitch = 0; } this.target.copy(p); }
   watch(p: THREE.Vector3): void { this.mode = 'watch'; this.target.copy(p); }
-  address(): void { this.mode = 'address'; }
+  address(): void { this.mode = 'address'; this.wantDown = false; }
 
   update(dt: number, swing: number): void {
     const { cam, side } = this, a = this.aim * DEG;
@@ -60,7 +70,9 @@ export class CameraRig {
 
     // The head moves a little with the swing: loads away from the target, then rises through the finish.
     const thru = Math.max(0, swing), back = Math.max(0, -swing);
-    const ex = (this.eye.x - 0.02 * back - 0.05 * thru) * side, ey = this.eye.y - 0.012 * back + 0.05 * thru, ez = this.eye.z + 0.045 * back - 0.05 * thru;
+    const dn = this.headDown ? this.down = damp(this.down, this.wantDown ? 1 : 0, this.wantDown ? 11 : 4.5, dt) : (this.down = 0);
+    const eye = { x: lerp(this.eye.x, OVER.x - this.stand * 0.06, dn), y: lerp(this.eye.y, OVER.y + this.height * 0.13, dn), z: lerp(this.eye.z, OVER.z, dn) };
+    const ex = (eye.x - 0.02 * back - 0.05 * thru) * side, ey = eye.y - 0.012 * back + 0.05 * thru, ez = eye.z + (0.045 * back - 0.05 * thru) * (1 - dn * 0.6);
     this.pos.set(this.base.x + ex * Math.cos(a) - ez * Math.sin(a), this.base.y + ey, this.base.z + ex * Math.sin(a) + ez * Math.cos(a));
 
     const toBall = Math.atan2(-this.eye.x, this.eye.z); // how far round the ball sits from the target line
@@ -70,6 +82,11 @@ export class CameraRig {
     let fov = this.baseFov, rate = 7;
     // Pitch so the ball rests in the lower part of the view with the horizon still in frame.
     let pitch = -(down - (fov * 0.5 - lerp(8.5, 20, portrait)) * DEG) + this.lookPitch - this.pressed * 0.035;
+    if (dn > 0.001 && this.mode === 'address') {
+      yaw = lerp(yaw, a + side * (Math.PI / 2), dn);
+      pitch = lerp(pitch, -(Math.atan2(eye.y, -eye.x) - 5.5 * DEG), dn);
+      rate = 16;
+    }
     let roll = swing * -0.012 * side;
 
     if (this.mode === 'follow' || this.mode === 'watch') {

@@ -177,7 +177,7 @@ export class Game {
     persist('palmera.settings', s);
     setState({ settings: s });
     this.audio.setMuted(!s.sound);
-    this.rig.zoom = s.ballCam; this.rig.height = s.height; this.rig.stand = s.stand;
+    this.rig.zoom = s.ballCam; this.rig.headDown = s.headDown; this.rig.height = s.height; this.rig.stand = s.stand;
     this.view.setEye(this.rig.layout(this.cam.aspect));
   }
   setHand(hand: 'left' | 'right'): void {
@@ -231,6 +231,7 @@ export class Game {
     const shot: MyShot = this.mine = { n, card, flight: null, launch: grade.launch, aim, official: null, settledAt: null, origin: ballOrigin(this.bay, club) };
     setState({ phase: 'swinging', watching: null });
     if (!online) setState((s) => ({ shots: s.shots + 1 }));
+    this.rig.holdDown();
     this.audio.whoosh(grade.power);
     this.view.anim.swing(grade.power, ARC[getClub(club).kind], () => this.impact(shot, grade));
   }
@@ -450,7 +451,7 @@ export class Game {
       if (!r.ball.visible && this.clock > r.idleBallAt) this.placeRemoteBall(r);
       r.avatar.update(dt, this.cam);
     }
-    this.view.update(dt, aim);
+    this.view.update(dt, aim, this.rig.down);
     this.effects.update(dt, this.res.y / (2 * Math.tan((this.cam.fov * DEG) / 2)));
 
     if (screen === 'playing') this.rig.update(dt, this.view.anim.s);

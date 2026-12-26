@@ -13,7 +13,7 @@ export interface ShotCard {
   note: string | null;
 }
 export interface RosterEntry { id: string; name: string; you: boolean; bay: number; shots: number; best: number; connected: boolean; color: string; last: string | null }
-export interface Settings { sound: boolean; ballCam: boolean; height: number; stand: number; quality: 'auto' | 'low' | 'medium' | 'high' }
+export interface Settings { sound: boolean; ballCam: boolean; headDown: boolean; height: number; stand: number; quality: 'auto' | 'low' | 'medium' | 'high' }
 
 export interface UiState {
   screen: 'loading' | 'menu' | 'playing';
@@ -39,7 +39,7 @@ export const persist = (k: string, v: unknown) => { try { localStorage.setItem(k
 let state: UiState = {
   screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null,
   profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomOutfit() }),
-  settings: read<Settings>('palmera.settings', { sound: true, ballCam: true, height: 0, stand: 0, quality: 'auto' }),
+  settings: read<Settings>('palmera.settings', { sound: true, ballCam: true, headDown: true, height: 0, stand: 0, quality: 'auto' }),
   net: 'solo', room: null, isPublic: true, joining: false, menuError: null,
   club: '7I', aim: 0, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, toast: null,
 };

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { getClub, type ClubId } from '../../shared/clubs';
-import { DEG } from '../../shared/math';
+import { DEG, smoothstep } from '../../shared/math';
 import type { Profile } from '../../shared/protocol';
-import { ClubModel, LEAD_WRIST, TRAIL_WRIST, buildHands } from './ClubModel';
+import { ClubModel, LEAD_WRIST, TRAIL_WRIST, buildHands, lieAngle } from './ClubModel';
 import { Sculpt, bone, clothMaterial, loft, rgb, shade, solveJoint } from './body';
 import { SwingAnimator } from './SwingAnimator';
 
@@ -79,7 +79,22 @@ export class ViewModel extends THREE.Group {
     this.curve = { hands: new THREE.CatmullRomCurve3(pts, false, 'centripetal'), dir: new THREE.CatmullRomCurve3(dirs, false, 'centripetal'), face: new THREE.CatmullRomCurve3(faces, false, 'centripetal') };
   }
 
-  update(dt: number, aimDeg: number): void {
+  /** Club position when looking straight down: a true swing arc around the golfer's shoulders. */
+  private overPose(s: number): { butt: THREE.Vector3; D: THREE.Vector3; F: THREE.Vector3 } {
+    const club = getClub(this.club.clubId), L = club.length, lie = lieAngle(club) * DEG;
+    const head = new THREE.Vector3(-0.012, 0, 0.042), target = new THREE.Vector3(0, 0, -1);
+    const D0 = new THREE.Vector3(Math.cos(lie), -Math.sin(lie), 0);
+    const mid0 = head.clone().addScaledVector(D0, 0.09 - L), centre = new THREE.Vector3(-0.66, 1.3, 0);
+    const arm = mid0.clone().sub(centre), r = arm.length(); arm.divideScalar(r);
+    const th = s * 118 * DEG, hinge = Math.sign(s) * smoothstep(0.12, 0.85, Math.abs(s)) * 88 * DEG, c = th + hinge;
+    const mid = centre.addScaledVector(arm, Math.cos(th) * r).addScaledVector(target, Math.sin(th) * r);
+    const D = D0.clone().multiplyScalar(Math.cos(c)).addScaledVector(target, Math.sin(c)).normalize();
+    const F = D0.clone().multiplyScalar(-Math.sin(c)).addScaledVector(target, Math.cos(c));
+    return { butt: mid.addScaledVector(D, -0.09), D, F };
+  }
+
+  /** `down` blends from the down-range view (0) to standing over the ball (1). */
+  update(dt: number, aimDeg: number, down: number): void {
     this.time += dt;
     this.anim.update(dt);
     if (!this.curve) this.buildCurve();
@@ -91,6 +106,10 @@ export class ViewModel extends THREE.Group {
     const u = (i + (s - KEYS[i].s) / (KEYS[i + 1].s - KEYS[i].s)) / (KEYS.length - 1);
     const { hands, dir, face } = this.curve!;
     const butt = hands.getPoint(u), D = dir.getPoint(u).normalize(), F = face.getPoint(u);
+    if (down > 0.001) {
+      const o = this.overPose(s);
+      butt.lerp(o.butt, down); D.lerp(o.D, down).normalize(); F.lerp(o.F, down);
+    }
     const y = D.negate(), z = F.negate();
     z.addScaledVector(y, -z.dot(y)).normalize();
     this.club.position.copy(butt);
@@ -100,13 +119,17 @@ export class ViewModel extends THREE.Group {
     const chest = new THREE.Vector3(this.eye.x - 0.08, this.eye.y - 0.42, this.eye.z + 0.16);
     const across = new THREE.Vector3(-sn * 0.19, 0, -c * 0.19); // toward the lead shoulder
     const fwd = new THREE.Vector3(c, 0, -sn);
+    chest.lerp(new THREE.Vector3(-0.7, 1.16, 0), down);
+    across.lerp(new THREE.Vector3(0, 0, -0.18), down); fwd.lerp(new THREE.Vector3(1, 0, 0), down);
     [LEAD_WRIST, TRAIL_WRIST].forEach((w, k) => {
       const wrist = w.clone().applyQuaternion(this.club.quaternion).add(butt);
       const sh = chest.clone().addScaledVector(across, k ? -1 : 1);
       // Shoulders turn with the reach (they are out of frame), so hands and forearms never part.
       const stretch = sh.distanceTo(wrist) - (UP + LOW) * 0.96;
       if (stretch > 0) sh.addScaledVector(wrist.clone().sub(sh).normalize(), stretch);
-      const elbow = solveJoint(sh, wrist, UP, LOW, new THREE.Vector3(0, -1, 0).addScaledVector(across, k ? -2.5 : 2.5), new THREE.Vector3());
+      const fit = Math.min(1, (sh.distanceTo(wrist) * 1.07) / (UP + LOW));
+      const elbow = solveJoint(sh, wrist, UP * fit, LOW * fit, new THREE.Vector3(0, -1, 0).addScaledVector(across, k ? -2.5 : 2.5), new THREE.Vector3());
+      this.upper[k].scale.y = this.fore[k].scale.y = fit;
       bone(this.upper[k], sh, elbow, fwd); bone(this.fore[k], elbow, wrist, fwd);
     });
   }

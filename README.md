@@ -65,6 +65,6 @@ Decisions worth knowing:
 
 - **The server decides every shot.** The browser sends swing measurements, never a result. The server validates them and works out the launch and landing. Both sides run the same `shared/physics.ts`, so your own ball leaves with no lag and other players simulate it from one small message.
 - **No hidden randomness.** A miss always comes from the swing.
-- **The camera never leaves the golfer's head.** The eye stands about a step behind a textbook address so ball, club and horizon fit one comfortable view. After impact it turns and zooms rather than flying after the ball.
+- **The camera never leaves the golfer's head.** The eye stands about a step behind a textbook address so ball, club and horizon fit one comfortable view. Pressing to swing looks down over the ball; after impact the head comes up and follows the flight, turning and zooming rather than flying after it.
 - **Terrain is a function** (`shared/range.ts`), read by both renderer and physics. A golf hole needs a new `Ground` (height, surface, obstacles); `BallSim` already accepts one, along with wind and air density.
 - **Tree shadows are baked once** into a mask; only things near the tee use live shadows. Resolution adapts to hold frame rate.

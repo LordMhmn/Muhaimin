@@ -24,6 +24,7 @@ export function SettingsSheet({ game, close }: { game: Game; close: () => void }
         </div>
         {slider('height', 'Eye height', 'Lower', 'Taller')}
         {slider('stand', 'Distance from the ball', 'Closer', 'Further')}
+        <label className="switch"><input type="checkbox" checked={s.headDown} onChange={(e) => set({ headDown: e.target.checked })} /><span>Look down at the ball while swinging</span></label>
         <label className="switch"><input type="checkbox" checked={s.ballCam} onChange={(e) => set({ ballCam: e.target.checked })} /><span>Zoom in while watching the ball</span></label>
         <label className="switch"><input type="checkbox" checked={s.sound} onChange={(e) => set({ sound: e.target.checked })} /><span>Sound</span></label>
         <div className="field"><span>Graphics</span>
