@@ -179,7 +179,7 @@ const scenarios = {
     const s2 = await until(a, (s) => s.flightPositions[0] && f1.z - s.flightPositions[0].z > 30, 'B\'s ball travels for A'); check(s2.flightPositions[0].y > 1, 'A watches B\'s ball fly');
     check((await stats(a)).phase === 'address', 'B\'s shot does not disturb A'); check((await stats(a)).scars === 1, 'A sees B\'s divot');
     await swing(a); await until(a, (s) => s.flights === 2 || s.phase === 'flight', 'both practising at once'); check(true, 'both can play at the same time');
-    await until(c, (s) => s.phase === 'result', 'B result'); const own = await lastDistance(c);
+    await c.waitForSelector('.shot-head b', { timeout: 45000 }); /* recorded for good; the banner only shows briefly */ const own = await lastDistance(c);
     await until(a, (s) => s.phase === 'result' || s.flights === 0, 'A result'); await sleep(1500);
     check((await a.textContent('.roster')).includes(`${own.toFixed(0)} m`), `both see the same result (${own} m)`);
     await c.close(); await a.waitForSelector('li.away', { timeout: 8000 }); check(true, 'a dropped player shows as reconnecting');
