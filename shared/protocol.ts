@@ -60,6 +60,9 @@ export type ClientMessage =
   | { t: 'pose'; s: number }
   | { t: 'shot'; n: number; club: ClubId; aim: number; swing: SwingInput }
   | { t: 'leave' }
+  /** The page is closing or reloading: free the line now, keep the bay for a while. */
+  | { t: 'away' }
+  | { t: 'beat' }
   | { t: 'ping'; c: number };
 
 export type ServerMessage =
@@ -73,4 +76,6 @@ export type ServerMessage =
   | { t: 'shot'; shot: ShotEvent }
   | { t: 'rejected'; n: number; reason: string }
   | { t: 'error'; code: 'full' | 'not-found' | 'version' | 'bad-request' | 'replaced' | 'busy'; message: string }
+  /** Are you there? The game itself must answer: a proxy can answer a WebSocket ping for a player who has gone. */
+  | { t: 'beat' }
   | { t: 'pong'; c: number };

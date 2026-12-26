@@ -7,7 +7,7 @@ import { pureSwing } from '../shared/swing';
 const PORT = 18787;
 let server: ChildProcess;
 beforeAll(async () => {
-  server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'pipe' });
+  server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...process.env, PORT: String(PORT), BEAT_MS: '500' }, stdio: 'pipe' });
   await new Promise<void>((ok, no) => { server.stdout!.on('data', (d) => String(d).includes('listening') && ok()); server.on('exit', () => no(new Error('server exited'))); });
 }, 20000);
 afterAll(() => { server.removeAllListeners('exit'); server.kill(); });
@@ -15,7 +15,8 @@ afterAll(() => { server.removeAllListeners('exit'); server.kill(); });
 type Of<T extends ServerMessage['t']> = Extract<ServerMessage, { t: T }>;
 class Client {
   log: ServerMessage[] = []; private wake = new Set<() => void>(); ws = new WebSocket(`ws://localhost:${PORT}/ws`);
-  constructor() { this.ws.on('message', (m) => { this.log.push(JSON.parse(String(m))); this.wake.forEach((w) => w()); }); }
+  answers = true;
+  constructor() { this.ws.on('message', (raw) => { const m = JSON.parse(String(raw)) as ServerMessage; if (m.t === 'beat') { if (this.answers) this.send({ t: 'beat' }); return; } this.log.push(m); this.wake.forEach((w) => w()); }); }
   async join(name: string, mode: 'quick' | 'create' | 'code', code?: string, token?: string) {
     if (this.ws.readyState !== WebSocket.OPEN) await new Promise((r) => this.ws.once('open', r));
     this.send({ t: 'join', v: PROTOCOL, mode, code, token, profile: { name, hand: 'right', outfit: { shirt: '#112233', trousers: '#112233', cap: '#112233', skin: '#112233', hair: '#112233', figure: 'female' } } });
@@ -106,6 +107,20 @@ describe('multiplayer server', () => {
     await wait(150);
     d.send({ t: 'pose', s: -1 }); expect((await a.next('pose')).id).toBe(wb.you);
     for (const x of [a, c, d]) x.close();
+  });
+
+  it('notices players who have gone even when the line still looks open', async () => {
+    const a = await new Client().join('Ann', 'create'), wa = await a.next('welcome');
+    const b = await new Client().join('Bo', 'code', wa.room), wb = await b.next('welcome');
+    b.answers = false; // as when a proxy holds the connection: open, and still answering WebSocket pings
+    expect(await a.next('player', 4000)).toMatchObject({ id: wb.you, connected: false });
+    const c = await new Client().join('Cy', 'code', wa.room), wc = await c.next('welcome');
+    c.send({ t: 'away' });
+    expect(await a.next('player', 400)).toMatchObject({ id: wc.you, connected: false });
+    const d = await new Client().join('Cy', 'code', wa.room, wc.token); // a refresh comes straight back
+    expect((await d.next('welcome')).you).toBe(wc.you);
+    await wait(1600); expect(a.ws.readyState).toBe(WebSocket.OPEN); // a quiet player who answers is left alone
+    a.close(); d.close();
   });
 
   it('gives ten players ten bays and turns the eleventh away', async () => {

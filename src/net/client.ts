@@ -24,6 +24,8 @@ export class NetClient {
   private retry = 0; private beat = 0; private lastSeen = 0;
   rtt = 0;
 
+  constructor() { window.addEventListener('pagehide', () => { if (this.status === 'online') this.raw({ t: 'away' }); }); }
+
   private set(s: NetStatus) { if (s !== this.status) { this.status = s; this.onStatus?.(s); } }
 
   /** Resolves once inside a room, or rejects with a readable reason. */
@@ -49,6 +51,7 @@ export class NetClient {
         if (this.ws !== ws) return;
         this.lastSeen = performance.now();
         const m = JSON.parse(e.data) as ServerMessage;
+        if (m.t === 'beat') { this.raw({ t: 'beat' }); return; } // answered here, not on a timer: browsers slow timers in hidden tabs
         if (m.t === 'pong') { this.rtt = performance.now() - m.c; return; }
         if (m.t === 'error') {
           if (m.code === 'replaced') { this.wanted = false; this.session = null; }

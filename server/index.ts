@@ -87,26 +87,25 @@ const http = createServer((req, res) => {
 // ---------------------------------------------------------------- sockets
 const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 4096 });
 
+const BEAT_MS = Number(process.env.BEAT_MS) || 10_000;
 interface Session { room: Room; member: Member }
 
 wss.on('connection', (ws: WebSocket) => {
   let session: Session | null = null;
-  let alive = true;
+  let heard = Date.now();
   // Token bucket: generous for real play, stops floods.
   let tokens = 60, stamp = Date.now();
 
   const beat = setInterval(() => {
-    if (!alive) { ws.terminate(); return; }
-    alive = false;
-    ws.ping();
-  }, 10_000);
-  ws.on('pong', () => { alive = true; });
+    if (Date.now() - heard > BEAT_MS * 2.5) { ws.terminate(); return; }
+    send(ws, { t: 'beat' });
+  }, BEAT_MS);
   ws.on('error', () => ws.terminate());
 
   const fail = (code: Extract<ServerMessage, { t: 'error' }>['code'], message: string) => send(ws, { t: 'error', code, message });
 
   ws.on('message', (raw) => {
-    const now = Date.now();
+    const now = heard = Date.now();
     tokens = Math.min(60, tokens + ((now - stamp) / 1000) * 30);
     stamp = now;
     if (--tokens < 0) return;
@@ -148,6 +147,7 @@ wss.on('connection', (ws: WebSocket) => {
       case 'pose': room.pose(member, msg.s); break;
       case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing); break;
       case 'leave': room.remove(member); session = null; break;
+      case 'away': session = null; room.disconnected(member, ws); ws.close(); break;
     }
   });
 
