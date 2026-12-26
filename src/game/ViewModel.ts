@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { getClub, type ClubId } from '../../shared/clubs';
-import { DEG, smoothstep } from '../../shared/math';
+import { DEG } from '../../shared/math';
 import type { Profile } from '../../shared/protocol';
 import { ClubModel, LEAD_WRIST, TRAIL_WRIST, buildHands, lieAngle } from './ClubModel';
 import { Sculpt, bone, clothMaterial, loft, rgb, shade, solveJoint } from './body';
-import { SwingAnimator } from './SwingAnimator';
+import { SwingAnimator, handsAhead, wristHinge } from './SwingAnimator';
 
 /** Arm bones are longer than life: the first-person view stands a step back so ball and horizon share the frame. */
 const UP = 0.5, LOW = 0.44;
@@ -28,7 +28,7 @@ const KEYS: Key[] = [
 export class ViewModel extends THREE.Group {
   readonly anim = new SwingAnimator();
   private rig = new THREE.Group();
-  private club = new ClubModel(true);
+  private club = new ClubModel(false);
   private hands: THREE.Mesh;
   private upper: THREE.Mesh[] = []; private fore: THREE.Mesh[] = [];
   private mat = clothMaterial();
@@ -80,16 +80,18 @@ export class ViewModel extends THREE.Group {
   }
 
   /** Club position when looking straight down: a true swing arc around the golfer's shoulders. */
-  private overPose(s: number): { butt: THREE.Vector3; D: THREE.Vector3; F: THREE.Vector3 } {
+  private overPose(s: number, open: number): { butt: THREE.Vector3; D: THREE.Vector3; F: THREE.Vector3 } {
     const club = getClub(this.club.clubId), L = club.length, lie = lieAngle(club) * DEG;
     const head = new THREE.Vector3(-0.012, 0, 0.042), target = new THREE.Vector3(0, 0, -1);
     const D0 = new THREE.Vector3(Math.cos(lie), -Math.sin(lie), 0);
     const mid0 = head.clone().addScaledVector(D0, 0.09 - L), centre = new THREE.Vector3(-0.66, 1.3, 0);
     const arm = mid0.clone().sub(centre), r = arm.length(); arm.divideScalar(r);
-    const th = s * 118 * DEG, hinge = Math.sign(s) * smoothstep(0.12, 0.85, Math.abs(s)) * 88 * DEG, c = th + hinge;
+    const th = s * 118 * DEG, hinge = wristHinge(s, open), c = th + hinge;
     const mid = centre.addScaledVector(arm, Math.cos(th) * r).addScaledVector(target, Math.sin(th) * r);
     const D = D0.clone().multiplyScalar(Math.cos(c)).addScaledVector(target, Math.sin(c)).normalize();
     const F = D0.clone().multiplyScalar(-Math.sin(c)).addScaledVector(target, Math.cos(c));
+    const lean = handsAhead(s, open);
+    if (lean > 0.001) { const sole = mid.clone().addScaledVector(D, L - 0.09); mid.z -= lean; D.copy(sole).sub(mid).normalize(); }
     return { butt: mid.addScaledVector(D, -0.09), D, F };
   }
 
@@ -107,7 +109,7 @@ export class ViewModel extends THREE.Group {
     const { hands, dir, face } = this.curve!;
     const butt = hands.getPoint(u), D = dir.getPoint(u).normalize(), F = face.getPoint(u);
     if (down > 0.001) {
-      const o = this.overPose(s);
+      const o = this.overPose(s, this.anim.open);
       butt.lerp(o.butt, down); D.lerp(o.D, down).normalize(); F.lerp(o.F, down);
     }
     const y = D.negate(), z = F.negate();

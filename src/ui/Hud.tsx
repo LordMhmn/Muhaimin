@@ -5,19 +5,21 @@ import type { Game } from '../game/Game';
 import { setState, toast, useStore, type ShotCard } from '../store';
 import { SettingsSheet } from './SettingsSheet';
 import { SwingGuide } from './SwingGuide';
-import { Exit, Eye, Gear, Left, Link, People, Right } from './icons';
+import { Book, Close, Exit, Eye, Gear, Left, Link, People, Right, Scope } from './icons';
 
 export function Hud({ game }: { game: Game }) {
   const [bag, setBag] = useState(false), [settings, setSettings] = useState(false);
-  const phase = useStore((s) => s.phase);
+  const phase = useStore((s) => s.phase), tool = useStore((s) => s.tool);
   return (
-    <div className={`hud phase-${phase}`}>
+    <div className={`hud phase-${phase} tool-${tool}`}>
+      {tool === 'scope' && <Rangefinder game={game} />}
       <SwingGuide game={game} />
       <Roster game={game} />
       <div className="corner">
         <button className="icon" aria-label="Settings" onClick={() => setSettings(true)}><Gear /></button>
         <button className="icon" aria-label="Leave the range" onClick={() => game.leave()}><Exit /></button>
       </div>
+      <Tools game={game} />
       <Aim game={game} />
       <FlightReadout game={game} />
       <ClubCard game={game} open={() => setBag(true)} />
@@ -61,6 +63,56 @@ function Roster({ game }: { game: Game }) {
         </ul>
       )}
     </section>
+  );
+}
+
+function Tools({ game }: { game: Game }) {
+  const tool = useStore((s) => s.tool), phase = useStore((s) => s.phase);
+  // Keep focus on the page so the keyboard still drives the game.
+  const btn = (id: 'book' | 'scope', label: string, key: string, icon: React.ReactNode) => (
+    <button className="tool" aria-pressed={tool === id} aria-label={label} title={`${label} (${key})`} onClick={(e) => { game.setTool(id); e.currentTarget.blur(); }}>{tool === id ? <Close /> : icon}<span>{tool === id ? 'Put away' : label}</span></button>
+  );
+  return (
+    <>
+      {phase !== 'swinging' && <div className="tools">{btn('book', 'Yardage book', 'Y', <Book />)}{btn('scope', 'Rangefinder', 'R', <Scope />)}</div>}
+      {tool === 'book' && (
+        <div className="pager panel">
+          <button className="icon" aria-label="Previous page" onClick={() => game.turnPage(-1)}><Left /></button>
+          <button className="icon" aria-label="Next page" onClick={() => game.turnPage(1)}><Right /></button>
+        </div>
+      )}
+    </>
+  );
+}
+
+const SURFACE = { tee: 'Tee', fairway: 'Fairway', rough: 'Rough', green: 'Green', sand: 'Bunker', water: 'Water', beach: 'Beach', palm: 'Palm' } as const;
+
+/** The view through the eyepiece. Numbers are written straight to the page so the scope never waits for React. */
+function Rangefinder({ game }: { game: Game }) {
+  const root = useRef<HTMLDivElement>(null), value = useRef<HTMLSpanElement>(null), status = useRef<HTMLParagraphElement>(null), plays = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    game.onRange = (r) => {
+      if (!root.current) return;
+      root.current.dataset.lock = r?.kind === 'flag' ? '1' : '0';
+      value.current!.textContent = r && r.kind !== 'none' ? String(Math.round(r.distance)) : '- - -';
+      status.current!.textContent = !r ? 'Measuring' : r.kind === 'flag' ? 'Pin locked' : r.kind === 'none' ? 'Out of range' : SURFACE[r.surface];
+      plays.current!.textContent = r && r.kind !== 'none' ? `Plays ${Math.round(r.plays)}` : '';
+    };
+    return () => { game.onRange = null; };
+  }, [game]);
+  return (
+    <div className="scope" ref={root} data-lock="0">
+      <div className="scope-tube" />
+      <div className="scope-lens">
+        <p className="scope-mode">6× &nbsp; Pin lock</p>
+        <svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="4.500" /><circle className="ring" r="20" /><path d="M0-9v-7M0 9v7M-9 0h-7M9 0h7" /></svg>
+        <div className="scope-read" aria-live="polite">
+          <div className="scope-value"><i>⚑</i><span ref={value}>- - -</span><small>m</small></div>
+          <p ref={status}>Measuring</p><p ref={plays} className="scope-plays" />
+        </div>
+      </div>
+      <p className="scope-help">Drag to look around. Tap for the next flag.</p>
+    </div>
   );
 }
 

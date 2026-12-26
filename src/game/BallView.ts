@@ -35,7 +35,7 @@ class Tracer {
           vT = along / max(uCount - 1., 1.); vS = side;
           a.xy += vec2(-d.y, d.x) * side * uWidth * (.45 + .55 * vT) / uRes * a.w; gl_Position = a; }`,
       fragmentShader: /* glsl */ `uniform vec3 uColor; uniform float uFade; varying float vT, vS;
-        void main(){ float e = 1. - smoothstep(.35, 1., abs(vS)); gl_FragColor = vec4(uColor, e * uFade * smoothstep(0., .12, vT) * (.35 + .6 * vT));
+        void main(){ float e = 1. - smoothstep(.35, 1., abs(vS)); gl_FragColor = vec4(uColor, e * uFade * smoothstep(0., .12, vT) * (.5 + .45 * vT));
         #include <colorspace_fragment>
         }`,
     }));

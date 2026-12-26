@@ -97,12 +97,12 @@ export function buildTerrain(
           s += (n1.g - .5) * .35 * smoothstep(3., 20., dist);
           float w = clamp(fwidth(p.x) + fwidth(p.y), .03, 1.2);
           // Turf detail at two scales so it never visibly repeats.
-          vec3 blades = texture2D(uGrass, p * .92).rgb / uMean;
+          vec3 blades = mix(vec3(1.), texture2D(uGrass, p * .92).rgb / uMean, .55);
           vec3 blades2 = texture2D(uGrass, p.yx * .173 + .31).rgb / uMean;
           vec3 detail = mix(blades, vec3(1.), smoothstep(6., 45., dist) * .75) * mix(vec3(1.), blades2, .4);
 
           float macro = n2.r * .7 + n1.r * .3;
-          vec3 rough = mix(vec3(.050,.112,.022), vec3(.098,.172,.036), macro) * mix(vec3(1.), detail, .9);
+          vec3 rough = mix(vec3(.036,.086,.018), vec3(.068,.128,.028), macro) * mix(vec3(1.), detail, .9);
           rough *= .72 + n1.g * .75;
           // Jungle floor on the hills and berms.
           float wild = smoothstep(16., 40., abs(p.x) - 44.);
@@ -110,18 +110,18 @@ export function buildTerrain(
 
           // Mown stripes: long down-range passes on the fairway, a tight checker on the greens.
           float stripe = smoothstep(-.12, .12, sin(p.x * .785 + sin(d * .012) * .8));
-          vec3 fair = mix(vec3(.108,.222,.036), vec3(.142,.272,.048), stripe);
+          vec3 fair = mix(vec3(.060,.128,.026), vec3(.078,.160,.034), stripe);
           fair *= (.80 + macro * .42) * detail;
           float line = abs(mod(d + 25., 50.) - 25.);
           fair *= 1. + .20 * (1. - smoothstep(.35, .35 + w + .15, line)) * step(30., d);
 
           float ca = smoothstep(-.15, .15, sin(p.x * 1.9 + p.y * .5)), cb = smoothstep(-.15, .15, sin(p.y * 1.9 - p.x * .5));
-          vec3 green = mix(vec3(.170,.330,.074), vec3(.205,.372,.090), abs(ca - cb));
+          vec3 green = mix(vec3(.105,.215,.054), vec3(.126,.248,.064), abs(ca - cb));
           green *= mix(vec3(1.), detail, .45) * (.9 + macro * .2);
-          vec3 collar = vec3(.130,.262,.050) * detail;
+          vec3 collar = vec3(.076,.162,.036) * detail;
 
           float ts = smoothstep(-.1, .1, sin(p.x * 1.57)); 
-          vec3 tee = mix(vec3(.118,.238,.040), vec3(.146,.280,.050), ts) * detail * (.86 + macro * .28);
+          vec3 tee = mix(vec3(.062,.128,.026), vec3(.075,.150,.031), ts) * detail * (.86 + macro * .28);
 
           vec3 sand = vec3(.80,.715,.565) * (.90 + .14 * n1.g + .08 * (texture2D(uNoise, p * 1.7).b - .5));
           sand *= .93 + .09 * sin(d * 9. + n1.g * 26.) * (1. - smoothstep(8., 40., dist));
@@ -161,7 +161,7 @@ export function buildLieGrass(count: number): THREE.InstancedMesh {
     const cx = Math.cos(a) * r, cz = Math.sin(a) * r, wx = -Math.sin(a) * 0.0016, wz = Math.cos(a) * 0.0016;
     const h = 0.016 + b * 0.0025, i = v.length / 3;
     v.push(cx - wx, 0, cz - wz, cx + wx, 0, cz + wz, cx + Math.cos(a) * lean, h, cz + Math.sin(a) * lean);
-    col.push(0.55, 0.55, 0.55, 0.55, 0.55, 0.55, 1.25, 1.25, 1.2);
+    col.push(0.68, 0.68, 0.68, 0.68, 0.68, 0.68, 1.2, 1.18, 1.1);
     for (let k = 0; k < 3; k++) nor.push(0, 1, 0);
     idx.push(i, i + 1, i + 2);
   }
@@ -184,7 +184,7 @@ export function buildLieGrass(count: number): THREE.InstancedMesh {
     o.updateMatrix();
     mesh.setMatrixAt(i, o.matrix);
     const t = Math.random();
-    mesh.setColorAt(i, c.setRGB(0.10 + t * 0.07, 0.205 + t * 0.095, 0.035 + t * 0.02));
+    mesh.setColorAt(i, c.setRGB(0.050 + t * 0.040, 0.108 + t * 0.060, 0.021 + t * 0.014));
   }
   return mesh;
 }

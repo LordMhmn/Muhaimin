@@ -1,4 +1,4 @@
-import { clamp, lerp } from '../../shared/math';
+import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
 
 /**
  * Single "swing position" value that drives both the first-person arms and the avatars:
@@ -6,6 +6,13 @@ import { clamp, lerp } from '../../shared/math';
  */
 export class SwingAnimator {
   s = 0;
+  /**
+   * How far the body has unwound toward the target, 0..1. A real downswing starts from the ground: hips, then chest,
+   * then arms, then club. The same arm position therefore looks different going back (0) and coming down (toward 1).
+   */
+  open = 0;
+  private openFrom = 0;
+  private lowest = 0;
   private mode: 'idle' | 'live' | 'back' | 'down' | 'through' | 'hold' | 'return' = 'idle';
   private t = 0;
   private from = 0;
@@ -20,6 +27,7 @@ export class SwingAnimator {
   follow(s: number): void {
     if (this.busy) return;
     this.live = clamp(s, -1, 0);
+    if (this.live === 0) this.lowest = 0; else this.lowest = Math.min(this.lowest, this.live);
     this.mode = 'live';
   }
   lower(): void { if (!this.busy) { this.live = 0; this.mode = 'live'; } }
@@ -29,7 +37,7 @@ export class SwingAnimator {
     this.power = clamp(power, 0.12, 1);
     this.reach = reach;
     this.onImpact = onImpact;
-    this.from = this.s;
+    this.from = this.s; this.openFrom = this.open; this.lowest = 0;
     this.t = 0;
     this.mode = this.s < -0.2 * reach - 0.02 ? 'down' : 'back';
   }
@@ -40,37 +48,43 @@ export class SwingAnimator {
     switch (this.mode) {
       case 'live':
         this.s += (this.live - this.s) * (1 - Math.exp(-dt * 26));
+        {
+          const started = this.lowest < -0.1 && this.live > this.lowest + 0.04;
+          this.open += ((started ? 1 - this.live / this.lowest : 0) - this.open) * (1 - Math.exp(-dt * 20));
+        }
         if (this.live === 0 && Math.abs(this.s) < 0.002) { this.s = 0; this.mode = 'idle'; }
         break;
       case 'back': {
         const k = clamp(this.t / 0.24, 0, 1);
-        this.s = lerp(this.from, top, k * k * (3 - 2 * k));
-        if (k === 1) { this.mode = 'down'; this.from = this.s; this.t = 0; }
+        this.s = lerp(this.from, top, k * k * (3 - 2 * k)); this.open *= 1 - k;
+        if (k === 1) { this.mode = 'down'; this.from = this.s; this.openFrom = this.open; this.t = 0; }
         break;
       }
       case 'down': {
-        const dur = (this.reach < 0.5 ? 0.16 : 0.1) + 0.06 * Math.abs(this.from);
+        const dur = (this.reach < 0.5 ? 0.16 : 0.07) + 0.16 * Math.abs(this.from);
         const k = clamp(this.t / dur, 0, 1);
         this.s = this.from * (1 - k * k);
+        this.open = lerp(this.openFrom, 1, smoothstep(0, 0.9, k));
         if (k === 1) { this.mode = 'through'; this.t = 0; const f = this.onImpact; this.onImpact = null; f?.(); }
         break;
       }
       case 'through': {
-        const k = clamp(this.t / 0.5, 0, 1);
-        this.s = (0.25 + 0.75 * this.power) * this.reach * (1 - Math.pow(1 - k, 2.6));
+        // Leaves the ball at full speed, then bleeds off into a balanced finish.
+        const k = clamp(this.t / 0.72, 0, 1);
+        this.s = (0.25 + 0.75 * this.power) * this.reach * (1 - Math.pow(1 - k, 4.2));
         if (k === 1) { this.mode = 'hold'; this.t = 0; }
         break;
       }
       case 'hold':
-        if (this.t > 1.1) { this.mode = 'return'; this.from = this.s; this.t = 0; }
+        if (this.t > 1.3) { this.mode = 'return'; this.from = this.s; this.t = 0; }
         break;
       case 'return': {
         const k = clamp(this.t / 0.8, 0, 1);
-        this.s = lerp(this.from, 0, k * k * (3 - 2 * k));
+        this.s = lerp(this.from, 0, k * k * (3 - 2 * k)); this.open = Math.min(this.open, 1 - k);
         if (k === 1) this.mode = 'idle';
         break;
       }
-      case 'idle': this.s = 0;
+      case 'idle': this.s = 0; this.open = 0;
     }
   }
   /** Cut short the finish when the player is ready for the next ball. */
@@ -78,3 +92,12 @@ export class SwingAnimator {
     if (this.mode === 'through' || this.mode === 'hold') { this.mode = 'return'; this.from = this.s; this.t = 0; }
   }
 }
+
+/** Wrist hinge in radians. Coming down the angle is held until late, then releases through the ball. */
+export function wristHinge(s: number, open: number): number {
+  const a = Math.abs(s);
+  if (s >= 0) return smoothstep(0.12, 0.9, a) * 94 * DEG;
+  return -lerp(smoothstep(0.1, 0.82, a), smoothstep(0.05, 0.42, a), open) * 92 * DEG;
+}
+/** Metres the hands lead the clubhead at the moment of contact. */
+export const handsAhead = (s: number, open: number) => 0.055 * open * Math.exp(-((s / 0.17) ** 2));

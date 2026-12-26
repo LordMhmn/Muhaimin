@@ -14,10 +14,11 @@ export class World {
   readonly sun: THREE.DirectionalLight;
   private props!: Props;
   private lie!: THREE.InstancedMesh;
+  private grown!: Float32Array;
 
   constructor(private renderer: THREE.WebGLRenderer, private q: Quality) {
     this.scene.fog = new THREE.FogExp2(HAZE, 0.00034);
-    this.sun = new THREE.DirectionalLight(new THREE.Color(1, 0.93, 0.8), 4.9);
+    this.sun = new THREE.DirectionalLight(new THREE.Color(1, 0.89, 0.7), 5.0);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     const c = this.sun.shadow.camera;
@@ -54,12 +55,27 @@ export class World {
     scene.add(this.props.group);
     scene.add(buildWater(noise, sky.cube, this.time));
     this.lie = buildLieGrass(q.grassBlades);
+    this.grown = this.lie.instanceMatrix.array.slice() as Float32Array;
     scene.add(this.lie);
     progress(0.92, 'Almost there'); await pause();
   }
 
+  /** Shave the 3D blades inside a fresh divot. */
+  cutGrass(x: number, z: number, dx: number, dz: number, length: number, width: number): void {
+    const p = this.lie.position, m = new THREE.Matrix4();
+    if (Math.hypot(x - p.x, z - p.z) > 3) return;
+    for (let i = 0; i < this.lie.count; i++) {
+      this.lie.getMatrixAt(i, m);
+      const ox = m.elements[12] + p.x - x, oz = m.elements[14] + p.z - z, along = ox * dx + oz * dz, across = ox * -dz + oz * dx;
+      if ((along / (length * 0.56)) ** 2 + (across / (width * 0.62)) ** 2 > 1 || m.elements[5] < 0.01) continue;
+      m.elements[5] = 0.001; this.lie.setMatrixAt(i, m);
+    }
+    this.lie.instanceMatrix.needsUpdate = true;
+  }
+
   /** Centre the close-up grass and crisp shadows on the player's bay. */
   focus(x: number, y: number, z: number): void {
+    if (x !== this.lie.position.x) { this.lie.instanceMatrix.array.set(this.grown); this.lie.instanceMatrix.needsUpdate = true; }
     this.lie.position.set(x, y, z);
     this.sun.target.position.set(x, 0, z - 1);
     this.sun.position.copy(this.sun.target.position).addScaledVector(SUN, 32);

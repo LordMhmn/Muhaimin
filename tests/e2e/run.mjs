@@ -59,6 +59,7 @@ function swingPath({ x, y, dir, back, fwd, rise = 0 }) {
   return pts;
 }
 const swing = (p, { dir = -1, back = 90, fwd = 255, y = 330, rise = 0 } = {}) => gesture(p, swingPath({ x: 380 - dir * 40, y, dir, back, fwd, rise }));
+const TARGET_METRES = [25, 50, 100, 150, 200, 250, 300];
 const lastDistance = async (p) => parseFloat(await p.textContent('.shot-head b'));
 
 const scenarios = {
@@ -88,6 +89,22 @@ const scenarios = {
     await until(p, (s) => s.phase === 'address', 'returns to address'); check(true, 'camera returns to a fresh ball');
     await p.evaluate(() => window.__game.setClub('SW')); await swing(p); await until(p, (s) => s.phase === 'result', 'second shot');
     check((await lastDistance(p)) < 110, 'sand wedge goes much shorter than the driver');
+    check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
+  async tools(b, port) {
+    const p = await open(b, port); await p.click('text=Practise alone'); await skipIntro(p);
+    await p.keyboard.press('y'); check((await stats(p)).tool === 'book', 'Y raises the yardage book'); await sleep(900);
+    await p.keyboard.press('e'); check((await stats(p)).page === 1, 'E turns the page'); await sleep(900);
+    await p.mouse.click(420, 300); check((await stats(p)).page === 2, 'tapping the book turns the page'); await sleep(900); await p.screenshot({ path: `${OUT}/yardage-book.png` });
+    await swing(p); await sleep(400); check((await stats(p)).phase === 'address', 'cannot swing while holding the book');
+    await p.click('[aria-label="Rangefinder"]'); await until(p, (s) => s.tool === 'scope' && s.fov < 14, 'zoomed'); check(true, 'rangefinder zooms in');
+    await p.mouse.click(380, 200); await until(p, (s) => s.reading?.startsWith('flag'), 'lock');
+    await p.waitForSelector('.scope[data-lock="1"]'); const m = Number(await p.textContent('.scope-value span')); check(TARGET_METRES.some((t) => Math.abs(t - m) < 4), `rangefinder locks a flag: ${m} m`);
+    const before = await p.textContent('.aim-value'); await p.mouse.move(380, 200); await p.mouse.down(); await p.mouse.move(300, 230, { steps: 4 }); await p.mouse.up(); check((await p.textContent('.aim-value')) !== before, 'dragging turns the rangefinder');
+    await sleep(500); await p.screenshot({ path: `${OUT}/rangefinder.png` });
+    await p.keyboard.press('Escape'); await until(p, (s) => s.tool === 'none' && s.fov > 50, 'lowered'); check(true, 'Escape puts it away');
+    await swing(p); await until(p, (s) => s.phase === 'flight', 'flight'); check((await stats(p)).scars === 1, 'an iron takes a divot'); await until(p, (s) => s.phase === 'result', 'result');
+    await p.evaluate(() => window.__game.setClub('DR')); await swing(p); await until(p, (s) => s.phase === 'flight', 'flight'); check((await stats(p)).scars === 1, 'a teed driver does not');
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
   async left(b, port) {
@@ -126,7 +143,7 @@ const scenarios = {
     await swing(c);
     const s1 = await until(a, (s) => s.flights === 1, 'B\'s ball appears for A'); const f1 = s1.flightPositions[0];
     const s2 = await until(a, (s) => s.flightPositions[0] && f1.z - s.flightPositions[0].z > 30, 'B\'s ball travels for A'); check(s2.flightPositions[0].y > 1, 'A watches B\'s ball fly');
-    check((await stats(a)).phase === 'address', 'B\'s shot does not disturb A');
+    check((await stats(a)).phase === 'address', 'B\'s shot does not disturb A'); check((await stats(a)).scars === 1, 'A sees B\'s divot');
     await swing(a); await until(a, (s) => s.flights === 2 || s.phase === 'flight', 'both practising at once'); check(true, 'both can play at the same time');
     await until(c, (s) => s.phase === 'result', 'B result'); const own = await lastDistance(c);
     await until(a, (s) => s.phase === 'result' || s.flights === 0, 'A result'); await sleep(1500);

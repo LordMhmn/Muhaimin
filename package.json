@@ -20,6 +20,7 @@
   "dependencies": {
     "@fontsource/barlow": "^6.0.0",
     "@fontsource/barlow-condensed": "^6.0.0",
+    "@fontsource/caveat": "^6.0.0",
     "@fontsource/marcellus": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

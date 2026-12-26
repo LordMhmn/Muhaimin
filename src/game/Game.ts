@@ -4,16 +4,20 @@ import { DEG, clamp } from '../../shared/math';
 import { finishResult, type Launch, type ShotResult } from '../../shared/physics';
 import { MAX_AIM, MIN_SHOT_GAP_MS, type JoinMode, type PlayerState, type Profile, type ServerMessage, type ShotEvent } from '../../shared/protocol';
 import { SEA_LEVEL, TARGETS, bayPosition, groundHeight } from '../../shared/range';
+import { range as laser, type Reading } from '../../shared/yardage';
 import { ballOrigin, evaluateSwing, handSign, type SwingGrade, type SwingInput } from '../../shared/swing';
 import { NetClient } from '../net/client';
 import { getState, persist, setState, toast, type Settings, type ShotCard } from '../store';
 import { Avatar } from './Avatar';
 import { Flight, LandedBalls, makeBall } from './BallView';
 import { CameraRig } from './CameraRig';
+import { Divots, divotSize } from './Divots';
 import { Effects } from './Effects';
 import { GameAudio } from './Audio';
 import { SwipeInput, type Gesture } from './SwipeInput';
 import { ViewModel } from './ViewModel';
+import { YardageBook } from './YardageBook';
+import type { BookData, OwnDistance } from './bookPages';
 import { AdaptiveResolution, QUALITY, detectQuality, learnLighter, type Quality } from './quality';
 import { World } from './world/World';
 
@@ -40,6 +44,9 @@ export class Game {
   onGesture: ((g: Gesture | null) => void) | null = null;
   onLive: ((metres: number | null) => void) | null = null;
 
+  /** Rangefinder display: null while still measuring. */
+  onRange: ((r: Reading | null) => void) | null = null;
+
   private renderer: THREE.WebGLRenderer;
   private cam = new THREE.PerspectiveCamera(64, 1.6, 0.06, 9000);
   private rig = new CameraRig(this.cam);
@@ -47,6 +54,11 @@ export class Game {
   private world: World;
   private view = new ViewModel();
   private effects!: Effects;
+  private divots!: Divots;
+  private book!: YardageBook;
+  private body: Avatar | null = null;
+  private own: BookData['own'] = loadOwn();
+  private laserKey = ''; private laserHeld = 0; private laserShown: string | null = null;
   private landed!: LandedBalls;
   private input: SwipeInput;
   private adaptive: AdaptiveResolution;
@@ -88,6 +100,8 @@ export class Game {
       move: (g) => this.onDrag(g),
       cancel: () => { this.view.anim.lower(); this.rig.press(false); this.sendPose(0); this.onGesture?.(null); },
       release: (sw) => { this.rig.press(false); this.onGesture?.(null); this.takeShot(sw); },
+      holdingTool: () => getState().tool !== 'none',
+      tap: (x) => this.toolTap(x),
       look: (dx, dy) => { if (getState().screen === 'playing' && this.rig.mode !== 'intro') this.setAim(this.rig.look(dx, dy, MAX_AIM)); if (getState().watching) setState({ watching: null }); },
       lookEnd: () => this.rig.lookEnd(),
     });
@@ -104,14 +118,15 @@ export class Game {
 
   // ------------------------------------------------------------ lifecycle
   async load(): Promise<void> {
-    await document.fonts?.load('600 60px "Barlow Condensed"').catch(() => undefined);
+    await Promise.all(['600 60px "Barlow Condensed"', '500 30px Barlow', '600 30px Barlow', '400 60px Marcellus', '600 60px Caveat'].map((f) => document.fonts?.load(f))).catch(() => undefined);
     await this.world.build((progress, label) => setState({ loading: { progress, label } }));
     const { scene } = this.world;
-    this.effects = new Effects(scene);
+    this.effects = new Effects(scene); this.divots = new Divots(scene);
+    this.book = new YardageBook(Math.min(8, this.renderer.capabilities.getMaxAnisotropy())); scene.add(this.book);
     this.landed = new LandedBalls(scene);
     this.tee = teePeg(); this.contact = contactShadow();
     scene.add(this.view, this.ball, this.tee, this.contact);
-    this.view.setProfile(getState().profile);
+    this.dress(getState().profile);
     this.applySettings(getState().settings);
     this.placeAtBay(this.bay);
     this.setClub(getState().club);
@@ -132,7 +147,7 @@ export class Game {
     persist('palmera.profile', profile);
     setState({ profile, joining: true, menuError: null });
     this.audio.unlock();
-    this.view.setProfile(profile);
+    this.dress(profile);
     this.rig.side = handSign(profile.hand);
     try {
       if (mode !== 'solo') await this.net.join(mode, profile, code);
@@ -147,8 +162,8 @@ export class Game {
   leave(): void {
     if (getState().room) history.replaceState(null, '', location.pathname);
     this.net.leave(); this.clearRemotes(); this.mine = null;
-    setState({ screen: 'menu', room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null });
-    this.setAim(0); this.ball.visible = true;
+    setState({ screen: 'menu', room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none' });
+    this.book.show(false); this.rig.address(); this.setAim(0); this.ball.visible = true;
     this.onLive?.(null);
   }
 
@@ -157,7 +172,7 @@ export class Game {
     if (getState().phase === 'swinging') return;
     if (getState().phase !== 'address') this.nextBall();
     setState({ club: id });
-    this.view.setClub(id);
+    this.view.setClub(id); this.body?.setClub(id);
     this.placeBall();
     this.net.send({ t: 'set', club: id });
   }
@@ -185,22 +200,88 @@ export class Game {
     const profile = { ...getState().profile, hand };
     persist('palmera.profile', profile);
     setState({ profile });
-    this.view.setProfile(profile); this.rig.side = handSign(hand);
+    this.dress(profile); this.rig.side = handSign(hand);
     this.net.send({ t: 'set', hand });
   }
   watch(id: string): void {
     const r = this.remotes.get(id);
     if (!r || getState().watching === id) { this.stopWatching(); return; }
+    this.setTool('none');
     if (this.rig.mode === 'follow') this.nextBall();
     this.rig.watch(r.avatar.focusPoint(new THREE.Vector3()));
     setState({ watching: id });
   }
   private stopWatching(): void { if (getState().watching) setState({ watching: null }); if (this.rig.mode === 'watch') this.rig.address(); }
 
+  // ------------------------------------------------------------ yardage book and rangefinder
+  /** Dress the first-person arms and the body that casts the player's own shadow. */
+  private dress(p: Profile): void {
+    this.view.setProfile(p); this.book.setProfile(p);
+    if (this.body) { this.world.scene.remove(this.body); this.body.dispose(); }
+    this.body = new Avatar({ id: 'me', name: p.name || 'Golfer', hand: p.hand, outfit: p.outfit, bay: this.bay, club: getState().club, aim: getState().aim, shots: 0, best: 0, connected: true }, true, true);
+    this.body.position.copy(this.view.position);
+    this.body.visible = false;
+    this.world.scene.add(this.body);
+  }
+  private get bookData(): BookData { return { bay: this.bay, own: this.own }; }
+  setTool(tool: 'none' | 'book' | 'scope'): void {
+    const s = getState();
+    if (s.screen !== 'playing' || this.rig.mode === 'intro' || s.phase === 'swinging' || (s.phase === 'address' && this.rig.pressing)) return;
+    if (tool === s.tool) tool = 'none';
+    if (tool === s.tool) return;
+    if (tool !== 'none') { this.stopWatching(); if (s.phase !== 'address') { this.nextBall(); if (getState().phase !== 'address') return; } }
+    setState({ tool });
+    this.book.show(tool === 'book', this.bookData);
+    this.resize();
+    if (tool !== 'none') this.audio.page();
+    if (tool === 'scope') {
+      // Raise it at the height of whichever flag is closest to where the player is already looking.
+      const from = this.cam.position, a = s.aim * DEG;
+      let pitch = -0.05, off = Infinity;
+      for (const t of TARGETS) {
+        const dx = t.x - from.x, dz = -t.d - from.z, gap = Math.abs(Math.atan2(dx, -dz) - a);
+        if (gap < off && t.distance >= 50) { off = gap; pitch = Math.atan2(groundHeight(t.x, -t.d) + 1.4 - from.y, Math.hypot(dx, dz)); }
+      }
+      this.laserKey = ''; this.laserShown = null; this.onRange?.(null);
+      this.rig.scope(pitch);
+    } else if (this.rig.mode === 'scope') this.rig.address();
+  }
+  /** Tap the book to turn the page, or the rangefinder to jump to the next flag. */
+  private toolTap(x: number): void {
+    if (getState().tool === 'book') { this.turnPage(x < this.canvas.clientWidth * 0.4 ? -1 : 1); return; }
+    const from = this.cam.position, look = (t: (typeof TARGETS)[number]) => Math.atan2(t.x - from.x, t.d + from.z);
+    const i = this.laserKey.startsWith('flag') ? TARGETS.findIndex((t) => `flag${t.distance}` === this.laserKey) : -1, t = TARGETS[(i + 1) % TARGETS.length];
+    this.setAim(look(t) / DEG);
+    this.rig.scope(Math.atan2(groundHeight(t.x, -t.d) + 1.5 - from.y, Math.hypot(t.x - from.x, t.d + from.z)));
+  }
+  turnPage(step: number): void { if (getState().tool === 'book') { this.book.flip(step, this.bookData); this.audio.page(); } }
+
+  private updateScope(dt: number): void {
+    const dir = this.cam.getWorldDirection(new THREE.Vector3()), b = this.view.position;
+    const r = laser(this.cam.position, dir, b), key = r.kind === 'flag' ? `flag${r.target.distance}` : r.kind;
+    // A real unit needs a moment to settle on something new.
+    if (key !== this.laserKey) { this.laserKey = key; this.laserHeld = 0; }
+    this.laserHeld += dt;
+    if (this.laserHeld < (r.kind === 'flag' ? 0.45 : 0.25)) { if (this.laserShown !== '') { this.laserShown = ''; this.onRange?.(null); } return; }
+    const shown = r.kind === 'none' ? key : `${key}${r.distance.toFixed(0)}${r.kind === 'ground' ? r.surface : ''}`;
+    if (shown === this.laserShown) return;
+    const locked = r.kind === 'flag' && !this.laserShown?.startsWith('flag');
+    this.laserShown = shown; this.onRange?.(r);
+    if (locked) { this.audio.lock(); try { navigator.vibrate?.(35); } catch { /* not allowed here */ } }
+  }
+
+  /** Good full swings feed the pencilled averages in the yardage book. */
+  private pencil(card: ShotCard): void {
+    if (card.club === 'PT' || card.total === null || card.power < 0.88 || card.quality < 0.6) return;
+    const o: OwnDistance = this.own[card.club] ?? { average: 0, shots: 0 }, n = Math.min(o.shots + 1, 20);
+    this.own = { ...this.own, [card.club]: { average: o.average + (card.total - o.average) / n, shots: n } };
+    persist('palmera.distances', this.own);
+  }
+
   // ------------------------------------------------------------ swinging
   private canSwing(): boolean {
     const s = getState();
-    return s.screen === 'playing' && s.phase === 'address' && this.rig.mode !== 'intro' && performance.now() - this.lastShotAt > MIN_SHOT_GAP_MS + 150;
+    return s.screen === 'playing' && s.tool === 'none' && s.phase === 'address' && this.rig.mode !== 'intro' && performance.now() - this.lastShotAt > MIN_SHOT_GAP_MS + 150;
   }
   private onDrag(g: Gesture): void {
     this.audio.unlock();
@@ -243,14 +324,24 @@ export class Game {
   }
 
   private impact(shot: MyShot, grade: SwingGrade): void {
-    const kind = getClub(shot.card.club).kind, a = shot.aim * DEG;
+    const kind = getClub(shot.card.club).kind;
     this.audio.strike(kind, grade.power);
-    if (kind !== 'putter') this.effects.strike({ ...shot.origin, y: 0.01 }, [Math.sin(a), -Math.cos(a)], getClub(shot.card.club).tee > 0.03);
+    this.turf(shot.card.club, shot.origin, shot.aim, grade.power);
     this.ball.visible = this.tee.visible = this.contact.visible = false;
-    const f = this.launch(shot.launch, shot.origin, '#fff6d8', 4.2);
+    const f = this.launch(shot.launch, shot.origin, '#ffd873', 2.6);
     shot.flight = f;
     f.onRest = () => this.settled(shot);
     setState({ phase: 'flight', current: shot.card });
+  }
+  /** What the clubhead does to the ground: a divot, a brush of grass, or a broken tee. */
+  private turf(club: ClubId, at: MyShot['origin'], aim: number, power: number): void {
+    const { kind, tee } = getClub(club), a = aim * DEG, dir: [number, number] = [Math.sin(a), -Math.cos(a)];
+    if (kind === 'putter') return;
+    this.effects.strike({ ...at, y: at.y - tee }, dir, tee > 0.03);
+    const size = divotSize(kind, tee, power);
+    if (!size) return;
+    const cut = this.divots.take(at, dir, size, power);
+    this.world.cutGrass(cut.x, cut.z, dir[0], dir[1], cut.length, cut.width);
   }
   private launch(launch: Launch, origin: MyShot['origin'], color: string, width: number): Flight {
     const f = new Flight(this.world.scene, launch, origin, color, width * Math.min(this.renderer.getPixelRatio(), 2), (e) => {
@@ -266,6 +357,7 @@ export class Game {
     if (r.surface !== 'water') this.landed.add(r.rest);
     const card: ShotCard = { ...shot.card, total: r.total, carry: r.carry, apex: r.apex, offline: r.offline, note: describe(r) };
     shot.card = card; shot.settledAt = this.clock;
+    if (r.surface !== 'water') this.pencil(card);
     setState((s) => ({
       history: [card, ...s.history.filter((h) => h.id !== card.id)].slice(0, 12),
       best: r.surface === 'water' ? s.best : Math.max(s.best, r.total),
@@ -346,7 +438,7 @@ export class Game {
     r.avatar.setClub(s.club); r.avatar.setAim(s.aim); r.avatar.setHand(s.hand);
     const origin = ballOrigin(s.bay, s.club);
     const go = (skip: number) => {
-      const f = this.launch(s.grade.launch, origin, r.state.outfit.shirt, 3.4);
+      const f = this.launch(s.grade.launch, origin, r.state.outfit.shirt, 2.4);
       if (skip > 0) f.fastForward(skip);
       r.ball.visible = r.tee.visible = r.shadow.visible = false; r.idleBallAt = this.clock + 2.6;
       f.onRest = () => {
@@ -359,7 +451,7 @@ export class Game {
     r.avatar.anim.swing(s.grade.power, ARC[getClub(s.club).kind], () => {
       const dist = this.cam.position.distanceTo(r.avatar.position);
       this.audio.strike(getClub(s.club).kind, s.grade.power, 1 / (1 + dist / 6));
-      if (getClub(s.club).kind !== 'putter') this.effects.strike({ ...origin, y: 0.01 }, [Math.sin(s.aim * DEG), -Math.cos(s.aim * DEG)], getClub(s.club).tee > 0.03);
+      this.turf(s.club, origin, s.aim, s.grade.power);
       go(0);
     });
   }
@@ -398,7 +490,7 @@ export class Game {
     this.bay = bay;
     const p = bayPosition(bay), y = groundHeight(p.x, p.z);
     this.world.focus(p.x, y, p.z);
-    this.view.position.set(p.x, y, p.z);
+    this.view.position.set(p.x, y, p.z); this.body?.position.set(p.x, y, p.z);
     this.rig.setBall(p.x, y, p.z);
     this.placeBall();
   }
@@ -406,7 +498,7 @@ export class Game {
 
   private resize = (): void => {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
-    const ratio = Math.min(devicePixelRatio || 1, this.quality.maxPixelRatio) * this.adaptive.scale;
+    const ratio = Math.min(devicePixelRatio || 1, this.quality.maxPixelRatio) * (getState().tool === 'book' ? Math.max(0.9, this.adaptive.scale) : this.adaptive.scale); // small print must stay readable
     this.renderer.setPixelRatio(ratio); this.renderer.setSize(w, h, false);
     this.renderer.getDrawingBufferSize(this.res);
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
@@ -421,6 +513,11 @@ export class Game {
       case 'ArrowUp': case 'w': case 'W': this.cycleClub(-1); break;
       case 'ArrowDown': case 's': case 'S': this.cycleClub(1); break;
       case ' ': this.nextBall(); break;
+      case 'y': case 'Y': this.setTool('book'); break;
+      case 'r': case 'R': this.setTool('scope'); break;
+      case 'e': case 'E': case 'PageDown': this.turnPage(1); break;
+      case 'q': case 'Q': case 'PageUp': this.turnPage(-1); break;
+      case 'Escape': this.setTool('none'); break;
       default: return;
     }
     e.preventDefault();
@@ -432,7 +529,7 @@ export class Game {
     if (dt <= 0) return;
     this.clock += dt;
     const { screen, aim, phase } = getState();
-    this.adaptive.tick(dt);
+    if (getState().tool !== 'book') this.adaptive.tick(dt);
     this.world.update(this.clock);
     this.audio.update(dt);
 
@@ -452,11 +549,18 @@ export class Game {
       r.avatar.update(dt, this.cam);
     }
     this.view.update(dt, aim, this.rig.down);
+    this.divots.update(dt);
     this.effects.update(dt, this.res.y / (2 * Math.tan((this.cam.fov * DEG) / 2)));
 
     if (screen === 'playing') this.rig.update(dt, this.view.anim.s);
     else this.menuCamera(dt);
-    this.view.visible = screen === 'playing' && this.rig.mode !== 'intro' && this.rig.mode !== 'watch';
+    this.view.visible = screen === 'playing' && this.rig.mode !== 'intro' && this.rig.mode !== 'watch' && this.rig.mode !== 'scope';
+    this.book.update(dt, this.cam, this.rig.side, this.clock);
+    if (this.rig.mode === 'scope') this.updateScope(dt);
+    if (this.body) {
+      this.body.visible = screen === 'playing' && this.rig.mode !== 'intro';
+      if (this.body.visible) { const { anim } = this.body; anim.s = this.view.anim.s; anim.open = this.view.anim.open; this.body.setAim(aim); this.body.showFeet(this.rig.down > 0.55); this.body.update(dt, this.cam); }
+    }
     this.renderer.render(this.world.scene, this.cam);
   };
 
@@ -477,10 +581,14 @@ export class Game {
     const i = this.renderer.info;
     return {
       bay: this.bay, phase: getState().phase, flights: this.flights.size, remotes: this.remotes.size, calls: i.render.calls, triangles: i.render.triangles,
-      scale: this.adaptive.scale, quality: this.quality.level, cameraMode: this.rig.mode, eyeHeight: this.cam.position.y - groundHeight(this.cam.position.x, this.cam.position.z),
+      tool: getState().tool, page: this.book.page, scars: this.divots.scarTotal, turf: this.divots.flying, reading: this.laserShown, fov: this.cam.fov, scale: this.adaptive.scale, quality: this.quality.level, cameraMode: this.rig.mode, eyeHeight: this.cam.position.y - groundHeight(this.cam.position.x, this.cam.position.z),
       flightPositions: [...this.flights].map((f) => ({ x: f.position.x, y: f.position.y, z: f.position.z, phase: f.sim.phase })),
     };
   }
+}
+
+function loadOwn(): BookData['own'] {
+  try { const v = JSON.parse(localStorage.getItem('palmera.distances') ?? '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
 }
 
 function teePeg(): THREE.Mesh {

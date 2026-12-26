@@ -4,7 +4,7 @@ import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
 import type { PlayerState } from '../../shared/protocol';
 import { ClubModel, LEAD_WRIST, TRAIL_WRIST, buildHands, lieAngle } from './ClubModel';
 import { Sculpt, bone, clothMaterial, loft, orient, rgb, shade, solveJoint } from './body';
-import { SwingAnimator } from './SwingAnimator';
+import { SwingAnimator, handsAhead, wristHinge } from './SwingAnimator';
 
 const UPPER = 0.295, FORE = 0.262, THIGH = 0.435, SHIN = 0.42;
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -21,10 +21,13 @@ export class Avatar extends THREE.Group {
   private club: ClubModel;
   private label: THREE.Sprite;
   private mat = clothMaterial();
+  /** Draws nothing but still casts a shadow. */
+  private ghost: THREE.Material | null = null;
   private phase = Math.random() * 10;
   private time = 0;
 
-  constructor(p: PlayerState, shadows: boolean) {
+  /** `self` makes the player's own body: seen only as a shadow on the grass, plus their feet when they look down. */
+  constructor(p: PlayerState, shadows: boolean, private self = false) {
     super();
     const o = p.outfit, shirt = rgb(o.shirt), trousers = rgb(o.trousers), cap = rgb(o.cap), skin = rgb(o.skin);
     const mesh = (s: Sculpt) => { const m = new THREE.Mesh(s.geometry(), this.mat); m.castShadow = shadows; m.receiveShadow = true; this.rig.add(m); return m; };
@@ -84,10 +87,16 @@ export class Avatar extends THREE.Group {
     this.add(this.rig);
     this.label = nameTag(p.name, p.outfit.shirt);
     this.add(this.label);
+    if (self) {
+      this.label.visible = false;
+      this.ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+      this.traverse((o) => { if (o instanceof THREE.Mesh) { o.material = this.ghost!; o.castShadow = true; } });
+    }
     this.setHand(p.hand); this.setClub(p.club); this.setAim(p.aim); this.setConnected(p.connected);
     this.pose(0);
   }
 
+  showFeet(on: boolean): void { if (this.ghost) for (const m of [...this.shoe, ...this.shin, ...this.thigh]) m.material = on ? this.mat : this.ghost; }
   setHand(h: 'left' | 'right') { this.rig.scale.x = h === 'right' ? 1 : -1; this.label.position.set(h === 'right' ? -0.8 : 0.8, 2.12, 0); }
   setClub(c: ClubId) { this.club.set(c); }
   setAim(deg: number) { this.rotation.y = -deg * DEG; }
@@ -97,27 +106,32 @@ export class Avatar extends THREE.Group {
 
   update(dt: number, camera: THREE.PerspectiveCamera): void {
     this.time += dt;
-    this.anim.update(dt);
-    this.pose(this.anim.s);
+    if (!this.self) this.anim.update(dt); // the player's own body copies the first-person swing
+    this.pose(this.anim.s, this.anim.open);
+    if (this.self) return;
     // Constant on-screen size, faded in from arm's length.
     const dist = camera.position.distanceTo(this.position);
     const k = Math.max(0.34, dist * Math.tan((camera.fov * DEG) / 2) * 0.07);
     this.label.scale.set(k * 4, k, 1);
   }
 
-  private pose(s: number): void {
+  private pose(s: number, w = 0): void {
     const club = getClub(this.club.clubId), L = club.length, lie = lieAngle(club) * DEG;
     const idle = this.anim.busy ? 0 : Math.sin(this.time * 1.5 + this.phase);
-    const back = Math.max(0, -s), thru = Math.max(0, s), fin = smoothstep(0.35, 1, s);
+    const back = Math.max(0, -s), fin = smoothstep(0.35, 1, s);
 
     // Address geometry from the club: butt of the grip, then the body behind it.
     const butt = v3(-L * Math.cos(lie), L * Math.sin(lie), 0);
     const dist = L * Math.cos(lie) + 0.36;
-    const hipY = 0.865 - 0.01 * back + 0.035 * fin + idle * 0.0015;
-    const P = v3(-dist + fin * 0.05, hipY, 0.03 * back - 0.13 * fin);
+    // A small squat into the downswing, then the legs push up through the ball.
+    const squat = w * smoothstep(0.02, 0.4, back) * 0.028;
+    const hipY = 0.865 - 0.01 * back - squat + 0.035 * fin + idle * 0.0015;
+    const P = v3(-dist + fin * 0.05, hipY, 0.035 * back - 0.065 * w * (1 - fin) - 0.13 * fin);
     const tilt = lerp(lerp(40, 31, clamp((L - 0.87) / 0.27, 0, 1)), 3, fin) * DEG;
-    const spine = v3(Math.sin(tilt), Math.cos(tilt), 0.03 + 0.05 * fin).normalize();
-    const hipTurn = (s < 0 ? s * 42 : s * 84) * DEG, turn = (s < 0 ? s * 92 : s * 104) * DEG;
+    const spine = v3(Math.sin(tilt), Math.cos(tilt), 0.03 + 0.05 * fin + 0.11 * w * (1 - fin)).normalize();
+    // Hips lead, chest follows: both are already opening while the arms are still coming down.
+    const hipLead = 38 * w, chestLead = 15 * w;
+    const hipTurn = (s < 0 ? s * 45 + hipLead : hipLead + s * (88 - hipLead)) * DEG, turn = (s < 0 ? s * 94 + chestLead : chestLead + s * (106 - chestLead)) * DEG;
 
     const front = v3(Math.cos(tilt), -Math.sin(tilt), 0);
     const facing = (a: number, axis: THREE.Vector3) => front.clone().applyAxisAngle(axis, a);
@@ -135,7 +149,7 @@ export class Avatar extends THREE.Group {
     const mid0 = butt.clone().addScaledVector(D0, 0.09);
     const arm = mid0.clone().sub(fin > 0 ? C0.lerp(v3(-dist + 0.24, 1.265, 0), 0.6) : C0), r0 = arm.length();
     arm.normalize();
-    const th = s * 122 * DEG, hinge = s < 0 ? -smoothstep(0.12, 0.85, back) * 88 * DEG : smoothstep(0.2, 0.95, thru) * 96 * DEG;
+    const th = s * 122 * DEG, hinge = wristHinge(s, w);
     const reach = r0 * (1 - 0.06 * back - 0.18 * fin);
     const base = s === 0 && !fin ? mid0.clone().sub(arm.clone().multiplyScalar(r0)) : C.clone().lerp(mid0.clone().sub(arm.clone().multiplyScalar(r0)), 1 - smoothstep(0.02, 0.5, Math.abs(s)));
     const mid = base.addScaledVector(arm, Math.cos(th) * reach).addScaledVector(target, Math.sin(th) * reach);
@@ -143,6 +157,8 @@ export class Avatar extends THREE.Group {
     const ca = th + hinge;
     const D = D0.clone().multiplyScalar(Math.cos(ca)).addScaledVector(target, Math.sin(ca)).normalize();
     const face = D0.clone().multiplyScalar(-Math.sin(ca)).addScaledVector(target, Math.cos(ca));
+    const lean = handsAhead(s, w);
+    if (lean > 0.001) { const sole = mid.clone().addScaledVector(D, L - 0.09); mid.z -= lean; D.copy(sole).sub(mid).normalize(); }
     this.placeClub(mid.clone().addScaledVector(D, -0.09), D, face);
 
     // Arms reach for the wrists on the grip.
@@ -169,15 +185,15 @@ export class Avatar extends THREE.Group {
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1;
       const hip = P.clone().addScaledVector(hipRight, side * 0.092).add(v3(0, -0.06, 0));
-      const lift = i ? fin : 0;
-      const ankle = v3(-dist + 0.045 + lift * 0.06, 0.09 + lift * 0.085, side * width - lift * 0.1);
-      const yaw = (i ? -0.12 + lift * 1.15 : 0.3) ;
-      const knee = solveJoint(hip, ankle, THIGH, SHIN, v3(Math.cos(yaw) + 0.2, 0.1, -Math.sin(yaw) * (0.4 + lift)), v3());
-      const f = v3(Math.cos(yaw), 0, -Math.sin(yaw));
+      // The trail foot rolls onto its toe, which stays put; the lead foot stays planted.
+      const roll = i ? Math.max(fin, w * 0.22 * (1 - smoothstep(0.1, 0.6, back))) : 0, up = roll * 1.12;
+      const yaw0 = i ? -0.12 : 0.3, yaw = yaw0 + roll * 1.15, f = v3(Math.cos(yaw), 0, -Math.sin(yaw));
+      const toe = v3(-dist + 0.045 + Math.cos(yaw0) * 0.15, 0, side * width - Math.sin(yaw0) * 0.15);
+      const ankle = toe.addScaledVector(f, -0.15 * Math.cos(up)).add(v3(0, 0.09 * Math.cos(up) + 0.15 * Math.sin(up), 0));
+      const knee = solveJoint(hip, ankle, THIGH, SHIN, v3(Math.cos(yaw) + 0.2, 0.1, -Math.sin(yaw) * (0.4 + roll)), v3());
       bone(this.thigh[i], hip, knee, f); bone(this.shin[i], knee, ankle, f);
       this.shoe[i].position.copy(ankle);
-      const toe = f.clone().multiplyScalar(Math.cos(lift * 0.95)).add(v3(0, -Math.sin(lift * 0.95), 0));
-      orient(this.shoe[i], v3(0, Math.cos(lift * 0.95), 0).addScaledVector(f, Math.sin(lift * 0.95)), toe);
+      orient(this.shoe[i], v3(0, Math.cos(up), 0).addScaledVector(f, Math.sin(up)), f.clone().multiplyScalar(Math.cos(up)).add(v3(0, -Math.sin(up), 0)));
     }
   }
 
@@ -190,7 +206,7 @@ export class Avatar extends THREE.Group {
 
   dispose(): void {
     this.rig.traverse((o) => { if (o instanceof THREE.Mesh && o.material === this.mat) o.geometry.dispose(); });
-    this.mat.dispose(); this.label.material.map?.dispose(); this.label.material.dispose();
+    this.mat.dispose(); this.ghost?.dispose(); this.label.material.map?.dispose(); this.label.material.dispose();
   }
 }
 

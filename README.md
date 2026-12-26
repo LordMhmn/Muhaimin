@@ -25,6 +25,8 @@ Open **http://localhost:8787**. That one command runs both the game and the mult
 | Aim | Drag the upper part of the view, `←` `→` (hold Shift for fine), or the arrows at the top | Drag the upper part of the view, or the arrows |
 | Change club | `↑` `↓`, or click the club card for the whole bag | Tap the club card |
 | Next ball | Space or click | Tap |
+| Yardage book | `Y`; turn pages with `Q` `E` or a click | The notebook button; tap to turn |
+| Rangefinder | `R`; drag to look, click for the next flag | The crosshair button; drag to look, tap for the next flag |
 | Watch another player | The eye beside their name | Same |
 
 Right-handers pull back to the right and swing left; left-handers are mirrored. What counts:
@@ -45,6 +47,10 @@ Everything is one Node process on one port, so any host that supports WebSockets
 Settings: `PORT` (default 8787), `MAX_ROOMS` (default 500). If the page is hosted separately from the server, build with `VITE_SERVER_URL=wss://your-server/ws`.
 
 Rooms live in memory: restarting the server ends them, and players on public ranges rejoin a new one by themselves. Run a single instance until rooms are moved to shared storage.
+
+**Yardage book:** distances to every flag from your own bay, front and back of each green, which way it slopes, and what the shot plays like after the drop. The last page pencils in your average for each club from your good full swings, saved on your device.
+
+**Rangefinder:** 6x zoom that locks onto flags and also reads bunkers, water, palms and bare ground.
 
 ## For developers
 
@@ -67,4 +73,6 @@ Decisions worth knowing:
 - **No hidden randomness.** A miss always comes from the swing.
 - **The camera never leaves the golfer's head.** The eye stands about a step behind a textbook address so ball, club and horizon fit one comfortable view. Pressing to swing looks down over the ball; after impact the head comes up and follows the flight, turning and zooming rather than flying after it.
 - **Terrain is a function** (`shared/range.ts`), read by both renderer and physics. A golf hole needs a new `Ground` (height, surface, obstacles); `BallSim` already accepts one, along with wind and air density.
+- **Book and rangefinder share `shared/yardage.ts`**, so they always agree. "Plays" adds or removes a metre per metre of height change, the usual golfer's rule, not a simulated shot.
+- **Divots are for looks only.** Irons and wedges take turf, a teed driver and the putter do not. The ground heals in the physics, so every ball gets a clean lie.
 - **Tree shadows are baked once** into a mask; only things near the tee use live shadows. Resolution adapts to hold frame rate.

@@ -5,7 +5,7 @@ import { useStore } from '../store';
 /** Follows the drag: a level track, a full-swing mark, and the power reached so far. Updated directly for zero lag. */
 export function SwingGuide({ game }: { game: Game }) {
   const root = useRef<SVGSVGElement>(null), fill = useRef<SVGLineElement>(null), track = useRef<SVGLineElement>(null), dot = useRef<SVGCircleElement>(null), full = useRef<SVGGElement>(null), text = useRef<SVGTextElement>(null);
-  const watching = useStore((s) => s.watching), shots = useStore((s) => s.shots), phase = useStore((s) => s.phase), hand = useStore((s) => s.profile.hand);
+  const watching = useStore((s) => s.watching), shots = useStore((s) => s.shots), phase = useStore((s) => s.phase), tool = useStore((s) => s.tool), hand = useStore((s) => s.profile.hand);
 
   useEffect(() => {
     const line = (el: SVGLineElement | null, x1: number, y1: number, x2: number, y2: number) => { el?.setAttribute('x1', `${x1}`); el?.setAttribute('y1', `${y1}`); el?.setAttribute('x2', `${x2}`); el?.setAttribute('y2', `${y2}`); };
@@ -36,7 +36,7 @@ export function SwingGuide({ game }: { game: Game }) {
         <circle ref={dot} r="15" className="g-dot" />
         <text ref={text} className="g-power" />
       </svg>
-      {shots < 2 && !watching && phase === 'address' && (
+      {shots < 2 && !watching && tool === 'none' && phase === 'address' && (
         <div className={`hint ${hand}`}>
           <div className="hint-track"><i /></div>
           <p><b>Pull back {hand === 'right' ? 'right' : 'left'}, swipe through {hand === 'right' ? 'left' : 'right'}, let go.</b> Keep it level and smooth. Drag the view above to aim.</p>

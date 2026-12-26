@@ -4,6 +4,7 @@ import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
 const damp = (a: number, b: number, rate: number, dt: number) => a + (b - a) * (1 - Math.exp(-rate * dt));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
+export const SCOPE_ZOOM = 6;
 /** Where a right-handed golfer's eyes really are at address: directly above their toes, facing the ball. */
 const OVER = { x: -0.62, y: 1.55, z: 0.02 };
 
@@ -12,7 +13,7 @@ const OVER = { x: -0.62, y: 1.55, z: 0.02 };
  * turns to follow the ball, with the eye "focusing" (a gentle zoom) as the ball gets far away.
  */
 export class CameraRig {
-  mode: 'intro' | 'address' | 'follow' | 'watch' = 'address';
+  mode: 'intro' | 'address' | 'follow' | 'watch' | 'scope' = 'address';
   readonly eye = new THREE.Vector3();
   zoom = true;
   /** Look down over the ball during the swing, then up to the flight. */
@@ -29,6 +30,7 @@ export class CameraRig {
   private base = new THREE.Vector3();
   private pos = new THREE.Vector3();
   private settle = 0;
+  private scopePitch = 0; private sway = 0;
   aim = 0; side = 1; aspect = 1.6;
 
   constructor(readonly cam: THREE.PerspectiveCamera) { cam.rotation.order = 'YXZ'; }
@@ -48,6 +50,7 @@ export class CameraRig {
     this.looking = true; this.lookHold = 2.5;
     if (this.mode === 'watch') this.mode = 'address';
     const k = 0.13 * (this.cam.fov / 64);
+    if (this.mode === 'scope') { this.scopePitch = clamp(this.scopePitch + dy * k * DEG, -0.7, 0.5); return clamp(this.aim - dx * k, -maxAim, maxAim); }
     let aim = this.aim, extra = this.lookYaw / DEG;
     const want = aim + extra - dx * k; // grab the world and pull
     aim = clamp(want, -maxAim, maxAim); extra = clamp(want - aim, -120, 120);
@@ -57,11 +60,14 @@ export class CameraRig {
   }
   lookEnd(): void { this.looking = false; }
   press(on: boolean): void { if (on) { this.lookYaw = 0; this.lookPitch = 0; if (this.mode !== 'follow') this.mode = 'address'; } this.pressed = on ? 1 : 0; this.wantDown = on; }
+  get pressing() { return this.pressed > 0; }
   /** Keep the eyes on the ball from release until contact. */
   holdDown(): void { this.wantDown = true; }
   intro(): void { this.mode = 'intro'; this.introT = 0; }
   follow(p: THREE.Vector3): void { this.wantDown = false; if (this.mode !== 'follow') { this.mode = 'follow'; this.settle = 0; this.lookYaw = this.lookPitch = 0; } this.target.copy(p); }
   watch(p: THREE.Vector3): void { this.mode = 'watch'; this.target.copy(p); }
+  /** Eye to the rangefinder: 6x zoom, turning exactly with the drag. */
+  scope(pitch: number): void { this.mode = 'scope'; this.wantDown = false; this.lookYaw = this.lookPitch = 0; this.scopePitch = pitch; }
   address(): void { this.mode = 'address'; this.wantDown = false; }
 
   update(dt: number, swing: number): void {
@@ -103,6 +109,12 @@ export class CameraRig {
       }
       roll = 0;
     }
+    if (this.mode === 'scope') {
+      // Hand-held: a tiny, slow drift that never fights the player.
+      this.sway += dt;
+      yaw = a + Math.sin(this.sway * 1.1) * 0.00045; pitch = this.scopePitch + Math.sin(this.sway * 1.7 + 1) * 0.00035;
+      fov = (2 * Math.atan(Math.tan(32 * DEG) / SCOPE_ZOOM)) / DEG; rate = 20; roll = 0;
+    }
     if (this.mode === 'intro') {
       this.introT += dt;
       const k = smoothstep(0, 3.4, this.introT), inv = 1 - k;
@@ -112,7 +124,7 @@ export class CameraRig {
     }
     this.yaw += wrap(yaw - this.yaw) * (1 - Math.exp(-rate * dt));
     this.pitch = damp(this.pitch, pitch, rate, dt);
-    this.fov = damp(this.fov, fov, this.mode === 'follow' ? 1.9 : 4.5, dt);
+    this.fov = damp(this.fov, fov, this.mode === 'follow' ? 1.9 : this.mode === 'scope' ? 14 : 7, dt);
     this.roll = damp(this.roll, roll, 6, dt);
     cam.position.copy(this.pos);
     cam.rotation.set(this.pitch, -this.yaw, this.roll);

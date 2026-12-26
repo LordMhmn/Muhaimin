@@ -11,6 +11,9 @@ interface Handlers {
   move(g: Gesture): void;
   cancel(): void;
   release(s: SwingInput): void;
+  /** A tool is raised, so every drag turns the head and a tap goes to the tool. */
+  holdingTool(): boolean;
+  tap(x: number, y: number): void;
   look(dx: number, dy: number): void;
   lookEnd(): void;
 }
@@ -47,7 +50,7 @@ export class SwipeInput {
   private down = (e: PointerEvent): void => {
     if (this.id !== null || (e.pointerType === 'mouse' && e.button > 2)) return;
     const r = this.el.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
-    const wantsLook = e.button !== 0 || y < LOOK_ZONE;
+    const wantsLook = this.h.holdingTool() || e.button !== 0 || y < LOOK_ZONE;
     if (!wantsLook && !this.h.canSwing()) { this.h.skip(); return; }
     this.id = e.pointerId; this.touch = e.pointerType !== 'mouse'; this.mode = wantsLook ? 'look' : 'swing';
     this.last = { x: e.clientX, y: e.clientY };
@@ -72,7 +75,12 @@ export class SwipeInput {
   private up = (e: PointerEvent): void => {
     if (e.pointerId !== this.id) return;
     this.id = null;
-    if (this.mode === 'look') { this.h.lookEnd(); return; }
+    if (this.mode === 'look') {
+      this.h.lookEnd();
+      const a = this.samples[0];
+      if (this.h.holdingTool() && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 8 && e.timeStamp - a.t < 500) this.h.tap(e.clientX, e.clientY);
+      return;
+    }
     this.push(e);
     const swing = analyseSwipe(this.samples, this.h.hand(), this.full());
     if (swing) this.h.release(swing); else this.h.cancel();

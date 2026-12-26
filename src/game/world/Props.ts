@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm2, rng } from '../../../shared/math';
 import { BAY_COUNT, BAY_SPACING, MARKER_DISTANCES, TARGETS, bayPosition, groundHeight } from '../../../shared/range';
+import { flagHeight } from '../../../shared/yardage';
 import { canvas } from './textures';
 import { paint } from './Vegetation';
 
@@ -91,7 +92,7 @@ export function buildProps(): Props {
   // Flags and cups.
   const flags: THREE.Mesh[] = [];
   for (const t of TARGETS) {
-    const z = -t.d, y = groundHeight(t.x, z), k = 1 + t.d * 0.0035, h = 2.3 * k;
+    const z = -t.d, y = groundHeight(t.x, z), k = 1 + t.d * 0.0035, h = flagHeight(t.d);
     s.add(cyl(0.012 * k * 1.4, 0.016 * k * 1.4, h, 8), [0.85, 0.83, 0.72], t.x, y + h / 2, z);
     s.add(cyl(0.06, 0.06, 0.012, 16), [0.03, 0.03, 0.03], t.x, y + 0.004, z);
     const g = new THREE.PlaneGeometry(0.78 * k, 0.5 * k, 10, 1).translate(0.39 * k, 0, 0);

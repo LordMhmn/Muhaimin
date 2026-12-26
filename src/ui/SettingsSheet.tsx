@@ -33,7 +33,7 @@ export function SettingsSheet({ game, close }: { game: Game; close: () => void }
           </div>
           <small>Applies the next time the page loads.</small>
         </div>
-        <p className="keys">Keyboard: ← → aim, ↑ ↓ change club, space for the next ball.</p>
+        <p className="keys">Keyboard: ← → aim, ↑ ↓ change club, space for the next ball, Y yardage book (Q and E turn pages), R rangefinder.</p>
       </div>
     </div>
   );

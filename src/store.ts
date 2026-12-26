@@ -28,6 +28,8 @@ export interface UiState {
   shots: number; best: number;
   current: ShotCard | null; history: ShotCard[];
   roster: RosterEntry[]; watching: string | null;
+  /** What the golfer is holding instead of concentrating on the swing. */
+  tool: 'none' | 'book' | 'scope';
   toast: { id: number; text: string } | null;
 }
 
@@ -41,7 +43,7 @@ let state: UiState = {
   profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomOutfit() }),
   settings: read<Settings>('palmera.settings', { sound: true, ballCam: true, headDown: true, height: 0, stand: 0, quality: 'auto' }),
   net: 'solo', room: null, isPublic: true, joining: false, menuError: null,
-  club: '7I', aim: 0, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, toast: null,
+  club: '7I', aim: 0, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', toast: null,
 };
 const listeners = new Set<() => void>();
 export const getState = () => state;
