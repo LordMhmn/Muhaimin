@@ -730,7 +730,7 @@ export class Game {
       const go = clamp(on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') - this.stick.y, -1, 1), turn = clamp(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + this.stick.x, -1, 1);
       const hit = drive(here.venue, this.cart, free ? { go, turn, brake: this.held.has('Space') } : { go: 0, turn: 0, brake: true }, dt);
       if (hit > 1.4 && this.clock - this.bumped > 0.4) { this.bumped = this.clock; this.audio.bump(hit / 8); }
-      if (go || turn) this.stopWatching(); this.sendCart();
+      if (go || turn) this.stopWatching(); this.sendCart(); model.follow(this.cart, dt, true);
     }
     const yaw = own ? this.cart.yaw : model.at.yaw, d = Math.atan2(Math.sin(yaw - this.cartYaw), Math.cos(yaw - this.cartYaw)); this.cartYaw = yaw; this.rig.walkYaw += d; this.bodyYaw = yaw;
     this.audio.motor(Math.abs(model.at.v) / 8);
@@ -943,7 +943,7 @@ export class Game {
     if (this.wantsNext) this.nextBall();
     const onFoot = getState().mode === 'walk';
     { const s = getState(); this.pointer.steer(screen === 'playing' && !s.aiming && (s.tool === 'book' || (s.tool === 'none' && (s.mode === 'ball' || s.loose))), true); }
-    this.cartModel.follow(this.cart, dt, true);
+    if (getState().seat !== 'me' || !onFoot || screen !== 'playing') this.cartModel.follow(this.cart, dt, true);
     if (onFoot && screen === 'playing') { if (getState().seat) this.ride(dt); else this.walkAbout(dt); } else this.marker.mesh.visible = false;
     this.markLie(); this.toFlag();
     this.updatePlan();
