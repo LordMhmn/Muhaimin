@@ -3,6 +3,7 @@ import type { ClubId } from '../shared/clubs';
 import type { Profile } from '../shared/protocol';
 import type { Hand } from '../shared/swing';
 import type { NetStatus } from './net/client';
+import { randomOutfit } from './outfits';
 
 export interface ShotCard {
   id: number; club: ClubId; grade: string; quality: number; power: number; tempo: string; line: string;
@@ -37,7 +38,7 @@ export const persist = (k: string, v: unknown) => { try { localStorage.setItem(k
 
 let state: UiState = {
   screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null,
-  profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: { shirt: '#e4573d', trousers: '#efe7d6', cap: '#fbf8f0', skin: '#c68e64' } }),
+  profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomOutfit() }),
   settings: read<Settings>('palmera.settings', { sound: true, ballCam: true, height: 0, stand: 0, quality: 'auto' }),
   net: 'solo', room: null, isPublic: true, joining: false, menuError: null,
   club: '7I', aim: 0, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, toast: null,

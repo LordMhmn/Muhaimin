@@ -14,7 +14,7 @@ import { Effects } from './Effects';
 import { GameAudio } from './Audio';
 import { SwipeInput, type Gesture } from './SwipeInput';
 import { ViewModel } from './ViewModel';
-import { AdaptiveResolution, QUALITY, detectQuality, type Quality } from './quality';
+import { AdaptiveResolution, QUALITY, detectQuality, learnLighter, type Quality } from './quality';
 import { World } from './world/World';
 
 interface Remote { state: PlayerState; avatar: Avatar; ball: THREE.Mesh; tee: THREE.Mesh; shadow: THREE.Mesh; last: string | null; idleBallAt: number }
@@ -78,7 +78,9 @@ export class Game {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.world = new World(this.renderer, this.quality);
-    this.adaptive = new AdaptiveResolution(() => this.resize());
+    this.adaptive = new AdaptiveResolution(() => this.resize(), () => {
+      if (getState().settings.quality === 'auto' && learnLighter(this.quality.level)) toast('Lighter graphics will load next time to keep play smooth');
+    });
     this.input = new SwipeInput(canvas, {
       hand: () => getState().profile.hand,
       canSwing: () => this.canSwing(),
@@ -143,8 +145,8 @@ export class Game {
     this.rig.intro();
   }
   leave(): void {
+    if (getState().room) history.replaceState(null, '', location.pathname);
     this.net.leave(); this.clearRemotes(); this.mine = null;
-    history.replaceState(null, '', location.pathname);
     setState({ screen: 'menu', room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null });
     this.setAim(0); this.ball.visible = true;
     this.onLive?.(null);
@@ -244,7 +246,7 @@ export class Game {
     this.audio.strike(kind, grade.power);
     if (kind !== 'putter') this.effects.strike({ ...shot.origin, y: 0.01 }, [Math.sin(a), -Math.cos(a)], getClub(shot.card.club).tee > 0.03);
     this.ball.visible = this.tee.visible = this.contact.visible = false;
-    const f = this.launch(shot.launch, shot.origin, '#fff6d8', 3.2);
+    const f = this.launch(shot.launch, shot.origin, '#fff6d8', 4.2);
     shot.flight = f;
     f.onRest = () => this.settled(shot);
     setState({ phase: 'flight', current: shot.card });
@@ -343,7 +345,7 @@ export class Game {
     r.avatar.setClub(s.club); r.avatar.setAim(s.aim); r.avatar.setHand(s.hand);
     const origin = ballOrigin(s.bay, s.club);
     const go = (skip: number) => {
-      const f = this.launch(s.grade.launch, origin, r.state.outfit.shirt, 2.4);
+      const f = this.launch(s.grade.launch, origin, r.state.outfit.shirt, 3.4);
       if (skip > 0) f.fastForward(skip);
       r.ball.visible = r.tee.visible = r.shadow.visible = false; r.idleBallAt = this.clock + 2.6;
       f.onRest = () => {
@@ -429,7 +431,7 @@ export class Game {
     if (dt <= 0) return;
     this.clock += dt;
     const { screen, aim, phase } = getState();
-    this.adaptive.tick((dt));
+    this.adaptive.tick(dt);
     this.world.update(this.clock);
     this.audio.update(dt);
 
@@ -469,7 +471,7 @@ export class Game {
 
   get aim(): number { return getState().aim; }
 
-  /** Read-only numbers for the automated tests and the performance readout. */
+  /** Read-only numbers for the automated tests. */
   stats() {
     const i = this.renderer.info;
     return {
@@ -478,7 +480,6 @@ export class Game {
       flightPositions: [...this.flights].map((f) => ({ x: f.position.x, y: f.position.y, z: f.position.z, phase: f.sim.phase })),
     };
   }
-  renderFrame(): void { this.renderer.render(this.world.scene, this.cam); }
 }
 
 function teePeg(): THREE.Mesh {

@@ -1,0 +1,9 @@
+# One-click blueprint for render.com: game and multiplayer server on a single URL.
+services:
+  - type: web
+    name: palmera-golf
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health

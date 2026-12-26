@@ -80,7 +80,7 @@ export class CameraRig {
       else {
         // Eyes stay down for a heartbeat after contact, then find the ball.
         rate = lerp(3.5, 11, smoothstep(0, 0.7, this.settle));
-        const near = lerp(26, 20, portrait);
+        const near = lerp(18, 17, portrait);
         if (this.zoom) fov = lerp(this.baseFov, near, smoothstep(35, 210, dist));
         pitch -= fov * 0.04 * DEG;
       }

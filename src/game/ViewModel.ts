@@ -13,15 +13,15 @@ type P3 = [number, number, number];
 /** Swing keyframes seen from the golfer's own eyes. head: clubhead, hands: grip end, relative to the ball. */
 interface Key { s: number; hands: P3; dir: P3; face: P3 }
 const KEYS: Key[] = [
-  { s: -1, hands: [-0.36, 1.62, 1.18], dir: [0.25, 0.42, 0.35], face: [0.5, 0.6, -0.3] },
-  { s: -0.72, hands: [0.02, 1.2, 1.12], dir: [0.62, 0.62, 0.3], face: [0.1, 0.45, -0.9] },
-  { s: -0.42, hands: [-0.12, 0.93, 0.92], dir: [0.86, -0.14, 0.42], face: [0.35, 0.35, -0.85] },
-  { s: -0.18, hands: [-0.36, 0.86, 0.72], dir: [0.52, -0.82, 0.02], face: [0.2, 0.02, -1] },
+  { s: -1, hands: [-0.1, 1.62, 1.6], dir: [0.25, 0.42, 0.35], face: [0.5, 0.6, -0.3] },
+  { s: -0.72, hands: [0.12, 1.12, 0.66], dir: [0.55, 0.78, 0.2], face: [0.1, 0.45, -0.9] },
+  { s: -0.42, hands: [-0.12, 0.84, 0.56], dir: [0.9, 0.12, 0.2], face: [0.35, 0.35, -0.85] },
+  { s: -0.18, hands: [-0.3, 0.64, 0.6], dir: [0.66, -0.66, -0.1], face: [0.2, 0.02, -1] },
   { s: 0, hands: [0, 0, 0], dir: [0, 0, 0], face: [0, 0, -1] }, // filled in from the address position
-  { s: 0.2, hands: [-0.58, 0.88, 0.5], dir: [0.16, -0.72, -0.66], face: [-0.3, 0.2, -0.9] },
-  { s: 0.48, hands: [-0.92, 1.12, 0.22], dir: [-0.42, 0.1, -0.88], face: [-0.8, 0.3, 0.2] },
-  { s: 0.75, hands: [-1.12, 1.42, 0.36], dir: [-0.5, 0.85, -0.12], face: [-0.6, -0.2, 0.7] },
-  { s: 1, hands: [-1.1, 1.6, 0.6], dir: [0.1, 0.6, 0.75], face: [-0.6, 0.6, 0.4] },
+  { s: 0.2, hands: [-0.68, 0.68, 0.46], dir: [0.1, -0.72, -0.66], face: [-0.3, 0.2, -0.9] },
+  { s: 0.48, hands: [-1.16, 0.96, 0.16], dir: [-0.62, 0.2, -0.7], face: [-0.8, 0.3, 0.2] },
+  { s: 0.75, hands: [-1.52, 1.4, 0.66], dir: [-0.6, 0.8, -0.05], face: [-0.6, -0.2, 0.7] },
+  { s: 1, hands: [-1.38, 1.66, 1.5], dir: [0.1, 0.6, 0.75], face: [-0.6, 0.6, 0.4] },
 ];
 
 /** The player's own arms and club, as they see them. The clubhead always starts exactly behind the ball. */
@@ -57,10 +57,10 @@ export class ViewModel extends THREE.Group {
       this.upper[i].geometry?.dispose(); this.fore[i].geometry?.dispose();
       this.upper[i].geometry = new Sculpt()
         .add(loft([[0, 0.062, 0.062], [-0.19, 0.062, 0.062]], 18), shirt).add(loft([[-0.18, 0.064, 0.064], [-0.2, 0.064, 0.064]], 18), shade(shirt, 0.62))
-        .add(loft([[-0.15, 0.045, 0.046], [-0.34, 0.038, 0.04]], 16), skin).add(new THREE.SphereGeometry(0.0395, 14, 10), skin, [0, -0.34, 0]).geometry().scale(1, UP / 0.34, 1);
+        .add(loft([[-0.15, 0.045, 0.046], [-0.34, 0.038, 0.04]], 16), skin).add(new THREE.SphereGeometry(0.0395, 14, 10), skin, [0, -0.34, 0]).geometry().scale(0.84, UP / 0.34, 0.84);
       this.fore[i].geometry = new Sculpt()
         .add(loft([[0, 0.039, 0.04], [-0.08, 0.043, 0.043], [-0.2, 0.033, 0.035], [-0.3, 0.025, 0.029]], 18), skin)
-        .add(loft([[-0.262, 0.0285, 0.0325], [-0.302, 0.028, 0.032]], 18), i ? skin : glove).geometry().scale(1, LOW / 0.3, 1);
+        .add(loft([[-0.262, 0.0285, 0.0325], [-0.302, 0.028, 0.032]], 18), i ? skin : glove).geometry().scale(0.86, LOW / 0.3, 0.86);
     }
   }
   setEye(eye: THREE.Vector3): void { this.eye.copy(eye); this.curve = null; }
@@ -97,12 +97,15 @@ export class ViewModel extends THREE.Group {
     this.club.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z));
 
     const turn = s * 0.5, c = Math.cos(0.75 + turn), sn = Math.sin(0.75 + turn);
-    const chest = new THREE.Vector3(this.eye.x - 0.1, this.eye.y - 0.24, this.eye.z + 0.1);
+    const chest = new THREE.Vector3(this.eye.x - 0.08, this.eye.y - 0.42, this.eye.z + 0.16);
     const across = new THREE.Vector3(-sn * 0.19, 0, -c * 0.19); // toward the lead shoulder
     const fwd = new THREE.Vector3(c, 0, -sn);
     [LEAD_WRIST, TRAIL_WRIST].forEach((w, k) => {
       const wrist = w.clone().applyQuaternion(this.club.quaternion).add(butt);
       const sh = chest.clone().addScaledVector(across, k ? -1 : 1);
+      // Shoulders turn with the reach (they are out of frame), so hands and forearms never part.
+      const stretch = sh.distanceTo(wrist) - (UP + LOW) * 0.96;
+      if (stretch > 0) sh.addScaledVector(wrist.clone().sub(sh).normalize(), stretch);
       const elbow = solveJoint(sh, wrist, UP, LOW, new THREE.Vector3(0, -1, 0).addScaledVector(across, k ? -2.5 : 2.5), new THREE.Vector3());
       bone(this.upper[k], sh, elbow, fwd); bone(this.fore[k], elbow, wrist, fwd);
     });
