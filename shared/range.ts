@@ -6,10 +6,13 @@
  */
 import { clamp, fbm2, lerp, noise2, rng, smoothstep } from './math';
 
-export type Surface = 'tee' | 'fairway' | 'rough' | 'green' | 'sand' | 'water' | 'beach';
+/** A place on the map: x to the right, d up the page. */
+export interface Spot2 { x: number; d: number }
+export type Surface = 'tee' | 'fairway' | 'rough' | 'green' | 'sand' | 'water' | 'beach' | 'path' | 'jungle';
 
 export interface Ellipse { x: number; d: number; rx: number; rd: number; rot: number }
-export interface Target extends Ellipse { distance: number; color: string }
+/** A flag to aim at. `stick` is the height of its pole. */
+export interface Target extends Ellipse { id: string; distance: number; color: string; stick: number }
 
 export const MARKER_DISTANCES = [50, 100, 150, 200, 250, 300] as const;
 
@@ -18,7 +21,7 @@ export const SIGN_X: Record<number, number> = { 50: 11, 100: -11, 150: 13, 200: 
 /** Shaded decks behind the tee. */
 export const CABANAS = [{ x: -13, z: 13.2, ry: 0.08 }, { x: 0, z: 13.6, ry: 0 }, { x: 13, z: 13.2, ry: -0.08 }] as const;
 
-export const TARGETS: Target[] = [
+export const TARGETS: Target[] = ([
   { distance: 25, x: 0, d: 25, rx: 13, rd: 5, rot: 0, color: '#f2b632' },
   { distance: 50, x: -5, d: 50, rx: 8, rd: 7, rot: 0.2, color: '#f4f1e6' },
   { distance: 100, x: 13, d: 100, rx: 11, rd: 9.5, rot: -0.3, color: '#e4573d' },
@@ -26,7 +29,7 @@ export const TARGETS: Target[] = [
   { distance: 200, x: 11, d: 200, rx: 14, rd: 12, rot: 0.15, color: '#3f7fd0' },
   { distance: 250, x: -12, d: 250, rx: 15, rd: 13, rot: -0.25, color: '#e4573d' },
   { distance: 300, x: 9, d: 299, rx: 16, rd: 12, rot: 0.1, color: '#f4f1e6' },
-];
+] as const).map((t) => ({ ...t, id: String(t.distance), stick: 2.3 * (1 + t.d * 0.0035) }));
 
 export const BUNKERS: Ellipse[] = [
   { x: -15.5, d: 46, rx: 4.2, rd: 5.6, rot: 0.5 },
@@ -184,7 +187,11 @@ export function waterLevelAt(x: number, z: number): number {
 }
 
 /** Palms are shared because balls bounce off their trunks. */
-export interface Palm { x: number; z: number; y: number; height: number; leanX: number; leanZ: number; spin: number; near: boolean }
+export interface Palm {
+  x: number; z: number; y: number; height: number; leanX: number; leanZ: number; spin: number; near: boolean;
+  /** Trunk radius, if not a palm's. */ r?: number;
+  /** Radius of a leafy crown that catches the ball. */ crown?: number;
+}
 export const TRUNK_RADIUS = 0.2;
 
 function plantPalms(): Palm[] {

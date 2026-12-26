@@ -33,7 +33,7 @@ export const CLUBS: Club[] = [
   { id: '9I', name: '9 Iron', short: '9i', kind: 'iron', ballSpeed: 43.4, launchDeg: 24, backspin: 8400, forgiveness: 0.6, length: 0.91, loft: 42, tee: 0, trait: 'Steep, controlled approach' },
   { id: 'PW', name: 'Pitching Wedge', short: 'PW', kind: 'wedge', ballSpeed: 39.6, launchDeg: 27.5, backspin: 9000, forgiveness: 0.64, length: 0.9, loft: 46, tee: 0, trait: 'Precise with plenty of bite' },
   { id: 'SW', name: 'Sand Wedge', short: 'SW', kind: 'wedge', ballSpeed: 32.5, launchDeg: 33, backspin: 9600, forgiveness: 0.66, length: 0.885, loft: 56, tee: 0, trait: 'Highest flight, stops fast' },
-  { id: 'PT', name: 'Putter', short: 'PT', kind: 'putter', ballSpeed: 12, launchDeg: 0.8, backspin: 0, forgiveness: 0.75, length: 0.87, loft: 3, tee: 0, trait: 'Rolls along the ground' },
+  { id: 'PT', name: 'Putter', short: 'PT', kind: 'putter', ballSpeed: 9, launchDeg: 0.8, backspin: 0, forgiveness: 0.75, length: 0.87, loft: 3, tee: 0, trait: 'Rolls along the ground' },
 ];
 
 const byId = new Map(CLUBS.map((c) => [c.id, c]));

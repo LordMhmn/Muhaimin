@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { getClub, type Club, type ClubId } from '../../shared/clubs';
 import { DEG } from '../../shared/math';
-import { Sculpt, loft, rgb, shade, type RGB } from './body';
+import { Sculpt, loft, type RGB } from './body';
 
 /**
  * Club local frame: origin at the butt of the grip, shaft along -Y to the sole at y = -length,
@@ -80,25 +80,3 @@ export class ClubModel extends THREE.Group {
   }
 }
 
-/** Two hands closed around the grip, in the club's frame. Lead hand gloved. */
-export function buildHands(skin: string): THREE.BufferGeometry {
-  const s = new Sculpt(), flesh = rgb(skin), glove: RGB = [0.82, 0.82, 0.79];
-  const hand = (y: number, side: 1 | -1, c: RGB) => {
-    // side: which way the back of the hand faces (-1 target, +1 away).
-    s.add(new THREE.SphereGeometry(1, 16, 12), c, [-0.014, y, side * 0.017], [0, side * 0.3, 0.12], [0.030, 0.045, 0.019]);
-    for (let i = 0; i < 4; i++) {
-      const fy = y + 0.03 - i * 0.0205;
-      const f = new THREE.TorusGeometry(0.0215, 0.0098 - i * 0.0005, 8, 14, Math.PI * 1.35);
-      s.add(f, shade(c, 0.97 - (i % 2) * 0.05), [0, fy, 0], [Math.PI / 2, 0, side > 0 ? 1.2 : -2.2 + Math.PI * 0.0]);
-      s.add(new THREE.SphereGeometry(0.0112, 8, 6), c, [0.013, fy, side * 0.019]);
-    }
-    s.add(new THREE.CapsuleGeometry(0.0095, 0.036, 4, 10), c, [0.012, y - 0.012, -side * 0.0165], [0.12 * side, 0, -0.15]);
-    s.add(new THREE.CylinderGeometry(0.0255, 0.0235, 0.035, 14), c === flesh ? c : shade(c, 0.93), [-0.035, y + 0.042, side * 0.018], [0, 0, 0.7], [1, 1, 0.82]);
-  };
-  hand(-0.055, -1, glove);
-  hand(-0.138, 1, flesh);
-  return s.geometry();
-}
-/** Wrist positions in club space, matching buildHands. */
-export const LEAD_WRIST = new THREE.Vector3(-0.045, 0.0, -0.018);
-export const TRAIL_WRIST = new THREE.Vector3(-0.045, -0.084, 0.018);

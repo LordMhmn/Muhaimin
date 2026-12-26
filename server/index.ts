@@ -6,6 +6,8 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PROTOCOL, type ClientMessage, type Outfit, type Profile, type ServerMessage } from '../shared/protocol';
+import type { VenueId } from '../shared/venue';
+import { venueId } from '../shared/venues';
 import { Room, send, type Member } from './room';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -16,20 +18,20 @@ const DIST = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist');
 const rooms = new Map<string, Room>();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no look-alikes
 
-function openRoom(isPublic: boolean): Room | null {
+function openRoom(isPublic: boolean, venue: VenueId): Room | null {
   if (rooms.size >= MAX_ROOMS) return null;
   let code: string;
   do code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(''); while (rooms.has(code));
-  const room = new Room(code, isPublic, (r) => rooms.delete(r.code));
+  const room = new Room(code, isPublic, venue, (r) => rooms.delete(r.code));
   rooms.set(code, room);
   return room;
 }
 
-/** Busiest public range that still has a free bay. */
-function bestPublicRoom(): Room | null {
+/** Busiest public range or course that still has a free place. */
+function bestPublicRoom(venue: VenueId): Room | null {
   let best: Room | null = null;
-  for (const r of rooms.values()) if (r.isPublic && !r.full && (!best || r.size > best.size)) best = r;
-  return best ?? openRoom(true);
+  for (const r of rooms.values()) if (r.isPublic && r.place === venue && !r.full && (!best || r.size > best.size)) best = r;
+  return best ?? openRoom(true, venue);
 }
 
 // ---------------------------------------------------------------- input cleaning
@@ -128,12 +130,12 @@ wss.on('connection', (ws: WebSocket) => {
         return;
       }
       let room: Room | null | undefined;
-      if (msg.mode === 'quick') room = bestPublicRoom();
-      else if (msg.mode === 'create') room = openRoom(false);
+      if (msg.mode === 'quick') room = bestPublicRoom(venueId(msg.venue));
+      else if (msg.mode === 'create') room = openRoom(false, venueId(msg.venue));
       else if (msg.mode === 'code') {
         room = known;
-        if (!room) return fail('not-found', `No range is open with code ${code.slice(0, 8) || '(blank)'}.`);
-        if (room.full) return fail('full', 'All ten bays on that range are taken.');
+        if (!room) return fail('not-found', `No game is open with code ${code.slice(0, 8) || '(blank)'}.`);
+        if (room.full) return fail('full', 'All ten places in that game are taken.');
       } else return fail('bad-request', 'Unknown join request.');
       if (!room) return fail('busy', 'The server is full right now. Please try again shortly.');
       session = { room, member: room.join(ws, profile) };
@@ -146,6 +148,9 @@ wss.on('connection', (ws: WebSocket) => {
       case 'move': room.move(member, msg); break;
       case 'pose': room.pose(member, msg.s); break;
       case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing); break;
+      case 'seat': room.seat(member, msg.cart); break;
+      case 'drive': room.drive(member, msg); break;
+      case 'round': room.round(member, msg.do); break;
       case 'leave': room.remove(member); session = null; break;
       case 'away': session = null; room.disconnected(member, ws); ws.close(); break;
     }

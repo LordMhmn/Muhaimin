@@ -17,9 +17,9 @@ class Client {
   log: ServerMessage[] = []; private wake = new Set<() => void>(); ws = new WebSocket(`ws://localhost:${PORT}/ws`);
   answers = true;
   constructor() { this.ws.on('message', (raw) => { const m = JSON.parse(String(raw)) as ServerMessage; if (m.t === 'beat') { if (this.answers) this.send({ t: 'beat' }); return; } this.log.push(m); this.wake.forEach((w) => w()); }); }
-  async join(name: string, mode: 'quick' | 'create' | 'code', code?: string, token?: string) {
+  async join(name: string, mode: 'quick' | 'create' | 'code', code?: string, token?: string, venue: 'range' | 'course' = 'range') {
     if (this.ws.readyState !== WebSocket.OPEN) await new Promise((r) => this.ws.once('open', r));
-    this.send({ t: 'join', v: PROTOCOL, mode, code, token, profile: { name, hand: 'right', outfit: { shirt: '#112233', trousers: '#112233', cap: '#112233', skin: '#112233', hair: '#112233', figure: 'female' } } });
+    this.send({ t: 'join', v: PROTOCOL, mode, venue, code, token, profile: { name, hand: 'right', outfit: { shirt: '#112233', trousers: '#112233', cap: '#112233', skin: '#112233', hair: '#112233', figure: 'female' } } });
     return this;
   }
   send(m: ClientMessage) { this.ws.send(JSON.stringify(m)); }
@@ -121,6 +121,36 @@ describe('multiplayer server', () => {
     expect((await d.next('welcome')).you).toBe(wc.you);
     await wait(1600); expect(a.ws.readyState).toBe(WebSocket.OPEN); // a quiet player who answers is left alone
     a.close(); d.close();
+  });
+
+  it('drives carts, carries one passenger, and refuses leaps and thieves', async () => {
+    const a = await new Client().join('Driver', 'create', undefined, undefined, 'course'), wa = await a.next('welcome');
+    const b = await new Client().join('Rider', 'code', wa.room), wb = await b.next('welcome'), c = await new Client().join('Third', 'code', wa.room), wc = await c.next('welcome');
+    expect(wb.venue).toBe('course'); const me = wa.players[0], cart = me.cart;
+    /** The next word on where one player sits, skipping news of the others. */
+    const seatOf = async (at: Client, id: string) => { for (;;) { const m = await at.next('seat'); if (m.id === id) return m.cart; } };
+    // Too far from it to get in.
+    const far = Math.hypot(me.x - cart.x, me.z - cart.z); if (far > 5) { a.send({ t: 'seat', cart: wa.you }); expect((await a.next('seat')).cart).toBeNull(); }
+    const reach = async (p: Client, from: { x: number; z: number }) => { const n = Math.ceil(Math.hypot(cart.x - from.x, cart.z - from.z) / 0.5); for (let i = 1; i <= n; i++) { p.send({ t: 'move', x: from.x + ((cart.x - from.x) * (i - 1)) / n, z: from.z + ((cart.z - from.z) * (i - 1)) / n, yaw: 0, lift: 0, ball: null }); await wait(75); } };
+    const pb = wb.players.find((p) => p.id === wb.you)!, pc = wc.players.find((p) => p.id === wc.you)!; await Promise.all([reach(a, me), reach(b, pb), reach(c, pc)]);
+    a.send({ t: 'seat', cart: wa.you }); expect(await b.next('seat')).toMatchObject({ id: wa.you, cart: wa.you });
+    b.send({ t: 'seat', cart: wa.you }); expect(await seatOf(a, wb.you)).toBe(wa.you);
+    c.send({ t: 'seat', cart: wa.you }); expect(await seatOf(c, wc.you)).toBeNull(); // full
+    const dx = Math.sin(cart.yaw), dz = -Math.cos(cart.yaw);
+    a.send({ t: 'drive', ...cart, x: cart.x + dx * 0.5, z: cart.z + dz * 0.5, v: 4 }); expect((await b.next('drive')).v).toBe(4);
+    a.send({ t: 'drive', ...cart, x: cart.x + 90, z: cart.z, v: 4 }); expect((await a.next('drive')).x).toBeCloseTo(cart.x + dx * 0.5, 3); // put back
+    b.send({ t: 'drive', ...cart, v: 1 }); await expect(a.next('drive', 300)).rejects.toThrow(); // passengers do not drive
+    a.close(); b.close(); c.close();
+  }, 15000);
+
+  it('keeps score on the course and only lets the ball be played where it lies', async () => {
+    const a = await new Client().join('Player', 'create', undefined, undefined, 'course'), w = await a.next('welcome'), r = w.players[0].round!;
+    expect(r).toMatchObject({ hole: 0, strokes: 0 });
+    a.send({ t: 'round', do: 'go' }); const at = await a.next('moved');
+    a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: { x: r.lie.x + 1, z: r.lie.z } }); a.send(shot(1)); await expect(a.next('shot', 300)).rejects.toThrow(); // a better lie is not on offer
+    a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: r.lie }); a.send(shot(2)); const s = (await a.next('shot')).shot; expect(s.round!.strokes).toBeGreaterThan(0); expect(s.round!.lie).not.toEqual(r.lie);
+    a.send({ t: 'round', do: 'pickup' }); const p = (await a.next('round')).round!; expect(p.scores[0]).toBe(10); expect(p.hole).toBe(1);
+    a.close();
   });
 
   it('gives ten players ten bays and turns the eleventh away', async () => {

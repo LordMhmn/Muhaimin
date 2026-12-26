@@ -14,11 +14,13 @@ interface Handlers {
   mode(): 'swing' | 'look' | 'none';
   /** Mouse movement while the pointer is captured, or while aiming without a button held. */
   free(dx: number, dy: number): boolean;
-  /** A click while walking: capture the mouse if the browser allows it. */
-  grab(): void;
+  /** Any press with a mouse: capture it if the browser allows. Returns true if the press was only that. */
+  grab(): boolean;
   canSwing(): boolean;
   hand(): Hand;
   turned(): boolean;
+  /** Where the pointer is on the page: the game's own while the mouse is captured. */
+  point(e: PointerEvent): { x: number; y: number };
   /** Pressed anywhere while a shot is playing out. */
   skip(): void;
   move(g: Gesture): void;
@@ -55,7 +57,10 @@ export class SwipeInput {
       el.addEventListener(k, f as EventListener, { passive: false }); this.off.push(() => el.removeEventListener(k, f as EventListener));
     };
     on('pointerdown', this.down); on('pointermove', this.move); on('pointerup', this.up); on('pointercancel', this.cancel);
-    on('lostpointercapture', (e) => { if (e.pointerId === this.id) this.cancel(e); });
+    // Hiding the system pointer also ends its capture, mid-swing or not; the mouse is still held, so carry on.
+    on('lostpointercapture', (e) => { if (e.pointerId === this.id && e.pointerType !== 'mouse') this.cancel(e); });
+    const loose = (e: PointerEvent) => { if (e.pointerType === 'mouse' && e.target !== el) this.up(e); };
+    addEventListener('pointerup', loose); this.off.push(() => removeEventListener('pointerup', loose));
     on('contextmenu', (e) => e.preventDefault());
     const free = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse') return;
@@ -71,18 +76,18 @@ export class SwipeInput {
   dispose(): void { this.off.forEach((f) => f()); }
 
   /** Pointer position in the game's own frame, which is a quarter turn from the page on an upright phone. */
-  private at(e: PointerEvent): { x: number; y: number } { return this.h.turned() ? { x: e.clientY, y: innerWidth - e.clientX } : { x: e.clientX, y: e.clientY }; }
+  private at(e: PointerEvent): { x: number; y: number } { return this.h.turned() ? { x: e.clientY, y: innerWidth - e.clientX } : this.h.point(e); }
 
   private down = (e: PointerEvent): void => {
     if (this.id !== null || (e.pointerType === 'mouse' && e.button > 2)) return;
     const at = this.at(e), mode = this.h.mode(), wantsLook = mode === 'look';
+    if (e.pointerType === 'mouse' && this.h.grab()) return;
     if (mode === 'none') return;
     if (!wantsLook && (e.button !== 0 || !this.h.canSwing())) { if (e.button === 0) this.h.skip(); return; }
     this.struck = false;
     this.id = e.pointerId; this.touch = e.pointerType !== 'mouse'; this.mode = wantsLook ? 'look' : 'swing';
     this.last = at;
     this.samples = [{ ...at, t: e.timeStamp }];
-    if (wantsLook && !this.touch) this.h.grab();
     // Near the edge there is less room to pull back, so a full swing takes less travel. Fixed when the drag begins.
     const room = handSign(this.h.hand()) > 0 ? this.el.clientWidth - at.x : at.x;
     this.full = Math.min(fullSwingPx(this.el.clientWidth, this.touch), Math.max(60, room - 14));
@@ -92,9 +97,10 @@ export class SwipeInput {
   };
   private move = (e: PointerEvent): void => {
     if (e.pointerId !== this.id) return;
-    if (this.mode === 'look') { if (document.pointerLockElement) return; const at = this.at(e); this.h.look(at.x - this.last.x, at.y - this.last.y, this.touch); this.last = at; return; }
+    if (this.mode === 'look') { if (document.pointerLockElement) return; const at = this.at(e); if (this.touch || !this.h.free(0, 0)) this.h.look(at.x - this.last.x, at.y - this.last.y, this.touch); this.last = at; return; }
     const batch = e.getCoalescedEvents?.() ?? [];
-    for (const c of batch.length ? batch : [e]) { this.push(c); this.contact(); }
+    // A captured mouse reports movement, not places: the game's pointer has already added it up.
+    for (const c of batch.length && !document.pointerLockElement ? batch : [e]) { this.push(c); this.contact(); }
     this.emit();
   };
   private push(e: PointerEvent): void {

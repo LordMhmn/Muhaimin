@@ -5,11 +5,11 @@ import { Close } from './icons';
 
 export function SettingsSheet({ game, close }: { game: Game; close: () => void }) {
   const s = useStore((x) => x.settings), hand = useStore((x) => x.profile.hand);
-  const ref = useDialog(close);
+  const ref = useDialog(close, game);
   const set = (p: Partial<Settings>) => game.applySettings({ ...s, ...p });
-  const slider = (key: 'height', label: string, lo: string, hi: string) => (
+  const slider = (key: 'height' | 'mouse', label: string, lo: string, hi: string, min = -1, max = 1) => (
     <label className="field"><span>{label}</span>
-      <input type="range" min={-1} max={1} step={0.05} value={s[key]} onChange={(e) => set({ [key]: Number(e.target.value) })} />
+      <input type="range" min={min} max={max} step={0.05} value={s[key]} onChange={(e) => set({ [key]: Number(e.target.value) })} />
       <small className="ends"><i>{lo}</i><i>{hi}</i></small>
     </label>
   );
@@ -23,6 +23,7 @@ export function SettingsSheet({ game, close }: { game: Game; close: () => void }
           </div>
         </div>
         {slider('height', 'Eye height', 'Lower', 'Taller')}
+        {slider('mouse', 'Mouse and pointer speed', 'Slower', 'Faster', 0.3, 2.5)}
         <div className="field"><span>View while walking</span>
           <div className="seg" role="radiogroup">
             {([false, true] as const).map((t) => <button key={String(t)} role="radio" aria-checked={s.third === t} onClick={() => set({ third: t })}>{t ? 'Third person' : 'First person'}</button>)}
@@ -38,9 +39,12 @@ export function SettingsSheet({ game, close }: { game: Game; close: () => void }
           <small>Applies the next time the page loads.</small>
         </div>
         <dl className="keys">
-          <dt>Walking</dt><dd>W A S D move, Shift run, Space jump, mouse look, E put a ball down, V first or third person</dd>
-          <dt>Over the ball</dt><dd>Hold Space to look at the target and move it, drag to swing, P practice swing, E step away, N next ball, ← → fine aim</dd>
-          <dt>Any time</dt><dd>↑ ↓ change club, Y yardage book (Q and E turn pages), R rangefinder</dd>
+          <dt>Walking</dt><dd>Mouse look, W A S D move, Shift run, Space jump, F put a ball down or play your shot, C get in or out of a cart, V first or third person</dd>
+          <dt>Driving</dt><dd>W S go and reverse, A D steer, Space brake</dd>
+          <dt>Over the ball</dt><dd>Drag to swing, hold Space to look at the target and move it, X shot shape, P practice swing, ← → fine aim, F step away, N next ball</dd>
+          <dt>Any time</dt><dd>Mouse wheel or Q E change club, Y yardage book, R rangefinder (click to measure)</dd>
+          <dt>On the course</dt><dd>G go straight to your ball or the next tee, T scorecard</dd>
+          <dt>Pointer</dt><dd>Tab frees it while walking, Esc hands it back to the computer</dd>
         </dl>
       </div>
     </div>

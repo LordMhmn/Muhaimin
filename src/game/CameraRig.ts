@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
-import { groundHeight } from '../../shared/range';
+import { floorOf as groundHeight, here } from './here';
 import { clearAt } from '../../shared/walk';
 
 const damp = (a: number, b: number, rate: number, dt: number) => a + (b - a) * (1 - Math.exp(-rate * dt));
@@ -33,6 +33,7 @@ export class CameraRig {
   /** On foot: where the feet are and which way the eyes point, in radians. */
   readonly feet = new THREE.Vector3(); bob = 0;
   walkYaw = 0; walkPitch = -0.12;
+  /** Sitting in a cart: lower, and seen from further behind in third person. */ riding = false; private ride = 0;
   /** Where the aimed shot comes down. */
   readonly aimPoint = new THREE.Vector3(0, 0, -150);
   private yaw = 0; private pitch = -0.12; private fov = 66; private roll = 0;
@@ -79,7 +80,7 @@ export class CameraRig {
   /** Where the eyes are when standing up straight, at the ball or on foot. */
   standing(out: THREE.Vector3): THREE.Vector3 { return this.home === 'walk' ? this.onFoot(out) : this.atTheBall(out, 0, 0); }
 
-  private onFoot(out: THREE.Vector3): THREE.Vector3 { return out.copy(this.feet).setY(this.feet.y + WALK_EYE + this.height * 0.13); }
+  private onFoot(out: THREE.Vector3): THREE.Vector3 { return out.copy(this.feet).setY(this.feet.y + WALK_EYE + this.height * 0.13 - this.ride * 0.35); }
   private atTheBall(out: THREE.Vector3, dn: number, swing: number): THREE.Vector3 {
     const a = this.aim * DEG, still = 1 - dn; // over the ball the head does not move at all
     const thru = Math.max(0, swing), back = Math.max(0, -swing);
@@ -90,6 +91,7 @@ export class CameraRig {
 
   update(dt: number, swing: number): void {
     const { cam, side } = this, a = this.aim * DEG, portrait = smoothstep(1.25, 0.6, this.aspect);
+    this.ride = damp(this.ride, this.riding ? 1 : 0, 9, dt);
     this.stepped = damp(this.stepped, this.stepBack, 5, dt);
     this.atBall = damp(this.atBall, this.home === 'address' ? 1 : 0, 8, dt); if (Math.abs(this.atBall - (this.home === 'address' ? 1 : 0)) < 0.002) this.atBall = this.home === 'address' ? 1 : 0;
     const wantDown = this.mode === 'address' && !this.aiming;
@@ -149,12 +151,13 @@ export class CameraRig {
     const c = Math.cos(this.pitch * 0.9), dir = { x: Math.sin(this.yaw) * c, y: Math.sin(this.pitch * 0.9), z: -Math.cos(this.yaw) * c };
     const right = { x: Math.cos(this.yaw), z: Math.sin(this.yaw) }, from = this.pos.clone(); from.y += BOOM.up * k;
     let far = 0;
-    for (let d = 0; d <= BOOM.back + 0.01; d += 0.15) {
-      const s = (d / BOOM.back) * BOOM.right, x = from.x - dir.x * d + right.x * s, y = from.y - dir.y * d, z = from.z - dir.z * d + right.z * s;
-      if (y < groundHeight(x, z) + 0.22 || !clearAt(x, z, 0.22, y - groundHeight(x, z))) break;
+    const back = BOOM.back + this.ride * 2.4; from.y += this.ride * 0.55 * k;
+    for (let d = 0; d <= back + 0.01; d += 0.15) {
+      const s = (d / back) * (1 - this.ride) * BOOM.right, x = from.x - dir.x * d + right.x * s, y = from.y - dir.y * d, z = from.z - dir.z * d + right.z * s;
+      if (y < groundHeight(x, z) + 0.22 || !clearAt(here.venue, x, z, 0.22, y - groundHeight(x, z))) break;
       far = d;
     }
-    far *= k; const s = (far / BOOM.back) * BOOM.right;
+    far *= k; const s = (far / back) * (1 - this.ride) * BOOM.right;
     this.pos.set(from.x - dir.x * far + right.x * s, from.y - dir.y * far, from.z - dir.z * far + right.z * s);
   }
   snap(): void { for (let i = 0; i < 60; i++) this.update(0.1, 0); }

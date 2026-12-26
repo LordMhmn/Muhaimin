@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { getClub, type ClubId } from '../../shared/clubs';
 import { DEG } from '../../shared/math';
 import type { Profile } from '../../shared/protocol';
-import { ClubModel, LEAD_WRIST, TRAIL_WRIST, buildHands, lieAngle } from './ClubModel';
+import { ClubModel, lieAngle } from './ClubModel';
+import { LEAD_WRIST, TRAIL_WRIST, buildHands } from './hands';
 import { Sculpt, bone, clothMaterial, loft, rgb, shade, solveJoint } from './body';
 import { SwingAnimator, handsAhead, wristHinge } from './SwingAnimator';
 
@@ -52,7 +53,7 @@ export class ViewModel extends THREE.Group {
   setProfile(p: Profile): void {
     const skin = rgb(p.outfit.skin), shirt = rgb(p.outfit.shirt), glove: P3 = [0.8, 0.8, 0.77];
     this.rig.scale.x = p.hand === 'right' ? 1 : -1;
-    this.hands.geometry?.dispose(); this.hands.geometry = buildHands(p.outfit.skin);
+    this.hands.geometry?.dispose(); this.hands.geometry = buildHands(p.outfit.skin, true);
     for (let i = 0; i < 2; i++) {
       this.upper[i].geometry?.dispose(); this.fore[i].geometry?.dispose();
       this.upper[i].geometry = new Sculpt()

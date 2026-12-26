@@ -1,0 +1,122 @@
+import * as THREE from 'three';
+import { POOLS, SEA, STRIPS, bunkerSdf, greenSdf, groundHeight, layout, pathSdf, poolAt, teeSdf } from '../../../shared/course';
+import { smoothstep } from '../../../shared/math';
+import type { Quality } from '../quality';
+import { SDF, type CourseMaps } from './Terrain';
+import { waterMaterial } from './Water';
+
+/** The part of the world the holes cover, with a margin. */
+export const AREA = (() => { let x0 = 1e9, x1 = -1e9, d0 = 1e9, d1 = -1e9; for (const s of STRIPS) for (let i = 0; i < s.x.length; i++) { x0 = Math.min(x0, s.x[i]); x1 = Math.max(x1, s.x[i]); d0 = Math.min(d0, s.d[i]); d1 = Math.max(d1, s.d[i]); } return { x0: x0 - 90, x1: x1 + 90, d0: d0 - 90, d1: d1 + 90 }; })();
+
+/** Works out what every patch of ground is, a few rows at a time so the loading screen keeps moving. */
+export async function courseMaps(metres: number, breathe: (f: number) => Promise<void>): Promise<CourseMaps> {
+  const { x0, x1, d0, d1 } = AREA, w = Math.ceil((x1 - x0) / metres), h = Math.ceil((d1 - d0) / metres), a = new Uint8Array(w * h * 4), b = new Uint8Array(w * h * 4);
+  const byte = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255))), enc = (s: number) => byte((s / SDF.range) * 0.5 + 0.5);
+  let stamp = performance.now();
+  for (let j = 0; j < h; j++) {
+    const d = d0 + ((j + 0.5) / h) * (d1 - d0);
+    for (let i = 0; i < w; i++) {
+      const x = x0 + ((i + 0.5) / w) * (x1 - x0), k = (j * w + i) * 4, l = layout(x, d);
+      if (l.edge > 6) { a[k] = a[k + 1] = a[k + 2] = a[k + 3] = b[k] = b[k + 1] = b[k + 3] = 255; continue; }
+      a[k] = enc(greenSdf(x, d)); a[k + 1] = enc(bunkerSdf(x, d)); a[k + 2] = enc(l.fairway); a[k + 3] = enc(teeSdf(x, d));
+      b[k] = enc(pathSdf(x, d)); b[k + 1] = byte(smoothstep(-15, 0, l.edge)); b[k + 2] = byte(l.across / 100 + 0.5); b[k + 3] = byte(((poolAt(x, d)?.sdf ?? 12) + 4) / 16);
+    }
+    if (performance.now() - stamp > 60) { await breathe(j / h); stamp = performance.now(); }
+  }
+  const tex = (data: Uint8Array<ArrayBuffer>) => { const t = new THREE.DataTexture(data, w, h); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
+  return { a: tex(a), b: tex(b), x0, x1, d0, d1 };
+}
+
+const N = 32;
+interface Node { x: number; d: number; size: number; mesh: THREE.Mesh | null; kids: Node[] | null; low: number; high: number; used: number; empty: boolean }
+/**
+ * The land as a tree of square tiles. Close to the camera, or through the rangefinder, tiles split into finer ones; far ones
+ * stay coarse. Tiles are made when first needed, a few per frame, and the coarser one shows until its four parts are ready.
+ */
+export class Land {
+  readonly group = new THREE.Group();
+  private roots: Node[] = []; private index: THREE.BufferAttribute; private frame = 0; private made: Node[] = [];
+  private finest: number; private split: number;
+  /** Tiles still being waited for. */ waiting = 0;
+
+  constructor(q: Quality, private mat: THREE.Material) {
+    this.finest = q.level === 'high' ? 16 : 32; this.split = { low: 1.25, medium: 1.5, high: 1.75 }[q.level];
+    const idx: number[] = [], row = N + 1;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * row + i, b = a + 1, c = a + row, e = c + 1; idx.push(a, b, e, a, e, c); }
+    // A skirt round the edge hides the hairline gaps between tiles of different detail.
+    const ring: number[] = []; for (let i = 0; i < N; i++) ring.push(i); for (let j = 0; j < N; j++) ring.push(j * row + N); for (let i = N; i > 0; i--) ring.push(N * row + i); for (let j = N; j > 0; j--) ring.push(j * row);
+    const base = row * row; ring.forEach((a, k) => { const m = (k + 1) % ring.length; idx.push(a, base + k, ring[m], ring[m], base + k, base + m); });
+    this.ring = ring; this.index = new THREE.BufferAttribute(new Uint16Array(idx), 1);
+    for (let x = -1024; x < 2560; x += 512) for (let d = -1536; d < 2048; d += 512) this.roots.push(this.node(x, d, 512));
+  }
+  private ring: number[];
+  private node(x: number, d: number, size: number): Node { return { x, d, size, mesh: null, kids: null, low: -20, high: 60, used: 0, empty: false }; }
+
+  private make(n: Node): void {
+    const step = n.size / N, row = N + 1, wide = N + 3, h = new Float32Array(wide * wide);
+    let low = Infinity, high = -Infinity;
+    for (let j = 0; j < wide; j++) for (let i = 0; i < wide; i++) { const y = groundHeight(n.x + (i - 1) * step, -(n.d + (j - 1) * step)); h[j * wide + i] = y; low = Math.min(low, y); high = Math.max(high, y); }
+    n.low = low; n.high = high; if (high < SEA - 4) { n.empty = true; return; }
+    const total = row * row + this.ring.length, pos = new Float32Array(total * 3), nor = new Float32Array(total * 3);
+    for (let j = 0; j < row; j++) for (let i = 0; i < row; i++) {
+      const k = (j * row + i) * 3, c = (j + 1) * wide + i + 1, nx = h[c - 1] - h[c + 1], nz = h[c + wide] - h[c - wide], l = Math.hypot(nx, 2 * step, nz);
+      pos[k] = n.x + i * step; pos[k + 1] = h[c]; pos[k + 2] = -(n.d + j * step); nor[k] = nx / l; nor[k + 1] = (2 * step) / l; nor[k + 2] = nz / l;
+    }
+    this.ring.forEach((a, i) => { const k = (row * row + i) * 3; for (let e = 0; e < 3; e++) { pos[k + e] = pos[a * 3 + e]; nor[k + e] = nor[a * 3 + e]; } pos[k + 1] -= step * 0.7 + 0.1; });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(this.index);
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(n.x + n.size / 2, (low + high) / 2, -(n.d + n.size / 2)), Math.hypot(n.size * 0.71, (high - low) / 2) + 1);
+    n.mesh = new THREE.Mesh(g, this.mat); n.mesh.matrixAutoUpdate = false; n.mesh.receiveShadow = n.size <= 64; n.mesh.visible = false; n.mesh.name = 'terrain'; this.group.add(n.mesh); this.made.push(n);
+  }
+
+  /** Shows the right tiles for this view, spending at most `budget` milliseconds making new ones. */
+  update(cam: THREE.PerspectiveCamera, budget: number): void {
+    const until = performance.now() + budget, zoom = Math.tan(0.558) / Math.tan((cam.fov * Math.PI) / 360), wanted: [number, Node][] = []; this.frame++; this.waiting = 0;
+    FRUSTUM.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    for (const n of this.made) n.mesh!.visible = false;
+    const c = cam.position, ready = (n: Node) => n.mesh !== null || n.empty;
+    const visit = (n: Node): void => {
+      n.used = this.frame;
+      const dx = Math.max(n.x - c.x, 0, c.x - n.x - n.size), dz = Math.max(-n.d - n.size - c.z, 0, c.z + n.d), dy = Math.max(n.low - c.y, 0, c.y - n.high);
+      SPHERE.center.set(n.x + n.size / 2, (n.low + n.high) / 2, -n.d - n.size / 2); SPHERE.radius = n.size * 0.71 + (n.high - n.low) / 2;
+      const seen = FRUSTUM.intersectsSphere(SPHERE); let far = Math.hypot(dx, dy, dz); if (zoom > 1.2 && seen) far /= zoom;
+      if (n.size > this.finest && far < n.size * this.split && !n.empty) {
+        n.kids ??= [0, 1, 2, 3].map((k) => this.node(n.x + (k & 1) * n.size / 2, n.d + (k >> 1) * n.size / 2, n.size / 2));
+        const missing = n.kids.filter((k) => !ready(k));
+        if (!missing.length) { n.kids.forEach(visit); return; }
+        for (const k of missing) wanted.push([far / n.size + (seen ? 0 : 4), k]); for (const k of n.kids) k.used = this.frame;
+      }
+      if (n.mesh) n.mesh.visible = true;
+    };
+    for (const r of this.roots) { if (!ready(r)) this.make(r); visit(r); }
+    wanted.sort((a, b) => a[0] - b[0]); let made = 0;
+    for (const [, n] of wanted) { if (made && performance.now() > until) break; this.make(n); made++; }
+    this.waiting = wanted.length - made;
+    // Let go of tiles not looked at for a while.
+    if (this.made.length > 640) {
+      const old = this.made.filter((n) => n.size < 512 && this.frame - n.used > 300).sort((a, b) => a.used - b.used).slice(0, 80);
+      for (const n of old) { this.group.remove(n.mesh!); n.mesh!.geometry.dispose(); n.mesh = null; }
+      if (old.length) this.made = this.made.filter((n) => n.mesh);
+    }
+  }
+}
+const FRUSTUM = new THREE.Frustum(), M = new THREE.Matrix4(), SPHERE = new THREE.Sphere();
+
+/** Lakes and creeks: water only where the banks hold it, at the level the ball will find it. */
+export function buildPools(noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }): THREE.Mesh {
+  const pos: number[] = [], shore: number[] = [], idx: number[] = [];
+  for (const p of POOLS) {
+    const creek = p.kind === 'creek', step = creek ? 0.8 : 2, big = Math.max(...p.pts.map((q) => q.r)) + 4, ids = new Map<number, number>();
+    const x0 = Math.min(...p.pts.map((q) => q.x)) - big, x1 = Math.max(...p.pts.map((q) => q.x)) + big, d0 = Math.min(...p.pts.map((q) => q.d)) - big, d1 = Math.max(...p.pts.map((q) => q.d)) + big, nx = Math.ceil((x1 - x0) / step);
+    const at = (i: number, j: number) => {
+      const key = j * (nx + 2) + i, had = ids.get(key); if (had !== undefined) return had;
+      const x = x0 + i * step, d = d0 + j * step, w = poolAt(x, d); if (!w || w.creek !== creek) return -1;
+      pos.push(x, w.level, -d); shore.push(Math.min(1, Math.max(0.03, -w.sdf / (creek ? 3 : 9)))); const id = shore.length - 1; ids.set(key, id); return id;
+    };
+    for (let j = 0; j * step < d1 - d0; j++) for (let i = 0; i < nx; i++) {
+      const w = poolAt(x0 + (i + 0.5) * step, d0 + (j + 0.5) * step); if (!w || w.sdf > 0.7 + step * 0.7 || w.creek !== creek) continue;
+      const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), e = at(i + 1, j + 1); if (a < 0 || b < 0 || c < 0 || e < 0) continue; idx.push(a, b, e, a, e, c);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('shore', new THREE.Float32BufferAttribute(shore, 1)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, waterMaterial(noise, sky, time, 0.05, new THREE.Color(0.015, 0.09, 0.095), new THREE.Color(0.05, 0.17, 0.13))); (m.material as THREE.ShaderMaterial).side = THREE.DoubleSide; return m;
+}

@@ -64,6 +64,16 @@ export class GameAudio {
   step(run: boolean, soft: boolean): void { if (this.ctx) this.hiss(this.ctx.currentTime, 0.07, 'lowpass', soft ? 900 : 1500, 0.6, run ? 0.075 : 0.045, 300); }
   page(): void { if (!this.ctx) return; const t = this.ctx.currentTime; this.hiss(t, 0.16, 'bandpass', 2600, 0.7, 0.13, 5200); this.hiss(t + 0.13, 0.07, 'bandpass', 1500, 0.8, 0.1, 700); }
   lock(): void { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(t, 0.05, 2100, 0.05); this.tone(t + 0.08, 0.07, 2100, 0.05); }
+  /** Ball rattling into the cup. */
+  cup(): void { if (!this.ctx) return; const t = this.ctx.currentTime; for (const [d, f, v] of [[0, 820, 0.22], [0.07, 640, 0.16], [0.13, 700, 0.1], [0.18, 610, 0.06]]) this.tone(t + d, 0.06, f, v, 'triangle', f * 0.7); }
+  bump(hard: number): void { if (this.ctx) this.tone(this.ctx.currentTime, 0.14, 120, Math.min(0.5, 0.15 + hard * 0.4), 'sine', 45); }
+  private hum: { a: OscillatorNode; b: OscillatorNode; g: GainNode } | null = null;
+  /** Electric motor, 0 stopped to 1 flat out. */
+  motor(speed: number): void {
+    if (!this.ctx) return; const t = this.ctx.currentTime;
+    if (!this.hum) { if (speed < 0.02) return; const c = this.ctx, a = c.createOscillator(), b = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(); a.type = 'sawtooth'; b.type = 'triangle'; f.type = 'lowpass'; f.frequency.value = 620; g.gain.value = 0; a.connect(f); b.connect(f); f.connect(g).connect(this.out); a.start(); b.start(); this.hum = { a, b, g }; }
+    this.hum.a.frequency.setTargetAtTime(62 + speed * 128, t, 0.08); this.hum.b.frequency.setTargetAtTime(186 + speed * 390, t, 0.08); this.hum.g.gain.setTargetAtTime(speed < 0.02 ? 0 : 0.016 + speed * 0.03, t, 0.1);
+  }
   chime(good: boolean): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

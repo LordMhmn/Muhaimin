@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { finishResult, type Launch, BallSim } from '../../shared/physics';
-import { groundHeight } from '../../shared/range';
+import { floorOf as groundHeight, here } from './here';
 import type { Vec3 } from '../../shared/math';
 import { Tracer } from './BallView';
 
@@ -12,7 +12,7 @@ export class AimGuide {
   private spot = new THREE.Group();
   private icon: THREE.Sprite;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Object3D) {
     const mat = new THREE.MeshBasicMaterial({ color: '#ffd05e', transparent: true, opacity: 0.95, depthTest: false, side: THREE.DoubleSide });
     const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!;
     for (const [color, w] of [['rgba(20,30,10,.55)', 17], ['#ffd05e', 10]] as const) { g.strokeStyle = g.fillStyle = color; g.lineWidth = w; g.beginPath(); g.arc(64, 50, 34, 0, 7); g.stroke(); g.beginPath(); g.arc(64, 50, w * 0.75, 0, 7); g.fill(); g.beginPath(); g.moveTo(64, 84); g.lineTo(64, 126); g.stroke(); }
@@ -25,7 +25,7 @@ export class AimGuide {
 
   /** Runs the real ball physics. A putt is marked where it stops, anything else where it lands. */
   plan(launch: Launch, origin: Vec3, aim: number, putt: boolean): Plan {
-    const sim = new BallSim(launch, origin), path: Vec3[] = [{ ...origin }];
+    const sim = new BallSim(launch, origin, here.venue), path: Vec3[] = [{ ...origin }];
     let land: Vec3 | null = null; sim.onEvent = (e) => { if (!land && !putt) land = { ...e.pos }; };
     while (!sim.done) { sim.step(); if (!land) path.push({ ...sim.pos }); }
     const r = finishResult(sim, aim), end = land ?? r.rest;
@@ -50,7 +50,7 @@ export class AimGuide {
 export class PlaceMarker {
   readonly mesh: THREE.Mesh;
   private mat = new THREE.MeshBasicMaterial({ color: '#fff7df', transparent: true, opacity: 0.85, depthWrite: false });
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Object3D) {
     const g = new THREE.RingGeometry(0.075, 0.095, 40).rotateX(-Math.PI / 2);
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.renderOrder = 2; this.mesh.visible = false; scene.add(this.mesh);
   }

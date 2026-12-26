@@ -2,8 +2,11 @@
 import type { ClubId } from './clubs';
 import type { ShotResult } from './physics';
 import type { Hand, SwingGrade, SwingInput } from './swing';
+import type { CartPose } from './cart';
+import type { Round } from './round';
+import type { VenueId } from './venue';
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 /** Any direction, kept within -180..180 so that 0 is always straight down the range. */
 export const wrapAim = (deg: number) => { const a = ((deg % 360) + 540) % 360 - 180; return a === -180 ? 180 : a; };
 /** Quickest a player may hit two balls. */
@@ -28,6 +31,11 @@ export interface PlayerState extends Profile, Place {
   shots: number;
   best: number;
   connected: boolean;
+  cart: CartPose;
+  /** Whose cart they are sitting in: their own to drive it, somebody else's to ride along. */
+  seat: string | null;
+  /** Their round, on the course. */
+  round: Round | null;
 }
 
 export interface ShotEvent {
@@ -45,6 +53,8 @@ export interface ShotEvent {
   result: ShotResult;
   shots: number;
   best: number;
+  /** The player's round once this ball has come to rest. */
+  round: Round | null;
   /** Milliseconds since impact (non-zero only for people who join mid-flight). */
   elapsed: number;
 }
@@ -52,13 +62,18 @@ export interface ShotEvent {
 export type JoinMode = 'quick' | 'create' | 'code';
 
 export type ClientMessage =
-  | { t: 'join'; v: number; mode: JoinMode; code?: string; token?: string; profile: Profile }
+  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile }
   | { t: 'set'; club?: ClubId; aim?: number; hand?: Hand }
   /** Walking about, or standing over `ball`. The server checks it and answers with 'placed' if it disagrees. */
   | ({ t: 'move' } & Place)
   /** Live backswing pose, -1..0, so others see you address and waggle. */
   | { t: 'pose'; s: number }
   | { t: 'shot'; n: number; club: ClubId; aim: number; swing: SwingInput }
+  /** Get into someone's cart, or out of whichever one they are in. */
+  | { t: 'seat'; cart: string | null }
+  | ({ t: 'drive' } & CartPose)
+  /** On the course: be taken to the next shot, pick up and take the score, or start the nine again. */
+  | { t: 'round'; do: 'go' | 'pickup' | 'again' }
   | { t: 'leave' }
   /** The page is closing or reloading: free the line now, keep the bay for a while. */
   | { t: 'away' }
@@ -66,12 +81,17 @@ export type ClientMessage =
   | { t: 'ping'; c: number };
 
 export type ServerMessage =
-  | { t: 'welcome'; you: string; token: string; room: string; isPublic: boolean; players: PlayerState[]; live: ShotEvent[] }
+  | { t: 'welcome'; you: string; token: string; room: string; venue: VenueId; isPublic: boolean; players: PlayerState[]; live: ShotEvent[] }
   | { t: 'joined'; player: PlayerState }
   | { t: 'left'; id: string }
   | { t: 'player'; id: string; club?: ClubId; aim?: number; hand?: Hand; connected?: boolean }
   | ({ t: 'move'; id: string } & Place)
   | ({ t: 'placed'; reason: string } & Place)
+  | { t: 'seat'; id: string; cart: string | null }
+  | ({ t: 'drive'; id: string } & CartPose)
+  | { t: 'round'; id: string; round: Round }
+  /** Taken to the next shot, with their cart. */
+  | { t: 'moved'; id: string; x: number; z: number; yaw: number; cart: CartPose; round: Round }
   | { t: 'pose'; id: string; s: number }
   | { t: 'shot'; shot: ShotEvent }
   | { t: 'rejected'; n: number; reason: string }

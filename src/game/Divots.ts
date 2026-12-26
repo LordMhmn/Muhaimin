@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ClubKind } from '../../shared/clubs';
-import { groundHeight } from '../../shared/range';
+import { floorOf as groundHeight } from './here';
 import { clamp, lerp, rng, type Vec3 } from '../../shared/math';
 
 const STRIPS = 10, CRUMBS = 120, SCARS = 48;
@@ -24,7 +24,7 @@ export class Divots {
   private busy = false;
   private o = new THREE.Object3D(); private q = new THREE.Quaternion();
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Object3D) {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide, envMapIntensity: 0.5 });
     const shapes = [1, 2, 3].map(turfStrip);
     for (let i = 0; i < STRIPS; i++) {

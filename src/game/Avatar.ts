@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { getClub, type ClubId } from '../../shared/clubs';
 import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
 import type { Figure, PlayerState } from '../../shared/protocol';
-import { ClubModel, LEAD_WRIST, TRAIL_WRIST, buildHands, lieAngle } from './ClubModel';
+import { ClubModel, lieAngle } from './ClubModel';
+import { LEAD_WRIST, TRAIL_WRIST, buildHands } from './hands';
 import { Sculpt, bone, clothMaterial, loft, orient, rgb, shade, smooth, solveJoint, type RGB, type Ring } from './body';
 import { SwingAnimator, handsAhead } from './SwingAnimator';
 
@@ -143,7 +144,7 @@ export class Avatar extends THREE.Group {
       return s;
     });
 
-    this.hands = new THREE.Mesh(buildHands(o.skin), this.mat);
+    this.hands = new THREE.Mesh(buildHands(o.skin, false), this.mat);
     this.club = new ClubModel(shadows);
     this.club.add(this.hands);
     this.rig.add(this.club);
@@ -174,6 +175,13 @@ export class Avatar extends THREE.Group {
     this.gait = g;
     if (g) { this.rotation.y = this.rig.scale.x * (Math.PI / 2) - yaw; this.label.position.x = 0; } else this.label.position.x = this.rig.scale.x * -0.8;
   }
+  /** Sitting in a cart: `steer` turns the driver's hands, null for a passenger. */
+  sit(at: THREE.Vector3, tilt: THREE.Quaternion, steer: number | null): void {
+    this.riding = { steer }; this.gait = null; this.position.copy(at); this.quaternion.copy(tilt).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.rig.scale.x * (Math.PI / 2))); this.label.position.x = 0;
+  }
+  private riding: { steer: number | null } | null = null;
+  /** Back on their feet. */
+  stand(): void { if (!this.riding) return; this.riding = null; this.rotation.set(0, this.rotation.y, 0); }
   setConnected(on: boolean) { this.label.material.opacity = on ? 1 : 0.4; }
   /** Point other players look at when they choose to watch this golfer. */
   focusPoint(out: THREE.Vector3) { return out.copy(this.position).add(v3(this.gait ? 0 : this.rig.scale.x * -0.6, 1.0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.rotation.y)); }
@@ -191,9 +199,9 @@ export class Avatar extends THREE.Group {
 
   private pose(s: number, w = 0): void {
     const walking = this.gait !== null;
-    this.hands.visible = !walking;
-    for (const p of this.palms) p.visible = walking;
-    if (this.gait) this.poseWalk(this.gait); else this.poseSwing(s, w);
+    this.hands.visible = !walking && !this.riding; this.club.visible = !this.riding;
+    for (const p of this.palms) p.visible = walking || !!this.riding;
+    if (this.riding) this.poseSit(this.riding.steer); else if (this.gait) this.poseWalk(this.gait); else this.poseSwing(s, w);
     if (this.tail) {
       // The ponytail hangs from the back of the head and trails whatever the head just did.
       const root = v3(-0.098, 0.05, 0).applyQuaternion(this.head.quaternion).add(this.head.position);
@@ -299,6 +307,19 @@ export class Avatar extends THREE.Group {
       const ankle = toe.addScaledVector(f, -0.15 * Math.cos(up)).add(v3(0, 0.095 * Math.cos(up) + 0.15 * Math.sin(up), 0));
       this.leg(i, hip, ankle, f, up, v3(Math.cos(yaw) + 0.2, 0.1, -Math.sin(yaw) * (0.4 + roll)));
     }
+  }
+
+  private poseSit(steer: number | null): void {
+    const b = this.b, P = v3(0, 0.6, 0), f = v3(1, 0, 0), spine = v3(-0.13, 1, 0).normalize(), breath = Math.sin(this.time * 1.5 + this.phase) * 0.002;
+    this.pelvis.position.copy(P); orient(this.pelvis, v3(-0.3, 1, 0), f); if (this.skirt) { this.skirt.position.copy(P).add(v3(0.07, 0, 0)); orient(this.skirt, v3(-0.9, 1, 0), f); this.skirt.scale.set(1.05, 0.9, 1.02); }
+    this.torso.position.copy(P); orient(this.torso, spine, f);
+    const C = P.clone().addScaledVector(spine, b.chest + breath), right = v3(0, 0, 1);
+    this.head.position.copy(C).addScaledVector(spine, b.chest * 0.445).add(v3(0.02, 0.045, 0)); orient(this.head, v3(0.02, 1, 0), v3(1, 0, (steer ?? 0) * 0.3).normalize());
+    for (let i = 0; i < 2; i++) { const side = i ? 1 : -1; this.leg(i, P.clone().addScaledVector(right, side * b.hip).add(v3(0.02, -0.02, 0)), v3(0.56 + (i ? 0.03 : 0), 0.19, side * 0.13), v3(1, 0, side * 0.12).normalize(), -0.12, v3(0.3, 1, side * 0.12)); }
+    const sh = [-1, 1].map((k) => C.clone().addScaledVector(right, k * b.shoulder)), turn = (steer ?? 0) * 1.5 * (this.rig.scale.x), wheel = v3(0.72, 0.78, 0);
+    const wrists = [-1, 1].map((k) => { if (steer === null) return v3(0.33, 0.73, k * 0.13); const a = turn + (k > 0 ? 0.15 : Math.PI - 0.15); return wheel.clone().add(v3(-0.05 + Math.sin(a) * 0.09, 0.02 + Math.sin(a) * 0.13, Math.cos(a) * 0.165)); });
+    this.arms(sh, wrists, [-1, 1].map((k) => v3(-0.4, -1, k * 0.8)), f);
+    for (let i = 0; i < 2; i++) { this.palms[i].position.copy(wrists[i]); this.palms[i].quaternion.copy(this.fore[i].quaternion); this.palms[i].scale.set(1, 1, i ? -1 : 1); }
   }
 
   /** Strolling, running, jumping or just standing with a club in hand. The feet are under the origin. */

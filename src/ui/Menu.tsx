@@ -13,8 +13,8 @@ export function Menu({ game }: { game: Game }) {
   const [p, set] = useState<Profile>(saved);
   // The golfer standing on the tee tries everything on straight away.
   const setP = (n: Profile) => { set(n); game.preview(n); };
-  const [code, setCode] = useState(invited);
-  const go = (mode: JoinMode | 'solo') => void game.play(mode, { ...p, name: p.name.trim() || 'Golfer' }, code);
+  const [code, setCode] = useState(invited), venue = useStore((s) => s.venue), course = venue === 'course';
+  const go = (mode: JoinMode | 'solo') => void game.play(mode, { ...p, name: p.name.trim() || 'Golfer' }, venue, code);
   const start = () => { if (joining) return; if (SOLO) { go('solo'); return; } if (code.length === 4) go('code'); else if (!code) go('quick'); else setState({ menuError: 'Room codes have four characters.' }); };
   const wear = (o: { figure?: Figure; shirt?: string; skin?: string }) => { const n = { ...p.outfit, ...o }; setP({ ...p, outfit: outfit(n.figure, n.shirt, n.skin) }); };
 
@@ -23,8 +23,14 @@ export function Menu({ game }: { game: Game }) {
       <div className="menu-card" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) start(); }}>
         <header>
           <h1 className="wordmark">Palmera</h1>
-          <p>{SOLO ? 'Ocean-side driving range. Solo preview: multiplayer needs the full game with its server.' : 'Ocean-side driving range. Ten bays, real players.'}</p>
+          <p>{SOLO ? 'Tropical golf. Solo preview: multiplayer needs the full game with its server.' : 'Tropical golf with real players.'}</p>
         </header>
+
+        <div className="field places" role="radiogroup" aria-label="Where to play">
+          {([['course', 'Mountain Nine', 'Nine holes, par 36, after Damai in Sarawak'], ['range', 'Driving range', 'Ten bays by the sea, seven greens']] as const).map(([v, name, sub]) => (
+            <button type="button" key={v} role="radio" aria-checked={venue === v} aria-label={name} onClick={() => setState({ venue: v })}><b>{name}</b><small>{sub}</small></button>
+          ))}
+        </div>
 
         <label className="field"><span>Your name</span>
           <input value={p.name} maxLength={16} placeholder="Golfer" autoComplete="nickname" onChange={(e) => set({ ...p, name: e.target.value })} />
@@ -56,7 +62,7 @@ export function Menu({ game }: { game: Game }) {
         {error && <p className="error" role="alert">{error}</p>}
 
         <button className="btn primary big" type="button" disabled={joining} onClick={start}>
-          {SOLO ? 'Start practising' : joining ? 'Joining…' : code.length === 4 ? `Join range ${code}` : 'Play on the public range'}
+          {joining ? 'Joining…' : SOLO ? (course ? 'Tee off' : 'Start practising') : code.length === 4 ? `Join game ${code}` : course ? 'Play the nine with others' : 'Play on the public range'}
         </button>
         {!SOLO && <div className="row">
           <label className="code"><span>Room code</span>
@@ -65,7 +71,7 @@ export function Menu({ game }: { game: Game }) {
           </label>
           <button className="btn" type="button" disabled={joining} onClick={() => go('create')}>Create private room</button>
         </div>}
-        {!SOLO && <button className="textlink" type="button" disabled={joining} onClick={() => go('solo')}>Practise alone, offline</button>}
+        {!SOLO && <button className="textlink" type="button" disabled={joining} onClick={() => go('solo')}>{course ? 'Play alone, offline' : 'Practise alone, offline'}</button>}
       </div>
     </div>
   );

@@ -11,7 +11,7 @@ export class Effects {
   private next = 0; private geo = new THREE.BufferGeometry(); private live = 0;
   private uniforms = { uPx: { value: 500 } };
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Object3D) {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
     this.geo.setAttribute('size', new THREE.BufferAttribute(this.size, 1)); this.geo.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1));
     const m = new THREE.Points(this.geo, new THREE.ShaderMaterial({

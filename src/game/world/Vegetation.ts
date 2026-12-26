@@ -28,7 +28,7 @@ const mul = (c: V, k: number): V => [c[0] * k, c[1] * k, c[2] * k];
 const mix = (a: V, b: V, t: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 /** Crown of arching fronds, each a rib lined with real leaflets. Origin at the top of the trunk. */
-function palmCrown(seed: number, fronds: number, leaflets: number, detailed: boolean): THREE.BufferGeometry {
+export function palmCrown(seed: number, fronds: number, leaflets: number, detailed: boolean): THREE.BufferGeometry {
   const r = rng(seed), L = new Leaves();
   const fresh: V = [0.145, 0.265, 0.045], old: V = [0.21, 0.235, 0.06], dry: V = [0.26, 0.185, 0.085];
   for (let f = 0; f < fronds; f++) {
@@ -126,9 +126,9 @@ function trunks(low: boolean): THREE.BufferGeometry {
 }
 
 /** Rounded leafy mound; optionally flowering. Unit radius, sits on the ground. */
-function leafyMound(seed: number, leaves: number, size: number, base: V, tipC: V, flower?: V): THREE.BufferGeometry {
+export function leafyMound(seed: number, leaves: number, size: number, base: V, tipC: V, flower?: V, coarse = false): THREE.BufferGeometry {
   const r = rng(seed), L = new Leaves();
-  const core = new THREE.IcosahedronGeometry(0.8, 1);
+  const core = new THREE.IcosahedronGeometry(0.8, coarse ? 0 : 1);
   core.scale(1, 0.95, 1); core.translate(0, 0.5, 0);
   core.deleteAttribute('uv');
   paint(core, mul(base, 0.32));
@@ -155,7 +155,7 @@ function leafyMound(seed: number, leaves: number, size: number, base: V, tipC: V
 }
 
 /** Upright paddle leaves – banana / bird-of-paradise silhouette. Unit height. */
-function paddlePlant(seed: number): THREE.BufferGeometry {
+export function paddlePlant(seed: number): THREE.BufferGeometry {
   const r = rng(seed), L = new Leaves();
   const c: V = [0.115, 0.245, 0.045];
   for (let i = 0; i < 13; i++) {
@@ -177,7 +177,7 @@ function paddlePlant(seed: number): THREE.BufferGeometry {
 }
 
 /** Lambert foliage that never flips its normals, lets some sun through, and sways. */
-function foliageMaterial(time: { value: number }, sway: number): THREE.MeshLambertMaterial {
+export function foliageMaterial(time: { value: number }, sway: number): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     s.uniforms.uTime = time;
@@ -316,17 +316,18 @@ export function buildVegetation(q: Quality, time: { value: number }): THREE.Grou
 export function bakeTreeShadow(
   renderer: THREE.WebGLRenderer, vegetation: THREE.Group, size: number,
   out: { texture: { value: THREE.Texture | null }; matrix: { value: THREE.Matrix4 } },
+  area = { x: [-76, 76], y: [-9, 1], z: [-345, 26] },
 ): void {
   const cam = new THREE.OrthographicCamera();
-  const centre = new THREE.Vector3(0, -4, -160);
-  cam.position.copy(centre).addScaledVector(SUN, 400);
+  const centre = new THREE.Vector3((area.x[0] + area.x[1]) / 2, (area.y[0] + area.y[1]) / 2, (area.z[0] + area.z[1]) / 2);
+  cam.position.copy(centre).addScaledVector(SUN, 1200);
   cam.up.set(0, 0, -1);
   cam.lookAt(centre);
   cam.updateMatrixWorld();
   const box = new THREE.Box3(), v = new THREE.Vector3();
-  for (const x of [-76, 76]) for (const z of [26, -345]) for (const y of [-9, 1]) box.expandByPoint(v.set(x, y, z).applyMatrix4(cam.matrixWorldInverse));
+  for (const x of area.x) for (const z of area.z) for (const y of area.y) box.expandByPoint(v.set(x, y, z).applyMatrix4(cam.matrixWorldInverse));
   cam.left = box.min.x; cam.right = box.max.x; cam.bottom = box.min.y; cam.top = box.max.y;
-  cam.near = 1; cam.far = 1200;
+  cam.near = 1; cam.far = 3000;
   cam.updateProjectionMatrix();
   const max = renderer.capabilities.maxTextureSize;
   const rt = new THREE.WebGLRenderTarget(Math.min(size / 2, max), Math.min(size, max), {

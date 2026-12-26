@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm2, rng } from '../../../shared/math';
 import { BAY_COUNT, BAY_SPACING, CABANAS, MARKER_DISTANCES, SIGN_X, TARGETS, bayPosition, groundHeight } from '../../../shared/range';
-import { flagHeight } from '../../../shared/yardage';
 import { canvas } from './textures';
 import { paint } from './Vegetation';
 
@@ -23,9 +22,9 @@ export class Solids {
 }
 
 export const WOOD: V = [0.25, 0.135, 0.065];
-const WOOD_DARK: V = [0.13, 0.07, 0.035], CREAM: V = [0.8, 0.75, 0.64], STONE: V = [0.52, 0.47, 0.39];
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-const cyl = (a: number, b: number, h: number, n = 10) => new THREE.CylinderGeometry(a, b, h, n);
+export const WOOD_DARK: V = [0.13, 0.07, 0.035], CREAM: V = [0.8, 0.75, 0.64], STONE: V = [0.52, 0.47, 0.39];
+export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+export const cyl = (a: number, b: number, h: number, n = 10) => new THREE.CylinderGeometry(a, b, h, n);
 
 function signTexture(distance: number): THREE.CanvasTexture {
   const [c, g] = canvas(512, 288);
@@ -90,7 +89,7 @@ export function buildProps(): Props {
   // Flags and cups.
   const flags: THREE.Mesh[] = [];
   for (const t of TARGETS) {
-    const z = -t.d, y = groundHeight(t.x, z), k = 1 + t.d * 0.0035, h = flagHeight(t.d);
+    const z = -t.d, y = groundHeight(t.x, z), k = 1 + t.d * 0.0035, h = t.stick;
     s.add(cyl(0.012 * k * 1.4, 0.016 * k * 1.4, h, 8), [0.85, 0.83, 0.72], t.x, y + h / 2, z);
     s.add(cyl(0.06, 0.06, 0.012, 16), [0.03, 0.03, 0.03], t.x, y + 0.004, z);
     const g = new THREE.PlaneGeometry(0.78 * k, 0.5 * k, 10, 1).translate(0.39 * k, 0, 0);
@@ -144,7 +143,7 @@ export function buildProps(): Props {
 }
 
 /** Hazy volcanic islands on the horizon. */
-function islands(): THREE.Mesh {
+export function islands(): THREE.Mesh {
   const parts: THREE.BufferGeometry[] = [];
   const defs: [number, number, number, number, number][] = [
     [-620, -1750, 420, 190, 1], [60, -2500, 620, 300, 2], [900, -2100, 520, 330, 3], [-1500, -1500, 480, 230, 4], [-1750, -500, 400, 150, 5],

@@ -68,9 +68,16 @@ describe('clubs', () => {
   it('full swings are ordered from driver to putter at believable distances', () => {
     const d = CLUBS.map((c) => CLUB_DISTANCE[c.id]);
     for (let i = 1; i < d.length; i++) expect(d[i]).toBeLessThan(d[i - 1]);
-    expect(CLUB_DISTANCE.DR).toBeGreaterThan(245); expect(CLUB_DISTANCE.DR).toBeLessThan(295);
-    expect(CLUB_DISTANCE['7I']).toBeGreaterThan(150); expect(CLUB_DISTANCE['7I']).toBeLessThan(185);
-    expect(CLUB_DISTANCE.SW).toBeLessThan(105);
+    expect(CLUB_DISTANCE.DR).toBeGreaterThan(215); expect(CLUB_DISTANCE.DR).toBeLessThan(250);
+    expect(CLUB_DISTANCE['7I']).toBeGreaterThan(145); expect(CLUB_DISTANCE['7I']).toBeLessThan(165);
+    expect(CLUB_DISTANCE.SW).toBeLessThan(95);
+  });
+  it('the distance on a club is what it carries on level ground, without any roll', () => {
+    const flat = { height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'fairway' as const, waterLevel: () => -99, trunks: [], trunksNear: () => [] };
+    for (const c of CLUBS) if (c.kind !== 'putter') {
+      const r = simulateShot(evaluateSwing(pureSwing(), c.id, 'right', 0).launch, ballOrigin(4, c.id), 0, flat);
+      expect(CLUB_DISTANCE[c.id]).toBeCloseTo(r.carry, 6); expect(r.total).toBeGreaterThan(r.carry);
+    }
   });
   it('wedges fly higher relative to distance and roll less than woods', () => {
     const sw = hit('SW'), w = hit('3W');
@@ -91,14 +98,29 @@ describe('swing', () => {
     expect(Math.abs(wild.offline)).toBeGreaterThan(Math.abs(pure.offline) + 8);
   });
   it('a lazy swipe loses distance', () => expect(hit('7I', { speed: 0.9 }).total).toBeLessThan(hit('7I').total * 0.8));
-  it('the same mistake mirrors between right and left handers', () => {
+  it('swinging out draws the ball, across fades it, and too much of either hooks or slices', () => {
+    for (const club of ['DR', '5I', '7I'] as const) {
+      const far = { Draw: 0, Hook: 0, Fade: 0, Slice: 0 };
+      for (const [path, shape, side] of [[6.5, 'Draw', -1], [14, 'Hook', -1], [-6.5, 'Fade', 1], [-14, 'Slice', 1]] as const) {
+        const r = hit(club, { path }); expect(r.grade.shape).toBe(shape);
+        // Starts on one side of the line, comes back across it.
+        expect(Math.sign(r.grade.launch.azimuthDeg)).toBe(-side); expect(Math.sign(r.grade.launch.sidespin)).toBe(side); far[shape] = r.offline * side;
+      }
+      expect(far.Draw).toBeLessThan(13); expect(far.Fade).toBeLessThan(13); expect(far.Hook).toBeGreaterThan(far.Draw + 3); expect(far.Slice).toBeGreaterThan(far.Fade + 3);
+    }
+    expect(hit('7I').grade.shape).toBe('Straight');
+  });
+  it('a controlled draw or fade is still a pure strike; a hook is not', () => {
+    expect(hit('DR', { path: 6.5 }).grade.quality).toBeGreaterThan(0.97); expect(hit('DR', { path: 14 }).grade.quality).toBeLessThan(hit('DR').grade.quality - 0.05);
+  });
+  it('shapes mirror between right and left handers', () => {
     const r = hit('5I', { path: 12 }, 'right'), l = hit('5I', { path: 12 }, 'left');
-    expect(r.grade.launch.azimuthDeg).toBeGreaterThan(1);
+    expect(l.grade.shape).toBe(r.grade.shape);
     expect(l.grade.launch.azimuthDeg).toBeCloseTo(-r.grade.launch.azimuthDeg, 10);
     expect(l.grade.launch.sidespin).toBeCloseTo(-r.grade.launch.sidespin, 10);
   });
   it('the driver punishes a crooked swing more than a wedge', () =>
-    expect(evaluateSwing({ ...pureSwing(), path: 14 }, 'DR', 'right', 0).launch.azimuthDeg).toBeGreaterThan(evaluateSwing({ ...pureSwing(), path: 14 }, 'SW', 'right', 0).launch.azimuthDeg * 1.5));
+    expect(Math.abs(hit('DR', { path: 16 }).offline)).toBeGreaterThan(Math.abs(hit('SW', { path: 16 }).offline) * 3));
   it('aim turns the shot', () => expect(hit('7I', {}, 'right', 15).rest.x).toBeGreaterThan(30));
 });
 

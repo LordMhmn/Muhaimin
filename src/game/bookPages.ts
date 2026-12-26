@@ -1,5 +1,7 @@
 import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
 import { clamp } from '../../shared/math';
+import { BRIDGES, CARDS, CLUBHOUSE, COURSE, COURSE_LENGTH, GREENS, COURSE_PAR, PATHS, PINS, SANDS, STRIPS, TEES, TREES, bunkerSdf as courseSand, fairwaySdf, greenSdf as courseGreen, groundHeight as courseHeight, groundNormal as courseNormal, onHole, placeOn, poolAt, teeSdf } from '../../shared/course';
+import { RANGE, type VenueId } from '../../shared/venue';
 import { BUNKERS, PALMS, POND, TARGETS, bunkerSdf, fairwayHalfWidth, greenSdf, groundNormal, type Ellipse } from '../../shared/range';
 import { CLUB_DISTANCE } from '../../shared/swing';
 import { greenYardage, type GreenYardage } from '../../shared/yardage';
@@ -7,8 +9,8 @@ import { greenYardage, type GreenYardage } from '../../shared/yardage';
 export const PAGE_W = 1024, PAGE_H = 1420;
 export interface OwnDistance { average: number; shots: number }
 /** `from` is where the distances are measured from: the ball, or the player's feet. */
-export interface BookData { from: { x: number; z: number }; atBall: boolean; own: Partial<Record<ClubId, OwnDistance>> }
-export const PAGE_COUNT = TARGETS.length + 2;
+export interface BookData { venue: VenueId; /** The hole being played, 0 to 8. */ hole: number | null; from: { x: number; z: number }; atBall: boolean; own: Partial<Record<ClubId, OwnDistance>> }
+export const pageCount = (v: VenueId) => (v === 'course' ? CARDS.length : TARGETS.length) + 2;
 
 type G = CanvasRenderingContext2D;
 const INK = '#23231d', FAINT = '#7a7460', RED = '#8d2f24', PENCIL = '#4b4a55', SAND = '#d9c795', WATER = '#a9c0c4', LAWN = '#c9d0a5', GREEN = '#9dba86', PAPER = '#efe6cd';
@@ -26,7 +28,8 @@ export function drawPage(g: G, page: number, data: BookData): void {
   const v = g.createRadialGradient(512, 700, 420, 512, 700, 960); v.addColorStop(0, 'rgba(150,120,60,0)'); v.addColorStop(1, 'rgba(150,120,60,.2)'); g.fillStyle = v; g.fillRect(0, 0, PAGE_W, PAGE_H);
   g.fillStyle = 'rgba(40,32,20,.75)';
   for (let i = 0; i < 12; i++) { g.beginPath(); g.arc(70 + i * 80.4, 34, 12, 0, 7); g.fill(); }
-  if (page === 0) overview(g, data); else if (page <= TARGETS.length) green(g, TARGETS[page - 1].distance, data); else clubs(g, data);
+  const PAGE_COUNT = pageCount(data.venue);
+  if (page === PAGE_COUNT - 1) clubs(g, data); else if (data.venue === 'course') { if (page === 0) nine(g, data); else hole(g, page - 1, data); } else if (page === 0) overview(g, data); else green(g, TARGETS[page - 1].distance, data);
   g.textAlign = 'right'; g.fillStyle = FAINT; g.font = SANS(24, 500); g.fillText(`${page + 1} / ${PAGE_COUNT}`, PAGE_W - 44, PAGE_H - 34);
   g.restore();
 }
@@ -100,7 +103,7 @@ function overview(g: G, data: BookData): void {
   text(g, 'To the flag from', 604, 184, SANS(27, 500), FAINT); text(g, data.atBall ? 'your ball, in metres' : 'here, in metres', 604, 217, SANS(27, 500), FAINT);
   let y = 296;
   for (const t of TARGETS) {
-    const q = greenYardage(t, data.from);
+    const q = greenYardage(RANGE, t, data.from);
     g.fillStyle = t.color; g.strokeStyle = INK; g.lineWidth = 2.5; g.beginPath(); g.moveTo(610, y - 40); g.lineTo(650, y - 25); g.lineTo(610, y - 10); g.closePath(); g.fill(); g.stroke();
     g.beginPath(); g.moveTo(610, y - 42); g.lineTo(610, y + 8); g.stroke();
     text(g, m(q.flag), 676, y, SANS(54, 600)); text(g, `plays ${m(q.plays)}`, 802, y, SANS(31, 500), RED);
@@ -110,19 +113,23 @@ function overview(g: G, data: BookData): void {
   footer(g, 'P', 'PALMERA  ·  Driving range', 'Ten bays  ·  seven greens');
 }
 
+const LAND = {
+  range: { sands: BUNKERS as Ellipse[], greenSdf, sandSdf: bunkerSdf, normal: groundNormal, wobble: 0.1, green: (t: Ellipse) => t },
+  course: { sands: SANDS as Ellipse[], greenSdf: courseGreen, sandSdf: courseSand, normal: courseNormal, wobble: 0.09, green: (t: Ellipse) => GREENS[PINS.indexOf(t as (typeof PINS)[number])] },
+};
 /** Bird's-eye view of the green with the way the ground falls. */
-function greenDetail(g: G, box: [number, number, number, number], q: GreenYardage): void {
+function greenDetail(g: G, box: [number, number, number, number], q: GreenYardage, land: typeof LAND.range = LAND.range): void {
   const t = q.target, [x0, y0, w, h] = box, span = Math.max(t.rx, t.rd) * 1.22, k = Math.min(w - 90, h - 90) / 2 / span;
   const cx = x0 + (w - 34) / 2, cy = y0 + 38 + (h - 74) / 2, to = (x: number, d: number): [number, number] => [cx + (x - t.x) * k, cy - (d - t.d) * k];
   g.save(); g.beginPath(); g.rect(x0, y0, w, h); g.clip();
   g.fillStyle = '#f5eeda'; g.fillRect(x0, y0, w, h);
-  for (const b of BUNKERS) { outline(g, b, 0.24, to); g.fillStyle = SAND; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); }
-  outline(g, t, 0.1, to); g.fillStyle = GREEN; g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
+  for (const b of land.sands) { outline(g, b, 0.24, to); g.fillStyle = SAND; g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); }
+  outline(g, land.green(t), land.wobble, to); g.fillStyle = GREEN; g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
   const step = (span * 2) / 8.5;
   for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
     const x = t.x + i * step, d = t.d + j * step;
-    if (greenSdf(x, d) > -step * 0.35 || bunkerSdf(x, d) < 0 || Math.hypot(i, j) < 0.6) continue;
-    const n = groundNormal(x, -d), slope = Math.hypot(n.x, n.z) / n.y; if (slope < 0.004) continue;
+    if (land.greenSdf(x, d) > -step * 0.35 || land.sandSdf(x, d) < 0 || Math.hypot(i, j) < 0.6) continue;
+    const n = land.normal(x, -d), slope = Math.hypot(n.x, n.z) / n.y; if (slope < 0.004) continue;
     const l = clamp(12 + slope * 260, 13, 27), ux = n.x / Math.hypot(n.x, n.z), uy = n.z / Math.hypot(n.x, n.z), [px, py] = to(x, d);
     arrow(g, px - (ux * l) / 2, py - (uy * l) / 2, ux, uy, l, slopeColor(slope));
   }
@@ -155,7 +162,7 @@ export function suggestClub(plays: number, data: BookData): { id: ClubId; distan
 }
 
 function green(g: G, distance: number, data: BookData): void {
-  const q = greenYardage(TARGETS.find((t) => t.distance === distance)!, data.from), t = q.target;
+  const q = greenYardage(RANGE, TARGETS.find((t) => t.distance === distance)!, data.from), t = q.target;
   plan(g, [44, 86, 440, 1130], t.d + Math.max(16, t.rd * 1.4), (t.x + clamp(data.from.x, -30, 30)) / 2, data, distance);
   greenDetail(g, [516, 86, 464, 470], q);
   const rows: [number, string][] = [[q.back, 'back'], [q.flag, 'flag'], [q.front, 'front']];
@@ -179,7 +186,7 @@ function green(g: G, distance: number, data: BookData): void {
 
 function clubs(g: G, data: BookData): void {
   text(g, 'My clubs', 60, 156, SERIF(74));
-  text(g, 'Full swing', 640, 150, SANS(27, 500), FAINT, 'right'); text(g, 'My average', 936, 150, SANS(27, 500), FAINT, 'right');
+  text(g, 'Carries', 640, 150, SANS(27, 500), FAINT, 'right'); text(g, 'My average', 936, 150, SANS(27, 500), FAINT, 'right');
   let y = 236;
   for (const c of CLUBS) {
     g.fillStyle = 'rgba(35,35,29,.25)'; g.fillRect(56, y + 20, PAGE_W - 112, 2);
@@ -190,4 +197,69 @@ function clubs(g: G, data: BookData): void {
   }
   text(g, Object.keys(data.own).length ? 'Pencil marks are your good full swings.' : 'Hit some good full swings and', 60, y + 4, HAND(44), PENCIL);
   if (!Object.keys(data.own).length) text(g, 'your averages get pencilled in here.', 60, y + 48, HAND(44), PENCIL);
+}
+
+/** What the land is at a point, as an ink colour. Null is rough. */
+const TINT: Record<string, [number, number, number]> = { green: [157, 186, 134], sand: [217, 199, 149], fairway: [201, 208, 165], tee: [174, 194, 136], water: [169, 192, 196], rough: [226, 220, 185] };
+function tint(x: number, d: number): string {
+  const w = poolAt(x, d); if (w && w.sdf < 0.3) return 'water'; if (courseSand(x, d) < 0) return 'sand'; if (courseGreen(x, d) < 0) return 'green'; if (teeSdf(x, d) < 0) return 'tee'; return fairwaySdf(x, d) < 0 ? 'fairway' : 'rough';
+}
+/** Plans of the land, drawn once from the same shapes the ball plays on. */
+const drawn = new Map<string, HTMLCanvasElement>();
+function chart(key: string, w: number, h: number, at: (px: number, py: number) => [number, number]): HTMLCanvasElement {
+  const had = drawn.get(key); if (had) return had; const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!, img = g.createImageData(w, h), kinds: string[] = new Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const [x, d] = at(i + 0.5, j + 0.5), k = (kinds[j * w + i] = tint(x, d)), edge = (i > 0 && kinds[j * w + i - 1] !== k) || (j > 0 && kinds[(j - 1) * w + i] !== k), t = edge ? [88, 86, 62] : TINT[k], o = (j * w + i) * 4; img.data[o] = t[0]; img.data[o + 1] = t[1]; img.data[o + 2] = t[2]; img.data[o + 3] = 255; }
+  g.putImageData(img, 0, 0); drawn.set(key, c); return c;
+}
+const flag = (g: G, x: number, y: number, k = 1) => { g.strokeStyle = INK; g.lineWidth = 3 * k; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 32 * k); g.stroke(); g.fillStyle = '#e4573d'; g.beginPath(); g.moveTo(x, y - 34 * k); g.lineTo(x + 24 * k, y - 25 * k); g.lineTo(x, y - 15 * k); g.closePath(); g.fill(); };
+const youAreHere = (g: G, x: number, y: number) => { g.fillStyle = INK; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); g.strokeStyle = PAPER; g.lineWidth = 3; g.stroke(); };
+
+/** The whole nine and its card. */
+function nine(g: G, data: BookData): void {
+  let x0 = 1e9, x1 = -1e9, d0 = 1e9, d1 = -1e9; for (const s of STRIPS) if (s.hole !== null) for (let i = 0; i < s.x.length; i++) { x0 = Math.min(x0, s.x[i]); x1 = Math.max(x1, s.x[i]); d0 = Math.min(d0, s.d[i]); d1 = Math.max(d1, s.d[i]); }
+  const W = 560, H = 1040, k = Math.min(W / (x1 - x0 + 70), H / (d1 - d0 + 70)), w = Math.round((x1 - x0 + 70) * k), h = Math.round((d1 - d0 + 70) * k), ox = 44, oy = 90, to = (x: number, d: number): [number, number] => [ox + (x - x0 + 35) * k, oy + h - (d - d0 + 35) * k];
+  g.drawImage(chart('nine', w, h, (px, py) => [x0 - 35 + px / k, d0 - 35 + (h - py) / k]), ox, oy); g.strokeStyle = 'rgba(35,35,29,.7)'; g.lineWidth = 2; g.strokeRect(ox, oy, w, h);
+  const [cx, cy] = to(CLUBHOUSE.x, CLUBHOUSE.d); g.fillStyle = RED; g.fillRect(cx - 9, cy - 5, 18, 10); text(g, 'Clubhouse', cx + 14, cy + 8, SANS(20, 600), INK);
+  CARDS.forEach((c, i) => { const p = onHole(i, c.length * 0.48, 0), [a, b] = to(p.x, p.d), [fx, fy] = to(PINS[i].x, PINS[i].d); g.fillStyle = PAPER; g.beginPath(); g.arc(a, b, 17, 0, 7); g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); text(g, String(c.n), a, b + 9, SANS(26, 700), INK, 'center'); flag(g, fx, fy, 0.5); });
+  youAreHere(g, ...to(data.from.x, -data.from.z));
+  const L = 640; text(g, 'Mountain Nine', L, 142, SERIF(52)); let y = 212; text(g, 'Hole', L, y, SANS(24, 500), FAINT); text(g, 'Par', L + 128, y, SANS(24, 500), FAINT, 'right'); text(g, 'Metres', L + 250, y, SANS(24, 500), FAINT, 'right'); text(g, 'Index', L + 340, y, SANS(24, 500), FAINT, 'right');
+  for (const c of CARDS) { y += 74; g.fillStyle = 'rgba(35,35,29,.22)'; g.fillRect(L, y - 52, 340, 2); const now = data.hole === c.n - 1; text(g, String(c.n), L, y, SANS(44, 600), now ? RED : INK); text(g, String(c.par), L + 128, y, SANS(40, 500), INK, 'right'); text(g, String(c.length), L + 250, y, SANS(40, 600), INK, 'right'); text(g, String(c.index), L + 340, y, SANS(34, 500), FAINT, 'right'); }
+  y += 74; g.fillStyle = INK; g.fillRect(L, y - 52, 340, 3); text(g, 'Out', L, y, SANS(40, 600)); text(g, String(COURSE_PAR), L + 128, y, SANS(40, 600), INK, 'right'); text(g, String(COURSE_LENGTH), L + 250, y, SANS(40, 600), INK, 'right');
+  text(g, 'A page for every hole,', L, y + 90, HAND(44), PENCIL); text(g, 'clubs at the back', L, y + 134, HAND(44), PENCIL);
+  footer(g, '9', 'MOUNTAIN NINE  \u00b7  Par 36', 'Modelled on Damai Golf & Country Club, Sarawak');
+}
+
+/** One hole: its plan from tee to green, how it climbs, and the green itself. */
+function hole(g: G, i: number, data: BookData): void {
+  const c = CARDS[i], pin = PINS[i], playing = data.hole === i, tee = TEES.find((t) => t.hole === i && t.tee === 'blue')!, from = playing ? data.from : { x: tee.x, z: -tee.d }, q = greenYardage(COURSE, pin, from);
+  // Turned so the hole runs up the page.
+  const a = onHole(i, 0, 0), b = onHole(i, c.length, 0), th = Math.atan2(b.x - a.x, b.d - a.d), ct = Math.cos(th), st = Math.sin(th), un = (x: number, d: number): [number, number] => [(x - a.x) * ct - (d - a.d) * st, (x - a.x) * st + (d - a.d) * ct];
+  let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (let l = 0; l <= c.length; l += 10) { const p = onHole(i, l, 0), [u, v] = un(p.x, p.d); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  const X = 44, Y = 86, W = 470, H = 960, mid = (u0 + u1) / 2, k = Math.min(W / (u1 - u0 + 84), H / (v1 - v0 + 50)), low = (v0 + v1) / 2 - H / k / 2;
+  const to = (x: number, d: number): [number, number] => { const [u, v] = un(x, d); return [X + W / 2 + (u - mid) * k, Y + H - (v - low) * k]; };
+  g.drawImage(chart(`h${i}`, W, H, (px, py) => { const u = mid + (px - W / 2) / k, v = low + (H - py) / k; return [a.x + u * ct + v * st, a.d - u * st + v * ct]; }), X, Y);
+  g.save(); g.beginPath(); g.rect(X, Y, W, H); g.clip();
+  g.strokeStyle = 'rgba(120,108,84,.75)'; g.lineWidth = 3; g.beginPath(); PATHS[i].pts.forEach((p) => g.lineTo(...to(p.x, p.d))); g.stroke();
+  g.fillStyle = 'rgba(74,98,56,.62)'; for (const t of TREES) { const [x, y] = to(t.x, -t.z); if (x < X || x > X + W || y < Y || y > Y + H) continue; g.beginPath(); g.arc(x, y, clamp(k * (t.crown ?? 1.7), 3, 9), 0, 7); g.fill(); }
+  g.fillStyle = '#7c5b38'; for (const r of BRIDGES) { const [x, y] = to(r.x, r.d); g.save(); g.translate(x, y); g.rotate(r.hd - th); g.fillRect(-3.5 * k / 2, -r.half * k, 3.5 * k, r.half * 2 * k); g.restore(); }
+  const [bx, by] = to(from.x, -from.z), [fx, fy] = to(pin.x, pin.d);
+  // Distances to the flag, down the middle.
+  for (let left = 50; left < c.length - 60; left += 50) { const p = onHole(i, c.length - left, 0), l = onHole(i, c.length - left, -26), r = onHole(i, c.length - left, 26); g.setLineDash([3, 8]); g.strokeStyle = 'rgba(35,35,29,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(...to(l.x, l.d)); g.lineTo(...to(r.x, r.d)); g.stroke(); g.setLineDash([]); const [x, y] = to(p.x, p.d); if (left % 100 === 0 || left === 150 || left === 50) text(g, String(left), x, y - 6, SANS(22), INK, 'center'); }
+  g.setLineDash([10, 9]); g.strokeStyle = RED; g.lineWidth = 2.5; g.beginPath(); g.moveTo(bx, by); if (q.flag > 230) { const at = placeOn(i, from.x, from.z); for (let l = at.a + 60; l < c.length - 40; l += 20) { const p = onHole(i, l, 0); g.lineTo(...to(p.x, p.d)); } } g.lineTo(fx, fy); g.stroke(); g.setLineDash([]);
+  flag(g, fx, fy); youAreHere(g, bx, by); g.restore(); g.strokeStyle = 'rgba(35,35,29,.7)'; g.lineWidth = 2; g.strokeRect(X, Y, W, H);
+
+  // The climb, along the middle of the hole.
+  const PX = X, PY = 1070, PW = W, PH = 130, hs: number[] = []; for (let l = 0; l <= c.length; l += 6) { const p = onHole(i, l, 0); hs.push(courseHeight(p.x, -p.d)); }
+  const lo = Math.min(...hs), hi = Math.max(...hs), span = Math.max(12, hi - lo), py = (h: number) => PY + PH - 14 - ((h - lo) / span) * (PH - 44);
+  g.fillStyle = '#e7dfc0'; g.fillRect(PX, PY, PW, PH); g.beginPath(); g.moveTo(PX, PY + PH); hs.forEach((h, n) => g.lineTo(PX + (n / (hs.length - 1)) * PW, py(h))); g.lineTo(PX + PW, PY + PH); g.closePath(); g.fillStyle = '#b9c495'; g.fill(); g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke(); g.lineWidth = 2; g.strokeRect(PX, PY, PW, PH);
+  text(g, 'Tee', PX + 10, PY + 26, SANS(21, 600)); text(g, 'Green', PX + PW - 10, PY + 26, SANS(21, 600), INK, 'right'); const net = Math.round(hs[hs.length - 1] - hs[0]); text(g, net ? `${Math.abs(net)} m ${net > 0 ? 'up' : 'down'}` : 'level', PX + PW / 2, PY + 26, SANS(21, 600), RED, 'center');
+
+  greenDetail(g, [544, 86, 436, 440], q, LAND.course);
+  const rows: [number, string][] = [[q.back, 'back'], [q.flag, 'flag'], [q.front, 'front']];
+  rows.forEach(([v, s], n) => { const y = 612 + n * 74; text(g, m(v), 548, y, SANS(n === 1 ? 70 : 56, 600), n === 1 ? RED : INK); text(g, s, 700, y, SANS(30, 500), FAINT); });
+  text(g, playing ? 'metres from your ball' : 'metres from the tee', 548, 804, SANS(26, 500), FAINT);
+  const drop = Math.round(Math.abs(q.rise)); text(g, drop ? `${drop} m ${q.rise < 0 ? 'downhill' : 'uphill'}` : 'Level', 548, 866, SANS(33, 600)); text(g, `Plays ${m(q.plays)}`, 548, 910, SANS(33, 600), RED);
+  // The caddie's note.
+  g.save(); g.translate(548, 990); g.rotate(-0.025); g.font = HAND(41); let line = '', n = 0; const put = () => { text(g, line, 0, n++ * 44, HAND(41), PENCIL); line = ''; }; for (const word of c.note.split(' ')) { g.font = HAND(41); if (g.measureText(`${line} ${word}`).width > 420) put(); line = line ? `${line} ${word}` : word; } put(); g.restore();
+  footer(g, String(c.n), `${c.name.toUpperCase()}`, `Par ${c.par}  \u00b7  ${c.length} metres  \u00b7  index ${c.index}`);
 }

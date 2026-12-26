@@ -33,7 +33,7 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
-function material(noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }, scale: number, deep: THREE.Color, shallow: THREE.Color) {
+export function waterMaterial(noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }, scale: number, deep: THREE.Color, shallow: THREE.Color) {
   return new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag,
     uniforms: {
@@ -43,8 +43,8 @@ function material(noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: n
   });
 }
 
-export function buildWater(noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }): THREE.Group {
-  const g = new THREE.Group();
+/** The sea out to the horizon. `depth` says how far from the shore a point is, 0..1. */
+export function buildSea(noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }, level: number, depth: (x: number, z: number) => number): THREE.Mesh {
   // Sea: polar grid so the shoreline gradient has detail near land and none is wasted at the horizon.
   const pos: number[] = [], shore: number[] = [], idx: number[] = [];
   const RINGS = 40, SEG = 96;
@@ -53,8 +53,7 @@ export function buildWater(noise: THREE.Texture, sky: THREE.CubeTexture, time: {
     for (let j = 0; j <= SEG; j++) {
       const a = (j / SEG) * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r - 150;
       pos.push(x, 0, z);
-      const out = Math.max(-x - 150, -z - 415 - Math.max(0, x) * 0.5);
-      shore.push(Math.min(1, Math.max(0, out / 420)));
+      shore.push(Math.min(1, Math.max(0, depth(x, z))));
     }
   }
   for (let i = 0; i < RINGS; i++) for (let j = 0; j < SEG; j++) {
@@ -65,17 +64,22 @@ export function buildWater(noise: THREE.Texture, sky: THREE.CubeTexture, time: {
   sea.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   sea.setAttribute('shore', new THREE.Float32BufferAttribute(shore, 1));
   sea.setIndex(idx);
-  const seaMat = material(noise, sky, time, 0.012, new THREE.Color(0.012, 0.135, 0.24), new THREE.Color(0.10, 0.46, 0.46));
+  const seaMat = waterMaterial(noise, sky, time, 0.012, new THREE.Color(0.012, 0.135, 0.24), new THREE.Color(0.10, 0.46, 0.46));
   seaMat.side = THREE.DoubleSide;
   const seaMesh = new THREE.Mesh(sea, seaMat);
-  seaMesh.position.y = SEA_LEVEL;
-  g.add(seaMesh);
+  seaMesh.position.y = level;
+  return seaMesh;
+}
+
+export function buildWater(noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }): THREE.Group {
+  const g = new THREE.Group();
+  g.add(buildSea(noise, sky, time, SEA_LEVEL, (x, z) => Math.max(-x - 150, -z - 415 - Math.max(0, x) * 0.5) / 420));
 
   const pond = new THREE.PlaneGeometry(POND.rx * 3, POND.rd * 3, 24, 24).rotateX(-Math.PI / 2);
   const p = pond.attributes.position, s = new Float32Array(p.count);
   for (let i = 0; i < p.count; i++) s[i] = Math.min(1, Math.max(0.12, -pondSdf(p.getX(i) + POND.x, POND.d - p.getZ(i)) / 9));
   pond.setAttribute('shore', new THREE.BufferAttribute(s, 1));
-  const pondMesh = new THREE.Mesh(pond, material(noise, sky, time, 0.05, new THREE.Color(0.015, 0.09, 0.095), new THREE.Color(0.05, 0.17, 0.13)));
+  const pondMesh = new THREE.Mesh(pond, waterMaterial(noise, sky, time, 0.05, new THREE.Color(0.015, 0.09, 0.095), new THREE.Color(0.05, 0.17, 0.13)));
   pondMesh.position.set(POND.x, POND_LEVEL, -POND.d);
   g.add(pondMesh);
   return g;

@@ -28,9 +28,13 @@ export interface Ground {
   surface(x: number, z: number): Surface;
   waterLevel(x: number, z: number): number;
   trunks: Palm[];
+  /** Trees close enough to touch from here. */
+  trunksNear(x: number, z: number): Palm[];
+  /** Holes the ball can drop into. */
+  cupNear?(x: number, z: number): { x: number; z: number } | null;
 }
 export const RANGE_GROUND: Ground = {
-  height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: waterLevelAt, trunks: PALMS,
+  height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: waterLevelAt, trunks: PALMS, trunksNear: () => PALMS,
 };
 
 export interface Launch {
@@ -50,12 +54,16 @@ const SURFACES: Record<Surface, SurfaceProps> = {
   sand: { bounce: 0.22, grip: 0.7, roll: 1.1, soften: 0.6 },
   beach: { bounce: 0.3, grip: 0.7, roll: 0.9, soften: 0.5 },
   water: { bounce: 0, grip: 1, roll: 2, soften: 1 },
+  path: { bounce: 1.15, grip: 0.35, roll: 0.1, soften: 0.03 },
+  jungle: { bounce: 0.32, grip: 0.65, roll: 1, soften: 0.62 },
 };
 
-export type BallPhase = 'fly' | 'roll' | 'rest' | 'water';
-export interface BallEvent { type: 'bounce' | 'splash' | 'trunk' | 'rest'; surface: Surface; speed: number; pos: Vec3 }
+export type BallPhase = 'fly' | 'roll' | 'rest' | 'water' | 'holed';
+export interface BallEvent { type: 'bounce' | 'splash' | 'trunk' | 'leaves' | 'rest' | 'cup'; surface: Surface; speed: number; pos: Vec3 }
 
 const rpm = (Math.PI * 2) / 60;
+/** A cup is 54 mm in radius; a ball drops if enough of it is over the edge and it is not racing past. */
+const CUP_RADIUS = 0.062, CUP_SPEED = 1.75;
 
 export class BallSim {
   pos: Vec3;
@@ -68,10 +76,13 @@ export class BallSim {
   /** Distance to first ground contact, once it has happened. */
   carry: number | null = null;
   readonly origin: Vec3;
+  /** Last spot the ball was over dry land: where it is dropped after finding water. */
+  dry: { x: number; z: number };
+  private inLeaves = 0;
   onEvent?: (e: BallEvent) => void;
 
   constructor(launch: Launch, origin: Vec3, private ground: Ground = RANGE_GROUND, private env: Environment = CALM) {
-    this.origin = { ...origin };
+    this.origin = { ...origin }; this.dry = { x: origin.x, z: origin.z };
     this.pos = { ...origin };
     const a = launch.azimuthDeg * DEG, e = launch.launchDeg * DEG;
     const h = launch.speed * Math.cos(e);
@@ -84,7 +95,7 @@ export class BallSim {
     };
   }
 
-  get done() { return this.phase === 'rest' || this.phase === 'water'; }
+  get done() { return this.phase === 'rest' || this.phase === 'water' || this.phase === 'holed'; }
   get restSurface(): Surface { return this.ground.surface(this.pos.x, this.pos.z); }
   get distance() { return Math.hypot(this.pos.x - this.origin.x, this.pos.z - this.origin.z); }
   get speed() { return Math.hypot(this.vel.x, this.vel.y, this.vel.z); }
@@ -128,7 +139,9 @@ export class BallSim {
     this.spin.x *= decay; this.spin.y *= decay; this.spin.z *= decay;
 
     this.hitTrunks();
-    if (p.y < -7 && this.checkWater()) return;
+    const level = this.ground.waterLevel(p.x, p.z);
+    if (Math.round(this.t / STEP) % 6 === 0 && this.ground.surface(p.x, p.z) !== 'water') this.dry = { x: p.x, z: p.z };
+    if (p.y <= level && this.checkWater()) return;
     const ground = this.ground.height(p.x, p.z) + BALL_RADIUS;
     if (p.y <= ground) this.bounce(ground);
   }
@@ -185,6 +198,8 @@ export class BallSim {
   private roll(): void {
     const p = this.pos, v = this.vel, w = this.spin;
     const surface = this.ground.surface(p.x, p.z);
+    if (surface === 'green' && this.drop()) return;
+    if (surface !== 'water') { this.dry.x = p.x; this.dry.z = p.z; }
     if (surface === 'water') {
       if (p.y <= this.ground.waterLevel(p.x, p.z) + 0.02) {
         this.phase = 'water';
@@ -234,6 +249,18 @@ export class BallSim {
     this.hitTrunks();
   }
 
+  /** Into the hole? Checked along the whole step, so a quick putt cannot jump over it. */
+  private drop(): boolean {
+    const p = this.pos, v = this.vel, c = this.ground.cupNear?.(p.x, p.z); if (!c) return false;
+    const s = Math.hypot(v.x, v.z), dx = c.x - p.x, dz = c.z - p.z, k = s > 0 ? Math.max(0, Math.min(STEP, (dx * v.x + dz * v.z) / (s * s))) : 0;
+    const miss = Math.hypot(dx - v.x * k, dz - v.z * k);
+    // Dead centre holds a firmer putt than a catch of the lip.
+    if (miss > CUP_RADIUS || s > CUP_SPEED * (1.15 - 0.55 * (miss / CUP_RADIUS))) return false;
+    p.x = c.x; p.z = c.z; p.y = this.ground.height(c.x, c.z) - 0.05;
+    this.phase = 'holed'; this.vel = { x: 0, y: 0, z: 0 }; this.emit('cup', 'green', s);
+    return true;
+  }
+
   private settle(): void {
     this.phase = 'rest';
     this.vel = { x: 0, y: 0, z: 0 };
@@ -242,14 +269,22 @@ export class BallSim {
 
   private hitTrunks(): void {
     const p = this.pos, v = this.vel;
-    for (const palm of this.ground.trunks) {
+    for (const palm of this.ground.trunksNear(p.x, p.z)) {
       const dx0 = p.x - palm.x, dz0 = p.z - palm.z;
+      if (palm.crown) {
+        const u = (p.x - palm.x - palm.leanX) / palm.crown, h = (p.y - palm.y - palm.height) / (palm.crown * 0.8), n = (p.z - palm.z - palm.leanZ) / palm.crown;
+        if (u * u + h * h + n * n < 1) { // branches and leaves soak up speed
+          const k = Math.exp(-STEP * 5.5); v.x *= k; v.y *= k; v.z *= k; this.spin.x *= k; this.spin.y *= k; this.spin.z *= k;
+          if (this.t - this.inLeaves > 0.25 && this.speed > 4) this.emit('leaves', 'jungle', this.speed);
+          this.inLeaves = this.t;
+        }
+      }
       if (dx0 * dx0 + dz0 * dz0 > 9) continue;
       const t = (p.y - palm.y) / palm.height;
       if (t < 0 || t > 1) continue;
       const c = trunkCurve(t);
       const dx = dx0 - palm.leanX * c, dz = dz0 - palm.leanZ * c;
-      const dist = Math.hypot(dx, dz), reach = TRUNK_RADIUS + BALL_RADIUS;
+      const dist = Math.hypot(dx, dz), reach = (palm.r ?? TRUNK_RADIUS) + BALL_RADIUS;
       if (dist >= reach || dist < 1e-5) continue;
       const nx = dx / dist, nz = dz / dist;
       const vn = v.x * nx + v.z * nz;
@@ -274,6 +309,9 @@ export interface ShotResult {
   duration: number;
   rest: Vec3;
   surface: Surface;
+  holed: boolean;
+  /** Where the ball was last over dry land. */
+  dry: { x: number; z: number };
 }
 
 export function finishResult(sim: BallSim, aimDeg: number): ShotResult {
@@ -282,7 +320,7 @@ export function finishResult(sim: BallSim, aimDeg: number): ShotResult {
     carry: sim.carry ?? sim.distance, total: sim.distance, apex: sim.apex,
     offline: dx * Math.cos(a) + dz * Math.sin(a),
     duration: sim.t, rest: { ...sim.pos },
-    surface: sim.phase === 'water' ? 'water' : sim.restSurface,
+    surface: sim.phase === 'water' ? 'water' : sim.restSurface, holed: sim.phase === 'holed', dry: { ...sim.dry },
   };
 }
 

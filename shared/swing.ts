@@ -5,14 +5,17 @@
  * Forward is right-to-left for a right-handed golfer and left-to-right for a left-hander, as each sees their own club.
  *   - backswing length -> how much of a full swing (power)
  *   - swipe speed      -> tempo. There is an ideal window; rushing costs accuracy, not adds distance
- *   - swipe line       -> start direction (level is straight)
- *   - swipe bend       -> curve (draw / fade)
+ *   - swipe line       -> shot shape, as in real golf. Swinging out away from yourself draws the ball: it starts a
+ *                         little to the far side and curves back. Swinging across yourself fades it. Overdo either and
+ *                         it becomes a hook or a slice that misses. Level is straight.
+ *   - swipe bend       -> opens or closes the face: adds to the curve, or cancels it into a push or pull
  *   - rhythm           -> an unhurried 3:1 backswing earns the purest strike
  */
 import { clamp, lerp, smoothstep, type Vec3 } from './math';
 import { CLUBS, getClub, type ClubId } from './clubs';
-import { BALL_RADIUS, RANGE_GROUND, simulateShot, type Ground, type Launch } from './physics';
-import { bayPosition, groundHeight } from './range';
+import { BALL_RADIUS, simulateShot, type Ground, type Launch } from './physics';
+import { bayPosition } from './range';
+import { RANGE, type Venue } from './venue';
 
 export type Hand = 'right' | 'left';
 export const handSign = (h: Hand) => (h === 'right' ? 1 : -1);
@@ -30,11 +33,17 @@ export interface SwingInput {
   /** Pull-back time divided by forward time. */ rhythm: number;
 }
 
+export type Shape = 'Straight' | 'Draw' | 'Fade' | 'Hook' | 'Slice' | 'Push' | 'Pull';
+/** The five shapes a player can plan, and the swing line that makes each: degrees outward, away from the golfer. */
+export type PlannedShape = 'Hook' | 'Draw' | 'Straight' | 'Fade' | 'Slice';
+export const SHAPES: PlannedShape[] = ['Hook', 'Draw', 'Straight', 'Fade', 'Slice'];
+export const SHAPE_PATH: Record<PlannedShape, number> = { Hook: 14, Draw: 6.5, Straight: 0, Fade: -6.5, Slice: -14 };
+
 export interface SwingGrade {
   power: number; quality: number;
   label: 'Perfect' | 'Excellent' | 'Good' | 'Fair' | 'Poor';
   tempo: 'Smooth' | 'Slow' | 'Quick';
-  line: 'Straight' | 'Push' | 'Pull';
+  shape: Shape;
   launch: Launch;
 }
 
@@ -159,8 +168,9 @@ export function evaluateSwing(input: SwingInput, clubId: ClubId, hand: Hand, aim
   const rhythmBonus = input.rhythm > 0 ? 1 - clamp(Math.abs(Math.log(input.rhythm / 3)) / 1.6, 0, 1) : 0.45;
 
   let quality = 1;
-  quality -= smoothstep(0, 20, Math.abs(pathErr)) * 0.5 * miss;
-  quality -= smoothstep(0, 40, Math.abs(bendErr)) * 0.28 * miss;
+  // A controlled draw or fade is a good shot, so only a wilder line costs anything.
+  quality -= smoothstep(6, 24, Math.abs(pathErr)) * 0.5 * miss;
+  quality -= smoothstep(4, 40, Math.abs(bendErr)) * 0.28 * miss;
   quality -= rushed * 0.45 * miss;
   quality -= overswing * 0.22 * miss;
   quality -= (1 - slow) * 0.55;
@@ -172,9 +182,10 @@ export function evaluateSwing(input: SwingInput, clubId: ClubId, hand: Hand, aim
   const swingFraction = Math.pow(power, putt ? 0.75 : 0.62);
   const speed = club.ballSpeed * swingFraction * contact;
 
-  // Path decides where it starts; bend and a rushed face decide how it curves.
-  const start = pathErr * 0.55 * miss + Math.sign(pathErr || 1) * rushed * 2.2 * miss;
-  const curve = putt ? 0 : (pathErr * 55 + bendErr * 42) * miss + Math.sign(pathErr || 1) * rushed * 750 * miss;
+  // The line decides where it starts; the face across that line decides how it curves, more than in proportion.
+  const twist = bendErr * 0.5 - pathErr, turn = Math.abs(twist);
+  const start = pathErr * (putt ? 0.55 : 0.5) * miss + Math.sign(twist || 1) * rushed * 1.6 * miss;
+  const curve = putt ? 0 : Math.sign(twist) * (turn * 105 + turn * turn * 9) * miss * (club.kind === 'driver' ? 0.78 : 1) + Math.sign(twist || 1) * rushed * 750 * miss;
   const thin = (1 - quality) * (putt ? 0 : 1);
 
   const launch: Launch = {
@@ -182,40 +193,62 @@ export function evaluateSwing(input: SwingInput, clubId: ClubId, hand: Hand, aim
     launchDeg: club.launchDeg * (1 - thin * 0.24) * lerp(0.86, 1, clamp(power, 0, 1)),
     azimuthDeg: aimDeg + clamp(start, -40, 40) * s,
     backspin: club.backspin * lerp(0.5, 1, swingFraction) * (1 - thin * 0.3),
-    sidespin: clamp(curve, -3400, 3400) * s,
+    sidespin: clamp(curve, -4200, 4200) * s,
   };
 
   const label = quality > 0.93 ? 'Perfect' : quality > 0.83 ? 'Excellent' : quality > 0.68 ? 'Good' : quality > 0.48 ? 'Fair' : 'Poor';
-  const side = pathErr * s;
-  // "Push" is away from the golfer (right for right-handers), "Pull" is across the body.
+  const shape: Shape = putt || turn < 1.4 ? (Math.abs(start) < 0.7 ? 'Straight' : start > 0 ? 'Push' : 'Pull')
+    : twist < 0 ? (turn > 7 ? 'Hook' : 'Draw') : turn > 7 ? 'Slice' : 'Fade';
   return {
     power: clamp(power, 0, 1.1), quality, label, launch,
     tempo: putt ? 'Smooth' : slow < 0.93 ? 'Slow' : rushed > 0.12 ? 'Quick' : 'Smooth',
-    line: Math.abs(side) < 0.6 ? 'Straight' : pathErr > 0 ? 'Push' : 'Pull',
+    shape,
   };
 }
 
-/** Centre of a ball put down at (x, z), on a peg if the club uses one. */
-export function ballAt(x: number, z: number, clubId: ClubId): Vec3 {
-  return { x, y: groundHeight(x, z) + BALL_RADIUS + getClub(clubId).tee, z };
+/** Centre of a ball put down at (x, z), on a peg if the club uses one and pegs are allowed there. */
+export function ballAt(v: Venue, x: number, z: number, clubId: ClubId): Vec3 {
+  return { x, y: v.height(x, z) + BALL_RADIUS + pegAt(v, x, z, clubId), z };
 }
-export function ballOrigin(bay: number, clubId: ClubId): Vec3 { const p = bayPosition(bay); return ballAt(p.x, p.z, clubId); }
+export const pegAt = (v: Venue, x: number, z: number, clubId: ClubId): number => { const { tee } = getClub(clubId); return tee && v.peg(x, z) ? tee : 0; };
+export function ballOrigin(bay: number, clubId: ClubId): Vec3 { const p = bayPosition(bay); return ballAt(RANGE, p.x, p.z, clubId); }
 
-/** A club's loft is relative to the ground it swings along, so an uphill lie launches higher and a downhill one lower. */
-export function fromLie(launch: Launch, x: number, z: number, aimDeg: number): Launch {
-  const a = (aimDeg * Math.PI) / 180, dx = Math.sin(a) * 0.4, dz = -Math.cos(a) * 0.4;
-  const slope = (Math.atan2(groundHeight(x + dx, z + dz) - groundHeight(x - dx, z - dz), 0.8) * 180) / Math.PI;
-  return Math.abs(slope) < 0.01 ? launch : { ...launch, launchDeg: launch.launchDeg + slope };
+/** How much of the club's speed and spin gets through from this ground. */
+function lieOf(v: Venue, x: number, z: number, clubId: ClubId): { speed: number; spin: number; name: string } {
+  const { kind, id } = getClub(clubId), on = v.surface(x, z), long = kind === 'driver' || kind === 'wood';
+  if (v.id === 'range' || kind === 'putter') return { speed: 1, spin: 1, name: on };
+  if (on === 'rough') return { speed: kind === 'driver' ? 0.76 : long ? 0.84 : kind === 'iron' ? 0.91 : 0.96, spin: 0.68, name: on };
+  if (on === 'jungle') return { speed: long ? 0.65 : 0.8, spin: 0.5, name: on };
+  if (on === 'sand' || on === 'beach') return { speed: long ? 0.62 : id === 'SW' ? 0.93 : kind === 'wedge' ? 0.86 : 0.76, spin: 0.75, name: on };
+  if (kind === 'driver' && on !== 'tee') return { speed: 0.93, spin: 1.05, name: on };
+  return { speed: 1, spin: 1, name: on };
+}
+
+/**
+ * What the ground does to a shot. The club's loft is relative to the slope it swings along, so an uphill lie launches higher
+ * and a downhill one lower; on a side slope the ball leans and curves toward the low side; rough and sand steal speed.
+ */
+export function fromLie(v: Venue, launch: Launch, x: number, z: number, aimDeg: number, clubId: ClubId): Launch {
+  const a = (aimDeg * Math.PI) / 180, fx = Math.sin(a) * 0.4, fz = -Math.cos(a) * 0.4, deg = 180 / Math.PI;
+  const slope = Math.atan2(v.height(x + fx, z + fz) - v.height(x - fx, z - fz), 0.8) * deg;
+  // Right of the aim line is (cos, sin); positive when that side is lower.
+  const lean = v.id === 'range' || clubId === 'PT' ? 0 : Math.atan2(v.height(x + fz, z - fx) - v.height(x - fz, z + fx), 0.8) * deg;
+  const lie = lieOf(v, x, z, clubId);
+  if (Math.abs(slope) < 0.01 && Math.abs(lean) < 0.01 && lie.speed === 1 && lie.spin === 1) return launch;
+  return {
+    speed: launch.speed * lie.speed, launchDeg: clubId === 'PT' ? launch.launchDeg : launch.launchDeg + slope, azimuthDeg: launch.azimuthDeg + lean * 0.28,
+    backspin: launch.backspin * lie.spin, sidespin: launch.sidespin * lie.spin + lean * 55,
+  };
 }
 
 const PURE: SwingInput = { length: 1, speed: 4.6, path: 0, bend: 0, back: 0.5, rhythm: 3 };
-/** Yardage-book ground: a plain fairway a few metres below the tee, no greens or sand. */
+/** Yardage-book ground: dead level fairway, no greens or sand. */
 const PLAIN: Ground = {
-  height: (_x, z) => (z > -5 ? 0 : Math.max(-6, (z + 5) * 0.09)),
-  normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'fairway', waterLevel: RANGE_GROUND.waterLevel, trunks: [],
+  height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'fairway', waterLevel: () => -99, trunks: [], trunksNear: () => [],
 };
-/** Total distance of a pure full swing with each club, from the physics itself. */
-export const CLUB_DISTANCE: Record<ClubId, number> = Object.fromEntries(
-  CLUBS.map((c) => [c.id, simulateShot(evaluateSwing(PURE, c.id, 'right', 0).launch, ballOrigin(4, c.id), 0, PLAIN).total]),
-) as Record<ClubId, number>;
+const pure = (id: ClubId) => simulateShot(evaluateSwing(PURE, id, 'right', 0).launch, ballOrigin(4, id), 0, PLAIN);
+/** What a pure full swing with each club carries through the air, on the level. Roll is never counted, except for a putt, which is all roll. */
+export const CLUB_DISTANCE: Record<ClubId, number> = Object.fromEntries(CLUBS.map((c) => { const r = pure(c.id); return [c.id, c.kind === 'putter' ? r.total : r.carry]; })) as Record<ClubId, number>;
+/** The distance a shot is known by: carry, or the whole roll of a putt. */
+export const measured = (clubId: ClubId, r: { carry: number; total: number }): number => (clubId === 'PT' ? r.total : r.carry);
 export const pureSwing = (): SwingInput => ({ ...PURE });

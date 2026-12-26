@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DEG } from '../../shared/math';
 import { BALL_RADIUS, BallSim, STEP, type BallEvent, type Launch } from '../../shared/physics';
-import { groundHeight } from '../../shared/range';
+import { floorOf as groundHeight, here } from './here';
 import type { Vec3 } from '../../shared/math';
 
 const MAX_POINTS = 420;
@@ -98,8 +98,8 @@ export class Flight {
   finished = false;
   onRest?: () => void;
 
-  constructor(private scene: THREE.Scene, launch: Launch, origin: Vec3, color: string, width: number, private onEvent: (e: BallEvent) => void) {
-    this.sim = new BallSim(launch, origin);
+  constructor(private scene: THREE.Object3D, launch: Launch, origin: Vec3, color: string, width: number, private onEvent: (e: BallEvent) => void) {
+    this.sim = new BallSim(launch, origin, here.venue);
     this.sim.onEvent = onEvent;
     this.prev = { ...origin };
     this.position.set(origin.x, origin.y, origin.z);
@@ -110,7 +110,7 @@ export class Flight {
 
   /** Swap in the server's launch, replaying up to the current moment. */
   correct(launch: Launch): void {
-    const t = this.sim.t, next = new BallSim(launch, this.sim.origin);
+    const t = this.sim.t, next = new BallSim(launch, this.sim.origin, here.venue);
     while (next.t < t && !next.done) next.step();
     next.onEvent = this.onEvent;
     this.sim = next;
@@ -146,7 +146,7 @@ export class Flight {
     this.ball.position.copy(p);
     const floor = groundHeight(p.x, p.z) + BALL_RADIUS * size * 0.9;
     if (s.phase !== 'water') this.ball.position.y = Math.max(p.y, floor);
-    this.ball.visible = s.phase !== 'water';
+    this.ball.visible = s.phase !== 'water' && s.phase !== 'holed';
     this.tracer.uniforms.uRes.value.copy(res);
     if (s.done) {
       if (!this.finished) { this.finished = true; this.onRest?.(); }
@@ -163,11 +163,12 @@ export class Flight {
 export class LandedBalls {
   private mesh: THREE.InstancedMesh;
   private n = 0;
-  constructor(scene: THREE.Scene, private cap = 80) {
+  constructor(scene: THREE.Object3D, private cap = 80) {
     this.mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(BALL_RADIUS * 1.5, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }), cap);
     this.mesh.count = 0; this.mesh.frustumCulled = false;
     scene.add(this.mesh);
   }
+  clear(): void { this.n = 0; this.mesh.count = 0; }
   add(p: Vec3): void {
     this.mesh.setMatrixAt(this.n % this.cap, new THREE.Matrix4().makeTranslation(p.x, p.y + BALL_RADIUS * 0.5, p.z));
     this.n++;
