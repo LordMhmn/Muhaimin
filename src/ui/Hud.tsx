@@ -5,13 +5,13 @@ import type { Game } from '../game/Game';
 import { setState, toast, useStore, type ShotCard } from '../store';
 import { SettingsSheet } from './SettingsSheet';
 import { SwingGuide } from './SwingGuide';
-import { Book, Close, Exit, Eye, Gear, Left, Link, People, Right, Scope } from './icons';
+import { Book, Close, Exit, Eye, Gear, Left, Link, People, Rehearse, Right, Scope } from './icons';
 
 export function Hud({ game }: { game: Game }) {
   const [bag, setBag] = useState(false), [settings, setSettings] = useState(false);
-  const phase = useStore((s) => s.phase), tool = useStore((s) => s.tool);
+  const phase = useStore((s) => s.phase), tool = useStore((s) => s.tool), practice = useStore((s) => s.practice);
   return (
-    <div className={`hud phase-${phase} tool-${tool}`}>
+    <div className={`hud phase-${phase} tool-${tool} ${practice ? 'practising' : ''}`}>
       {tool === 'scope' && <Rangefinder game={game} />}
       <SwingGuide game={game} />
       <Roster game={game} />
@@ -23,7 +23,7 @@ export function Hud({ game }: { game: Game }) {
       <Aim game={game} />
       <FlightReadout game={game} />
       <ClubCard game={game} open={() => setBag(true)} />
-      <ShotPanel />
+      {practice ? <PracticePanel /> : <ShotPanel />}
       <Toast />
       {bag && <Bag game={game} close={() => setBag(false)} />}
       {settings && <SettingsSheet game={game} close={() => setSettings(false)} />}
@@ -33,7 +33,7 @@ export function Hud({ game }: { game: Game }) {
 
 function Roster({ game }: { game: Game }) {
   const roster = useStore((s) => s.roster), net = useStore((s) => s.net), room = useStore((s) => s.room), pub = useStore((s) => s.isPublic), watching = useStore((s) => s.watching);
-  const [open, setOpen] = useState(() => innerWidth > 720);
+  const [open, setOpen] = useState(() => Math.min(innerWidth, innerHeight) > 440);
   const share = async () => {
     const url = `${location.origin}${location.pathname}?room=${room}`;
     try {
@@ -67,14 +67,16 @@ function Roster({ game }: { game: Game }) {
 }
 
 function Tools({ game }: { game: Game }) {
-  const tool = useStore((s) => s.tool), phase = useStore((s) => s.phase);
+  const tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), practice = useStore((s) => s.practice);
   // Keep focus on the page so the keyboard still drives the game.
   const btn = (id: 'book' | 'scope', label: string, key: string, icon: React.ReactNode) => (
     <button className="tool" aria-pressed={tool === id} aria-label={label} title={`${label} (${key})`} onClick={(e) => { game.setTool(id); e.currentTarget.blur(); }}>{tool === id ? <Close /> : icon}<span>{tool === id ? 'Put away' : label}</span></button>
   );
   return (
     <>
-      {phase !== 'swinging' && <div className="tools">{btn('book', 'Yardage book', 'Y', <Book />)}{btn('scope', 'Rangefinder', 'R', <Scope />)}</div>}
+      {phase !== 'swinging' && <div className="tools">{btn('book', 'Yardage book', 'Y', <Book />)}{btn('scope', 'Rangefinder', 'R', <Scope />)}
+        <button className="tool" aria-pressed={practice} aria-label={practice ? 'Back to the ball' : 'Practice swing'} title="Practice swing (P)" onClick={(e) => { game.setPractice(!practice); e.currentTarget.blur(); }}>{practice ? <Close /> : <Rehearse />}<span>{practice ? 'Back to the ball' : 'Practice swing'}</span></button>
+      </div>}
       {tool === 'book' && (
         <div className="pager panel">
           <button className="icon" aria-label="Previous page" onClick={() => game.turnPage(-1)}><Left /></button>
@@ -208,6 +210,30 @@ function FlightReadout({ game }: { game: Game }) {
       <div className="metres">{done ? shot.total!.toFixed(1) : <span ref={live}>0</span>}<small>m</small></div>
       {done ? <p>{shot.note ?? `${getClub(shot.club).name}, ${side(shot.offline!)}`}</p> : <p className="skip">Tap or press space for the next ball</p>}
     </div>
+  );
+}
+
+/** The result of a practice swing: its size, what it would do, and the line the club took. */
+function PracticePanel() {
+  const r = useStore((s) => s.rehearsal), hand = useStore((s) => s.profile.hand);
+  if (!r) return null;
+  const pt = (t: [number, number][]) => t.map(([x, y]) => `${(x * 100).toFixed(1)},${(y * 100).toFixed(1)}`).join(' ');
+  let top = 0; r.trace.forEach(([x], i) => { if (Math.abs(x) >= Math.abs(r.trace[top][0])) top = i; });
+  const bent = Math.abs(r.bend) > 6 ? ', bending' : '';
+  return (
+    <section className="practice panel" aria-label="Practice swing" aria-live="polite">
+      <div className="practice-head"><b>{Math.round(r.power * 100)}%</b><span>about <strong>{Math.round(r.metres)} m</strong><small>{getClub(r.club).name}</small></span><em className={`g-${r.grade.toLowerCase()}`}>{r.grade}</em></div>
+      <svg viewBox={hand === 'right' ? '-16 -20 132 40' : '-116 -20 132 40'} aria-hidden="true">
+        <line className="p-ideal" x1={hand === 'right' ? 112 : -112} x2={hand === 'right' ? -12 : 12} y1="0" y2="0" />
+        <polyline className="p-back" points={pt(r.trace.slice(0, top + 1))} /><polyline className="p-fwd" points={pt(r.trace.slice(top))} />
+        <circle r="3.400" className="p-ball" />
+      </svg>
+      <dl>
+        <div><dt>Path</dt><dd>{Math.abs(r.path) < 2 ? `Level${bent}` : `${Math.abs(r.path).toFixed(0)}° ${r.path > 0 ? 'outward' : 'inward'}${bent}`}</dd></div>
+        <div><dt>Tempo</dt><dd>{r.tempo}</dd></div>
+        <div><dt>Would finish</dt><dd>{side(r.offline)}</dd></div>
+      </dl>
+    </section>
   );
 }
 

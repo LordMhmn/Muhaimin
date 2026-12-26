@@ -41,11 +41,12 @@ async function until(p, f, what, ms = 45000) {
  * Real browser input: press, pull back, sweep through, release. Each event carries an explicit
  * timestamp, so the swing has human timing even when the test machine is slow to deliver it.
  */
-async function gesture(p, points, touch = false) {
+async function gesture(p, points, touch = false, onHold = null) {
   p.cdp ??= await p.context().newCDPSession(p);
   const t0 = Date.now() / 1000;
   for (let i = 0; i < points.length; i++) {
     const [x, y, ms] = points[i], first = i === 0, last = i === points.length - 1, timestamp = t0 + ms / 1000;
+    if (last && onHold) await onHold();
     if (touch) await p.cdp.send('Input.dispatchTouchEvent', { type: first ? 'touchStart' : last ? 'touchEnd' : 'touchMove', touchPoints: last ? [] : [{ x, y }], timestamp });
     else await p.cdp.send('Input.dispatchMouseEvent', { type: first ? 'mousePressed' : last ? 'mouseReleased' : 'mouseMoved', x, y, button: 'left', buttons: last ? 0 : 1, clickCount: first || last ? 1 : 0, timestamp });
   }
@@ -54,13 +55,37 @@ function swingPath({ x, y, dir, back, fwd, rise = 0 }) {
   const pts = [[x, y, 0]];
   if (back) for (let i = 1; i <= 8; i++) pts.push([x - (dir * back * i) / 8, y, i * 65]);
   const t = back ? 520 : 0;
-  for (let i = 1; i <= 10; i++) pts.push([x - dir * back + (dir * fwd * i) / 10, y - (rise * i) / 10, t + i * 18]);
-  pts.push([...pts[pts.length - 1].slice(0, 2), t + 182]);
+  // About 210 ms from the top to the ball, whatever the size, then on through.
+  const ms = back ? (210 * fwd) / back : 180;
+  for (let i = 1; i <= 20; i++) pts.push([x - dir * back + (dir * fwd * i) / 20, y - (rise * i) / 20, t + (i * ms) / 20]);
+  pts.push([...pts[pts.length - 1].slice(0, 2), t + ms + 2]);
   return pts;
 }
-const swing = (p, { dir = -1, back = 90, fwd = 255, y = 330, rise = 0 } = {}) => gesture(p, swingPath({ x: 380 - dir * 40, y, dir, back, fwd, rise }));
+const swing = (p, { dir = -1, back = 178, fwd = 330, y = 330, rise = 0 } = {}) => gesture(p, swingPath({ x: 380 + dir * 60, y, dir, back, fwd, rise }));
 const TARGET_METRES = [25, 50, 100, 150, 200, 250, 300];
 const lastDistance = async (p) => parseFloat(await p.textContent('.shot-head b'));
+
+async function phone(b, port, device, upright) {
+  const { defaultBrowserType: _, ...ctx } = device;
+  const p = await open(b, port, { ctx: { ...ctx, deviceScaleFactor: 1 } }); await p.tap('text=Practise alone'); await skipIntro(p); await sleep(300);
+  check((await p.locator('.app.turned').count()) === (upright ? 1 : 0), upright ? 'upright phone: the range turns sideways' : 'sideways phone: no extra turn');
+  const { w, h, iw } = await p.evaluate(() => { const c = document.querySelector('.stage'); return { w: c.clientWidth, h: c.clientHeight, iw: innerWidth }; });
+  check(w > h * 1.5, `played horizontally (${w} x ${h})`);
+  const place = (pts) => pts.map(([x, y, t]) => (upright ? [iw - y, x, t] : [x, y, t]));
+  await p.tap('.club-main'); await p.tap('.bag button:has-text("8 Iron")'); check((await p.textContent('.club-name')) === '8 Iron', 'club changed by touch');
+  await gesture(p, place(swingPath({ x: w * 0.42, y: h * 0.66, dir: -1, back: Math.min(w * 0.27, 220) * 0.98, fwd: 400 })), true);
+  await until(p, (s) => s.phase === 'flight', 'flight'); check(true, 'finger swipe hits the ball');
+  await until(p, (s) => s.phase === 'result', 'result'); check((await lastDistance(p)) > 120, `touch shot measured: ${await lastDistance(p)} m`);
+  await p.screenshot({ path: `${OUT}/touch-${upright ? 'upright' : 'sideways'}.png` });
+  await until(p, (s) => s.phase === 'address', 'address');
+  await gesture(p, place([0, 1, 2, 3, 4, 5, 6].map((i) => [w * 0.6 - i * 14, h * 0.3 - i * 3, i * 25])), true);
+  check(/right/.test(await p.textContent('.aim-value')), 'dragging the view aims the right way');
+  await p.tap('[aria-label="Yardage book"]'); await sleep(700); check((await stats(p)).tool === 'book', 'book opens by touch');
+  await gesture(p, place([[w * 0.7, h * 0.5, 0], [w * 0.7, h * 0.5, 60]]), true); check((await stats(p)).page === 1, 'tapping turns the page');
+  const page = await p.evaluate(() => [scrollX, scrollY, visualViewport.scale, document.documentElement.scrollWidth <= innerWidth]);
+  check(page[0] === 0 && page[1] === 0 && page[2] === 1 && page[3], 'page never scrolls, zooms or overflows');
+  check(p.errors.length === 0, `no page errors ${p.errors}`);
+}
 
 const scenarios = {
   async mouse(b, port) {
@@ -107,6 +132,28 @@ const scenarios = {
     await p.evaluate(() => window.__game.setClub('DR')); await swing(p); await until(p, (s) => s.phase === 'flight', 'flight'); check((await stats(p)).scars === 1, 'a teed driver does not');
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
+  async live(b, port) {
+    const p = await open(b, port); await p.click('text=Practise alone'); await skipIntro(p); await p.evaluate(() => window.__game.setClub('9I'));
+    const path = (back) => swingPath({ x: 320, y: 330, dir: -1, back, fwd: back + 140 });
+    // Pull back and hold: the camera is over the ball and the club has followed the hand.
+    await gesture(p, [...path(178).slice(0, 9), [498, 330, 900]], false, async () => {
+      const s = await until(p, (x) => x.down > 0.98 && x.overBall < 0.02, 'camera over the ball'); check(true, `camera is directly over the ball (${(s.overBall * 1000).toFixed(0)} mm off)`);
+      check(s.swing < -0.95, `club is at the top while the hand is (${s.swing.toFixed(2)})`); check(/9\d%|100%/.test(await p.textContent('.g-power')), 'percentage shown live'); check(s.phase === 'address', 'nothing is hit yet');
+      await p.screenshot({ path: `${OUT}/over-the-ball.png` });
+    });
+    await sleep(300); check((await stats(p)).phase === 'address', 'letting go early hits nothing');
+    await gesture(p, path(178), false, async () => { await until(p, (s) => s.phase === 'flight', 'live impact', 4000); check(true, 'ball is hit while the button is still held down'); });
+    await until(p, (s) => s.phase === 'result', 'full'); const full = await lastDistance(p); await until(p, (s) => s.phase === 'address', 'address');
+    await gesture(p, path(90)); await until(p, (s) => s.phase === 'result', 'half'); const half = await lastDistance(p);
+    check(half < full * 0.8 && half > full * 0.35, `half a pull-back goes shorter: ${half} m against ${full} m`); await until(p, (s) => s.phase === 'address', 'address');
+    await p.keyboard.press('p'); check((await stats(p)).practice, 'P steps back to practise'); await sleep(900);
+    const shots = await p.evaluate(() => window.__game.stats().scars);
+    await gesture(p, path(135)); await p.waitForSelector('.practice'); await sleep(350); await p.screenshot({ path: `${OUT}/practice.png` });
+    const pct = parseInt(await p.textContent('.practice-head b')); check(pct > 68 && pct < 82, `practice swing measured: ${pct}%`); check(/\d+ m/.test(await p.textContent('.practice-head')), 'practice shows the distance it would go');
+    const s = await stats(p); check(s.phase === 'address' && s.flights === 0 && s.scars === shots, 'practice hits nothing');
+    await sleep(1500); await p.click('[aria-label="Back to the ball"]'); await sleep(500); await gesture(p, path(178)); await until(p, (x) => x.phase === 'flight', 'flight'); check(true, 'stepping back in hits for real');
+    check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
   async left(b, port) {
     const p = await open(b, port, { left: true }); await p.click('text=Practise alone'); await skipIntro(p);
     await swing(p, { dir: -1, back: 0 }); await sleep(500); check((await stats(p)).phase === 'address', 'left-hander: a right-hander\'s swipe does nothing');
@@ -114,23 +161,10 @@ const scenarios = {
     await until(p, (s) => s.phase === 'result', 'result'); check((await lastDistance(p)) > 140, 'left-handed shot measured');
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
-  async touch(b, port) {
-    const { defaultBrowserType: _, ...phone } = devices['Pixel 7'];
-    const p = await open(b, port, { ctx: { ...phone, deviceScaleFactor: 1 } }); await p.tap('text=Practise alone'); await skipIntro(p);
-    await p.tap('.club-main'); await p.tap('.bag button:has-text("8 Iron")'); check((await p.textContent('.club-name')) === '8 Iron', 'club changed by touch');
-    const { width: w, height: h } = p.viewportSize();
-    await gesture(p, swingPath({ x: w * 0.6, y: h * 0.62, dir: -1, back: w * 0.28, fwd: w * 0.57 }), true);
-    await until(p, (s) => s.phase === 'flight', 'flight'); check(true, 'finger swipe hits the ball');
-    await until(p, (s) => s.phase === 'result', 'result'); check((await lastDistance(p)) > 120, `touch shot measured: ${await lastDistance(p)} m`);
-    await p.screenshot({ path: `${OUT}/touch-result.png` });
-    await until(p, (s) => s.phase === 'address', 'address');
-    // Drag in the upper view: aims, and must not scroll or zoom the page.
-    await gesture(p, [0, 1, 2, 3, 4, 5, 6].map((i) => [200 - i * 14, h * 0.3 - i * 20, i * 25]), true);
-    check((await p.textContent('.aim-value')) !== 'Straight', 'dragging the view aims');
-    const page = await p.evaluate(() => [scrollX, scrollY, visualViewport.scale, document.documentElement.scrollWidth <= innerWidth]);
-    check(page[0] === 0 && page[1] === 0 && page[2] === 1 && page[3], 'page never scrolls, zooms or overflows');
-    check(p.errors.length === 0, `no page errors ${p.errors}`);
-  },
+  /** Phone held upright: the game is drawn a quarter turn round, so touches are given in its own sideways frame. */
+  async touch(b, port) { await phone(b, port, devices['Pixel 7'], true); },
+  /** The same phone already held sideways. */
+  async landscape(b, port) { await phone(b, port, devices['Pixel 7 landscape'], false); },
   async multiplayer(b, port) {
     const [a, c] = await Promise.all([open(b, port, { name: 'Aisha' }), open(b, port, { name: 'Ben' })]);
     await a.click('text=Create private room'); await a.waitForSelector('.room'); const code = (await a.textContent('.room')).trim();

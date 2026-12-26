@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
 import { DEG, clamp } from '../../shared/math';
-import { finishResult, type Launch, type ShotResult } from '../../shared/physics';
+import { finishResult, simulateShot, type Launch, type ShotResult } from '../../shared/physics';
 import { MAX_AIM, MIN_SHOT_GAP_MS, type JoinMode, type PlayerState, type Profile, type ServerMessage, type ShotEvent } from '../../shared/protocol';
 import { SEA_LEVEL, TARGETS, bayPosition, groundHeight } from '../../shared/range';
 import { range as laser, type Reading } from '../../shared/yardage';
-import { ballOrigin, evaluateSwing, handSign, type SwingGrade, type SwingInput } from '../../shared/swing';
+import { ballOrigin, evaluateSwing, handSign, pureSwing, type Sample, type SwingGrade, type SwingInput } from '../../shared/swing';
 import { NetClient } from '../net/client';
-import { getState, persist, setState, toast, type Settings, type ShotCard } from '../store';
+import { getState, isTurned, persist, setState, toast, type Settings, type ShotCard } from '../store';
 import { Avatar } from './Avatar';
 import { Flight, LandedBalls, makeBall } from './BallView';
 import { CameraRig } from './CameraRig';
@@ -22,9 +22,12 @@ import { AdaptiveResolution, QUALITY, detectQuality, learnLighter, type Quality 
 import { World } from './world/World';
 
 interface Remote { state: PlayerState; avatar: Avatar; ball: THREE.Mesh; tee: THREE.Mesh; shadow: THREE.Mesh; last: string | null; idleBallAt: number }
-interface MyShot { n: number; card: ShotCard; flight: Flight | null; launch: Launch; aim: number; official: ShotResult | null; settledAt: number | null; origin: { x: number; y: number; z: number } }
+interface MyShot { n: number; card: ShotCard; flight: Flight | null; launch: Launch; aim: number; official: ShotResult | null; settledAt: number | null; hitAt: number; origin: { x: number; y: number; z: number } }
 
 const RESULT_HOLD = 2.1;
+/** Eyes stay on the turf for a heartbeat after contact. */
+const EYES_DOWN = 0.16;
+const STEP_BACK = 0.5;
 const ARC: Record<string, number> = { putter: 0.24, wedge: 0.92, iron: 1, wood: 1, driver: 1 };
 
 function describe(r: ShotResult): string | null {
@@ -79,7 +82,11 @@ export class Game {
   private menuAngle = 0;
   private lastLive = -1;
   private disposed = false;
+  private sized = new ResizeObserver(() => { if (!this.disposed) this.resize(); });
   private wantsNext = false;
+  private forward = false;
+  private riseAt = Infinity;
+  private estimates = new Map<string, number>();
 
   constructor(private canvas: HTMLCanvasElement) {
     const s = getState().settings;
@@ -95,11 +102,13 @@ export class Game {
     });
     this.input = new SwipeInput(canvas, {
       hand: () => getState().profile.hand,
+      turned: () => isTurned(),
       canSwing: () => this.canSwing(),
       skip: () => this.nextBall(),
       move: (g) => this.onDrag(g),
       cancel: () => { this.view.anim.lower(); this.rig.press(false); this.sendPose(0); this.onGesture?.(null); },
-      release: (sw) => { this.rig.press(false); this.onGesture?.(null); this.takeShot(sw); },
+      strike: (sw, trace) => { if (getState().practice) this.rehearse(sw, trace); else this.takeShot(sw); },
+      finish: () => { this.rig.press(false, getState().practice); this.onGesture?.(null); },
       holdingTool: () => getState().tool !== 'none',
       tap: (x) => this.toolTap(x),
       look: (dx, dy) => { if (getState().screen === 'playing' && this.rig.mode !== 'intro') this.setAim(this.rig.look(dx, dy, MAX_AIM)); if (getState().watching) setState({ watching: null }); },
@@ -111,7 +120,7 @@ export class Game {
       if (net === 'solo') this.clearRemotes();
     };
     this.net.onMessage = (m) => this.onServer(m);
-    addEventListener('resize', this.resize); addEventListener('orientationchange', this.resize);
+    this.sized.observe(canvas);
     addEventListener('keydown', this.onKey);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setState({ fatal: 'The graphics device was reset. Reload the page to keep playing.' }); });
   }
@@ -139,14 +148,14 @@ export class Game {
   dispose(): void {
     this.disposed = true;
     this.renderer.setAnimationLoop(null); this.input.dispose(); this.net.leave();
-    removeEventListener('resize', this.resize); removeEventListener('orientationchange', this.resize); removeEventListener('keydown', this.onKey);
+    this.sized.disconnect(); removeEventListener('keydown', this.onKey);
     this.renderer.dispose();
   }
 
   async play(mode: JoinMode | 'solo', profile: Profile, code?: string): Promise<void> {
     persist('palmera.profile', profile);
     setState({ profile, joining: true, menuError: null });
-    this.audio.unlock();
+    this.audio.unlock(); void goSideways();
     this.dress(profile);
     this.rig.side = handSign(profile.hand);
     try {
@@ -157,13 +166,15 @@ export class Game {
     this.resize();
     setState({ joining: false, screen: 'playing', phase: 'address', current: null, history: [] });
     this.refreshRoster();
+    if (isTurned()) toast('Turn your phone sideways to play');
     this.rig.intro();
   }
   leave(): void {
     if (getState().room) history.replaceState(null, '', location.pathname);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     this.net.leave(); this.clearRemotes(); this.mine = null;
-    setState({ screen: 'menu', room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none' });
-    this.book.show(false); this.rig.address(); this.setAim(0); this.ball.visible = true;
+    setState({ screen: 'menu', room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none', practice: false, rehearsal: null });
+    this.rig.stepBack = 0; this.book.show(false); this.rig.address(); this.setAim(0); this.ball.visible = true;
     this.onLive?.(null);
   }
 
@@ -171,7 +182,7 @@ export class Game {
   setClub(id: ClubId): void {
     if (getState().phase === 'swinging') return;
     if (getState().phase !== 'address') this.nextBall();
-    setState({ club: id });
+    setState({ club: id, rehearsal: null });
     this.view.setClub(id); this.body?.setClub(id);
     this.placeBall();
     this.net.send({ t: 'set', club: id });
@@ -229,7 +240,7 @@ export class Game {
     if (s.screen !== 'playing' || this.rig.mode === 'intro' || s.phase === 'swinging' || (s.phase === 'address' && this.rig.pressing)) return;
     if (tool === s.tool) tool = 'none';
     if (tool === s.tool) return;
-    if (tool !== 'none') { this.stopWatching(); if (s.phase !== 'address') { this.nextBall(); if (getState().phase !== 'address') return; } }
+    if (tool !== 'none') { this.setPractice(false); this.stopWatching(); if (s.phase !== 'address') { this.nextBall(); if (getState().phase !== 'address') return; } }
     setState({ tool });
     this.book.show(tool === 'book', this.bookData);
     this.resize();
@@ -283,14 +294,51 @@ export class Game {
     const s = getState();
     return s.screen === 'playing' && s.tool === 'none' && s.phase === 'address' && this.rig.mode !== 'intro' && performance.now() - this.lastShotAt > MIN_SHOT_GAP_MS + 150;
   }
+  /** Step away from the ball to rehearse, or back in to hit. */
+  setPractice(on: boolean): void {
+    const s = getState();
+    if (s.screen !== 'playing' || this.rig.mode === 'intro' || this.rig.pressing) return;
+    if (on && s.phase !== 'address') { this.nextBall(); if (getState().phase !== 'address') return; }
+    if (on) { if (s.tool !== 'none') this.setTool('none'); this.stopWatching(); }
+    this.view.anim.lower(); this.view.anim.ready(); this.riseAt = Infinity; this.rig.address();
+    this.rig.stepBack = on ? STEP_BACK : 0;
+    setState({ practice: on, rehearsal: null });
+  }
+  /** Expected distance of a clean swing of this size, for distance control. */
+  estimate(size: number): number {
+    const { club } = getState(), k = Math.round(clamp(size, 0.05, 1.05) * 50) / 50, key = `${club}${k}`;
+    let m = this.estimates.get(key);
+    if (m === undefined) {
+      const grade = evaluateSwing({ ...pureSwing(), length: k, speed: 2.2 + 2.4 * Math.min(1, k) }, club, 'right', 0);
+      this.estimates.set(key, m = simulateShot(grade.launch, ballOrigin(this.bay, club), 0).total);
+    }
+    return m;
+  }
+  private rehearse(swing: SwingInput, trace: Sample[]): void {
+    const { club, aim, profile } = getState(), g = evaluateSwing(swing, club, profile.hand, aim), r = simulateShot(g.launch, ballOrigin(this.bay, club), aim);
+    this.audio.brush(g.power); this.view.anim.strike(g.power, ARC[getClub(club).kind]); this.sendPose(0);
+    this.riseAt = this.clock + 1.1;
+    const o = trace[0], full = Math.max(1, Math.max(...trace.map((p) => Math.abs(p.x - o.x))) / Math.max(swing.length, 0.01)), step = Math.max(1, Math.floor(trace.length / 60));
+    setState({ rehearsal: {
+      id: ++this.counter, club, power: g.power, metres: r.total, offline: r.offline, path: swing.path, bend: swing.bend, tempo: g.tempo, grade: g.label,
+      trace: trace.filter((_, i) => i % step === 0 || i === trace.length - 1).map((p) => [(p.x - o.x) / full, (p.y - o.y) / full]),
+    } });
+  }
+
   private onDrag(g: Gesture): void {
     this.audio.unlock();
-    this.stopWatching(); this.rig.press(true);
+    if (!g.struck) { this.stopWatching(); this.rig.press(true); }
     const arc = ARC[getClub(getState().club).kind];
-    // Club mirrors the hand: back with the pull, then down toward the ball as the swipe comes through.
-    const s = g.forward ? -Math.max(0.08, clamp(g.back * 1.5, 0, 1) * (1 - g.length / Math.max(g.back, 0.01))) : -clamp(g.back * 1.5, 0, 1);
-    this.view.anim.follow(clamp(s, -1, 0) * arc);
-    this.sendPose(clamp(s, -1, 0) * arc);
+    if (g.struck) this.view.anim.through(g.through / 0.9);
+    else {
+      this.riseAt = Infinity;
+      if (g.back > 0.05 && getState().rehearsal) setState({ rehearsal: null });
+      // The clubhead is wherever the hand is, all the way back and all the way down.
+      const s = -clamp(g.back, 0, 1) * arc;
+      this.view.anim.follow(s); this.sendPose(s);
+      if (g.forward && !this.forward && g.size > 0.25) this.audio.whoosh(g.size);
+    }
+    this.forward = g.forward;
     this.onGesture?.(g);
   }
   private sendPose(s: number): void {
@@ -309,12 +357,12 @@ export class Game {
     const grade = evaluateSwing(swing, club, profile.hand, aim);
     const online = this.net.send({ t: 'shot', n, club, aim, swing });
     const card = this.card(n, club, grade);
-    const shot: MyShot = this.mine = { n, card, flight: null, launch: grade.launch, aim, official: null, settledAt: null, origin: ballOrigin(this.bay, club) };
-    setState({ phase: 'swinging', watching: null });
+    const shot: MyShot = this.mine = { n, card, flight: null, launch: grade.launch, aim, official: null, settledAt: null, hitAt: this.clock, origin: ballOrigin(this.bay, club) };
+    setState({ watching: null });
     if (!online) setState((s) => ({ shots: s.shots + 1 }));
     this.rig.holdDown();
-    this.audio.whoosh(grade.power);
-    this.view.anim.swing(grade.power, ARC[getClub(club).kind], () => this.impact(shot, grade));
+    this.view.anim.strike(grade.power, ARC[getClub(club).kind]);
+    this.impact(shot, grade);
   }
   private card(id: number, club: ClubId, g: SwingGrade): ShotCard {
     return {
@@ -494,6 +542,12 @@ export class Game {
     this.rig.setBall(p.x, y, p.z);
     this.placeBall();
   }
+  /** The golfer's own body stands at the ball, or half a step back from it. */
+  private place(aim: number): void {
+    const p = bayPosition(this.bay), a = aim * DEG, d = -this.rig.stepped * this.rig.side;
+    this.view.position.set(p.x + d * Math.cos(a), groundHeight(p.x, p.z), p.z + d * Math.sin(a));
+    this.body?.position.copy(this.view.position);
+  }
   private placeBall(): void { if (this.tee) setBall(this.ball, this.tee, this.contact, this.bay, getState().club, 1); }
 
   private resize = (): void => {
@@ -517,7 +571,8 @@ export class Game {
       case 'r': case 'R': this.setTool('scope'); break;
       case 'e': case 'E': case 'PageDown': this.turnPage(1); break;
       case 'q': case 'Q': case 'PageUp': this.turnPage(-1); break;
-      case 'Escape': this.setTool('none'); break;
+      case 'p': case 'P': this.setPractice(!getState().practice); break;
+      case 'Escape': this.setTool('none'); this.setPractice(false); break;
       default: return;
     }
     e.preventDefault();
@@ -534,11 +589,12 @@ export class Game {
     this.audio.update(dt);
 
     if (this.wantsNext) this.nextBall();
+    if (this.clock > this.riseAt && !this.rig.pressing) { this.riseAt = Infinity; this.rig.address(); }
     const shot = this.mine;
     if (shot?.flight && phase !== 'address') {
       if (shot.settledAt !== null && this.clock - shot.settledAt > RESULT_HOLD) this.nextBall();
       else {
-        this.rig.follow(shot.flight.position);
+        if (this.clock - shot.hitAt > EYES_DOWN) this.rig.follow(shot.flight.position);
         const live = Math.floor(shot.flight.sim.distance);
         if (live !== this.lastLive) { this.lastLive = live; this.onLive?.(live); }
       }
@@ -548,6 +604,7 @@ export class Game {
       if (!r.ball.visible && this.clock > r.idleBallAt) this.placeRemoteBall(r);
       r.avatar.update(dt, this.cam);
     }
+    this.place(aim);
     this.view.update(dt, aim, this.rig.down);
     this.divots.update(dt);
     this.effects.update(dt, this.res.y / (2 * Math.tan((this.cam.fov * DEG) / 2)));
@@ -581,10 +638,19 @@ export class Game {
     const i = this.renderer.info;
     return {
       bay: this.bay, phase: getState().phase, flights: this.flights.size, remotes: this.remotes.size, calls: i.render.calls, triangles: i.render.triangles,
-      tool: getState().tool, page: this.book.page, scars: this.divots.scarTotal, turf: this.divots.flying, reading: this.laserShown, fov: this.cam.fov, scale: this.adaptive.scale, quality: this.quality.level, cameraMode: this.rig.mode, eyeHeight: this.cam.position.y - groundHeight(this.cam.position.x, this.cam.position.z),
+      tool: getState().tool, practice: getState().practice, down: this.rig.down, swing: this.view.anim.s, overBall: Math.hypot(this.cam.position.x - this.ball.position.x, this.cam.position.z - this.ball.position.z), page: this.book.page, scars: this.divots.scarTotal, turf: this.divots.flying, reading: this.laserShown, fov: this.cam.fov, scale: this.adaptive.scale, quality: this.quality.level, cameraMode: this.rig.mode, eyeHeight: this.cam.position.y - groundHeight(this.cam.position.x, this.cam.position.z),
       flightPositions: [...this.flights].map((f) => ({ x: f.position.x, y: f.position.y, z: f.position.z, phase: f.sim.phase })),
     };
   }
+}
+
+/** Android can go full screen and hold landscape itself. iPhones cannot, so there the page is drawn sideways instead. */
+async function goSideways(): Promise<void> {
+  if (!matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) > 600) return;
+  try {
+    await document.documentElement.requestFullscreen?.();
+    await (screen.orientation as unknown as { lock?(o: string): Promise<void> })?.lock?.('landscape');
+  } catch { /* refused: the sideways drawing covers it */ }
 }
 
 function loadOwn(): BookData['own'] {

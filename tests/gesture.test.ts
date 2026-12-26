@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { analyseSwipe, sanitiseSwing, type Sample } from '../shared/swing';
+import { analyseSwipe, evaluateSwing, sanitiseSwing, throughBall, type Sample } from '../shared/swing';
 
 /** Pull back `back` px then swipe `fwd` px, in screen space for the given hand. */
 function swipe({ hand = 'right', back = 150, fwd = 400, backMs = 500, fwdMs = 180, rise = 0, bow = 0 } = {}): Sample[] {
@@ -38,6 +38,19 @@ describe('gesture reading', () => {
     const big = analyseSwipe(swipe(), 'right', 400)!, small = analyseSwipe(swipe({ back: 75, fwd: 200 }), 'right', 200)!;
     expect(small.length).toBeCloseTo(big.length, 5); expect(small.speed).toBeCloseTo(big.speed, 5);
   });
+  it('contact is the exact moment the pointer passes back through the ball', () => {
+    const p = swipe({ back: 200, fwd: 400, fwdMs: 400 }); let hit = null, n = 1;
+    while (!hit && n < p.length) hit = throughBall(p.slice(0, ++n), 'right');
+    expect(hit!.x).toBe(600); expect(hit!.t).toBeCloseTo(700, 0); expect(n).toBeLessThan(p.length);
+  });
+  it('percentage follows the size of the pull-back, even after easing forward and settling', () => {
+    const stroke = (back: number) => { const p = swipe({ back, fwd: back, fwdMs: 200 }); return evaluateSwing(analyseSwipe(p, 'right', 200)!, '7I', 'right', 0).power; };
+    expect(stroke(200)).toBeCloseTo(1, 1); expect(stroke(150)).toBeCloseTo(0.75, 1); expect(stroke(100)).toBeCloseTo(0.5, 1);
+    const eased: Sample[] = [{ x: 600, y: 500, t: 0 }, { x: 700, y: 500, t: 200 }, { x: 840, y: 500, t: 500 }, { x: 780, y: 500, t: 700 }, { x: 750, y: 500, t: 800 }, { x: 749, y: 500, t: 1200 }];
+    for (let i = 1; i <= 10; i++) eased.push({ x: 749 - i * 14.9, y: 500, t: 1200 + i * 18 });
+    expect(analyseSwipe(eased, 'right', 200)!.length).toBeCloseTo(0.75, 1);
+  });
+  it('creeping back to the ball is a change of mind, not a shot', () => expect(analyseSwipe(swipe({ back: 200, fwd: 200, fwdMs: 6000 }), 'right', 200)).toBeNull());
   it('rejects forged input', () => {
     for (const bad of [null, 5, {}, { length: 1 }, { length: NaN, speed: 1, path: 0, bend: 0, back: 0, rhythm: 0 }, { length: 1, speed: -4, path: 0, bend: 0, back: 0, rhythm: 0 }]) expect(sanitiseSwing(bad)).toBeNull();
     expect(sanitiseSwing({ length: 1e9, speed: 1e9, path: 9e9, bend: 0, back: 0, rhythm: 0 })).toMatchObject({ length: 4, speed: 80, path: 90 });

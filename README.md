@@ -21,17 +21,20 @@ Open **http://localhost:8787**. That one command runs both the game and the mult
 
 | | Computer | Phone |
 |---|---|---|
-| Swing | Hold the left button on the lower part of the view, pull back, sweep through, release | The same with a finger |
+| Swing | Hold the left button on the lower part of the view, pull back, sweep through the ball | The same with a finger |
 | Aim | Drag the upper part of the view, `←` `→` (hold Shift for fine), or the arrows at the top | Drag the upper part of the view, or the arrows |
 | Change club | `↑` `↓`, or click the club card for the whole bag | Tap the club card |
 | Next ball | Space or click | Tap |
+| Practice swing | `P` steps back from the ball; `P` again steps in | The curved-arrow button |
 | Yardage book | `Y`; turn pages with `Q` `E` or a click | The notebook button; tap to turn |
 | Rangefinder | `R`; drag to look, click for the next flag | The crosshair button; drag to look, tap for the next flag |
 | Watch another player | The eye beside their name | Same |
 
 Right-handers pull back to the right and swing left; left-handers are mirrored. What counts:
 
-- **Length** sets power. The "Full" mark is a full swing; going well past it costs accuracy.
+- **The ball goes the instant you pass back through it.** You need not let go. Letting go before that, or easing back slowly, resets the swing.
+- **Pull-back length** sets power, shown live as a percentage. The "Full" mark is 100%; going well past it costs accuracy. Pulled too far? Ease forward, pause, then swing.
+- **A practice swing** shows your percentage, the distance it would go, and the path you took.
 - **Speed** sets tempo. Too slow loses distance. Too fast adds no distance and sprays the ball.
 - **Line** sets direction. Level goes straight; rising or falling pushes or pulls it. A bent swipe curves the ball.
 - **Rhythm:** an unhurried pull-back, about three times as long as the swing through, gives the purest strike.
@@ -47,6 +50,8 @@ Everything is one Node process on one port, so any host that supports WebSockets
 Settings: `PORT` (default 8787), `MAX_ROOMS` (default 500). If the page is hosted separately from the server, build with `VITE_SERVER_URL=wss://your-server/ws`.
 
 Rooms live in memory: restarting the server ends them, and players on public ranges rejoin a new one by themselves. Run a single instance until rooms are moved to shared storage.
+
+**Phones are played horizontally.** Hold the phone upright and the range is drawn sideways, so it works even with rotation lock on. Android also goes full screen where the browser allows it.
 
 **Yardage book:** distances to every flag from your own bay, front and back of each green, which way it slopes, and what the shot plays like after the drop. The last page pencils in your average for each club from your good full swings, saved on your device.
 

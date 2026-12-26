@@ -1,13 +1,13 @@
 /**
- * Turns a horizontal swipe into a golf shot.
+ * Turns a horizontal swipe into a golf shot, live. The pointer is the clubhead: it starts on the ball, is pulled back,
+ * and the ball is struck the instant it passes through again. Nothing after that moment matters.
  *
- * The gesture is measured in "forward" units: forward is right-to-left for a right-handed golfer
- * and left-to-right for a left-hander, exactly as each sees their own club travel.
- *   - swipe length  -> how much of a full swing (power)
- *   - swipe speed   -> tempo. There is an ideal window; rushing costs accuracy, not adds distance
- *   - swipe line    -> start direction (level is straight)
- *   - swipe bend    -> curve (draw / fade)
- *   - pull-back     -> optional backswing; a smooth 3:1 rhythm earns the purest strike
+ * Forward is right-to-left for a right-handed golfer and left-to-right for a left-hander, as each sees their own club.
+ *   - backswing length -> how much of a full swing (power)
+ *   - swipe speed      -> tempo. There is an ideal window; rushing costs accuracy, not adds distance
+ *   - swipe line       -> start direction (level is straight)
+ *   - swipe bend       -> curve (draw / fade)
+ *   - rhythm           -> an unhurried 3:1 backswing earns the purest strike
  */
 import { clamp, lerp, smoothstep, type Vec3 } from './math';
 import { CLUBS, getClub, type ClubId } from './clubs';
@@ -22,11 +22,11 @@ export interface Sample { x: number; y: number; t: number }
 
 /** What the client reports to the server for each swing. */
 export interface SwingInput {
-  /** Forward swipe length; 1 = a full swing. */ length: number;
+  /** Distance swung into the ball, which is the backswing; 1 = full. */ length: number;
   /** Forward swipe speed in full-swings per second. */ speed: number;
   /** Degrees off level; positive = away from the golfer. */ path: number;
   /** Degrees the swipe bent between its first and second half. */ bend: number;
-  /** Pull-back length, 0 if the player swiped straight through. */ back: number;
+  /** Pull-back length, normally the same as length. */ back: number;
   /** Pull-back time divided by forward time. */ rhythm: number;
 }
 
@@ -38,22 +38,46 @@ export interface SwingGrade {
   launch: Launch;
 }
 
-const MIN_LENGTH = 0.1;
-export const FULL_OVERSWING = 1.15;
+export const MIN_LENGTH = 0.06;
+export const FULL_OVERSWING = 1.05;
+
+const forwardTravel = (samples: Sample[], hand: Hand) => { const s = handSign(hand), x0 = samples[0].x; return samples.map((p) => (x0 - p.x) * s); };
+
+/**
+ * Index where the current forward stroke began: the last change of direction, or the end of the last pause.
+ * So a player can pull back too far, ease forward to 75%, settle, and swing a true 75%.
+ */
+export function strokeTop(samples: Sample[], f: number[], full: number): number {
+  let k = samples.length - 1;
+  while (k > 0) {
+    if (f[k] < f[k - 1]) break;
+    let j = k - 1;
+    while (j > 0 && samples[k].t - samples[j].t < 50) j--;
+    if ((f[k] - f[j]) / full < 0.25 * ((samples[k].t - samples[j].t) / 1000)) {
+      let low = k;
+      for (let i = k; i >= j; i--) if (f[i] < f[low]) low = i;
+      return low;
+    }
+    k--;
+  }
+  return k;
+}
+
+/** The moment the pointer passes back through the ball, or null if it has not. Call with each new sample added. */
+export function throughBall(samples: Sample[], hand: Hand): Sample | null {
+  const n = samples.length; if (n < 3) return null;
+  const s = handSign(hand), x0 = samples[0].x, p = samples[n - 2], q = samples[n - 1];
+  const from = (x0 - p.x) * s, to = (x0 - q.x) * s;
+  if (from >= 0 || to < 0) return null;
+  const k = -from / (to - from);
+  return { x: x0, y: lerp(p.y, q.y, k), t: lerp(p.t, q.t, k) };
+}
 
 /** Reduce raw pointer samples to a SwingInput. Returns null if there was no forward swing. */
 export function analyseSwipe(samples: Sample[], hand: Hand, fullSwingPx: number): SwingInput | null {
   if (samples.length < 2) return null;
-  const s = handSign(hand);
-  const x0 = samples[0].x;
-  const f = samples.map((p) => (x0 - p.x) * s); // forward travel
-  const last = samples.length - 1;
-  let top = 0;
-  for (let i = 1; i <= last; i++) if (f[i] <= f[top]) top = i;
-  let peak = top;
-  for (let i = top; i <= last; i++) if (f[i] > f[peak]) peak = i;
-  // Finishing by dragging back again means the player changed their mind.
-  if (f[last] < f[top] + (f[peak] - f[top]) * 0.6) return null;
+  const f = forwardTravel(samples, hand);
+  const peak = samples.length - 1, top = strokeTop(samples, f, fullSwingPx);
   const px = f[peak] - f[top];
   if (px / fullSwingPx < MIN_LENGTH) return null;
 
@@ -78,8 +102,16 @@ export function analyseSwipe(samples: Sample[], hand: Hand, fullSwingPx: number)
     path: angle(a, b),
     bend,
     back: backPx / fullSwingPx,
-    rhythm: backPx > 8 ? (samples[top].t - samples[0].t) / ms : 0,
+    rhythm: backPx > 8 ? backswingMs(samples, f, top) / ms : 0,
   };
+}
+
+/** Time spent moving back, without any wait before starting or at the top. */
+function backswingMs(samples: Sample[], f: number[], top: number): number {
+  let a = 0, b = 0;
+  while (a < top && f[a + 1] > f[top] * 0.04) a++;
+  while (b < top && f[b] > f[top] * 0.96) b++;
+  return Math.max(1, samples[b].t - samples[a].t);
 }
 
 /** Server-side gate: reject anything a real swipe could not produce. */
@@ -108,9 +140,9 @@ export function evaluateSwing(input: SwingInput, clubId: ClubId, hand: Hand, aim
   const length = Math.min(input.length, FULL_OVERSWING);
   // Longer swings naturally move faster, so the ideal speed scales with length.
   const pace = input.speed / lerp(2.2, 4.6, clamp(length, 0, 1));
-  const slow = putt ? 1 : lerp(0.45, 1, smoothstep(0.12, 0.72, pace));
+  const slow = putt ? 1 : lerp(0.45, 1, smoothstep(0.12, 0.66, pace));
   const rushed = putt ? 0 : smoothstep(1.9, 4.2, pace);
-  const overswing = smoothstep(1.03, 1.15, input.length);
+  const overswing = smoothstep(1.06, 1.35, input.length);
 
   const pathErr = soften(input.path, 2), bendErr = soften(input.bend, 6);
   const rhythmBonus = input.rhythm > 0 ? 1 - clamp(Math.abs(Math.log(input.rhythm / 3)) / 1.6, 0, 1) : 0.45;

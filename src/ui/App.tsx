@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Game } from '../game/Game';
-import { setState, useStore } from '../store';
+import { isTurned, setState, useStore } from '../store';
 import { Hud } from './Hud';
 import { Menu } from './Menu';
 
@@ -10,6 +10,14 @@ export function App() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [game, setGame] = useState<Game | null>(null);
   const screen = useStore((s) => s.screen), fatal = useStore((s) => s.fatal), loading = useStore((s) => s.loading);
+
+  const turned = useStore(isTurned);
+  useEffect(() => {
+    const phone = matchMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 600px)');
+    const read = () => setState({ upright: phone.matches });
+    read(); phone.addEventListener('change', read);
+    return () => phone.removeEventListener('change', read);
+  }, []);
 
   useEffect(() => {
     let g: Game;
@@ -24,7 +32,7 @@ export function App() {
   }, []);
 
   return (
-    <main className="app">
+    <main className={turned ? 'app turned' : 'app'}>
       <canvas ref={canvas} className="stage" aria-label="Driving range" />
       {screen === 'loading' && !fatal && (
         <div className="loading">

@@ -17,6 +17,7 @@ export class SwingAnimator {
   private t = 0;
   private from = 0;
   private live = 0;
+  private hand = 0;
   private power = 1;
   private reach = 1;
   private onImpact: (() => void) | null = null;
@@ -25,18 +26,26 @@ export class SwingAnimator {
 
   /** Follow the player's drag in real time. */
   follow(s: number): void {
-    if (this.busy) return;
+    // The player's hand always wins: starting a new swing takes over from any follow-through still playing.
+    if (this.busy) { if (s === 0) return; this.lowest = 0; this.onImpact = null; }
     this.live = clamp(s, -1, 0);
     if (this.live === 0) this.lowest = 0; else this.lowest = Math.min(this.lowest, this.live);
     this.mode = 'live';
   }
+  /** The club meets the ball now; carry on through under the player's hand, then by itself. */
+  strike(power: number, reach: number): void {
+    this.power = clamp(power, 0.12, 1); this.reach = reach; this.onImpact = null;
+    this.s = 0; this.open = 1; this.live = 0; this.lowest = 0; this.hand = 0; this.t = 0; this.mode = 'through';
+  }
+  /** Pointer position past the ball, 0..1. */
+  through(s: number): void { if (this.mode === 'through') this.hand = clamp(s, 0, 1) * (0.25 + 0.75 * this.power) * this.reach; }
   lower(): void { if (!this.busy) { this.live = 0; this.mode = 'live'; } }
 
   /** `reach` limits the arc for putts. */
   swing(power: number, reach: number, onImpact: () => void): void {
     this.power = clamp(power, 0.12, 1);
     this.reach = reach;
-    this.onImpact = onImpact;
+    this.onImpact = onImpact; this.hand = 0;
     this.from = this.s; this.openFrom = this.open; this.lowest = 0;
     this.t = 0;
     this.mode = this.s < -0.2 * reach - 0.02 ? 'down' : 'back';
@@ -47,10 +56,10 @@ export class SwingAnimator {
     const top = -(0.32 + 0.68 * this.power) * this.reach;
     switch (this.mode) {
       case 'live':
-        this.s += (this.live - this.s) * (1 - Math.exp(-dt * 26));
+        this.s += (this.live - this.s) * (1 - Math.exp(-dt * 75));
         {
           const started = this.lowest < -0.1 && this.live > this.lowest + 0.04;
-          this.open += ((started ? 1 - this.live / this.lowest : 0) - this.open) * (1 - Math.exp(-dt * 20));
+          this.open += ((started ? 1 - this.live / this.lowest : 0) - this.open) * (1 - Math.exp(-dt * 45));
         }
         if (this.live === 0 && Math.abs(this.s) < 0.002) { this.s = 0; this.mode = 'idle'; }
         break;
@@ -72,6 +81,7 @@ export class SwingAnimator {
         // Leaves the ball at full speed, then bleeds off into a balanced finish.
         const k = clamp(this.t / 0.72, 0, 1);
         this.s = (0.25 + 0.75 * this.power) * this.reach * (1 - Math.pow(1 - k, 4.2));
+        this.s = Math.max(this.s, this.hand);
         if (k === 1) { this.mode = 'hold'; this.t = 0; }
         break;
       }
