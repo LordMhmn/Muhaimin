@@ -58,7 +58,7 @@ input::placeholder { color: rgba(251, 246, 234, .45); }
 .code { display: grid; gap: 7px; width: 116px; }
 .code input { font: 600 20px var(--num) !important; letter-spacing: .14em; text-align: center; }
 .textlink { color: var(--soft); text-decoration: underline; text-underline-offset: 3px; justify-self: center; min-height: 32px; }
-.error { color: #ffc3b4; background: rgba(228, 87, 61, .2); padding: 9px 12px; border-radius: 9px; }
+.error { color: #ffc3b4; background: rgba(228, 87, 61, .2); padding: 9px 12px; border-radius: 9px; min-width: 0; overflow-wrap: anywhere; }
 
 /* ------------------------------------------------------------ hud */
 .hud { position: absolute; inset: 0; pointer-events: none; }

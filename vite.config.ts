@@ -9,12 +9,13 @@ export default defineConfig({
     name: 'solo-page',
     enforce: 'post' as const,
     // Fold script, styles and fonts into index.html so the preview is one portable file.
+    // Vite fills in its preload lists after this runs; with everything in one file there is nothing to preload.
     generateBundle(_: unknown, bundle: Record<string, { type: string; code?: string; source?: string | Uint8Array }>) {
       const page = bundle['index.html'];
       let html = String(page.source);
       for (const [name, f] of Object.entries(bundle)) {
         if (name.endsWith('.js')) {
-          html = html.replace(new RegExp(`<script[^>]*${name}[^>]*></script>`), '').replace('</body>', () => `<script type="module">${f.code!.replaceAll('</script', '<\\/script')}</script></body>`);
+          html = html.replace(new RegExp(`<script[^>]*${name}[^>]*></script>`), '').replace('</body>', () => `<script type="module">${f.code!.replaceAll(/__VITE_PRELOAD__\w*/g, '[]').replaceAll('</script', '<\\/script')}</script></body>`);
         } else if (name.endsWith('.css')) html = html.replace(new RegExp(`<link[^>]*${name}[^>]*>`), () => `<style>${f.source}</style>`);
         if (name !== 'index.html') delete bundle[name];
       }
