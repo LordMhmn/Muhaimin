@@ -28,11 +28,14 @@ async function open(browser, port, { ctx = {}, path = '/', name = 'Tester', left
   page.on('pageerror', (e) => page.errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/WebSocket|ERR_/.test(m.text())) page.errors.push(m.text()); });
   await page.goto(`http://localhost:${port}${path}`);
-  await page.waitForSelector('.menu', { timeout: 60000 });
-  await page.fill('input[placeholder=Golfer]', name);
-  if (left) await page.click('[aria-label=Left-handed]');
+  await enter(page); await page.fill('input[placeholder=Golfer]', name);
+  if (left) await page.evaluate(() => window.__game.setHand('left'));
   return page;
 }
+/** Past the first window, as a guest. */
+const enter = async (page) => { await page.waitForSelector('.menu', { timeout: 60000 }); await page.click('text=Play as guest'); await page.waitForSelector('.places'); };
+/** Choose who to play with, then start. */
+const begin = async (p, who, button) => { await p.click(`[aria-label="Who with"] >> text=${who}`); await p.click(`.btn.big >> text=${button}`); };
 const stats = (p) => p.evaluate(() => window.__game.stats());
 const skipIntro = async (p) => { await p.waitForSelector('.hud'); await p.evaluate(() => { window.__game.rig.introT = 9; }); await until(p, (s) => s.cameraMode === 'walk', 'on foot'); };
 /** Put a ball down where the player stands and step up to it. */
@@ -71,7 +74,7 @@ const lastDistance = async (p) => parseFloat(await p.textContent('.shot-head b')
 
 async function phone(b, port, device, upright) {
   const { defaultBrowserType: _, ...ctx } = device;
-  const p = await open(b, port, { ctx: { ...ctx, deviceScaleFactor: 1 } }); await p.tap('text=Practise alone'); await skipIntro(p); await sleep(300);
+  const p = await open(b, port, { ctx: { ...ctx, deviceScaleFactor: 1 } }); await begin(p, 'Just me', 'Practise alone'); await skipIntro(p); await sleep(300);
   check((await p.locator('.app.turned').count()) === (upright ? 1 : 0), upright ? 'upright phone: the range turns sideways' : 'sideways phone: no extra turn');
   const { w, h, iw } = await p.evaluate(() => { const c = document.querySelector('.stage'); return { w: c.clientWidth, h: c.clientHeight, iw: innerWidth }; });
   check(w > h * 1.5, `played horizontally (${w} x ${h})`);
@@ -107,7 +110,7 @@ async function phone(b, port, device, upright) {
 
 const scenarios = {
   async mouse(b, port) {
-    const p = await open(b, port); await p.click('text=Practise alone'); await toBall(p);
+    const p = await open(b, port); await begin(p, 'Just me', 'Practise alone'); await toBall(p);
     await p.keyboard.press('ArrowUp'); check((await p.textContent('.club-name')) === '6 Iron', 'arrow key changes club');
     await p.click('.club-main'); await p.click('.bag button:has-text("Driver")');
     check((await p.textContent('.club-name')) === 'Driver', 'bag selects the driver');
@@ -135,7 +138,7 @@ const scenarios = {
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
   async tools(b, port) {
-    const p = await open(b, port); await p.click('text=Practise alone'); await toBall(p);
+    const p = await open(b, port); await begin(p, 'Just me', 'Practise alone'); await toBall(p);
     await p.keyboard.press('y'); check((await stats(p)).tool === 'book', 'Y raises the yardage book'); await sleep(900);
     await p.keyboard.press('e'); check((await stats(p)).page === 1, 'E turns the page'); await sleep(900);
     await p.mouse.click(420, 300); await p.waitForSelector('.book-note'); check((await stats(p)).page === 1, 'tapping a map measures a shot and keeps the page'); await p.screenshot({ path: `${OUT}/book-note-range.png` }); await p.mouse.click(720, 440); check((await stats(p)).page === 2, 'tapping beside it turns the page'); await sleep(900); await p.screenshot({ path: `${OUT}/yardage-book.png` });
@@ -156,7 +159,7 @@ const scenarios = {
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
   async live(b, port) {
-    const p = await open(b, port); await p.click('text=Practise alone'); await toBall(p); await p.evaluate(() => window.__game.setClub('9I'));
+    const p = await open(b, port); await begin(p, 'Just me', 'Practise alone'); await toBall(p); await p.evaluate(() => window.__game.setClub('9I'));
     const path = (back) => swingPath({ x: 320, y: 330, dir: -1, back, fwd: back + 140 });
     // Pull back and hold: the camera is over the ball and the club has followed the hand.
     await gesture(p, [...path(178).slice(0, 9), [498, 330, 900]], false, async () => {
@@ -179,7 +182,7 @@ const scenarios = {
   },
   /** On foot: moving, jumping, bumping into things, both views, putting balls down, and aiming with Space held. */
   async walk(b, port) {
-    const p = await open(b, port); await p.click('[aria-label=Navy]'); await p.click('text=Female'); await p.click('text=Practise alone'); await skipIntro(p);
+    const p = await open(b, port); await p.click('[aria-label=Navy]'); await p.click('text=Female'); await begin(p, 'Just me', 'Practise alone'); await skipIntro(p);
     const s0 = await stats(p); check(s0.mode === 'walk' && s0.out === 0, 'starts on foot in first person');
     await p.keyboard.down('w'); await sleep(1200); await p.keyboard.up('w'); const s1 = await stats(p); check(s0.me.z - s1.me.z > 1.5, `W walks forward (${(s0.me.z - s1.me.z).toFixed(1)} m)`);
     await sleep(300); { const up = p.waitForFunction(() => window.__game.stats().me.lift > 0.15, null, { timeout: 8000 }); await p.keyboard.press(' '); await up; } await until(p, (s) => s.me.lift === 0, 'land'); check((await stats(p)).mode === 'walk', 'Space jumps and lands');
@@ -200,7 +203,7 @@ const scenarios = {
   },
   /** Changing clubs by wheel and by Q and E, and planning a shape. */
   async clubs(b, port) {
-    const p = await open(b, port); await p.click('text=Practise alone'); await skipIntro(p); const club = async () => (await stats(p)).club;
+    const p = await open(b, port); await begin(p, 'Just me', 'Practise alone'); await skipIntro(p); const club = async () => (await stats(p)).club;
     await p.mouse.move(380, 250); await p.mouse.wheel(0, -100); await sleep(150); check((await club()) === '6I', 'wheel up takes a longer club'); await p.mouse.wheel(0, 100); await sleep(150); await p.mouse.wheel(0, 100); await sleep(150); check((await club()) === '8I', 'wheel down a shorter one');
     await p.keyboard.press('q'); check((await club()) === '7I', 'Q longer'); await p.keyboard.press('e'); await p.keyboard.press('e'); check((await club()) === '9I', 'E shorter');
     await p.keyboard.press('f'); await until(p, (s) => s.mode === 'ball' && s.down > 0.98, 'over a ball'); await p.mouse.wheel(0, -100); await sleep(150); check((await club()) === '8I', 'and over the ball too');
@@ -214,7 +217,7 @@ const scenarios = {
   },
   /** The browser hands the mouse over: the game draws its own pointer and nothing depends on the system one. */
   async pointer(b, port) {
-    const p = await open(b, port, { capture: true }); await p.click('text=Practise alone'); await skipIntro(p);
+    const p = await open(b, port, { capture: true }); await begin(p, 'Just me', 'Practise alone'); await skipIntro(p);
     if (!(await stats(p)).pointer.locked) { await p.mouse.click(380, 200); await until(p, (s) => s.pointer.locked, 'captured'); } check(true, 'the mouse is captured for play');
     check(await p.evaluate(() => getComputedStyle(document.querySelector('.stage')).cursor === 'none' && document.querySelector('.pointer').hidden && !!document.querySelector('.sight')), 'system cursor hidden, a dot marks the middle of the view');
     const y = (await stats(p)).walkYaw; await p.mouse.move(420, 330); await p.mouse.move(520, 330, { steps: 4 }); await sleep(200); check((await stats(p)).walkYaw !== y, 'moving the mouse turns the head without holding a button'); await p.evaluate(() => { window.__game.rig.walkYaw = 0; });
@@ -231,7 +234,7 @@ const scenarios = {
   },
   /** On the course: tee up, hit, go to the ball, drive the cart, read the card. */
   async course(b, port) {
-    const p = await open(b, port, { venue: 'course' }); await p.click('text=Play alone'); await skipIntro(p);
+    const p = await open(b, port, { venue: 'course' }); await begin(p, 'Just me', 'Play alone'); await skipIntro(p);
     let s = await stats(p); check(s.venue === 'course' && s.round.hole === 0, 'on the first tee'); check(/Hole 1 · Par 5 · 516 m/.test(await p.textContent('.tracker')), 'the tracker reads the hole');
     await p.keyboard.press('g'); await sleep(400); await p.click('[aria-label="Play your shot"]'); s = await until(p, (x) => x.mode === 'ball' && x.down > 0.98, 'over the ball'); check(s.club === 'DR' && s.spot.x === s.round.lie.x, 'teed up with the driver in hand');
     // Tap the hole in the yardage book and aim there.
@@ -253,7 +256,7 @@ const scenarios = {
   },
   /** Choosing a tee spot, the ball cam and its clip, putting, a conceded putt, the zoom and the card. */
   async round(b, port) {
-    const p = await open(b, port, { venue: 'course' }); await p.click('text=Play alone'); await skipIntro(p);
+    const p = await open(b, port, { venue: 'course' }); await begin(p, 'Just me', 'Play alone'); await skipIntro(p);
     await p.keyboard.press('g'); await sleep(400); const from = (await stats(p)).round.lie;
     await p.evaluate(() => { const g = window.__game; g.me.x += 1.1; g.me.z += 1.4; }); await sleep(300); await p.keyboard.press('f'); let s = await until(p, (x) => x.mode === 'ball' && x.down > 0.98, 'over the ball'); check(Math.hypot(s.spot.x - from.x, s.spot.z - from.z) > 0.5 && s.own.tee, `teed up where the player chose (${Math.hypot(s.spot.x - from.x, s.spot.z - from.z).toFixed(1)} m from the middle)`);
     await swing(p); s = await until(p, (x) => x.phase === 'flight', 'flight'); check(!s.own.ball && !s.own.tee && s.film === 'flight', 'no ball is left behind, and the ball cam is running'); await p.waitForSelector('.ballcam.is-live canvas', { timeout: 20000 });
@@ -268,7 +271,7 @@ const scenarios = {
   },
   /** Two people on the course, one giving the other a lift. */
   async lift(b, port) {
-    const a = await open(b, port, { name: 'Aisha', venue: 'course' }); await a.click('text=Create private room'); await a.waitForSelector('.room', { timeout: 60000 }); const code = (await a.textContent('.room')).trim();
+    const a = await open(b, port, { name: 'Aisha', venue: 'course' }); await begin(a, 'Friends', 'Create private room'); await a.waitForSelector('.room', { timeout: 60000 }); const code = (await a.textContent('.room')).trim();
     const c = await open(b, port, { name: 'Ben', venue: 'range' }); await c.fill('.code input', code); await c.click(`text=Join game ${code}`); await Promise.all([skipIntro(a), skipIntro(c)]); await until(a, (s) => s.remotes === 1, 'A sees B'); check((await stats(c)).venue === 'course', 'a code brings a friend to the same place, whatever they had picked');
     const beside = (p, id, side) => p.evaluate(([who, k]) => { const g = window.__game, c = who ? g.remotes.get(who).cart.at : g.cart; g.net.send({ t: 'move', x: g.me.x, z: g.me.z, yaw: 0, lift: 0, ball: null }); return [c.x + Math.cos(c.yaw) * k, c.z + Math.sin(c.yaw) * k]; }, [id, side]);
     const stroll = async (p, [x, z]) => { for (let i = 0; i < 200; i++) { const far = await p.evaluate(([x, z]) => { const g = window.__game, dx = x - g.me.x, dz = z - g.me.z, d = Math.hypot(dx, dz); g.rig.walkYaw = Math.atan2(dx, -dz); return d; }, [x, z]); if (far < 1) break; if (i === 0) { await p.keyboard.down('Shift'); await p.keyboard.down('w'); } await sleep(60); } await p.keyboard.up('w'); await p.keyboard.up('Shift'); };
@@ -283,7 +286,7 @@ const scenarios = {
   /** Two people walking about in the same room. */
   async together(b, port) {
     const [a, c] = await Promise.all([open(b, port, { name: 'Aisha' }), open(b, port, { name: 'Ben' })]);
-    await a.click('text=Create private room'); await a.waitForSelector('.room'); const code = (await a.textContent('.room')).trim();
+    await begin(a, 'Friends', 'Create private room'); await a.waitForSelector('.room'); const code = (await a.textContent('.room')).trim();
     await c.fill('.code input', code); await c.click(`text=Join game ${code}`); await Promise.all([skipIntro(a), skipIntro(c)]); await until(a, (s) => s.remotes === 1, 'A sees B');
     const near = async (what) => { const me = (await stats(c)).me; await until(a, (s) => Math.hypot(s.others[0].x - me.x, s.others[0].z - me.z) < 0.15, what, 8000); return me; };
     const m0 = await near('start'); await c.keyboard.down('w'); await sleep(500); check((await until(a, (s) => s.others[0].speed > 0.5, 'moving')).others[0].speed > 0.5, 'A sees B walking'); await sleep(600); await c.keyboard.up('w'); await sleep(300);
@@ -296,7 +299,7 @@ const scenarios = {
     check(a.errors.length + c.errors.length === 0, `no page errors ${a.errors} ${c.errors}`);
   },
   async left(b, port) {
-    const p = await open(b, port, { left: true }); await p.click('text=Practise alone'); await toBall(p);
+    const p = await open(b, port, { left: true }); await begin(p, 'Just me', 'Practise alone'); await toBall(p);
     await swing(p, { dir: -1, back: 0 }); await sleep(500); check((await stats(p)).phase === 'address', 'left-hander: a right-hander\'s swipe does nothing');
     await swing(p, { dir: 1 }); await until(p, (s) => s.phase === 'flight', 'flight'); check(true, 'left-hander: mirrored swipe hits');
     await until(p, (s) => s.phase === 'result', 'result'); check((await lastDistance(p)) > 140, 'left-handed shot measured');
@@ -308,7 +311,7 @@ const scenarios = {
   async landscape(b, port) { await phone(b, port, devices['Pixel 7 landscape'], false); },
   async multiplayer(b, port) {
     const [a, c] = await Promise.all([open(b, port, { name: 'Aisha' }), open(b, port, { name: 'Ben' })]);
-    await a.click('text=Create private room'); await a.waitForSelector('.room'); const code = (await a.textContent('.room')).trim();
+    await begin(a, 'Friends', 'Create private room'); await a.waitForSelector('.room'); const code = (await a.textContent('.room')).trim();
     await c.fill('.code input', code); await c.click(`text=Join game ${code}`);
     await Promise.all([toBall(a), toBall(c)]);
     await until(a, (s) => s.remotes === 1, 'A sees B'); await until(c, (s) => s.remotes === 1, 'B sees A');
@@ -338,7 +341,7 @@ const scenarios = {
     await until(p, (s) => s.phase === 'address', 'next ball'); await swing(p); await p.waitForFunction(() => window.__game.mine?.official, null, { timeout: 15000 }); check(true, 'the ball on the ground is still ours after rejoining: the server measures the next shot');
     await until(p, (s) => s.phase !== 'flight', 'landed'); check(p.errors.length === 0, `no page errors ${p.errors}`);
     const code = (await p.textContent('.room')).trim(), bay = (await stats(p)).bay;
-    await p.reload(); await p.waitForSelector('.menu', { timeout: 60000 }); await p.click(`text=Join game ${code}`); await p.waitForSelector('.room');
+    await p.reload(); await enter(p); await p.click(`text=Join game ${code}`); await p.waitForSelector('.room');
     check((await stats(p)).remotes === 0 && (await stats(p)).bay === bay, 'refreshing the page returns to the same bay with no ghost');
     server.kill();
   },

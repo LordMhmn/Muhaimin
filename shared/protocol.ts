@@ -4,10 +4,12 @@ import type { ShotResult } from './physics';
 import type { Hand, SwingGrade, SwingInput } from './swing';
 import type { CartPose } from './cart';
 import type { Round } from './round';
+import type { GameState, Music, Rules, Tune } from './game';
 import type { VenueId } from './venue';
 import type { Wind } from './wind';
+import type { Bottom, FaceLook, Glasses, Hairstyle, Hat, Top } from './wardrobe';
 
-export const PROTOCOL = 6;
+export const PROTOCOL = 7;
 export const EMOTES = ['clap', 'cheer', 'sad', 'crash'] as const;
 export type Emote = (typeof EMOTES)[number];
 /** Soonest one emote may follow another. */
@@ -22,8 +24,8 @@ export const RECONNECT_GRACE_MS = 45_000;
 export const CART_COLOURS = ['white', 'green', 'navy'] as const;
 export type CartColour = (typeof CART_COLOURS)[number];
 export type Figure = 'male' | 'female';
-/** Colours, plus which golfer wears them. `trousers` is the skirt on the female golfer; `cap` her visor. */
-export interface Outfit { figure: Figure; shirt: string; trousers: string; cap: string; skin: string; hair: string }
+/** What a golfer wears. `trousers` is the colour of whatever is on the legs, `cap` of whatever is on the head. */
+export interface Outfit { figure: Figure; shirt: string; trousers: string; cap: string; skin: string; hair: string; top: Top; bottom: Bottom; hat: Hat; hairstyle: Hairstyle; glasses: Glasses; face: FaceLook }
 /** A ball on the ground. */
 export interface Spot { x: number; z: number }
 /** Where someone is. `yaw` is in degrees like aim; `lift` is their height above the floor in a jump. */
@@ -46,6 +48,8 @@ export interface PlayerState extends Profile, Place {
   seat: string | null;
   /** Their round, on the course. */
   round: Round | null;
+  /** Played by the computer. */ bot?: boolean;
+  /** What the speaker in their cart is playing. */ music: Music | null;
 }
 
 export interface ShotEvent {
@@ -74,7 +78,7 @@ export interface ShotEvent {
 export type JoinMode = 'quick' | 'create' | 'code' | 'alone';
 
 export type ClientMessage =
-  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile }
+  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The kind of game, for whoever opens a private one. */ rules?: Rules }
   | { t: 'set'; club?: ClubId; aim?: number; hand?: Hand }
   /** Walking about, or standing over `ball`. The server checks it and answers with 'placed' if it disagrees. */
   | ({ t: 'move' } & Place)
@@ -87,6 +91,10 @@ export type ClientMessage =
   /** On the course: be taken to the next shot, pick up and take the score, or start the nine again. */
   | { t: 'round'; do: 'go' | 'pickup' | 'concede' | 'again' }
   | { t: 'emote'; e: Emote }
+  /** Put something on the speaker of a cart, or turn it off. */
+  | { t: 'music'; cart: string; play: Tune | null }
+  /** Do not wait for balls in the air or slow computer golfers. Ignored while other people are playing. */
+  | { t: 'skip' }
   | { t: 'leave' }
   /** The page is closing or reloading: free the line now, keep the bay for a while. */
   | { t: 'away' }
@@ -94,7 +102,11 @@ export type ClientMessage =
   | { t: 'ping'; c: number };
 
 export type ServerMessage =
-  | { t: 'welcome'; you: string; token: string; room: string; venue: VenueId; isPublic: boolean; /** Nobody else may join. */ alone: boolean; /** The day's wind, and how many seconds into the day it is. */ day: { seed: number; at: number }; players: PlayerState[]; live: ShotEvent[] }
+  | { t: 'welcome'; you: string; token: string; room: string; venue: VenueId; isPublic: boolean; /** Nobody else may join. */ alone: boolean; /** The day's wind, and how many seconds into the day it is. */ day: { seed: number; at: number }; players: PlayerState[]; live: ShotEvent[]; game: GameState | null }
+  | { t: 'game'; game: GameState }
+  | { t: 'music'; id: string; music: Music | null }
+  /** Something everyone in the group should know. */
+  | { t: 'say'; text: string }
   | { t: 'joined'; player: PlayerState }
   | { t: 'left'; id: string }
   | { t: 'player'; id: string; club?: ClubId; aim?: number; hand?: Hand; name?: string; handicap?: number | null; connected?: boolean }

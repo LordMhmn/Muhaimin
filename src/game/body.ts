@@ -40,7 +40,8 @@ export function loft(rings: Ring[], sides = 16): THREE.BufferGeometry {
 }
 
 /** Loft through a few rings with eased curves between them, for cloth and skin without visible bands. */
-export function smooth(rings: Ring[], sides = 20, steps = 4): THREE.BufferGeometry {
+export const smooth = (rings: Ring[], sides = 20, steps = 4): THREE.BufferGeometry => loft(eased(rings, steps), sides);
+export function eased(rings: Ring[], steps = 4): Ring[] {
   const out: Ring[] = [], at = (i: number, k: number) => rings[Math.min(rings.length - 1, Math.max(0, i))][k] ?? 0;
   for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < steps; j++) {
     const t = j / steps, r = [0, 1, 2, 3, 4].map((k) => {
@@ -51,16 +52,16 @@ export function smooth(rings: Ring[], sides = 20, steps = 4): THREE.BufferGeomet
     out.push([r[0], Math.max(0.0005, r[1]), Math.max(0.0005, r[2]), r[3], r[4]]);
   }
   out.push(rings[rings.length - 1]);
-  return loft(out, sides);
+  return out;
 }
 
 export class Sculpt {
   private parts: THREE.BufferGeometry[] = [];
-  add(g: THREE.BufferGeometry, c: RGB, p: [number, number, number] = [0, 0, 0], r: [number, number, number] = [0, 0, 0], s: [number, number, number] = [1, 1, 1]): this {
+  add(g: THREE.BufferGeometry, c: RGB | ((x: number, y: number, z: number) => RGB), p: [number, number, number] = [0, 0, 0], r: [number, number, number] = [0, 0, 0], s: [number, number, number] = [1, 1, 1]): this {
     const n = g.index ? g.toNonIndexed() : g;
     n.deleteAttribute('uv');
     const a = new Float32Array(n.attributes.position.count * 3);
-    for (let i = 0; i < a.length; i += 3) { a[i] = c[0]; a[i + 1] = c[1]; a[i + 2] = c[2]; }
+    const at = n.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const k = typeof c === 'function' ? c(at[i], at[i + 1], at[i + 2]) : c; a[i] = k[0]; a[i + 1] = k[1]; a[i + 2] = k[2]; }
     n.setAttribute('color', new THREE.BufferAttribute(a, 3));
     n.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...s)));
     this.parts.push(n);

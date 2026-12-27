@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { PROTOCOL, type ClientMessage, type ServerMessage } from '../shared/protocol';
+import { PROTOCOL, type ClientMessage, type Profile, type ServerMessage } from '../shared/protocol';
 import { pureSwing } from '../shared/swing';
 import { nearestTee, onHole } from '../shared/course';
 
@@ -22,7 +22,7 @@ class Client {
   constructor() { this.ws.on('message', (raw) => { const m = JSON.parse(String(raw)) as ServerMessage; if (m.t === 'beat') { if (this.answers) this.send({ t: 'beat' }); return; } this.log.push(m); this.wake.forEach((w) => w()); }); }
   async join(name: string, mode: 'quick' | 'create' | 'code', code?: string, token?: string, venue: 'range' | 'course' = 'range') {
     if (this.ws.readyState !== WebSocket.OPEN) await new Promise((r) => this.ws.once('open', r));
-    this.send({ t: 'join', v: PROTOCOL, mode, venue, code, token, profile: { name, hand: 'right', outfit: { shirt: '#112233', trousers: '#112233', cap: '#112233', skin: '#112233', hair: '#112233', figure: 'female' }, cartColour: 'navy' } });
+    this.send({ t: 'join', v: PROTOCOL, mode, venue, code, token, profile: { name, hand: 'right', outfit: { shirt: '#112233', trousers: '#112233', cap: '#112233', skin: '#112233', hair: '#112233', figure: 'female' } as Profile['outfit'], cartColour: 'navy' } });
     return this;
   }
   send(m: ClientMessage) { this.ws.send(JSON.stringify(m)); }
@@ -165,7 +165,7 @@ describe('multiplayer server', () => {
   });
   it('tees the ball anywhere behind the markers until the first stroke, and takes nobody at their word about a handicap', async () => {
     const a = await new Client().join('Player', 'create', undefined, undefined, 'course'), w = await a.next('welcome'), b = await new Client().join('Two', 'code', w.room), wb = await b.next('welcome');
-    expect(wb.players[0]).toMatchObject({ handicap: null, cartColour: 'navy' }); a.send({ t: 'set', club: 'PW', handicap: 3 } as ClientMessage); expect((await b.next('player')).handicap).toBeUndefined();
+    expect(wb.players[0]).toMatchObject({ handicap: null, cartColour: 'white' }); a.send({ t: 'set', club: 'PW', handicap: 3 } as ClientMessage); expect((await b.next('player')).handicap).toBeUndefined();
     a.send({ t: 'round', do: 'go' }); const at = await a.next('moved'), l = w.players[0].round!.lie, spot = nearestTee(0, l.x + 1.2, l.z + 0.8); expect(spot).not.toEqual(l);
     const ahead = onHole(0, 5, 0); a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: { x: ahead.x, z: -ahead.d } }); a.send(shot(1)); await expect(a.next('shot', 300)).rejects.toThrow(); // in front of the markers
     a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: spot }); a.send(shot(2)); const s = (await a.next('shot')).shot; expect(s.from).toMatchObject(spot); const on = s.round!.lie;

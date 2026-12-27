@@ -1,9 +1,10 @@
 import type { ClubKind } from '../../../shared/clubs';
 import type { BallEvent } from '../../../shared/physics';
+import { RADIO_RATE, compose } from './radio';
 import { make, type SoundName } from './synth';
 
 export interface At { x: number; z: number }
-interface Play { gain?: number; at?: At | null; rate?: number; delay?: number; /** How much of the open air comes back. */ air?: number; /** Distance at which it has halved. */ carry?: number }
+interface Play { gain?: number; at?: At | null; rate?: number; delay?: number; /** How much of the open air comes back. */ air?: number; /** Distance at which it has halved. */ carry?: number; /** Distance beyond which it cannot be heard at all: people nearby, not across the course. */ reach?: number }
 const TAKES: Partial<Record<SoundName, number>> = { blast: 3, cup: 3, wood: 3, iron: 4, driver: 3, wedge: 3, clap: 7, stepGrass: 6, stepHard: 5, stepSand: 4, stepWater: 3, thud: 4, leaves: 3, bush: 4, bulbul: 5, robin: 5, cheer: 4, aww: 2, grunt: 4, slam: 3, wings: 3, rake: 3, snip: 3, putter: 3, frog: 3, rattle: 3, turf: 3 };
 /** Which sounds are ready the moment play starts; the rest are made the first time they are heard, or in spare moments. */
 const FIRST: SoundName[] = ['iron', 'driver', 'wood', 'wedge', 'putter', 'whoosh', 'thud', 'firm', 'turf', 'stepGrass', 'clap'];
@@ -13,6 +14,8 @@ export interface Around { /** Metres to fresh water and to the sea. */ water: nu
 
 /** Slider to volume: quiet in the middle, with room to turn it up. */
 export const loudness = (v: number) => 0.5 * Math.min(1, Math.max(0, v)) ** 3;
+/** 1 beside you, fading to nothing at `reach`. */
+export const nearness = (dist: number, reach?: number) => (reach ? Math.max(0, 1 - dist / reach) ** 2 : 1);
 /** Sounds of the place rather than of the game, the people working in it included. */
 const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret', 'rake', 'snip']);
 /** Plays the sounds, each from where it happens: quieter, duller and later with distance, and from the right side. */
@@ -56,7 +59,7 @@ export class GameAudio {
   }
   play(name: SoundName, o: Play = {}): void {
     const c = this.ctx; if (!c || c.state !== 'running') return;
-    const dx = o.at ? o.at.x - this.ear.x : 0, dz = o.at ? o.at.z - this.ear.z : 0, dist = Math.hypot(dx, dz), carry = o.carry ?? 14, gain = (o.gain ?? 1) * (NATURE.has(name) ? this.ambience : 1) / (1 + dist / carry + (dist / (carry * 5)) ** 2); if (gain < 0.004) return;
+    const dx = o.at ? o.at.x - this.ear.x : 0, dz = o.at ? o.at.z - this.ear.z : 0, dist = Math.hypot(dx, dz), carry = o.carry ?? 14, gain = (o.gain ?? 1) * (NATURE.has(name) ? this.ambience : 1) / (1 + dist / carry + (dist / (carry * 5)) ** 2) * nearness(dist, o.reach); if (gain < 0.004) return;
     const s = c.createBufferSource(), g = c.createGain(), t = c.currentTime + (o.delay ?? 0) + Math.min(1.2, dist / 343); let last: AudioNode = s;
     s.buffer = this.buffer(name, Math.floor(Math.random() * (TAKES[name] ?? 1))); s.playbackRate.value = (o.rate ?? 1) * (0.97 + Math.random() * 0.06); g.gain.value = gain;
     // Air takes the top off anything far away.
@@ -90,8 +93,24 @@ export class GameAudio {
   lock(): void { this.play('beep', { air: 0 }); }
   /** Ball rattling into the cup. */ cup(at: At | null = null): void { this.play('cup', { at, air: 0.2 }); }
   bump(hard: number): void { const g = Math.min(1, 0.3 + hard * 0.7); this.play('bump', { gain: g, air: 0.2 }); this.play('rattle', { gain: g, delay: 0.03, air: 0 }); }
-  /** A few people clapping, or one, for `sec` seconds. */
-  applaud(at: At | null, hands: number, sec: number, gain = 0.8): void { for (let h = 0; h < hands; h++) { const beat = 0.19 + Math.random() * 0.06; for (let t = Math.random() * 0.2; t < sec; t += beat * (0.92 + Math.random() * 0.16)) this.play('clap', { at, delay: t, gain: gain * (0.7 + Math.random() * 0.4) * Math.min(1, (sec - t) / (sec * 0.35)), rate: 0.9 + (h % 3) * 0.1, carry: 12 }); } }
+  private set: { id: string; src: AudioBufferSourceNode; gain: GainNode; place: PannerNode } | null = null; private tapes = new Map<string, AudioBuffer>();
+  /** The radio in a cart. It stays where the cart is: the sound turns with the player's head and fades as they walk off. */
+  radio(id: string | null, seconds: number, at: At | null, loud: number): void {
+    const c = this.ctx; if (!c) return; const t = c.currentTime;
+    if (this.set && this.set.id !== id) { const s = this.set; this.set = null; s.gain.gain.setTargetAtTime(0, t, 0.08); s.src.stop(t + 0.5); }
+    if (!id || !at || c.state !== 'running') return;
+    if (!this.set) {
+      let b = this.tapes.get(id); if (!b) { const d = compose(id); b = c.createBuffer(1, d.length, RADIO_RATE); b.getChannelData(0).set(d); this.tapes.set(id, b); }
+      const src = c.createBufferSource(), gain = c.createGain(), place = c.createPanner(); src.buffer = b; src.loop = true; place.panningModel = 'HRTF'; place.rolloffFactor = 0; gain.gain.value = 0;
+      src.connect(gain).connect(place).connect(this.out); src.start(t, ((seconds % b.duration) + b.duration) % b.duration); this.set = { id, src, gain, place };
+    }
+    const dx = at.x - this.ear.x, dz = at.z - this.ear.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, -dz) - this.ear.yaw, r = Math.max(0.4, Math.min(d, 6)), p = this.set.place;
+    this.set.gain.gain.setTargetAtTime(loud * 0.6, t, 0.12); p.positionX.setTargetAtTime(Math.sin(a) * r, t, 0.04); p.positionZ.setTargetAtTime(-Math.cos(a) * r - 0.2, t, 0.04);
+  }
+  /** A few people clapping, or one, for `sec` seconds. Dry and close: only those near them hear it. */
+  applaud(at: At | null, hands: number, sec: number, gain = 0.3, reach = 30): void { for (let h = 0; h < hands; h++) { const beat = 0.19 + Math.random() * 0.06; for (let t = Math.random() * 0.2; t < sec; t += beat * (0.92 + Math.random() * 0.16)) this.play('clap', { at, delay: t, gain: gain * (0.7 + Math.random() * 0.4) * Math.min(1, (sec - t) / (sec * 0.35)), rate: 0.9 + (h % 3) * 0.1, carry: 8, reach, air: 0.03 }); } }
+  /** A voice, one's own or somebody's nearby. */
+  voice(name: 'cheer' | 'aww' | 'grunt', at: At | null, gain: number, delay = 0): void { this.play(name, { at, gain, delay, carry: 8, reach: 38, air: 0.04 }); }
 
   private hum: { a: OscillatorNode; b: OscillatorNode; g: GainNode; roll: GainNode } | null = null; private jolt = 1;
   /** Electric motor and tyres, 0 stopped to 1 flat out. */

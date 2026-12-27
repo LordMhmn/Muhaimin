@@ -7,6 +7,7 @@ export interface Round {
   hole: number; strokes: number;
   /** Where the next shot is played from. */ lie: Spot;
   scores: (number | null)[]; done: boolean;
+  /** Scramble: has hit, and is waiting for the rest of the team. */ wait?: boolean;
 }
 export type Outcome = 'play' | 'holed' | 'water' | 'out';
 export const newRound = (slot: number): Round => ({ hole: 0, strokes: 0, lie: teeSpot(0, slot), scores: CARDS.map(() => null), done: false });
@@ -26,7 +27,7 @@ export function afterShot(r: Round, slot: number, s: ShotResult): { round: Round
   return { round: { ...r, strokes, lie: fairLie(r.hole, s.rest.x, s.rest.z) }, outcome: 'play' };
 }
 /** On the green and inside the concede circle: close enough to pick up and count one more. */
-export const canConcede = (r: Round | null): boolean => !!r && !r.done && r.strokes > 0 && greenSdf(r.lie.x, -r.lie.z) < 0 && Math.hypot(PINS[r.hole].x - r.lie.x, PINS[r.hole].d + r.lie.z) <= GIMME;
+export const canConcede = (r: Round | null): boolean => !!r && !r.done && !r.wait && r.strokes > 0 && greenSdf(r.lie.x, -r.lie.z) < 0 && Math.hypot(PINS[r.hole].x - r.lie.x, PINS[r.hole].d + r.lie.z) <= GIMME;
 export const concede = (r: Round, slot: number): Round => (canConcede(r) ? finish(r, slot, r.strokes + 1) : r);
 /** Give up on the hole and write down double par, or one more than already played if that is worse. */
 export const pickUp = (r: Round, slot: number): Round => (r.done ? r : finish(r, slot, Math.max(CARDS[r.hole].par * 2, r.strokes + 1)));

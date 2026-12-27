@@ -3,7 +3,8 @@ import { clamp } from '../../../shared/math';
 import { CLUBHOUSE, HOLES, TEE_WIDTH, onHole, pathSdf } from '../../../shared/course';
 import type { PlayerState } from '../../../shared/protocol';
 import type { Venue } from '../../../shared/venue';
-import { Avatar, strideLength, type Act, type Gait } from '../Avatar';
+import { Avatar, strideLength, type Act, type Gait, type Uniform } from '../Avatar';
+import { dressed } from '../../../shared/wardrobe';
 import { Sculpt, clothMaterial, loft, type RGB } from '../body';
 import type { GameAudio } from '../sound/Audio';
 
@@ -29,6 +30,12 @@ function tool(job: Job): THREE.BufferGeometry | null {
   }
   return null;
 }
+/** Greenkeepers in khaki with a neck cloth on the hat, gardeners in aprons under wide straw, and the clubhouse in white and green. */
+const FIELD = { shirt: '#b9a57c', trousers: '#4b4f3c', cap: '#c9b78d', top: 'longpolo', bottom: 'trousers' } as const, GARDEN = { shirt: '#5f8f6d', trousers: '#6b5a41', cap: '#dcc188', top: 'longpolo', bottom: 'trousers' } as const, HOUSE = { shirt: '#f4f2ea', trousers: '#23272b', cap: '#f4f2ea', top: 'longpolo', bottom: 'trousers' } as const;
+const UNIFORMS: Record<Job, [Uniform, typeof FIELD | typeof GARDEN | typeof HOUSE]> = {
+  rake: [{ hat: 'field', over: 'pockets' }, FIELD], mow: [{ hat: 'field', over: 'pockets', bright: true }, FIELD], water: [{ hat: 'field', over: 'pockets' }, FIELD],
+  trim: [{ hat: 'garden', over: 'apron' }, GARDEN], sweep: [{ hat: 'club', over: 'waistcoat' }, HOUSE], idle: [{ hat: 'club', over: 'waistcoat' }, HOUSE],
+};
 const heading = (from: { x: number; z: number }, to: { x: number; z: number }) => Math.atan2(to.x - from.x, from.z - to.z);
 const near = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
@@ -53,10 +60,11 @@ export class Staff {
   constructor(private v: Venue, shadows: boolean, private audio: GameAudio) {
     const shapes = new Map<Job, THREE.BufferGeometry | null>();
     this.crew = posts(v).map((post, i) => {
-      const look = { id: `staff${i}`, name: 'Course staff', club: '7I', outfit: { figure: post.her ? 'female' : 'male', shirt: '#2f6b4a', trousers: post.her ? '#3a3f3c' : '#b59f78', cap: '#e9dfc6', skin: ['#c98f62', '#a9714a', '#d9a577', '#8d5a3a'][i % 4], hair: '#1b1512' } } as unknown as PlayerState;
-      const a = new Avatar(look, shadows); a.nameless = true; if (!shapes.has(post.job)) shapes.set(post.job, tool(post.job)); const g = shapes.get(post.job);
+      const [kit, clothes] = UNIFORMS[post.job], her = !!post.her;
+      const look = { id: `staff${i}`, name: 'Course staff', club: '7I', outfit: dressed({ figure: her ? 'female' : 'male', ...clothes, skin: ['#c98f62', '#a9714a', '#d9a577', '#8d5a3a'][i % 4], hair: '#1b1512', hairstyle: her ? (['ponytail', 'bun', 'braid'] as const)[i % 3] : (['short', 'buzz'] as const)[i % 2], glasses: 'none', face: 'smile' }) } as unknown as PlayerState;
+      const a = new Avatar(look, shadows, false, kit); a.nameless = true; if (!shapes.has(post.job)) shapes.set(post.job, tool(post.job)); const g = shapes.get(post.job);
       if (g) { const m = new THREE.Mesh(g, this.mat); m.castShadow = shadows; m.receiveShadow = true; g.computeBoundingBox(); m.userData.length = -g.boundingBox!.min.y; a.hold(m, post.job === 'mow'); } else a.hold(new THREE.Object3D());
-      a.onBeat = (act) => { const w = this.crew[i]; if (w.far) return; if (act === 'rake') audio.play('rake', { at: w.at, gain: 0.5, carry: 7 }); else if (act === 'sweep') audio.play('rake', { at: w.at, gain: 0.45, rate: 1.4, carry: 7 }); else if (act === 'trim') audio.play('snip', { at: w.at, gain: 0.4, carry: 8 }); };
+      a.onBeat = (act) => { const w = this.crew[i]; if (w.far) return; if (act === 'rake') audio.play('rake', { at: w.at, gain: 0.5, carry: 6, reach: 20, air: 0 }); else if (act === 'sweep') audio.play('rake', { at: w.at, gain: 0.45, rate: 1.4, carry: 6, reach: 20, air: 0 }); else if (act === 'trim') audio.play('snip', { at: w.at, gain: 0.4, carry: 6, reach: 20, air: 0 }); };
       a.perform(post.job); this.group.add(a); return { post, a, yaw: post.yaw, gait: { speed: 0, stride: i * 1.7, lift: 0 }, at: { x: post.x, z: post.z }, way: 1 as const, mood: 'work' as const, left: 0, rest: 2 + i, greeted: false, far: true, who: null, set: true, wave: false, turning: 0, parked: post.yaw };
     });
     if (this.crew.some((w) => w.post.job === 'water')) {
@@ -85,7 +93,7 @@ export class Staff {
       const face = w.who ? heading(at, w.who()) : null, mower = post.job === 'mow'; let yaw = face ?? (w.set ? post.yaw : mower ? w.parked : post.yaw), go = 0;
       if (!w.set) {
         w.turning += dt; const off = Math.abs(near(w.yaw, yaw));
-        if (off < (face === null ? 0.06 : 0.25) || w.turning > 4) { w.set = true; if (w.mood === 'work') a.perform(post.job); else if (w.mood === 'clap') { a.perform('clap'); this.audio.applaud(at, 1, w.left - 0.4, 0.75); } else if (w.wave) a.perform('wave'); }
+        if (off < (face === null ? 0.06 : 0.25) || w.turning > 4) { w.set = true; if (w.mood === 'work') a.perform(post.job); else if (w.mood === 'clap') { a.perform('clap'); this.audio.applaud(at, 1, w.left - 0.4, 0.17, 24); } else if (w.wave) a.perform('wave'); }
       }
       if (w.mood !== 'work' && !a.doing) a.perform('idle');
       if (post.to && w.mood === 'work' && w.set) { const end = w.way > 0 ? post.to : post, d = Math.hypot(end.x - at.x, end.z - at.z); if (d < 0.4) w.way = w.way > 0 ? -1 : 1; yaw = heading(at, end); go = Math.abs(near(w.yaw, yaw)) < 0.5 ? 0.85 : 0.12; }

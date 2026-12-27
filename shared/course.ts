@@ -8,6 +8,7 @@
  * Every hole is written down as a golfer would describe it: `a` metres along its centre line from the tee and `s` metres
  * to the right of it. World axes are as on the range: +x right (east), +y up, and d = -z (north).
  */
+import { getClub } from './clubs';
 import { DEG, clamp, fbm2, lerp, noise2, rng, smoothstep, type Vec3 } from './math';
 import { ellipseSdf, type Bush, type Ellipse, type Palm, type Spot2, type Surface, type Target } from './range';
 import { Cells, box, clearance, post, type Solid, type Stand, type Venue } from './venue';
@@ -494,12 +495,14 @@ const grid = (v: number) => Math.round(v * 100) / 100;
 const exact = (v: number) => Math.round(v * 1e4) / 1e4;
 /** Where player `i` tees up. Each has their own patch, so friends can play side by side. */
 export function teeSpot(hole: number, i: number): { x: number; z: number } {
-  const p = onHole(hole, 2 - Math.floor(i / 4) * 2.4, -3 + (i % 4) * 2); return { x: grid(p.x), z: grid(-p.d) };
+  const p = onHole(hole, MARKERS.ahead - 0.7 - Math.floor(i / 5) * 1.1, -3.8 + (i % 5) * 1.9); return { x: grid(p.x), z: grid(-p.d) };
 }
 const blue = (hole: number) => TEES[hole * 3];
 /** The markers: how far in front of the middle of the tee they stand, and to each side. */
 export const MARKERS = { ahead: 3.4, side: 4.5 };
-const TEE_BACK = 4.1;
+/** The rules of golf: a teeing area runs back two club-lengths from the markers, measured with the longest club in the bag but the putter. */
+export const TWO_CLUBS = 2 * getClub('DR').length;
+const TEE_BACK = TWO_CLUBS - MARKERS.ahead;
 /** Right of the middle of the tee, and ahead of it toward the hole. */
 const onTee = (hole: number, x: number, z: number) => { const t = blue(hole), c = Math.cos(t.hd), s = Math.sin(t.hd); return { u: (x - t.x) * c - (-z - t.d) * s, v: (x - t.x) * s + (-z - t.d) * c }; };
 /** Whether a ball may be teed here: between the markers and behind them, on the tee. */

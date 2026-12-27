@@ -8,14 +8,18 @@ import { EMOTE_NAMES, type Game } from '../game/Game';
 import type { CamState } from '../game/BallCam';
 import { isTurned, setState, toast, useStore, type ShotCard } from '../store';
 import { EMOTES, wrapAim, type Emote } from '../../shared/protocol';
+import { indexText } from '../../shared/handicap';
+import { matchScore, mustWait } from '../../shared/game';
+import { MusicSheet, Tube } from './Music';
 import { Scorecard } from './Scorecard';
 import { SettingsSheet } from './SettingsSheet';
 import { SwingGuide } from './SwingGuide';
-import { Ball, Book, Cart, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Jump, Left, Link, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
+import { Ball, Book, Cart, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Jump, Left, Link, Note, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
 
 export function Hud({ game }: { game: Game }) {
-  const online = useStore((s) => s.net !== 'solo' && !s.privately); // alone on the course the tracker already says it all
-  const [bag, setBag] = useState(false), [settings, setSettings] = useState(false), [card, setCard] = useState(false);
+  const online = useStore((s) => (s.net !== 'solo' && !s.privately) || s.roster.length > 1); // alone on the course the tracker already says it all
+  const [bag, setBag] = useState(false), [settings, setSettings] = useState(false), [card, setCard] = useState(false), [music, setMusic] = useState(false);
+  useEffect(() => { game.onMusic = () => setMusic(true); return () => { game.onMusic = null; }; }, [game]);
   const course = useStore((s) => s.round !== null), done = useStore((s) => s.round?.done ?? false), seat = useStore((s) => s.seat), over = useStore((s) => s.phase === 'address');
   useEffect(() => { game.onCard = () => setCard((o) => !o); return () => { game.onCard = null; }; }, [game]);
   // The card comes out by itself when the last putt has dropped.
@@ -38,7 +42,7 @@ export function Hud({ game }: { game: Game }) {
       {course && tool !== 'book' && <HoleBanner />}
       {mode === 'ball' && tool === 'none' && <Aim game={game} />}
       <Sight />
-      <Actions game={game} touch={touch} />
+      <Actions game={game} touch={touch} music={() => setMusic(true)} />
       {touch && mode === 'walk' && tool === 'none' && <Pad game={game} />}
       <FlightReadout game={game} />
       <Finished />
@@ -48,12 +52,21 @@ export function Hud({ game }: { game: Game }) {
       <Toast />
       {bag && <Bag game={game} close={() => setBag(false)} />}
       {card && course && <Scorecard game={game} close={() => setCard(false)} />}
+      <Tube game={game} />
+      {music && <MusicSheet game={game} close={() => setMusic(false)} />}
       {settings && <SettingsSheet game={game} close={() => setSettings(false)} />}
     </div>
   );
 }
 
+/** Why the player has to wait for the others, if they do. */
+function useHold(): string | null {
+  const g = useStore((s) => s.game), id = useStore((s) => s.myId), round = useStore((s) => s.round), roster = useStore((s) => s.roster);
+  return mustWait(g, id, round, (who) => roster.find((p) => p.id === who)?.name ?? 'someone else');
+}
+function useMatch() { const g = useStore((s) => s.game), id = useStore((s) => s.myId), side = g?.sides?.[id]; return g?.sides && side !== undefined ? { ...matchScore(g.won, side), side, sides: g.sides } : null; }
 function Roster({ game }: { game: Game }) {
+  const g = useStore((s) => s.game), myId = useStore((s) => s.myId), match = useMatch();
   const roster = useStore((s) => s.roster), net = useStore((s) => s.net), room = useStore((s) => s.room), pub = useStore((s) => s.isPublic), watching = useStore((s) => s.watching), privately = useStore((s) => s.privately);
   const [open, setOpen] = useState(() => Math.min(innerWidth, innerHeight) > 440);
   const share = async () => {
@@ -68,16 +81,16 @@ function Roster({ game }: { game: Game }) {
       <div className="roster-head">
         <button className="roster-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           <People /><b>{roster.length}</b>
-          <span>{net === 'online' ? (privately ? 'Playing alone' : pub ? 'Public game' : 'Private game') : net === 'reconnecting' ? 'Reconnecting…' : 'Playing solo'}</span>
+          <span className={match || g?.format === 'scramble' ? 'keep-on' : ''}>{match ? match.text : g?.format === 'scramble' ? 'Scramble' : net === 'online' ? (privately ? (roster.length > 1 ? 'Your group' : 'Playing alone') : pub ? 'Public game' : 'Private game') : net === 'reconnecting' ? 'Reconnecting…' : 'Playing solo'}</span>
         </button>
         {room && net !== 'solo' && !privately && <button className="room" onClick={share} aria-label={`Copy invite link for room ${room}`}>{room}<Link /></button>}
       </div>
       {open && (
         <ul>
           {roster.map((p) => (
-            <li key={p.id} className={p.connected ? '' : 'away'}>
+            <li key={p.id} className={`${p.connected ? '' : 'away'} ${g?.turn && g.turn === (p.you ? myId : p.id) ? 'turn' : ''}`}>
               <i style={{ background: p.color }} />
-              <span className="name">{p.name}{p.you && <em> (you)</em>}</span>
+              <span className="name">{p.name}{p.you && <em> (you)</em>}{p.bot && p.handicap !== null && <em> {indexText(p.handicap)}</em>}{match && !p.you && match.sides[p.id] === match.side && <em> partner</em>}</span>
               <span className="stat">{!p.connected ? 'reconnecting' : p.round ? (p.round.done ? `Done, ${strokesTotal(p.round)}` : `Hole ${p.round.hole + 1}${played(p.round) ? `, ${parText(toPar(p.round))}` : ''}`) : p.last ?? (p.shots ? `${p.shots} shot${p.shots > 1 ? 's' : ''}` : `Bay ${p.bay + 1}`)}</span>
               {!p.you && <button className="watch" aria-pressed={watching === p.id} aria-label={`Look at ${p.name}`} onClick={() => game.watch(p.id)}><Eye /></button>}
             </li>
@@ -139,10 +152,11 @@ function BookNote({ game }: { game: Game }) {
 }
 
 /** What the player can do right now, with its key. */
-function Actions({ game, touch }: { game: Game; touch: boolean }) {
+function Actions({ game, touch, music }: { game: Game; touch: boolean; music: () => void }) {
+  const why = useHold(), bots = useStore((s) => s.roster.every((p) => p.you || p.bot)), tunable = useStore((s) => s.tunable);
   const mode = useStore((s) => s.mode), tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), practice = useStore((s) => s.practice), aiming = useStore((s) => s.aiming), problem = useStore((s) => s.placeProblem), plan = useStore((s) => s.plan), club = useStore((s) => s.club);
   const round = useStore((s) => s.round), toBall = useStore((s) => s.toBall), seat = useStore((s) => s.seat), near = useStore((s) => s.cartNear), shape = useStore((s) => s.shape);
-  const given = useStore((s) => s.green?.given ?? false), alone = useStore((s) => s.roster.length < 2);
+  const given = useStore((s) => s.green?.given ?? false), alone = useStore((s) => s.roster.every((p) => p.you || p.bot));
   const last = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => () => game.setAimHeld(false), [game]);
   if (tool !== 'none') return null;
@@ -151,25 +165,28 @@ function Actions({ game, touch }: { game: Game; touch: boolean }) {
   const at = (e: React.PointerEvent) => (isTurned() ? { x: e.clientY, y: -e.clientX } : { x: e.clientX, y: e.clientY });
   const release = () => { if (last.current) { last.current = null; game.setAimHeld(false); } };
   const concede = given && <button className="act main" aria-label="Take the putt as given" onClick={() => game.concede()}><Check />Putt given, pick up{key('K')}</button>;
+  const waiting = why && <div className="group-wait" role="status"><span>{why}</span>{bots && <button className="act" aria-label="Skip ahead" onClick={() => game.hurry()}><Hurry />Skip ahead{mode === 'walk' && key('N')}</button>}</div>;
+  const tune = tunable && <button className="act" aria-label="Cart music" onClick={music}><Note />Music{key('M')}</button>;
   if (mode === 'walk') {
     const start = round && !round.strokes, far = round && toBall > 3;
     const ride = seat ? <button className={`act ${far || !round ? '' : 'main'}`} aria-label="Get out of the cart" onClick={() => game.toggleCart()}><Cart />Get out{key('C')}</button>
       : near && <button className="act" aria-label={`Get in ${near.name}`} onClick={() => game.toggleCart()}><Cart />{near.id === 'me' ? 'Drive' : `Ride in ${near.name}`}{key('C')}</button>;
-    if (round?.done) return <div className="actions"><button className="act main" onClick={() => game.playAgain()}><Flag />Play the nine again</button>{ride}</div>;
+    if (round?.done) return <div className="actions"><button className="act main" onClick={() => game.playAgain()}><Flag />Play the nine again</button>{ride}{tune}</div>;
     return (
-      <div className="actions">
+      <>{waiting}<div className="actions">
         {concede}
-        {round && far
+        {round?.wait ? null : round && far
           ? <button className="act main" aria-label={start ? 'Go to the tee' : 'Go to your ball'} onClick={() => game.goToBall()}><Flag />{start ? `Go to tee ${round.hole + 1}` : 'Go to your ball'}{key('G')}</button>
           : !seat && <button className={`act ${concede ? '' : 'main'} ${problem ? 'bad' : ''}`} aria-label={round ? 'Play your shot' : 'Put a ball down'} onClick={() => game.placeHere()}><Ball />{problem ?? (round ? (start ? 'Tee it here' : concede ? 'Putt it out' : 'Play your shot') : 'Put a ball down')}{key('F')}</button>}
-        {ride}
-      </div>
+        {ride}{tune}
+      </div></>
     );
   }
   return (
     <>
       {aiming && plan && club === 'PT' && <div className="plan" aria-live="off"><b>{plan.metres.toFixed(1)}<small> m</small></b><span>A {Math.round(plan.size * 100)}% stroke on a level green</span><small>The line shows where the putter faces. Read the slope and aim off for it.</small></div>}
       {aiming && plan && club !== 'PT' && <div className="plan" aria-live="off"><b>{Math.round(plan.metres)}<small> m</small></b><span>Carries here with a {Math.round(plan.size * 100)}%{shape === 'Straight' ? '' : ` ${shape.toLowerCase()}`} swing{plan.rise ? `, ${Math.abs(plan.rise)} m ${plan.rise < 0 ? 'downhill' : 'uphill'}` : ''}</span><small>Left and right turns the shot. Up and down changes the swing.</small></div>}
+      {phase === 'address' && !practice && waiting}
       <div className="actions">
         {phase === 'address' && concede}
         {phase === 'address'
@@ -405,7 +422,7 @@ const side = (m: number) => (Math.abs(m) < 1 ? 'on line' : `${Math.abs(m).toFixe
 /** Live distance while the ball travels, then the verdict. */
 function FlightReadout({ game }: { game: Game }) {
   const phase = useStore((s) => s.phase), shot = useStore((s) => s.current);
-  const live = useRef<HTMLSpanElement>(null), alone = useStore((s) => s.roster.length < 2);
+  const live = useRef<HTMLSpanElement>(null), alone = useStore((s) => s.roster.every((p) => p.you || p.bot));
   useEffect(() => {
     game.onLive = (m) => { if (live.current && m !== null) live.current.textContent = String(m); };
     return () => { game.onLive = null; };

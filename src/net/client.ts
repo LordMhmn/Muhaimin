@@ -1,4 +1,6 @@
 import type { VenueId } from '../../shared/venue';
+import type { Rules } from '../../shared/game';
+import type { Member, Room } from '../../server/room';
 import { PROTOCOL, type ClientMessage, type JoinMode, type Profile, type ServerMessage } from '../../shared/protocol';
 
 export type NetStatus = 'solo' | 'connecting' | 'online' | 'reconnecting';
@@ -20,6 +22,7 @@ export class NetClient {
   private profile!: Profile;
   private session: Saved | null = null;
   private isPublic = true; private venue: VenueId = 'range';
+  private rules: Rules | undefined; /** A game run by this browser, when nobody else needs to reach it. */ private local: { room: Room; me: Member; say: (m: ClientMessage) => void } | null = null;
   private wanted = false;
   private tries = 0;
   private retry = 0; private beat = 0; private lastSeen = 0;
@@ -30,8 +33,8 @@ export class NetClient {
   private set(s: NetStatus) { if (s !== this.status) { this.status = s; this.onStatus?.(s); } }
 
   /** Resolves once inside a room, or rejects with a readable reason. */
-  join(mode: JoinMode, profile: Profile, venue: VenueId, code?: string): Promise<void> {
-    this.profile = profile; this.venue = venue; this.wanted = true; this.tries = 0;
+  join(mode: JoinMode, profile: Profile, venue: VenueId, code?: string, rules?: Rules): Promise<void> {
+    this.profile = profile; this.rules = rules; this.venue = venue; this.wanted = true; this.tries = 0;
     const old = load();
     // Refreshing the page puts you back in your own bay.
     const token = old && mode === 'code' && old.room === code?.toUpperCase() ? old.token : undefined;
@@ -39,6 +42,12 @@ export class NetClient {
     return this.open(mode, code, token).catch((e) => { this.wanted = false; this.close(); this.set('solo'); throw e; });
   }
 
+  /** The same game, computer golfers and all, without a server. */
+  async joinLocal(profile: Profile, venue: VenueId, rules: Rules): Promise<void> {
+    const { Room, dispatch } = await import('../../server/room'), room = new Room('LOCAL', false, venue, () => undefined, { finished: () => null, tally: () => undefined }, true, rules);
+    const socket = { readyState: 1, OPEN: 1, close: () => undefined, send: (text: string) => { queueMicrotask(() => { if (this.local?.room === room) this.onMessage?.(JSON.parse(text)); }); } };
+    this.close(); const me = room.join(socket, profile); this.local = { room, me, say: (m) => dispatch(room, me, m) }; this.set('online'); await Promise.resolve();
+  }
   private open(mode: JoinMode, code?: string, token?: string): Promise<void> {
     return new Promise((resolve, reject) => {
       let settled = false, ws: WebSocket;
@@ -47,7 +56,7 @@ export class NetClient {
       this.close();
       this.ws = ws;
       const timer = window.setTimeout(() => { fail('The multiplayer server did not respond.'); ws.close(); }, 8000);
-      ws.onopen = () => this.raw({ t: 'join', v: PROTOCOL, mode, venue: this.venue, code, token, profile: this.profile });
+      ws.onopen = () => this.raw({ t: 'join', v: PROTOCOL, mode, venue: this.venue, code, token, profile: this.profile, rules: this.rules });
       ws.onmessage = (e) => {
         if (this.ws !== ws) return;
         this.lastSeen = performance.now();
@@ -106,9 +115,9 @@ export class NetClient {
       this.raw({ t: 'ping', c: performance.now() });
     }, 5000);
   }
-  private raw(m: ClientMessage): boolean { if (this.ws?.readyState !== WebSocket.OPEN) return false; this.ws.send(JSON.stringify(m)); return true; }
+  private raw(m: ClientMessage): boolean { if (this.local) { this.local.say(JSON.parse(JSON.stringify(m))); return true; } if (this.ws?.readyState !== WebSocket.OPEN) return false; this.ws.send(JSON.stringify(m)); return true; }
   /** False when offline, so the caller can carry on locally. */
   send(m: ClientMessage): boolean { return this.status === 'online' && this.raw(m); }
   private close(): void { const w = this.ws; this.ws = null; clearInterval(this.beat); if (w) { w.onclose = null; w.close(); } }
-  leave(): void { this.raw({ t: 'leave' }); this.wanted = false; this.session = null; save(null); clearTimeout(this.retry); this.close(); this.set('solo'); }
+  leave(): void { if (this.local) { const l = this.local; this.local = null; l.room.remove(l.me); this.set('solo'); return; } this.raw({ t: 'leave' }); this.wanted = false; this.session = null; save(null); clearTimeout(this.retry); this.close(); this.set('solo'); }
 }

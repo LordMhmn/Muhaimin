@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
-import { DEG, clamp } from '../../shared/math';
+import { lerp, DEG, clamp } from '../../shared/math';
 import { POND, type Surface } from '../../shared/range';
 import { BALL_RADIUS, FLIGHT_PACE, finishResult, simulateShot, type Launch, type ShotResult, windPush } from '../../shared/physics';
 import { EMOTES, EMOTE_GAP_MS, MIN_SHOT_GAP_MS, type Emote, wrapAim, type JoinMode, type PlayerState, type Profile, type ServerMessage, type ShotEvent, type Spot } from '../../shared/protocol';
@@ -9,6 +9,9 @@ import { Replay } from './Replay';
 import { STILL, against, weather, windAt, type Wind } from '../../shared/wind';
 import { Tracks } from './Tracks';
 import { CART_REACH, CART_SPEED, drive, parkNear, parked, seatAt, stepOut, type CartPose } from '../../shared/cart';
+import { pickClub } from '../../shared/bot';
+import { mustWait, type Music, type Rules, type Tune } from '../../shared/game';
+import { Speaker } from './Speaker';
 import { CARDS, GIMME, PINS, lineOfPlay, nearestTee, poolAt } from '../../shared/course';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp, scoreName, type Outcome, type Round } from '../../shared/round';
 import { box, clearance, type VenueId } from '../../shared/venue';
@@ -258,11 +261,11 @@ export class Game {
     if (s.seat) { toast('Get out of the cart first'); return; } if (s.tool !== 'none') this.setTool('none'); if (this.clock - this.felt < EMOTE_GAP_MS / 1000) return;
     this.felt = this.clock; this.net.send({ t: 'emote', e }); this.letGo(); this.stopWatching(); this.sound(e, null); this.body?.perform(e); if (s.mode === 'ball') toast(EMOTE_NAMES[e]);
   }
-  private sound(e: Emote, at: Spot | null): void { if (e === 'clap') this.audio.applaud(at, 1, 2.4); else if (e === 'cheer') { this.audio.play('cheer', { at, delay: 0.25, air: 1, carry: 25 }); this.audio.play('cheer', { at, delay: 1.35, gain: 0.7, air: 1, carry: 25 }); } else if (e === 'sad') this.audio.play('aww', { at, delay: 0.4, carry: 16 }); }
+  private sound(e: Emote, at: Spot | null): void { if (e === 'clap') this.audio.applaud(at, 1, 2.4); else if (e === 'cheer') { this.audio.voice('cheer', at, 0.36, 0.25); this.audio.voice('cheer', at, 0.24, 1.35); } else if (e === 'sad') this.audio.voice('aww', at, 0.34, 0.4); }
   /** A club brought down on the turf in temper leaves its mark. */
   private slam(a: Avatar): void {
     const p = a.slamSpot(new THREE.Vector3()), on = here.venue.surface(p.x, p.z), y = groundHeight(p.x, p.z), at = { x: p.x, y, z: p.z }, d = p.clone().sub(a.position).setY(0).normalize(), sand = on === 'sand' || on === 'beach', hard = on === 'path' || on === 'water';
-    this.audio.play(sand ? 'sand' : hard ? 'trunk' : 'slam', { at, gain: 1, air: 0.8, carry: 20 }); this.audio.play('grunt', { at: a.position, gain: 0.55, carry: 14 });
+    this.audio.play(sand ? 'sand' : hard ? 'trunk' : 'slam', { at, gain: 0.5, air: 0.08, carry: 9, reach: 45 }); this.audio.voice('grunt', a.position, 0.24);
     if (sand) this.effects.strike(at, [d.x, d.z], false, 0.7, true); else if (!hard) { this.effects.slam(at); this.divots.dent(at, [d.x, d.z]); }
   }
   /** People working nearby enjoy a good one. */
@@ -286,7 +289,7 @@ export class Game {
     this.post?.dispose(); this.renderer.dispose();
   }
 
-  async play(mode: JoinMode | 'solo', profile: Profile, venue: VenueId, code?: string): Promise<void> {
+  async play(mode: JoinMode | 'solo', profile: Profile, venue: VenueId, code?: string, rules?: Rules): Promise<void> {
     // Signed in, even a round alone goes through the server, so that it counts.
     const me = getState().account; if (mode === 'solo' && me) mode = 'alone';
     if (me) { keep({ look: lookOf(profile), ...(profile.name !== me.name ? { name: profile.name } : {}) }); await flush().catch(() => undefined); }
@@ -296,7 +299,8 @@ export class Game {
     this.dress(profile);
     this.rig.side = handSign(profile.hand);
     try {
-      if (mode !== 'solo') await this.net.join(mode, profile, venue, code);
+      if (mode !== 'solo') await this.net.join(mode, profile, venue, code, rules);
+      else if (rules && venue === 'course' && (rules.bots.length || rules.format !== 'stroke')) await this.net.joinLocal(profile, venue, rules);
       else { here.venue = VENUES[venue]; this.setRound(venue === 'course' ? newRound(this.bay) : null); setState({ room: null, shots: 0, best: 0, roster: [] }); }
     } catch (e) { setState({ joining: false, menuError: (e as Error).message }); return; }
     if (this.disposed) return;
@@ -313,8 +317,8 @@ export class Game {
   leave(): void {
     if (getState().room) history.replaceState(null, '', location.pathname);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    this.net.leave(); this.clearRemotes(); this.mine = this.up = null; this.closeClip(); this.setRound(null); this.ping.hide(); this.pinged = null;
-    setState({ screen: 'menu', seat: null, cartNear: null, loose: false, room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none', practice: false, rehearsal: null, mode: 'walk', aiming: false });
+    this.net.leave(); this.clearRemotes(); this.mine = this.up = null; this.closeClip(); this.setRound(null); this.ping.hide(); this.pinged = null; this.music = null; this.speaker.stop(); this.pending = null;
+    setState({ screen: 'menu', game: null, myId: 'me', tunable: null, privately: false, seat: null, cartNear: null, loose: false, room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none', practice: false, rehearsal: null, mode: 'walk', aiming: false });
     this.pointer.let(); this.letGo(); this.rig.riding = false; this.body?.stand(); this.rig.stepBack = 0; this.book.show(false); this.setAim(0); this.startAt(this.bay); this.showOff(true);
     this.onLive?.(null);
   }
@@ -371,7 +375,7 @@ export class Game {
   private stopWatching(): void { if (getState().watching) setState({ watching: null }); if (this.rig.mode === 'watch') this.rig.rest(); }
 
   // ------------------------------------------------------------ yardage book and rangefinder
-  private asPlayer(p: Profile): PlayerState { return { ...p, id: 'me', name: p.name || 'Golfer', bay: this.bay, club: getState().club, aim: getState().aim, shots: 0, best: 0, connected: true, handicap: null, cart: this.cart, seat: null, round: null, x: 0, z: 0, yaw: 0, lift: 0, ball: null }; }
+  private asPlayer(p: Profile): PlayerState { return { ...p, id: 'me', name: p.name || 'Golfer', bay: this.bay, club: getState().club, aim: getState().aim, shots: 0, best: 0, connected: true, handicap: null, cart: this.cart, seat: null, round: null, x: 0, z: 0, yaw: 0, lift: 0, ball: null, music: null }; }
   /** Dress the first-person arms and the body that casts the player's own shadow. */
   private dress(p: Profile): void {
     this.view.setProfile(p); this.book.setProfile(p);
@@ -466,10 +470,31 @@ export class Game {
     persist('palmera.distances', this.own);
   }
 
+  // ------------------------------------------------------------ playing as a group
+  /** Why the player has to wait before hitting, if they do. */
+  hold(): string | null { const s = getState(); return this.net.status === 'online' ? mustWait(s.game, this.meId, this.round, (id) => this.remotes.get(id)?.state.name ?? 'someone else') : null; }
+  /** With only computer golfers for company there is no need to watch every ball land. */
+  hurry(): void { if (!this.alone) return; for (const f of this.flights) f.fastForward(60); this.net.send({ t: 'skip' }); }
+  // ------------------------------------------------------------ the music in the carts
+  private speaker = new Speaker(this.audio, () => (performance.now() - this.day.dawn) / 1000); private music: Music | null = null;
+  private get booms() { return [{ id: this.meId ?? 'me', name: 'Your cart', own: true, music: this.music, x: this.cart.x, z: this.cart.z }, ...[...this.remotes.values()].map((r) => ({ id: r.state.id, name: `${r.state.name}’s cart`, own: false, music: r.state.music, x: r.cart.at.x, z: r.cart.at.z }))]; }
+  tune(play: Tune | null): void {
+    const t = getState().tunable; if (!t) { toast('Get in a cart, or stand by your own'); return; } this.audio.unlock(); this.speaker.retry();
+    if (!this.net.send({ t: 'music', cart: t.id, play })) this.music = play && { ...play, since: (performance.now() - this.day.dawn) / 1000 };
+  }
+  setTube(box: HTMLElement | null): void { this.speaker.attach(box); } hushMusic(): void { this.speaker.hush(); }
+  private listenToCarts(): void {
+    const s = getState(), all = this.booms, on = s.screen === 'playing', t = !on || s.mode !== 'walk' ? null : s.seat ? all.find((c) => (s.seat === 'me' ? c.own : c.id === s.seat)) : Math.hypot(this.cart.x - this.me.x, this.cart.z - this.me.z) < 4.5 ? all[0] : null;
+    if (t?.id !== s.tunable?.id || t?.music !== (s.tunable?.music ?? undefined) && (t?.music ?? null) !== (s.tunable?.music ?? null)) setState({ tunable: t ? { id: t.id, name: t.name, own: t.own, music: t.music } : null });
+    if (on) this.speaker.update(this.cam.position, all);
+    this.cartModel.play(!!this.music, this.clock); for (const r of this.remotes.values()) r.cart.play(!!r.state.music, this.clock);
+  }
+  /** Opens the music. */ onMusic: (() => void) | null = null;
+
   // ------------------------------------------------------------ swinging
   private canSwing(): boolean {
     const s = getState();
-    if (this.round && this.lieKey(this.spot) !== this.lieKey(this.round.lie)) return false;
+    if (this.round && this.lieKey(this.spot) !== this.lieKey(this.round.lie)) return false; if (!s.practice && this.hold()) return false;
     return s.screen === 'playing' && s.tool === 'none' && s.mode === 'ball' && !s.aiming && s.phase === 'address' && this.rig.mode !== 'intro' && performance.now() - this.lastShotAt > MIN_SHOT_GAP_MS + 150;
   }
   /** Step away from the ball to rehearse, or back in to hit. */
@@ -594,7 +619,7 @@ export class Game {
     shot.card = card; shot.settledAt = this.clock; if (this.up === shot) this.up = null;
     this.ballCam.caption(`${getClub(club).name}  ${measured(club, r).toFixed(club === 'PT' ? 1 : 0)} m${before ? `  Hole ${CARDS[before.hole].n}` : ''}`);
     if (!wet) this.pencil(card);
-    if (next) this.setRound(shot.round ?? next.round); this.planned = null;
+    if (next) this.setRound(this.pending ?? shot.round ?? next.round); this.pending = null; this.planned = null;
     setState((s) => ({
       history: [card, ...s.history.filter((h) => h.id !== card.id)].slice(0, 12),
       best: wet || club === 'PT' ? s.best : Math.max(s.best, r.carry),
@@ -607,14 +632,15 @@ export class Game {
     this.refreshRoster();
   }
 
+  /** The round as the server has it, when that changed while the player's own ball was still going. */ private pending: Round | null = null;
   /** Nobody else is here to wait for. */
-  private get alone() { return this.remotes.size === 0; }
+  private get alone() { return [...this.remotes.values()].every((r) => r.state.bot); }
   /** Bring a fresh ball. The previous one keeps flying and still gets measured. */
   nextBall(now = false): void {
     const { phase } = getState();
     if (phase === 'address') return;
     if (!now && (phase === 'swinging' || performance.now() - this.lastShotAt < 900)) { this.wantsNext = true; return; }
-    if (phase === 'flight' && !now) { this.wantsNext = false; if (this.alone) this.mine?.flight?.fastForward(60); return; } // see where it finishes first; with company, everyone waits for the ball
+    if (phase === 'flight' && !now) { this.wantsNext = false; if (this.alone) { this.mine?.flight?.fastForward(60); this.net.send({ t: 'skip' }); } return; } // see where it finishes first; with company, everyone waits for the ball
     this.wantsNext = false; this.mine = null;
     this.view.anim.ready();
     if (this.round) { this.onLive?.(null); setState({ phase: 'address' }); this.stepAway(); return; }
@@ -632,7 +658,8 @@ export class Game {
         this.clearRemotes();
         const me = m.players.find((p) => p.id === m.you)!; this.day = { seed: m.day.seed, dawn: performance.now() - m.day.at * 1000 };
         this.bay = me.bay; this.moveKey = ''; here.venue = VENUES[m.venue]; this.cart = { ...me.cart }; setState({ seat: me.seat === m.you ? 'me' : me.seat });
-        if (!this.up && (!this.mine || getState().phase === 'address')) this.setRound(me.round);
+        this.pending = null; if (!this.up && (!this.mine || getState().phase === 'address')) this.setRound(me.round); else this.pending = me.round;
+        this.music = me.music; setState({ game: m.game, myId: m.you });
         if (getState().screen === 'playing') this.sendMove(true); else this.startAt(me.bay);
         for (const p of m.players) if (p.id !== m.you) this.addRemote(p);
         setState((s) => ({ room: m.room, isPublic: m.isPublic, shots: Math.max(s.screen === 'playing' ? s.shots : 0, me.shots), best: Math.max(s.screen === 'playing' ? s.best : 0, me.best) }));
@@ -674,16 +701,19 @@ export class Game {
         const r = this.remotes.get(m.id); if (r) { r.state.seat = m.cart; if (m.cart) r.state.ball = null; this.placeRemoteBall(r); } break;
       }
       case 'drive': { const { t: _t, id, ...pose } = m; if (id === this.meId) { this.cart = pose; this.cartYaw = pose.yaw; } else { const r = this.remotes.get(id); if (r) r.state.cart = pose; } return; }
-      case 'round': if (m.id === this.meId) { if (getState().phase === 'address' && !this.up) this.setRound(m.round); } else { const r = this.remotes.get(m.id); if (r) r.state.round = m.round; } break;
+      case 'round': if (m.id === this.meId) { if (this.up) this.pending = m.round; else { this.setRound(m.round); this.pickedFor = ''; if (getState().mode === 'ball' && getState().phase === 'address') this.stepAway(); } } else { const r = this.remotes.get(m.id); if (r) r.state.round = m.round; } break;
       case 'moved': {
         if (m.id === this.meId) { this.setRound(m.round); this.arrive(m, m.cart); break; }
         const r = this.remotes.get(m.id); if (r) { Object.assign(r.state, { x: m.x, z: m.z, yaw: m.yaw, lift: 0, seat: null, ball: null, cart: m.cart, round: m.round }); this.placeRemoteBall(r); } break;
       }
+      case 'game': { const was = getState().game; setState({ game: m.game }); if (m.game.turn === this.meId && was?.turn !== m.game.turn && this.remotes.size) toast('Your turn'); break; }
+      case 'say': toast(m.text); return;
+      case 'music': if (m.id === this.meId) this.music = m.music; else { const r = this.remotes.get(m.id); if (r) r.state.music = m.music; } return;
       case 'pose': this.remotes.get(m.id)?.avatar.anim.follow(m.s); return;
       case 'emote': { const r = this.remotes.get(m.id); if (r) { r.avatar.perform(m.e); this.sound(m.e, r.avatar.position); } return; }
       case 'shot': if (m.shot.playerId === this.meId) this.confirm(m.shot); else this.remoteShot(m.shot); break;
       case 'rejected':
-        if (this.mine?.n === m.n) { this.mine.card.note = 'Not counted by the server'; }
+        if (this.mine?.n === m.n) { this.mine.card.note = 'Not counted by the server'; this.mine.round = this.round; if (m.reason) toast(m.reason); }
         break;
       case 'error': if (getState().screen === 'playing') toast(m.message); return;
     }
@@ -764,11 +794,11 @@ export class Game {
 
   private refreshRoster(): void {
     const s = getState();
-    const me = { id: 'me', name: s.profile.name || 'You', you: true, bay: this.bay, shots: s.shots, best: s.best, connected: s.net !== 'reconnecting', color: s.profile.outfit.shirt, last: null, round: this.round, handicap: s.account?.index ?? null };
+    const me = { id: 'me', name: s.profile.name || 'You', you: true, bay: this.bay, shots: s.shots, best: s.best, connected: s.net !== 'reconnecting', color: s.profile.outfit.shirt, last: null, round: this.round, handicap: s.account?.index ?? null, bot: false };
     setState({
       roster: [me, ...[...this.remotes.values()].map((r) => ({
         id: r.state.id, name: r.state.name, you: false, bay: r.state.bay, shots: r.state.shots, best: r.state.best,
-        connected: r.state.connected, color: r.state.outfit.shirt, last: r.last, round: r.state.round, handicap: r.state.handicap,
+        connected: r.state.connected, color: r.state.outfit.shirt, last: r.last, round: r.state.round, handicap: r.state.handicap, bot: !!r.state.bot,
       }))],
     });
   }
@@ -799,7 +829,7 @@ export class Game {
   private setRound(round: Round | null): void { this.round = round; setState((s) => ({ round, written: s.written.map((w, i) => (round?.scores[i] == null ? null : w)) })); if (getState().mode === 'walk') this.placeBall(); }
   /** Straight to the next shot, cart and all, instead of walking or driving there. */
   goToBall(): void {
-    const s = getState(), r = this.round; if (!r || r.done || s.screen !== 'playing' || s.mode !== 'walk' || s.phase !== 'address' || this.rig.mode === 'intro') return;
+    const s = getState(), r = this.round; if (!r || r.done || r.wait || s.screen !== 'playing' || s.mode !== 'walk' || s.phase !== 'address' || this.rig.mode === 'intro') return;
     if (this.up) { toast('Your ball is still moving'); return; }
     if (this.net.send({ t: 'round', do: 'go' })) return;
     const at = besideLie(r, (x, z) => canStand(here.venue, x, z)); this.arrive(at, parkNear(here.venue, r.lie, at.yaw * DEG) ?? this.cart);
@@ -823,12 +853,7 @@ export class Game {
   /** The club most people would reach for from here. */
   private suggest(): void {
     const r = this.round; if (!r) return; const key = `${r.hole}|${r.strokes}`; if (key === this.pickedFor) return; this.pickedFor = key;
-    const { x, z } = r.lie, pin = PINS[r.hole], far = Math.hypot(pin.x - x, pin.d + z), on = here.venue.surface(x, z), want = far + (groundHeight(pin.x, -pin.d) - groundHeight(x, z));
-    const reach = (c: ClubId) => CLUB_DISTANCE[c] * (1 - (lieAt(here.venue, x, z, c)?.loss ?? 0) / 100);
-    let id: ClubId = 'SW', gap = Infinity;
-    if (on === 'green') id = 'PT'; else if (on === 'sand') id = far > 90 ? '9I' : 'SW';
-    else for (const c of CLUBS) { if (c.kind === 'putter' || (c.kind === 'driver' && on !== 'tee') || (on !== 'tee' && on !== 'fairway' && c.kind === 'wood')) continue; const g = Math.abs(reach(c.id) - want); if (g < gap) { gap = g; id = c.id; } }
-    if (id !== getState().club) this.setClub(id); this.size = id === 'PT' ? clamp(puttSize(far + 0.3), 0.08, 1) : clamp(want / reach(id), 0.3, 1);
+    const { club, size } = pickClub(r.hole, r.lie); if (club !== getState().club) this.setClub(club); this.size = size;
   }
 
   // ------------------------------------------------------------ the cart
@@ -937,7 +962,7 @@ export class Game {
   private problem(at: Spot): string | null {
     const r = this.round; if (this.up && !this.alone) return 'Your ball is still moving';
     if (r) {
-      if (r.done) return 'Round finished'; if (this.up) return 'Your ball is still moving';
+      if (r.done) return 'Round finished'; if (r.wait) return 'Waiting for your partners'; if (this.up) return 'Your ball is still moving';
       const d = this.toLie(r); if (!r.strokes && d <= PLACE_REACH && [...this.remotes.values()].some((o) => o.state.ball && Math.hypot(o.state.ball.x - at.x, o.state.ball.z - at.z) < 0.35)) return 'Too close to another ball';
       return d <= PLACE_REACH ? null : `${r.strokes ? 'Your ball' : `Tee ${r.hole + 1}`}: ${Math.round(d)} m away`; }
     return placeProblem(here.venue, at.x, at.z, [...this.remotes.values()].flatMap((o) => (o.state.ball ? [o.state.ball] : [])));
@@ -1055,7 +1080,7 @@ export class Game {
       else if (k === 'KeyY') once(() => this.setTool('book')); else used = false;
     } else if (s.mode === 'walk') {
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'].includes(k) || (s.seat && k.startsWith('Arrow'))) { this.held.add(k); if (k === 'Space' && first) this.jump = true; }
-      else if (k === 'KeyF') once(() => this.placeHere()); else if (k === 'KeyC') once(() => this.toggleCart()); else if (k === 'KeyG') once(() => this.goToBall()); else used = false;
+      else if (k === 'KeyF') once(() => this.placeHere()); else if (k === 'KeyC') once(() => this.toggleCart()); else if (k === 'KeyG') once(() => this.goToBall()); else if (k === 'KeyN') once(() => this.hurry()); else used = false;
     } else if (k === 'Space') { if (first && s.phase !== 'address') this.nextBall(); this.held.add(k); }
     else if (k === 'KeyF') once(() => this.stepAway());
     else if (k === 'KeyN') once(() => this.nextBall());
@@ -1068,7 +1093,7 @@ export class Game {
       used = true;
       if (k === 'ArrowUp' || k === 'KeyQ') this.cycleClub(-1); else if (k === 'ArrowDown' || k === 'KeyE') this.cycleClub(1);
       else if (k === 'KeyY') once(() => this.setTool('book')); else if (k === 'KeyR') once(() => this.setTool('scope'));
-      else if (/^Digit[1-4]$/.test(k)) once(() => this.emote(EMOTES[+k[5] - 1])); else if (k === 'KeyT') once(() => { if (this.round) this.onCard?.(); else toast('The scorecard is for the course'); }); else if (k === 'KeyK' && canConcede(this.round)) once(() => this.concede()); else if (k === 'KeyV') once(() => this.toggleView()); else used = false;
+      else if (/^Digit[1-4]$/.test(k)) once(() => this.emote(EMOTES[+k[5] - 1])); else if (k === 'KeyT') once(() => { if (this.round) this.onCard?.(); else toast('The scorecard is for the course'); }); else if (k === 'KeyK' && canConcede(this.round)) once(() => this.concede()); else if (k === 'KeyV') once(() => this.toggleView()); else if (k === 'KeyM') once(() => { if (s.tunable) this.onMusic?.(); else toast('Get in a cart, or stand by your own, to choose the music'); }); else used = false;
     }
     if (used) e.preventDefault();
   };
@@ -1123,7 +1148,7 @@ export class Game {
     this.rig.show = !!this.body?.doing;
     for (const r of this.remotes.values()) if (r.avatar.doing && r.gait.speed > 0.6) r.avatar.perform(null);
     this.claps = this.claps.filter((c) => c.at > this.clock || (this.staff.admire(c.x, c.z, c.who), false));
-    { this.staff.update(dt, this.cam, screen === 'playing' ? this.me : { x: 1e6, z: 1e6 }, [...this.remotes.values()].map((r) => r.at)); this.wild.update(dt, this.cam, this.cam.position); this.listen(); }
+    { this.staff.update(dt, this.cam, screen === 'playing' ? this.me : { x: 1e6, z: 1e6 }, [...this.remotes.values()].map((r) => r.at)); this.wild.update(dt, this.cam, this.cam.position); this.listen(); this.listenToCarts(); }
     this.view.update(dt, aim, this.rig.down);
     this.divots.update(dt); this.part();
     this.effects.update(dt, this.res.y / (2 * Math.tan((this.cam.fov * DEG) / 2)));
@@ -1246,13 +1271,13 @@ export class Game {
   }
   /** Points out where the next shot is played from, from anywhere on the course. */
   private markLie(): void {
-    const s = getState(), r = this.round; if (!r || r.done || s.screen !== 'playing' || s.mode !== 'walk' || s.phase !== 'address' || this.up) { this.lieMark?.hide(); if (this.up && s.toBall) setState({ toBall: 0 }); return; }
+    const s = getState(), r = this.round; if (!r || r.done || r.wait || s.screen !== 'playing' || s.mode !== 'walk' || s.phase !== 'address' || this.up) { this.lieMark?.hide(); if (this.up && s.toBall) setState({ toBall: 0 }); return; }
     const d = this.toLie(r), m = Math.round(d); if (m !== s.toBall) setState({ toBall: m });
     if (d < 3.5) { this.lieMark.hide(); return; }
     this.lieMark.text(`${m} m`, r.strokes ? 'Your ball' : `Tee ${r.hole + 1}`); this.lieMark.put(r.lie.x, groundHeight(r.lie.x, r.lie.z) + 0.35 + Math.min(3, d * 0.01), r.lie.z);
   }
 
-  private menuYaw = 0;
+  private menuYaw = 0; /** Trying on hats and faces calls for a closer look. */ closeUp = false; private near = 0;
   /** In the menu the player's golfer stands on the tee, so clothes can be tried on. */
   private showOff(on: boolean): void { if (on) { const p = here.venue.start(this.bay); this.me = standing(p.x, p.z - 0.8); this.gait = { speed: 0, stride: 0, lift: 0 }; } }
   /** Try on a different golfer, hand or outfit in the menu. */
@@ -1260,9 +1285,10 @@ export class Game {
   private menuCamera(dt: number): void {
     this.menuAngle += dt * 0.3;
     const wide = this.cam.aspect > 1.1, a = Math.sin(this.menuAngle * 0.5) * 0.05, x = this.me.x - (wide ? 1.05 : 0) + a * 3, y = floorAt(here.venue, this.me.x, this.me.z);
+    this.near += ((this.closeUp ? 1 : 0) - this.near) * (1 - Math.exp(-dt * 5)); const n = this.near, tall = getState().profile.outfit.figure === 'female' ? 1.6 : 1.72;
     this.menuYaw = Math.PI - 0.35 + Math.sin(this.menuAngle) * 0.5;
-    this.cam.position.set(x, y + 1.35, this.me.z + 3.5);
-    this.cam.rotation.set(-0.075, a, 0);
+    this.cam.position.set(lerp(x, this.me.x - (wide ? 0.42 : 0) + a, n), y + lerp(1.35, tall, n), this.me.z + lerp(3.5, wide ? 1.35 : 1.9, n));
+    this.cam.rotation.set(-0.075 * (1 - n), a, 0);
     const fov = wide ? 46 : 60;
     if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
   }

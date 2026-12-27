@@ -7,8 +7,9 @@ import type { Hand } from '../shared/swing';
 import type { Round } from '../shared/round';
 import type { VenueId } from '../shared/venue';
 import type { PlannedShape, Shape } from '../shared/swing';
+import type { GameState, Music } from '../shared/game';
 import type { NetStatus } from './net/client';
-import { outfit, randomOutfit } from './outfits';
+import { dressed, randomGuest } from './outfits';
 
 export type Resting = 'Tee' | 'Fairway' | 'Rough' | 'Bunker' | 'Green' | 'Hazard' | 'Cart path' | 'Trees' | 'Beach' | 'Out of bounds' | 'Holed';
 export interface ShotCard {
@@ -20,8 +21,8 @@ export interface ShotCard {
 }
 /** What a practice swing would have done. `trace` is the club's path into the ball, in fractions of a full swing. */
 export interface Rehearsal { id: number; club: ClubId; power: number; metres: number; offline: number; path: number; bend: number; tempo: string; shape: Shape; grade: string; trace: [number, number][] }
-export interface RosterEntry { id: string; name: string; you: boolean; bay: number; shots: number; best: number; connected: boolean; color: string; last: string | null; round: Round | null; handicap: number | null }
-export interface Settings { sound: boolean; /** Birds, wind and water, 0 to 1. */ ambience: number; /** The small window that follows each shot, and the clip it makes. */ clip: boolean; ballCam: boolean; /** Seen from behind while walking and watching the ball. */ third: boolean; height: number; /** How far the view and the pointer move for the same hand movement. */ mouse: number; quality: 'auto' | 'low' | 'medium' | 'high' }
+export interface RosterEntry { id: string; name: string; you: boolean; bay: number; shots: number; best: number; connected: boolean; color: string; last: string | null; round: Round | null; handicap: number | null; bot: boolean }
+export interface Settings { sound: boolean; /** Birds, wind and water, 0 to 1. */ ambience: number; /** The speakers in the carts, 0 to 1. */ music: number; /** The small window that follows each shot, and the clip it makes. */ clip: boolean; ballCam: boolean; /** Seen from behind while walking and watching the ball. */ third: boolean; height: number; /** How far the view and the pointer move for the same hand movement. */ mouse: number; quality: 'auto' | 'low' | 'medium' | 'high' }
 
 export interface UiState {
   screen: 'loading' | 'menu' | 'playing';
@@ -64,6 +65,9 @@ export interface UiState {
   /** Stepped back from the ball: swings are measured but nothing is hit. */
   practice: boolean; rehearsal: Rehearsal | null;
   toast: { id: number; text: string } | null;
+  /** The game the group is playing, and which player in it this is. */ game: GameState | null; myId: string;
+  /** The cart whose music the player can choose. */ tunable: { id: string; name: string; own: boolean; music: Music | null } | null;
+  /** The cart whose music is loud enough to hear. */ heard: { key: string; name: string; own: boolean; music: Music } | null; tubeError: string | null; /** Music the player has shut out. */ hushed: string;
 }
 
 const read = <T,>(k: string, fallback: T): T => {
@@ -73,15 +77,15 @@ export const persist = (k: string, v: unknown) => { try { localStorage.setItem(k
 
 let state: UiState = {
   screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null, upright: false,
-  profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomOutfit(), cartColour: 'white' }),
-  settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, clip: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto' }),
+  profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomGuest(), cartColour: 'white' }),
+  settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto' }),
   account: null, lasting: true, mail: false, written: CARDS.map(() => null),
   net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
-  club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', venue: 'range', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null,
+  club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', venue: 'range', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
 };
 try { if (localStorage.getItem('palmera.venue') === '"course"') state.venue = 'course'; } catch { /* private mode */ }
 // Outfits saved by earlier versions are brought up to the current wardrobe.
-state.profile.outfit = outfit(state.profile.outfit.figure === 'female' ? 'female' : 'male', state.profile.outfit.shirt, state.profile.outfit.skin);
+state.profile.outfit = dressed(state.profile.outfit);
 
 const listeners = new Set<() => void>();
 export const getState = () => state;

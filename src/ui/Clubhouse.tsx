@@ -20,7 +20,7 @@ function useAsk(): Doing {
 const Note = ({ d }: { d: Doing }) => <>{d.error && <p className="error" role="alert">{d.error}</p>}{d.said && <p className="said" role="status">{d.said}</p>}</>;
 
 /** Everything that belongs to a player rather than to a game. */
-export function Clubhouse({ game, close, join }: { game: Game; close: () => void; join: (code: string) => void }) {
+export function Clubhouse({ game, close, join, way = 'in' }: { game: Game; close: () => void; join: (code: string) => void; way?: Way }) {
   const me = useStore((s) => s.account), [tab, setTab] = useState<Tab>(me?.emailWaiting ? 'account' : 'history'), ref = useDialog(close, game);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
@@ -32,18 +32,18 @@ export function Clubhouse({ game, close, join }: { game: Game; close: () => void
             {tab === 'history' && <History me={me} />}{tab === 'friends' && <Friends me={me} join={join} />}{tab === 'party' && <Party me={me} join={join} />}
             {tab === 'live' && <Live games={me.live} join={join} />}{tab === 'settings' && <SettingsFields game={game} />}{tab === 'account' && <Account me={me} close={close} />}
           </div>
-        </> : <div className="house-body"><SignIn game={game} toAccount={() => setTab('account')} /></div>}
+        </> : <div className="house-body"><SignIn game={game} first={way} done={close} toAccount={() => setTab('account')} /></div>}
       </div>
     </div>
   );
 }
 
 type Way = 'in' | 'new' | 'forgot';
-function SignIn({ game, toAccount }: { game: Game; toAccount: () => void }) {
-  const [way, setWay] = useState<Way>('in'), [user, setUser] = useState(''), [pass, setPass] = useState(''), [email, setEmail] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState(false), name = useStore((s) => s.profile.name), [shown, setShown] = useState(name), lasting = useStore((s) => s.lasting), mail = useStore((s) => s.mail), d = useAsk(), fresh = way === 'new';
+function SignIn({ game, first, done, toAccount }: { game: Game; first: Way; done: () => void; toAccount: () => void }) {
+  const [way, setWay] = useState<Way>(first), [user, setUser] = useState(''), [pass, setPass] = useState(''), [email, setEmail] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState(false), name = useStore((s) => s.profile.name), [shown, setShown] = useState(name), lasting = useStore((s) => s.lasting), mail = useStore((s) => s.mail), d = useAsk(), fresh = way === 'new';
   const inside = () => wearAccount((p, s) => { game.preview(p); game.applySettings(s); }), turn = (w: Way) => { setWay(w); setSent(false); setCode(''); setPass(''); d.clear(); };
   const send = () => d.run('forgot', { who: user }, () => setSent(true));
-  const go = (e: FormEvent) => { e.preventDefault(); if (way === 'forgot') { if (sent) d.run('reset', { who: user, code, next: pass }, () => { inside(); toast('Your new password is set'); }); else send(); } else d.run(way === 'new' ? 'signup' : 'signin', { username: user, password: pass, name: shown, ...(fresh ? { email } : {}) }, (r) => { inside(); if (r.said) { toast(r.said); toAccount(); } }); };
+  const go = (e: FormEvent) => { e.preventDefault(); if (way === 'forgot') { if (sent) d.run('reset', { who: user, code, next: pass }, () => { inside(); toast('Your new password is set'); done(); }); else send(); } else d.run(way === 'new' ? 'signup' : 'signin', { username: user, password: pass, name: shown, ...(fresh ? { email } : {}) }, (r) => { inside(); if (r.said) { toast(r.said); toAccount(); } else done(); }); };
   const secret = way !== 'in', warn = fresh && !lasting && <p className="warn">Test server: accounts are cleared whenever the game is updated or the server restarts.</p>;
   return (
     <form className="sign" onSubmit={go}>

@@ -12,7 +12,8 @@ import { Accounts, type Account } from './accounts';
 import { api, tokenOf } from './api';
 import { cleanProfile } from './clean';
 import { Post } from './mail';
-import { Room, send, type Member } from './room';
+import { cleanRules, type Rules } from '../shared/game';
+import { Room, dispatch, send, type Member } from './room';
 import { Social } from './social';
 import { openStore } from './store';
 
@@ -24,11 +25,11 @@ const DIST = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist');
 const rooms = new Map<string, Room>();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no look-alikes
 
-function openRoom(isPublic: boolean, venue: VenueId, alone = false): Room | null {
+function openRoom(isPublic: boolean, venue: VenueId, alone = false, rules?: Rules): Room | null {
   if (rooms.size >= MAX_ROOMS) return null;
   let code: string;
   do code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(''); while (rooms.has(code));
-  const room = new Room(code, isPublic, venue, (r) => rooms.delete(r.code), { finished: (id, scores, others) => accounts.finished(id, scores, others), tally: (id, shots, longest) => accounts.tally(id, shots, longest) }, alone);
+  const room = new Room(code, isPublic, venue, (r) => rooms.delete(r.code), { finished: (id, scores, others) => accounts.finished(id, scores, others), tally: (id, shots, longest) => accounts.tally(id, shots, longest) }, alone, rules);
   rooms.set(code, room);
   return room;
 }
@@ -59,7 +60,7 @@ const http = createServer((req, res) => {
   try { path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
   if (path === '/health') {
     let players = 0;
-    for (const r of rooms.values()) players += r.size;
+    for (const r of rooms.values()) players += r.people.length;
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, rooms: rooms.size, players }));
     return;
   }
@@ -116,7 +117,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     if (msg.t === 'join') {
       if (session) return;
       if (msg.v !== PROTOCOL) return fail('version', 'The game was updated. Please refresh the page.');
-      const who = account && accounts.byId.has(account.id) ? account : null, profile = cleanProfile(msg.profile); if (who) profile.name = who.name;
+      const who = account && accounts.byId.has(account.id) ? account : null, profile = cleanProfile(msg.profile, !!who); if (who) profile.name = who.name;
       const code = typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : '';
       const known = rooms.get(code);
       const token = typeof msg.token === 'string' ? msg.token : undefined;
@@ -128,7 +129,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
       }
       let room: Room | null | undefined;
       if (msg.mode === 'quick') room = bestPublicRoom(venueId(msg.venue));
-      else if (msg.mode === 'create' || msg.mode === 'alone') room = openRoom(false, venueId(msg.venue), msg.mode === 'alone');
+      else if (msg.mode === 'create' || msg.mode === 'alone') room = openRoom(false, venueId(msg.venue), msg.mode === 'alone', cleanRules(msg.rules));
       else if (msg.mode === 'code') {
         room = known;
         if (!room) return fail('not-found', `No game is open with code ${code.slice(0, 8) || '(blank)'}.`);
@@ -142,16 +143,9 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     if (!session) return;
     const { room, member } = session;
     switch (msg.t) {
-      case 'set': room.update(member, msg.club, msg.aim, msg.hand); break;
-      case 'move': room.move(member, msg); break;
-      case 'pose': room.pose(member, msg.s); break;
-      case 'emote': room.emote(member, msg.e); break;
-      case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing, msg.at); break;
-      case 'seat': room.seat(member, msg.cart); break;
-      case 'drive': room.drive(member, msg); break;
-      case 'round': room.round(member, msg.do); break;
       case 'leave': room.remove(member); session = null; break;
       case 'away': session = null; room.disconnected(member, ws); ws.close(); break;
+      default: dispatch(room, member, msg);
     }
   });
 
