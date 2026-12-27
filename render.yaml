@@ -1,7 +1,7 @@
 # One-click blueprint for render.com: game and multiplayer server on a single URL.
 services:
   - type: web
-    name: palmera-golf
+    name: concede-golf
     runtime: node
     plan: free
     buildCommand: npm ci --include=dev && npm run build

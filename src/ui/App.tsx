@@ -38,7 +38,7 @@ export function App() {
       <canvas ref={canvas} className="stage" aria-label="Golf" />
       {screen === 'loading' && !fatal && (
         <div className="loading">
-          <h1 className="wordmark">Palmera</h1>
+          <h1 className="wordmark">Concede</h1>
           <div className="bar"><i style={{ transform: `scaleX(${loading.progress})` }} /></div>
           <p>{loading.label}</p>
         </div>

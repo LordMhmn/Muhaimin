@@ -73,6 +73,7 @@ export interface UiState {
 const read = <T,>(k: string, fallback: T): T => {
   try { const v = JSON.parse(localStorage.getItem(k) ?? 'null'); return v && typeof v === 'object' ? { ...fallback, ...v } : fallback; } catch { return fallback; }
 };
+/** Keys start with `palmera.`, the game's first name: changing them would lose everyone's saved choices. */
 export const persist = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 
 let state: UiState = {

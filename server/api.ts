@@ -5,6 +5,7 @@ import { Refusal, type Account, type Accounts } from './accounts';
 import type { Social } from './social';
 import { cleanLook } from './clean';
 
+/** The game's first name. Players' browsers know their sign-in and settings by it, so it stays. */
 const COOKIE = 'palmera', MOST = 16_384;
 export const tokenOf = (req: IncomingMessage): string | undefined => req.headers.cookie?.split(';').map((c) => c.trim().split('=')).find(([k]) => k === COOKIE)?.[1];
 const read = (req: IncomingMessage) => new Promise<Record<string, unknown>>((ok, no) => {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DEG, lerp } from '../../shared/math';
 import type { Avatar } from './Avatar';
-import { Drone, LINGER, type Take } from './BallCam';
+import { Drone, LINGER, pace, type Take } from './BallCam';
 import { Flight, makeBall } from './BallView';
 import { Effects } from './Effects';
 import { floorOf } from './here';
@@ -25,12 +25,12 @@ export class Replay {
     const a = this.actor; if (a) { a.setHand(k.side > 0 ? 'right' : 'left'); a.setClub(k.club); a.stand(); a.setGait(null); a.setAim(k.aim); a.position.set(k.origin.x, g, k.origin.z); a.show('all'); a.tag(false); }
   }
   /** Seconds from impact. */ get now() { return this.t; }
-  /** Moves on; false once it has all been shown. Long steps are taken in short ones, so any picture rate shows the same shot. */
+  /** Moves on by `dt` seconds of watching, which is less of the shot around impact; false once it has all been shown. Long steps are taken in short ones, so any picture rate shows the same shot. */
   step(dt: number, height: number): boolean {
     let on = true; const n = Math.max(1, Math.ceil(dt * 25)); for (let i = 0; i < n && on; i++) on = this.advance(dt / n, height); return on;
   }
   private advance(dt: number, height: number): boolean {
-    const k = this.take, a = this.actor; if (!k || !a) return false; this.t += dt; const b = k.beats;
+    const k = this.take, a = this.actor; if (!k || !a) return false; dt *= pace(this.t, k.putt); this.t += dt; const b = k.beats;
     while (this.beat < b.length - 2 && b[this.beat + 1][0] <= this.t) this.beat++;
     const [t0, s0, o0] = b[this.beat], [t1, s1, o1] = b[Math.min(this.beat + 1, b.length - 1)], f = t1 > t0 ? Math.min(1, Math.max(0, (this.t - t0) / (t1 - t0))) : 1;
     a.anim.s = lerp(s0, s1, f); a.anim.open = lerp(o0, o1, f);

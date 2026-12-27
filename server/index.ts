@@ -155,7 +155,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
   });
 });
 
-http.listen(PORT, () => console.log(`Palmera server listening on http://localhost:${PORT}`));
+http.listen(PORT, () => console.log(`Concede server listening on http://localhost:${PORT}`));
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, () => {

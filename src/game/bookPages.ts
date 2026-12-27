@@ -129,7 +129,7 @@ function overview(g: G, data: BookData): void {
     y += 92;
   }
   text(g, 'Turn over for each', 604, y + 40, HAND(46), PENCIL); text(g, 'green, clubs at back', 604, y + 86, HAND(46), PENCIL);
-  footer(g, 'P', 'PALMERA  ·  Driving range', 'Ten bays  ·  seven greens');
+  footer(g, 'C', 'CONCEDE  ·  Driving range', 'Ten bays  ·  seven greens');
 }
 
 const LAND = {
@@ -248,7 +248,7 @@ function nine(g: G, data: BookData): void {
   for (const c of CARDS) { y += 74; g.fillStyle = 'rgba(35,35,29,.22)'; g.fillRect(L, y - 52, 340, 2); const now = data.hole === c.n - 1; text(g, String(c.n), L, y, SANS(44, 600), now ? RED : INK); text(g, String(c.par), L + 128, y, SANS(40, 500), INK, 'right'); text(g, String(c.length), L + 250, y, SANS(40, 600), INK, 'right'); text(g, String(c.index), L + 340, y, SANS(34, 500), FAINT, 'right'); }
   y += 74; g.fillStyle = INK; g.fillRect(L, y - 52, 340, 3); text(g, 'Out', L, y, SANS(40, 600)); text(g, String(COURSE_PAR), L + 128, y, SANS(40, 600), INK, 'right'); text(g, String(COURSE_LENGTH), L + 250, y, SANS(40, 600), INK, 'right');
   text(g, 'A page for every hole,', L, y + 90, HAND(44), PENCIL); text(g, 'clubs at the back', L, y + 134, HAND(44), PENCIL);
-  footer(g, '9', 'MOUNTAIN NINE  \u00b7  Par 36', 'Modelled on Damai Golf & Country Club, Sarawak');
+  footer(g, 'P', 'PALMERA  \u00b7  Mountain Nine  \u00b7  Par 36', 'Modelled on Damai Golf & Country Club, Sarawak');
 }
 
 /** One hole: its plan from tee to green, how it climbs, and the green itself. */

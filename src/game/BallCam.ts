@@ -8,6 +8,15 @@ import { floorOf, here } from './here';
 /** How long the last picture is held after the ball stops, and how much is kept from before the club moves, in seconds. */
 export const LINGER = 1.7;
 const LEAD = 0.7;
+/**
+ * How fast a replay runs, `t` seconds from impact: it slows as the club comes down, is slowest while the ball goes past the
+ * camera, and is back at full speed once the camera has settled in behind. A putt is slow already, so it changes less.
+ */
+export function pace(t: number, putt: boolean): number {
+  const swing = putt ? 0.75 : 0.5, hit = putt ? 0.65 : 0.28;
+  if (t < 0) return lerp(lerp(1, swing, smoothstep(-1.5, -0.9, t)), hit, smoothstep(-0.3, 0, t));
+  return lerp(hit, 1, smoothstep(0.15, 2.1, t));
+}
 const A = new THREE.Vector3(), B = new THREE.Vector3(), L = new THREE.Vector3();
 
 /**
@@ -121,5 +130,5 @@ export class BallCam {
 /** The name of the game and of the shot, along the bottom of the picture. */
 export function stamp(g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, w: number, h: number, caption: string): void {
   const px = Math.round(h / 17); g.font = `600 ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`; g.textBaseline = 'alphabetic'; g.shadowColor = 'rgba(0,20,14,.8)'; g.shadowBlur = px * 0.4; g.fillStyle = '#fbf6ea';
-  g.textAlign = 'right'; g.fillText('Palmera', w - px * 0.8, h - px * 0.8); if (caption) { g.textAlign = 'left'; g.fillText(caption, px * 0.8, h - px * 0.8); } g.shadowBlur = 0;
+  g.textAlign = 'right'; g.fillText('Concede', w - px * 0.8, h - px * 0.8); if (caption) { g.textAlign = 'left'; g.fillText(caption, px * 0.8, h - px * 0.8); } g.shadowBlur = 0;
 }

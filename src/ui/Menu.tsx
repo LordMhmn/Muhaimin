@@ -42,7 +42,7 @@ export function Menu({ game }: { game: Game }) {
 function Door({ invited, guest, sign }: { invited: string; guest: () => void; sign: (w: 'in' | 'new') => void }) {
   return (
     <div className="menu-card door">
-      <header><h1 className="wordmark">Palmera</h1><p>{invited ? <>You are invited to game <b>{invited}</b>. How would you like to come in?</> : 'Tropical golf with real players.'}</p></header>
+      <header><h1 className="wordmark">Concede</h1><p>{invited ? <>You are invited to game <b>{invited}</b>. How would you like to come in?</> : 'Tropical golf with real players.'}</p></header>
       <button type="button" className="btn primary big" onClick={() => sign('in')}>Sign in</button>
       <button type="button" className="btn big" onClick={() => sign('new')}>Create an account</button>
       <p className="soft">Members dress their own golfer and keep their rounds, handicap and friends.</p>
@@ -64,7 +64,7 @@ function Lobby({ p, name, figure, invited, play, clubhouse, locker, back }: Lobb
   const set = course && who !== 'public' && !code, crowd = rules.bots.length > 0 || who === 'private';
   return (
     <div className="menu-card" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) start(); }}>
-      <header><h1 className="wordmark">Palmera</h1>{SOLO && <p>Solo preview: playing with others needs the full game with its server.</p>}</header>
+      <header><h1 className="wordmark">Concede</h1>{SOLO && <p>Solo preview: playing with others needs the full game with its server.</p>}</header>
       {me ? <div className="me-row"><button type="button" className="who" onClick={clubhouse}><Person /><span><b>{me.name}</b><small>{me.index === null ? 'No handicap yet' : `Handicap ${indexText(me.index)}`}{calls ? `, ${calls} waiting for you` : me.party ? `, party of ${me.party.members.length}` : ''}</small></span><em>Clubhouse</em></button></div>
         : back && <div className="guest-line"><span>Playing as a guest</span><button type="button" className="textlink" onClick={back}>Sign in instead</button></div>}
       {!me && <div className={figure ? 'pair' : ''}>
@@ -74,7 +74,7 @@ function Lobby({ p, name, figure, invited, play, clubhouse, locker, back }: Lobb
       {locker && <button type="button" className="btn dressing" onClick={locker}><Hanger />Dress your golfer</button>}
 
       <div className="field places" role="radiogroup" aria-label="Where to play">
-        {([['course', 'Mountain Nine', 'Nine holes, par 36'], ['range', 'Driving range', 'Ten bays by the sea']] as const).map(([v, title, sub]) => (
+        {([['course', 'Mountain Nine', 'Palmera, par 36'], ['range', 'Driving range', 'Ten bays by the sea']] as const).map(([v, title, sub]) => (
           <button type="button" key={v} role="radio" aria-checked={venue === v} aria-label={title} onClick={() => setState({ venue: v })}><b>{title}</b><small>{sub}</small></button>
         ))}
       </div>

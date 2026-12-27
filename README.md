@@ -1,6 +1,6 @@
-# Palmera: multiplayer first-person golf
+# Concede: multiplayer first-person golf
 
-A browser golf game. Play the Mountain Nine or hit balls on a tropical range with real players: walk or take a cart, step up to the ball, and swipe to swing. ("Palmera" is a working title.)
+A browser golf game. Play the Mountain Nine at Palmera or hit balls on a tropical range with real players: walk or take a cart, step up to the ball, and swipe to swing.
 
 ## Play it on your computer
 
@@ -77,9 +77,9 @@ Right-handers pull back to the right and swing left; left-handers are mirrored. 
 | Lakes that mirror the scene | No | Every third frame | Every frame |
 | Trees keep their leaves out to | about 55 m | 130 m | 340 m |
 
-## The Mountain Nine
+## Palmera: the Mountain Nine
 
-Nine holes modelled on the Mountain Nine at Damai Golf & Country Club, Sarawak. Par, length from the blue tees (3,194 m, par 36) and stroke index are the club's. Bends, water and bunkers follow its hole diagrams. No survey of the land is published, so **the heights, the greens' slopes and how the holes sit beside each other are this game's own design**, as are the hole names.
+Palmera is the first club in Concede and the Mountain Nine is its front nine. The holes are modelled on the Mountain Nine at Damai Golf & Country Club, Sarawak. Par, length from the blue tees (3,194 m, par 36) and stroke index are the club's. Bends, water and bunkers follow its hole diagrams. No survey of the land is published, so **the heights, the greens' slopes and how the holes sit beside each other are this game's own design**, as are the hole names.
 
 Every player plays their own ball at their own pace, from where it lies. Water and out of bounds cost a stroke. "Pick up" on the scorecard takes double par and moves on. A ball on the green within 0.9 m of the hole can be picked up for one more stroke. On a tee you can put the ball between the markers and up to two club-lengths behind them, as in the rules of golf.
 
@@ -112,7 +112,7 @@ Every player plays their own ball at their own pace, from where it lies. Water a
 Everything is one Node process on one port, so any host that supports WebSockets works. HTTPS pages use secure sockets automatically.
 
 - **Render (simplest):** push this repository to GitHub, then on render.com choose *New → Blueprint* and pick it. `render.yaml` does the rest. Free instances sleep when idle, so the first visit can take a minute.
-- **Docker:** `docker build -t palmera . && docker run -p 8787:8787 palmera` (Fly.io, Railway, a VPS…).
+- **Docker:** `docker build -t concede . && docker run -p 8787:8787 concede` (Fly.io, Railway, a VPS…).
 - **Any server:** `npm ci && npm run build`, then `PORT=80 npm start`. Only `dist/` and `dist-server/` are needed at run time.
 
 Settings: `PORT` (default 8787), `MAX_ROOMS` (default 500). If the page is hosted separately from the server, build with `VITE_SERVER_URL=wss://your-server/ws`.
@@ -170,5 +170,5 @@ Decisions worth knowing:
 - **Divots are for looks only.** Irons and wedges take turf, a teed driver and the putter do not. The ground heals in the physics, so every ball gets a clean lie.
 - **A game alone runs in the browser.** `server/room.ts` has no Node in it, so "Just me" as a guest uses the same room code as the server.
 - **Every sound is made in code** (`src/game/sound/synth.ts`); there are no recordings. Every club, the bunker shot and the hole drop are shaped to measurements of the reference clips; birds, wind, water and the staff at work have their own volume in Settings, quiet by default. The sky is painted in code too.
-- **Clips are filmed again, not recorded.** The game replays the shot at 1920 x 1080 when you save it, so quality does not depend on how smoothly it ran.
+- **Clips are filmed again, not recorded.** The game replays the shot at 1920 x 1080 when you save it, so quality does not depend on how smoothly it ran. Replays slow down through the swing and as the ball passes the camera (`pace` in `BallCam.ts`).
 - **Tree shadows are baked once** into a mask; only things near the tee use live shadows. Resolution adapts to hold frame rate.

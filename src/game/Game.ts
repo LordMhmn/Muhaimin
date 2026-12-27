@@ -1238,7 +1238,7 @@ export class Game {
     const k = this.ballCam.take; if (this.ballCam.stage !== 'keep' || !k || this.making) return; this.ballCam.progress(0);
     const m = await ClipMaker.open(this.clipRate ?? (this.quality.level === 'low' ? 30 : 60), k.caption).catch(() => null); if (this.ballCam.take !== k) { m?.drop(); return; }
     if (!m) { toast('This browser cannot save video. Try the latest Chrome, Edge or Safari'); this.ballCam.progress(null); return; }
-    // How long it will run: the whole flight, shown at the pace it is shown at.
+    // How much of the shot there is to show, on the shot's own clock: the slow motion does not count.
     const f = simulateShot(k.launch, k.origin, k.aim, here.venue, weather(k.wind)); this.clipLength = f.duration / (k.putt ? 1 : FLIGHT_PACE + 0.05) - k.from + LINGER;
     this.replay.rewind(); this.making = m;
   }

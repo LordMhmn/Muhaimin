@@ -72,7 +72,7 @@ function Roster({ game }: { game: Game }) {
   const share = async () => {
     const url = `${location.origin}${location.pathname}?room=${room}`;
     try {
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Palmera Golf', url });
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Concede', url });
       else { await navigator.clipboard.writeText(url); toast('Invite link copied'); }
     } catch (e) { if ((e as Error).name !== 'AbortError') toast(`Room code: ${room}`); }
   };

@@ -32,7 +32,7 @@ export class ClipMaker {
   }
   async finish(): Promise<File> {
     await this.encoder.flush(); this.encoder.close(); this.muxer.finalize();
-    return new File([this.muxer.target.buffer], `palmera-${(this.caption || 'shot').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.mp4`, { type: 'video/mp4' });
+    return new File([this.muxer.target.buffer], `concede-${(this.caption || 'shot').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.mp4`, { type: 'video/mp4' });
   }
   drop(): void { if (this.encoder.state !== 'closed') this.encoder.close(); }
 }

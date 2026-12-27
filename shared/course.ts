@@ -1,5 +1,5 @@
 /**
- * The nine-hole course, modelled on the Mountain Nine at Damai Golf and Country Club, Sarawak.
+ * The Mountain Nine, the front nine at Palmera, the first club in the game. Modelled on the Mountain Nine at Damai Golf and Country Club, Sarawak.
  *
  * Pars, stroke indexes and blue-tee lengths are the club's own scorecard. The way each hole bends, and where its lakes,
  * creeks and bunkers lie, follow the club's hole diagrams. No survey of the heights is published, so the climbs, drops and

@@ -99,7 +99,7 @@ let plate: THREE.Mesh | null = null;
 function nameplate(): THREE.Mesh {
   if (plate) return plate.clone(); const c = document.createElement('canvas'); c.width = 512; c.height = 168; const g = c.getContext('2d')!;
   g.fillStyle = '#c9a154'; g.beginPath(); g.roundRect(0, 0, 512, 168, 44); g.fill(); g.fillStyle = '#0c0d0f'; g.beginPath(); g.roundRect(9, 9, 494, 150, 37); g.fill();
-  g.fillStyle = '#dcb462'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 86px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('PALMERA', 256, 91);
+  g.fillStyle = '#dcb462'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 86px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('CONCEDE', 256, 91);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const p = new THREE.PlaneGeometry(0.31, 0.102, 10, 1), v = p.attributes.position; for (let i = 0; i < v.count; i++) v.setZ(i, -((v.getX(i) / 0.155) ** 2) * 0.006); p.computeVertexNormals();
   plate = new THREE.Mesh(p, new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.35, envMapIntensity: 0.7 })); return plate.clone();
