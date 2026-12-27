@@ -5,7 +5,7 @@ import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
 import { lerp, DEG, clamp } from '../../shared/math';
 import { POND, type Surface } from '../../shared/range';
 import { BALL_RADIUS, FLIGHT_PACE, finishResult, simulateShot, type Launch, type ShotResult, windPush } from '../../shared/physics';
-import { type ClientMessage, EMOTES, EMOTE_GAP_MS, MIN_SHOT_GAP_MS, type Emote, wrapAim, type JoinMode, type PlayerState, type Profile, type ServerMessage, type ShotEvent, type Spot } from '../../shared/protocol';
+import { type ClientMessage, EMOTES, EMOTE_GAP_MS, MIN_SHOT_GAP_MS, type Emote, type Look, wrapAim, type JoinMode, type PlayerState, type Profile, type ServerMessage, type ShotEvent, type Spot } from '../../shared/protocol';
 import { ClipMaker, CLIP, deliver } from './ClipMaker';
 import { Replay } from './Replay';
 import { STILL, against, weather, windAt, type Wind } from '../../shared/wind';
@@ -53,7 +53,7 @@ import { here, floorOf as groundHeight } from './here';
 
 /** A ball played from further than this from where it stopped has been dropped or moved to somewhere else. */
 const MOVED = 6;
-interface Remote { state: PlayerState; avatar: Avatar; ball: THREE.Mesh; tee: THREE.Mesh; shadow: THREE.Mesh; last: string | null; /** Their ball in the air, and whether the one at their feet has been hit away. */ flight: Flight | null; gone: boolean; cart: CartModel; /** The last ball of theirs seen hit, whether it is still on its way, and where the one waiting for them is drawn. */ lastShot: string; hitting: boolean; lies: string; /** Where their ball really came to rest, until they play it. */ rest: Spot | null; /** The last flight of the ball, while it still has the say over it. */ aloft: Flight | null; /** Height of the ball at its true size. */ sits: number; /** Their name over it. */ tag: Marker; /** Holds their finish until this moment, though the server says they have moved on. */ holdTill: number; released: boolean; /** Where they are drawn, easing toward where the server says. */ at: { x: number; z: number; lift: number; yaw: number; vx: number; vz: number; vy: number }; gait: Gait; }
+interface Remote { state: PlayerState; /** Which way they stand at their ball while reading something. */ turn: number | null; avatar: Avatar; ball: THREE.Mesh; tee: THREE.Mesh; shadow: THREE.Mesh; last: string | null; /** Their ball in the air, and whether the one at their feet has been hit away. */ flight: Flight | null; gone: boolean; cart: CartModel; /** The last ball of theirs seen hit, whether it is still on its way, and where the one waiting for them is drawn. */ lastShot: string; hitting: boolean; lies: string; /** Where their ball really came to rest, until they play it. */ rest: Spot | null; /** The last flight of the ball, while it still has the say over it. */ aloft: Flight | null; /** Height of the ball at its true size. */ sits: number; /** Their name over it. */ tag: Marker; /** Holds their finish until this moment, though the server says they have moved on. */ holdTill: number; released: boolean; /** Where they are drawn, easing toward where the server says. */ at: { x: number; z: number; lift: number; yaw: number; vx: number; vz: number; vy: number }; gait: Gait; }
 interface MyShot { n: number; card: ShotCard; flight: Flight | null; launch: Launch; aim: number; official: ShotResult | null; round: Round | null; settledAt: number | null; hitAt: number; origin: { x: number; y: number; z: number }; wind: Wind; /** What the server was told, to tell it again if the line dropped before it heard. */ sent: ShotSent; from: Spot }
 type ShotSent = Extract<ClientMessage, { t: 'shot' }>;
 
@@ -601,7 +601,7 @@ export class Game {
     if (!online) setState((s) => ({ shots: s.shots + 1 }));
     this.view.anim.pose = 60; // hold the finish until the next ball
     this.view.anim.strike(grade.power, ARC[getClub(club).kind]);
-    this.impact(shot, grade, swing);
+    this.impact(shot, grade, swing); setState({ loft: 1 }); // the angle was for that shot; the next starts from the club's own
   }
   private card(id: number, club: ClubId, g: SwingGrade): ShotCard {
     return {
@@ -688,7 +688,7 @@ export class Game {
         // Back after the line dropped, in the same game: everything already here carries on, so nobody and nothing jumps.
         const again = getState().screen === 'playing' && this.meId === m.you && getState().room === m.room, was = getState().seat; this.meId = m.you;
         if (again) { for (const id of [...this.remotes.keys()]) if (!m.players.some((p) => p.id === id)) this.removeRemote(id); } else this.clearRemotes();
-        const me = m.players.find((p) => p.id === m.you)!; this.day = { seed: m.day.seed, dawn: performance.now() - m.day.at * 1000 };
+        this.lookSent = null; const me = m.players.find((p) => p.id === m.you)!; this.day = { seed: m.day.seed, dawn: performance.now() - m.day.at * 1000 };
         this.bay = me.bay; this.moveKey = ''; here.venue = VENUES[m.venue]; const seat = me.seat === m.you ? 'me' : me.seat; if (!(again && was === 'me' && seat === 'me')) this.cart = { ...me.cart }; if (again) { if (was !== seat) this.sitIn(seat); } else setState({ seat });
         const lost = again && this.unheard && this.clock - this.unheard.hitAt < 12 ? this.unheard : null, reached = !!lost && (m.heard ?? 0) >= lost.n;
         this.pending = null; if (!lost || reached) { if (!this.up && (!this.mine || getState().phase === 'address')) this.setRound(me.round); else this.pending = me.round; } setState({ spectating: !!me.watcher, earned: again ? getState().earned : null });
@@ -748,6 +748,7 @@ export class Game {
       case 'earned': setState((s) => ({ coins: m.coins, daily: m.daily, earned: m.items.length ? [...(s.earned ?? []), ...m.items] : s.earned, ...(s.account ? { account: { ...s.account, coins: m.coins, daily: m.daily } } : {}) })); if (m.items.length) this.audio.coins(); return;
       case 'music': if (m.id === this.meId) this.music = m.music; else { const r = this.remotes.get(m.id); if (r) r.state.music = m.music; } return;
       case 'pose': this.remotes.get(m.id)?.avatar.anim.follow(m.s); return;
+      case 'look': { const r = this.remotes.get(m.id); if (r) r.state.look = m.at; return; }
       case 'emote': { const r = this.remotes.get(m.id); if (r) { r.avatar.perform(m.e); this.sound(m.e, r.avatar.position); } return; }
       case 'shot': if (m.shot.playerId === this.meId) this.confirm(m.shot); else this.remoteShot(m.shot); break;
       case 'rejected':
@@ -808,7 +809,7 @@ export class Game {
     if (had && JSON.stringify([had.state.outfit, had.state.cartColour, had.state.hand, had.state.name]) === JSON.stringify([p.outfit, p.cartColour, p.hand, p.name])) { Object.assign(had.state, p, { ball: p.ball }); had.avatar.setConnected(p.connected); had.avatar.setClub(p.club); this.placeRemoteBall(had); return; }
     this.removeRemote(p.id);
     const avatar = new Avatar(p, this.quality.avatarShadows); avatar.onBeat = () => this.slam(avatar);
-    const r: Remote = { state: { ...p }, avatar, ball: makeBall(), tee: teePeg(), shadow: contactShadow(), last: null, flight: null, gone: false, cart: new CartModel(p.cartColour, p.cart, this.quality.avatarShadows), holdTill: 0, released: false, lastShot: '', hitting: false, lies: '', rest: null, aloft: null, sits: 0, tag: new Marker(this.stage, 'name'), at: { x: p.x, z: p.z, lift: 0, yaw: p.yaw * DEG, vx: 0, vz: 0, vy: 0 }, gait: { speed: 0, stride: 0, lift: 0 } };
+    const r: Remote = { turn: null, state: { ...p }, avatar, ball: makeBall(), tee: teePeg(), shadow: contactShadow(), last: null, flight: null, gone: false, cart: new CartModel(p.cartColour, p.cart, this.quality.avatarShadows), holdTill: 0, released: false, lastShot: '', hitting: false, lies: '', rest: null, aloft: null, sits: 0, tag: new Marker(this.stage, 'name'), at: { x: p.x, z: p.z, lift: 0, yaw: p.yaw * DEG, vx: 0, vz: 0, vy: 0 }, gait: { speed: 0, stride: 0, lift: 0 } };
     this.stage.add(avatar, r.ball, r.tee, r.shadow, r.cart);
     this.remotes.set(p.id, r);
     this.placeRemoteBall(r); this.poseRemote(r, 1);
@@ -831,14 +832,16 @@ export class Game {
   }
   /** Put another player where they are: over their ball, or walking smoothly toward their latest position. */
   private poseRemote(r: Remote, dt: number): void {
-    const { state: p, at, avatar, gait } = r;
+    const { state: p, at, avatar, gait } = r, look = p.look ?? null; avatar.look(gait.speed > 0.6 ? null : look);
     const lift = p.seat ? (p.seat === this.meId ? this.cartModel : this.remotes.get(p.seat)?.cart) : undefined;
     if (lift) { avatar.sit(lift.seat(p.seat !== p.id, new THREE.Vector3()), lift.quaternion, p.seat === p.id ? lift.at.steer : null); at.x = lift.at.x; at.z = lift.at.z; return; }
     avatar.stand();
     if (p.ball) {
       avatar.position.set(p.ball.x, groundHeight(p.ball.x, p.ball.z), p.ball.z); avatar.setGait(null); avatar.setAim(p.aim);
       // Their feet are beside the ball, and that is where they walk off from.
-      const a = p.aim * DEG, side = handSign(p.hand); at.x = p.ball.x - Math.cos(a) * 0.85 * side; at.z = p.ball.z - Math.sin(a) * 0.85 * side; at.yaw = a + (Math.PI / 2) * side; at.vx = at.vz = at.vy = at.lift = 0; gait.speed = 0; return;
+      const a = p.aim * DEG, side = handSign(p.hand); at.x = p.ball.x - Math.cos(a) * 0.85 * side; at.z = p.ball.z - Math.sin(a) * 0.85 * side; at.yaw = a + (Math.PI / 2) * side; at.vx = at.vz = at.vy = at.lift = 0; gait.speed = 0;
+      // With something to read they stand up straight beside it, the rangefinder toward whatever they are measuring.
+      if (look) { r.turn = spinTo(r.turn ?? at.yaw, look === 'scope' ? p.yaw * DEG : at.yaw, 1 - Math.exp(-dt * 7)); avatar.position.set(at.x, floorAt(here.venue, at.x, at.z), at.z); avatar.setGait(gait, r.turn); } else r.turn = null; return;
     }
     // Word comes ten times a second. In between they glide on a spring that never jerks: its speed changes smoothly, and the legs keep time with it.
     const far = Math.hypot(p.x - at.x, p.z - at.z);
@@ -1101,10 +1104,16 @@ export class Game {
     this.marker.mesh.visible = speed < 3.4 && this.me.lift === 0 && (!this.round || !why); this.marker.set(at.x, at.z, here.venue.normal(at.x, at.z), !why);
     if (why !== getState().placeProblem) setState({ placeProblem: why });
   }
+  /** The scorecard is open. */ carding = false; private lookSent: Look | null = null;
+  /** Everyone sees what this player is reading. */
+  private showLook(): void {
+    const s = getState(), at: Look | null = s.screen !== 'playing' ? null : s.tool !== 'none' ? s.tool : this.carding ? 'card' : null; this.body?.look(s.mode === 'walk' || s.seat ? at : null);
+    if (at !== this.lookSent && this.net.send({ t: 'look', at })) this.lookSent = at;
+  }
   private sendMove(now: boolean): void {
     if (getState().screen !== 'playing' || getState().seat) return;
     const t = performance.now(), m = this.me, ball = getState().mode === 'ball' && (!this.round || getState().phase === 'address') ? this.spot : null, r = (v: number, k: number) => Math.round(v * k) / k;
-    const msg = { x: r(m.x, 1000), z: r(m.z, 1000), yaw: r(wrapAim(this.bodyYaw / DEG), 10), lift: r(m.lift, 100), ball }, key = JSON.stringify(msg);
+    const msg = { x: r(m.x, 1000), z: r(m.z, 1000), yaw: r(wrapAim((getState().tool === 'scope' ? this.rig.scopeYaw : this.bodyYaw) / DEG), 10), lift: r(m.lift, 100), ball }, key = JSON.stringify(msg);
     if (key === this.moveKey || (!now && t - this.moveSent < 95)) return;
     if (this.net.send({ t: 'move', ...msg })) { this.moveKey = key; this.moveSent = t; }
   }
@@ -1243,7 +1252,7 @@ export class Game {
     }
     this.clearView(dt);
     this.standAt(aim);
-    this.rig.show = !!this.body?.doing;
+    this.showLook(); this.rig.show = !!this.body?.doing;
     for (const r of this.remotes.values()) if (r.avatar.doing && r.gait.speed > 0.6) r.avatar.perform(null);
     this.claps = this.claps.filter((c) => c.at > this.clock || (this.staff.admire(c.x, c.z, c.who), false));
     { this.staff.update(dt, this.cam, screen === 'playing' ? this.me : { x: 1e6, z: 1e6 }, [...this.remotes.values()].map((r) => r.at)); this.wild.update(dt, this.cam, this.cam.position); this.listen(); this.listenToCarts(); }
@@ -1406,7 +1415,7 @@ export class Game {
     return {
       bay: this.bay, venue: here.venue.id, round: this.round, seat: getState().seat, cart: { ...this.cart }, cartNear: getState().cartNear, shape: getState().shape, ping: this.pinged && { kind: this.pinged.kind, distance: this.pinged.distance, at: this.pinged.at }, pointer: { x: this.pointer.x, y: this.pointer.y, locked: this.pointer.locked, steering: this.pointer.steering }, mode: getState().mode, aiming: getState().aiming, plan: getState().plan, club: getState().club, aim: getState().aim, me: { x: this.me.x, z: this.me.z, lift: this.me.lift }, spot: this.spot, walkYaw: this.rig.walkYaw / DEG, out: this.rig.out, others: [...this.remotes.values()].map((o) => ({ x: o.at.x, z: o.at.z, lift: o.at.lift, ball: o.state.ball, speed: o.gait.speed })), phase: getState().phase, flights: this.flights.size, remotes: this.remotes.size, calls: seen.calls, triangles: seen.triangles,
       up: !!this.up, own: { ball: this.ball.visible, tee: this.tee.visible, at: { x: this.ball.position.x, z: this.ball.position.z } }, remoteBalls: [...this.remotes.values()].map((r) => r.ball.visible), film: this.ballCam.stage, making: !!this.making, droneCalls: this.drawn, droneAt: this.ballCam.drone.cam.position.toArray(), grid: this.grid.group.visible, times: this.rig.times, green: getState().green,
-      tool: getState().tool, practice: getState().practice, down: this.rig.down, swing: this.view.anim.s, overBall: Math.hypot(this.cam.position.x - this.ball.position.x, this.cam.position.z - this.ball.position.z), page: this.book.page, scars: this.divots.scarTotal, turf: this.divots.flying, fov: this.cam.fov, scale: this.adaptive.scale, quality: this.quality.level, cameraMode: this.rig.mode, eyeHeight: this.cam.position.y - groundHeight(this.cam.position.x, this.cam.position.z),
+      tool: getState().tool, loft: getState().loft, practice: getState().practice, down: this.rig.down, swing: this.view.anim.s, overBall: Math.hypot(this.cam.position.x - this.ball.position.x, this.cam.position.z - this.ball.position.z), page: this.book.page, scars: this.divots.scarTotal, turf: this.divots.flying, fov: this.cam.fov, scale: this.adaptive.scale, quality: this.quality.level, cameraMode: this.rig.mode, eyeHeight: this.cam.position.y - groundHeight(this.cam.position.x, this.cam.position.z),
       flightPositions: [...this.flights].map((f) => ({ x: f.position.x, y: f.position.y, z: f.position.z, phase: f.sim.phase, from: f.sim.origin })),
     };
   }

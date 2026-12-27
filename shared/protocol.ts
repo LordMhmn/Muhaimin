@@ -15,6 +15,9 @@ import type { Bottom, FaceLook, Glasses, Hairstyle, Hat, Shoes, Top } from './wa
 export const PROTOCOL = 10;
 export const EMOTES = ['clap', 'cheer', 'sad', 'crash'] as const;
 export type Emote = (typeof EMOTES)[number];
+/** Things a golfer takes out to read, which everybody can see them doing. */
+export const LOOKS = ['scope', 'book', 'card'] as const;
+export type Look = (typeof LOOKS)[number];
 /** Soonest one emote may follow another. */
 export const EMOTE_GAP_MS = 1500;
 /** Any direction, kept within -180..180 so that 0 is always straight down the range. */
@@ -49,6 +52,8 @@ export interface PlayerState extends Profile, Place {
   handicap: number | null;
   /** Whose cart they are sitting in: their own to drive it, somebody else's to ride along. */
   seat: string | null;
+  /** What they are reading just now. */
+  look?: Look | null;
   /** Their round, on the course. */
   round: Round | null;
   /** Played by the computer. */ bot?: boolean; /** Drove home after the round. */ gone?: boolean;
@@ -97,6 +102,7 @@ export type ClientMessage =
   /** Watching: take a free place in the round. */
   | { t: 'enter' }
   | { t: 'emote'; e: Emote }
+  | { t: 'look'; at: Look | null }
   /** Put something on the speaker of a cart, or turn it off. */
   | { t: 'music'; cart: string; play: Tune | null }
   /** Do not wait for balls in the air or slow computer golfers. Ignored while other people are playing. */
@@ -125,6 +131,7 @@ export type ServerMessage =
   | { t: 'moved'; id: string; x: number; z: number; yaw: number; cart: CartPose; round: Round | null }
   | { t: 'pose'; id: string; s: number }
   | { t: 'emote'; id: string; e: Emote }
+  | { t: 'look'; id: string; at: Look | null }
   | { t: 'shot'; shot: ShotEvent }
   /** Coins won, to the player alone, and how far the day's goals have got. */
   | { t: 'earned'; items: Earned[]; coins: number; daily: Daily }

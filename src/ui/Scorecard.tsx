@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CARDS, ROUTES, cardOf, type HoleCard } from '../../shared/course';
 import { matchScore } from '../../shared/game';
 import { indexText } from '../../shared/handicap';
@@ -18,6 +18,18 @@ function Ring({ kind }: { kind: string }) {
 }
 
 /** A paper card and a pencil: the player writes down their own scores, and the marker checks them. */
+/** Handwriting that gets smaller rather than run out of its box. What follows the name is never cut: if one line would be too small to read, it goes underneath. */
+function Fit({ text, more = '' }: { text: string; more?: string }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current!, box = el.parentElement!, fit = () => {
+      el.classList.remove('two'); el.style.fontSize = ''; const css = getComputedStyle(box), before = [...box.children].filter((o) => o !== el).reduce((w, o) => w + o.getBoundingClientRect().width + 8, 0), room = box.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - before - 1, own = parseFloat(getComputedStyle(el).fontSize);
+      if (room <= 0) return; let part = room / el.scrollWidth; if (part < 0.72 && more) { el.classList.add('two'); part = room / Math.max(...[...el.children].map((o) => (o as HTMLElement).offsetWidth)); part = Math.min(part, 0.8); } if (part < 1) el.style.fontSize = `${Math.floor(own * part * 10) / 10}px`;
+    };
+    fit(); let on = true; void document.fonts?.ready.then(() => on && fit()); const watch = new ResizeObserver(fit); watch.observe(box); return () => { on = false; watch.disconnect(); };
+  }, [text, more]);
+  return <i className="fit" ref={ref} title={text + more}><span>{text}</span>{more && <span>{more}</span>}</i>;
+}
 export function Scorecard({ game, close }: { game: Game; close: () => void }) {
   const r = useStore((s) => s.round), roster = useStore((s) => s.roster), phase = useStore((s) => s.phase), wrote = useStore((s) => s.written), account = useStore((s) => s.account), name = useStore((s) => s.profile.name) || 'Golfer';
   const ref = useDialog(close, game), done = r?.scores ?? [], next = done.findIndex((v, i) => v !== null && wrote[i] !== v), [at, setAt] = useState(next), [says, setSays] = useState<string | null>(null);
@@ -47,16 +59,16 @@ export function Scorecard({ game, close }: { game: Game; close: () => void }) {
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className={`paper ${long ? 'long' : ''}`} role="dialog" aria-label="Scorecard" ref={ref} tabIndex={-1}>
         <header><div><h2>{long ? 'Palmera' : card.name}</h2><p>{long ? `${ROUTES.front.name} and ${ROUTES.back.name}` : 'Palmera Golf Club, Sarawak'}</p></div><p className="rating">Blue tees<span>Rating {card.rating.toFixed(1)}</span><span>Slope {card.slope}</span></p><button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
-        <div className="lines"><p><small>{team ? 'Team' : 'Player'}</small><i>{team ? [name, ...roster.filter((p) => !p.you).map((p) => p.name)].join(', ') : name}</i></p><p><small>Date</small><i>{new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</i></p><p><small>Handicap</small><i>{index === null ? '' : `${indexText(index)} (${courseHandicap(index, r.route)})`}</i></p></div>
+        <div className="lines"><p><small>{team ? 'Team' : 'Player'}</small><Fit text={team ? [name, ...roster.filter((p) => !p.you).map((p) => p.name)].join(', ') : name} /></p><p><small>Date</small><i>{new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</i></p><p><small>Handicap</small><i>{index === null ? '' : `${indexText(index)} (${courseHandicap(index, r.route)})`}</i></p></div>
         <div className="scroller" ref={strip}><table>
           <thead><tr><th scope="row">Hole</th>{row((h, i) => <th scope="col" className={!r.done && i === r.hole ? 'now' : ''}>{h.n}</th>, (from, _, last) => (long && last ? 'Total' : from ? 'In' : 'Out'), 'th')}</tr></thead>
           <tbody>
             <tr><th scope="row">{inYards() ? 'Yards' : 'Metres'}</th>{row((h) => <td>{Math.round(far(h.length))}</td>, adds(CARDS.map((h) => Math.round(far(h.length)))))}</tr>
             <tr className="par"><th scope="row">Par</th>{row((h) => <td>{h.par}</td>, adds(CARDS.map((h) => h.par)))}</tr>
             <tr><th scope="row">Index</th>{row((h) => <td>{h.index}</td>, () => null)}</tr>
-            <tr className="own"><th scope="row"><i>{name}</i></th>{row((h, i) => <td><button disabled={done[i] === null} className={at === i ? 'at' : ''} aria-label={done[i] === null ? `Hole ${h.n}, not played` : `Hole ${h.n}: ${wrote[i] ?? 'nothing written yet'}`} onClick={() => { setAt(i); setSays(null); }}>
+            <tr className="own"><th scope="row"><Fit text={name} /></th>{row((h, i) => <td><button disabled={done[i] === null} className={at === i ? 'at' : ''} aria-label={done[i] === null ? `Hole ${h.n}, not played` : `Hole ${h.n}: ${wrote[i] ?? 'nothing written yet'}`} onClick={() => { setAt(i); setSays(null); }}>
               {given && given[i] > 0 && <small aria-hidden="true">{'•'.repeat(Math.min(3, given[i]))}</small>}{wrote[i] !== null && <><Ring kind={mark(wrote[i]!, h.par)} /><i className={wrote[i] !== done[i] ? 'wrong' : ''}>{wrote[i]}</i></>}</button></td>, (from, to) => <i>{full ? sum(done, from, to) : ''}</i>)}</tr>
-            {others.map((p) => <tr key={p.id} className="mate"><th scope="row"><i>{p.name}{p.bot && p.handicap !== null ? ` (${indexText(p.handicap)})` : ''}{match && g!.sides![p.id] === side ? ', partner' : ''}</i></th>{row((h, i) => { const v = p.round!.scores[i]; return <td>{v !== null && <><Ring kind={mark(v, h.par)} /><i>{v}</i></>}</td>; }, (from, to) => <i>{sum(p.round!.scores, from, to)}</i>)}</tr>)}
+            {others.map((p) => <tr key={p.id} className="mate"><th scope="row"><Fit text={p.name} more={`${p.bot && p.handicap !== null ? ` (${indexText(p.handicap)})` : ''}${match && g!.sides![p.id] === side ? ', partner' : ''}`} /></th>{row((h, i) => { const v = p.round!.scores[i]; return <td>{v !== null && <><Ring kind={mark(v, h.par)} /><i>{v}</i></>}</td>; }, (from, to) => <i>{sum(p.round!.scores, from, to)}</i>)}</tr>)}
             {match && <tr className="mate match"><th scope="row"><i>Match</i></th>{row((_, i) => { const w = g!.won[i]; return <td>{w !== null && <i title={w === 2 ? 'Halved' : w === side ? 'Won' : 'Lost'}>{w === 2 ? '½' : w === side ? 'W' : 'L'}</i>}</td>; }, (_from, _to, last) => last && <i>{match.text}</i>)}</tr>}
           </tbody>
         </table></div>

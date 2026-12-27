@@ -16,7 +16,7 @@ import { VENUES } from '../shared/venues';
 import type { Hour } from '../shared/hours';
 import { PLACE_REACH, RUN_SPEED, canStand, onGrid, placeProblem } from '../shared/walk';
 import { PLAIN_RULES, PLAYERS_MAX, WATCHERS_MAX, cleanTune, type Rules } from '../shared/game';
-import type { ClientMessage, Outfit } from '../shared/protocol';
+import { LOOKS, type ClientMessage, type Look, type Outfit } from '../shared/protocol';
 import { Flight, type SavedFlight } from './flight';
 import { PICKUPS_MAX, beats, nineIsDone, nineToPar, payFor, payForWin, shotDeed, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
 import { ballAt, cleanLoft, evaluateSwing, fromLie, measured, sanitiseSwing, type Hand } from '../shared/swing';
@@ -153,7 +153,7 @@ export class Room {
   disconnected(m: Member, ws: Socket): void {
     if (m.socket !== ws) return; // an older, already replaced socket
     m.socket = null;
-    m.state.connected = false;
+    this.look(m, null); m.state.connected = false;
     this.broadcast({ t: 'player', id: m.state.id, connected: false }); this.flight?.settle();
     m.dropTimer = setTimeout(() => this.remove(m), RECONNECT_GRACE_MS);
   }
@@ -316,6 +316,8 @@ export class Room {
     if (typeof s === 'number' && Number.isFinite(s)) this.broadcast({ t: 'pose', id: m.state.id, s: clamp(s, -1, 0) }, m);
   }
 
+  /** Somebody raises the rangefinder, opens the book or the card, or puts it away. */
+  look(m: Member, at: unknown): void { const to = LOOKS.includes(at as Look) ? (at as Look) : null; if (to === (m.state.look ?? null)) return; m.state.look = to; this.broadcast({ t: 'look', id: m.state.id, at: to }, m); }
   private felt = new WeakMap<Member, number>();
   emote(m: Member, e: unknown): void {
     const now = Date.now(); if (!EMOTES.includes(e as Emote) || m.state.seat || now - (this.felt.get(m) ?? 0) < EMOTE_GAP_MS - 200) return;
@@ -390,6 +392,7 @@ export function dispatch(room: Room, member: Member, msg: ClientMessage): void {
     case 'move': room.move(member, msg); break;
     case 'pose': room.pose(member, msg.s); break;
     case 'emote': room.emote(member, msg.e); break;
+    case 'look': room.look(member, msg.at); break;
     case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing, msg.at, msg.height); break;
     case 'seat': room.seat(member, msg.cart); break;
     case 'drive': room.drive(member, msg); break;

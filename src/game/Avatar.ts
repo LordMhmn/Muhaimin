@@ -3,13 +3,14 @@ import { LEAN, WHEEL, WHEEL_TURN } from './CartModel';
 import * as THREE from 'three';
 import { getClub, type ClubId } from '../../shared/clubs';
 import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
-import type { Emote, Figure, PlayerState } from '../../shared/protocol';
+import type { Emote, Figure, Look, PlayerState } from '../../shared/protocol';
 import { ClubModel, lieAngle } from './ClubModel';
 import { Fader } from './fade';
 import { LEAD_WRIST, TRAIL_WRIST, buildHands } from './hands';
 import { Sculpt, bone, clothMaterial, orient, rgb, shade, smooth, solveJoint, type RGB } from './body';
 import { SPREAD, restBones, tailor, type Build } from './tailor';
 import { SwingAnimator, handsAhead } from './SwingAnimator';
+import { handheld } from './handheld';
 import { buildHead, tailOf, type StaffHat } from './head';
 
 /** What the course staff wear to work, on top of an ordinary outfit. No player can put it on. */
@@ -28,6 +29,8 @@ export const strideLength = (speed: number) => 0.2 + 0.1 * speed + 0.13 * smooth
 /** One foot: how far ahead of the hips the ankle is, how high, and how far the heel is up (or the toe, below 0). */
 type Step = [number, number, number];
 /** How much short of its full length a straight arm is, and how far the hips sit toward the target at address. */
+/** From the middle of the head to a rangefinder held to the eye. */
+const LOOK_EYE = { x: 0.165, y: 0.012, z: 0.03 };
 const STRAIGHT = 0.0022, HIP_BUMP = -0.03;
 const SOLE_UP = 0.092, TURN = Math.PI * 2, OUT_Z = new THREE.Vector3(0, 0, 1);
 /**
@@ -120,6 +123,11 @@ export class Avatar extends THREE.Group {
   /** The tool stands on the ground by itself, as a mower does. */ private stands = false;
   /** How much higher or lower the ground is where their tool touches it. */ ahead = 0;
   perform(act: Act | null): void { this.doing = act && { act, t: 0 }; }
+  /** What they are reading, and how far it is up: 0 at their side, 1 in use. */ private reading: Look | null = null; private raise = 0; private wanted: Look | null = null;
+  private prop: THREE.Mesh | null = null; private pencil: THREE.Mesh | null = null;
+  /** Take something out to read, or put it away. */
+  look(at: Look | null): void { this.wanted = at; }
+  /** Set by whoever places them: standing at their ball with something in hand, they straighten up. */ private upright = false;
   private time = 0;
   private flick = 0; private her = false;
 
@@ -196,7 +204,7 @@ export class Avatar extends THREE.Group {
     }
     if (this.stands && this.tool) { this.grip += ((this.doing?.act === 'mow' ? 1 : 0) - this.grip) * (1 - Math.exp(-dt * 9)); this.tool.rotation.y = this.parted; } if (this.ease) this.ease.t += dt;
     if (this.gait) { const d = this.gait.speed - this.pace; this.pace = Math.abs(d) < 0.01 ? this.gait.speed : this.pace + d * (1 - Math.exp(-dt * 10)); } else this.pace = 0;
-    this.jumping(dt); this.pose(this.anim.s, this.anim.open);
+    this.jumping(dt); this.reach(dt); this.changeover(dt, () => this.pose(this.anim.s, this.anim.open));
     if (this.self) return;
     // Constant on-screen size, faded in from arm's length.
     const dist = camera.position.distanceTo(this.position);
@@ -210,6 +218,7 @@ export class Avatar extends THREE.Group {
     this.hands.visible = (!walking && !this.riding) || act?.act === 'crash'; this.club.visible = !this.riding && !this.tool;
     for (const p of this.palms) p.visible = (walking || !!this.riding) && act?.act !== 'crash';
     if (this.riding) this.poseSit(this.riding.steer); else if (act && !(this.stands && (act.act === 'mow' || act.act === 'idle'))) this.poseAct(act.act, act.t); else if (this.gait) this.poseWalk(this.gait); else this.poseSwing(s, w);
+    if (this.reading && (this.riding || (this.gait && !act))) this.poseLook(smoothstep(0, 1, this.raise)); else if (this.prop) this.prop.visible = this.pencil!.visible = false;
     if (this.tail) {
       // The ponytail hangs from the back of the head and trails whatever the head just did.
       const root = v3(-0.098, this.tailAt, 0).applyQuaternion(this.head.quaternion).add(this.head.position);
@@ -220,6 +229,64 @@ export class Avatar extends THREE.Group {
       orient(this.tail, v3(0, 1, 0).addScaledVector(back, -this.flick - 0.12 + sway), back.negate());
     }
   }
+
+  /** Raising and lowering, and swapping one thing for another by way of the pocket. */
+  private reach(dt: number): void {
+    if (!this.riding && !this.gait) this.raise = 0; const up = this.wanted !== null && (this.reading === null || this.reading === this.wanted);
+    if (up && !this.reading) { this.reading = this.wanted; if (!this.prop) { this.prop = new THREE.Mesh(undefined, this.mat); this.pencil = new THREE.Mesh(handheld('pencil'), this.mat); for (const m of [this.prop, this.pencil]) { m.castShadow = this.top.castShadow; m.receiveShadow = true; this.rig.add(m); } } this.prop.geometry = handheld(this.reading!); }
+    this.raise = clamp(this.raise + (up ? dt / 0.62 : -dt / 0.48), 0, 1); if (!up && this.raise === 0) { this.reading = null; if (!this.riding) this.palms.forEach((p, i) => { p.geometry = this.flat[i]; }); }
+  }
+  private parts(): THREE.Object3D[] { return [this.pelvis, this.torso, this.head, ...this.upper, ...this.fore, ...this.thigh, ...this.shin, ...this.cap, ...this.shoe, ...this.palms, this.club]; }
+  private mix: { t: number; at: THREE.Matrix4; was: { p: THREE.Vector3; q: THREE.Quaternion }[] } | null = null;
+  /** Straightening up from the ball to read something, and bending back to it, is one movement: every joint glides from where it was. */
+  private changeover(dt: number, pose: () => void): void {
+    const stands = this.gait !== null && !this.riding, turned = stands !== this.upright && (this.wanted !== null || this.reading !== null) && !this.riding && !this.doing; this.upright = stands;
+    if (turned) this.mix = { t: 0, at: this.rig.matrixWorld.clone(), was: this.parts().map((o) => ({ p: o.position.clone(), q: o.quaternion.clone() })) };
+    pose(); const m = this.mix; if (!m) return; m.t += dt; const k = smoothstep(0, 0.5, m.t); if (k >= 1 || this.riding || this.doing) { this.mix = null; return; }
+    this.updateMatrixWorld(true); const move = this.rig.matrixWorld.clone().invert().multiply(m.at), turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(move));
+    this.parts().forEach((o, i) => { o.position.lerpVectors(m.was[i].p.clone().applyMatrix4(move), o.position, k); o.quaternion.copy(turn.clone().multiply(m.was[i].q).slerp(o.quaternion, k)); });
+  }
+  /** One hand on something: `at` is what it holds, `along` runs from wrist to fingers, `palm` is the way the palm faces, `thumb` roughly where the thumb is. */
+  private grasp(i: number, at: THREE.Vector3, along: THREE.Vector3, palm: THREE.Vector3, thumb: THREE.Vector3, k: number, shut: boolean): void {
+    const q = along.clone().normalize(), c = palm.clone().addScaledVector(q, -palm.dot(q)).normalize(), x = new THREE.Vector3().crossVectors(q, c); if (x.dot(thumb) < 0) x.negate();
+    const y = q.clone().negate(), z = new THREE.Vector3().crossVectors(x, y), side = z.dot(c) > 0 ? -1 : 1, size = this.handSize[i], hand = this.palms[i], was = hand.position.clone(), to = at.clone().addScaledVector(q, -(shut ? GRIP.y : 0.085) * size).addScaledVector(c, -(shut ? GRIP.z : 0.021) * size);
+    // Out in front on the way up, not through the chest.
+    hand.position.lerpVectors(was, to, k).add(v3(0.1 * Math.sin(k * Math.PI), 0, (i ? 1 : -1) * 0.05 * Math.sin(k * Math.PI)));
+    hand.quaternion.slerp(new THREE.Quaternion().setFromRotationMatrix(M4.makeBasis(x, y, z)), k); if (k > 0.35) { hand.geometry = (shut ? this.shut : this.flat)[i]; hand.scale.set(1, 1, side); }
+  }
+  /** Over whatever they were doing standing or sitting: the thing in hand comes up, and their eyes go to it. */
+  private poseLook(k: number): void {
+    const b = this.b, what = this.reading!, T = this.torso.quaternion, up = v3(0, 1, 0), f = v3(1, 0, 0).applyQuaternion(T).setY(0).normalize(), r = v3(0, 0, 1).applyQuaternion(T).setY(0).normalize(), t = this.time + this.phase, spine = v3(0, 1, 0).applyQuaternion(T), C = this.torso.position.clone().addScaledVector(spine, b.chest);
+    const sh = [-1, 1].map((s) => C.clone().addScaledVector(r, s * b.shoulder)), prop = this.prop!, pencil = this.pencil!, seen = !this.self || this.shown === 'all'; prop.visible = seen && k > 0.12; pencil.visible = prop.visible && what === 'card'; prop.scale.setScalar(smoothstep(0.12, 0.45, k));
+    // Reading, they look up at the course now and then. Through the glass they hold still.
+    const beat = t % 6.4, off = what === 'book' ? smoothstep(4.4, 4.9, beat) * (1 - smoothstep(5.8, 6.3, beat)) : 0, scan = what === 'scope' ? 0 : 0.1 * Math.sin(t * 1.1) * (1 - off), nod = what === 'scope' ? 0.03 : lerp(what === 'book' ? 0.46 : 0.54, 0.02, off);
+    const eyes = f.clone().addScaledVector(r, scan * k).normalize(); { const to = new THREE.Object3D(); orient(to, up.clone().addScaledVector(eyes, Math.tan(nod)).normalize(), eyes); this.head.quaternion.slerp(to.quaternion, k); }
+    const H = this.head.position, hints = [v3(-0.25, -1, -0.75), v3(-0.35, -1, 0.7)];
+    if (what === 'scope') {
+      const at = H.clone().addScaledVector(f, LOOK_EYE.x).addScaledVector(up, LOOK_EYE.y).addScaledVector(r, -LOOK_EYE.z); at.y += 0.0012 * Math.sin(t * 1.3);
+      this.grasp(0, at, up.clone().multiplyScalar(0.86).addScaledVector(r, 0.42).addScaledVector(f, 0.1), r.clone().multiplyScalar(0.9).addScaledVector(up, -0.4), f.clone().negate(), k, true);
+      const q = new THREE.Quaternion().setFromRotationMatrix(M4.makeBasis(f, up, r)); this.carry(prop, 0, at, q, k);
+    } else {
+      const wide = what === 'card', at = H.clone().addScaledVector(f, wide ? 0.27 : 0.29).addScaledVector(up, wide ? -0.29 : -0.235).addScaledVector(r, wide ? 0 : -0.045), n = H.clone().addScaledVector(f, 0.09).sub(at).normalize(), top = up.clone().addScaledVector(n, -up.dot(n)).normalize(), across = new THREE.Vector3().crossVectors(top, n).normalize();
+      // It lies on the open hand, which comes from below on the outside.
+      const under = at.clone().addScaledVector(across, wide ? -0.045 : -0.03).addScaledVector(top, -0.022).addScaledVector(n, wide ? -0.004 : -0.002);
+      this.grasp(0, under, top.clone().multiplyScalar(0.72).addScaledVector(across, 0.62), n, across.clone().negate(), k, false);
+      this.carry(prop, 0, at, new THREE.Quaternion().setFromRotationMatrix(M4.makeBasis(across, top, n)), k);
+      if (wide) {
+        // Down it goes: a few strokes of the pencil, a pause, and on to the next box.
+        const w = t % 3.6, busy = smoothstep(0.3, 0.6, w) * (1 - smoothstep(2.1, 2.5, w)), tip = at.clone().addScaledVector(across, 0.022 + 0.007 * Math.sin(t * 9) * busy).addScaledVector(top, -0.008 + 0.006 * Math.sin(t * 13) * busy).addScaledVector(n, 0.003 + 0.02 * (1 - busy)), D = n.clone().multiplyScalar(0.8).addScaledVector(across, 0.5).addScaledVector(top, -0.12).normalize(), held = tip.clone().addScaledVector(D, 0.05), q1 = across.clone().multiplyScalar(-0.6).addScaledVector(top, 0.9); q1.addScaledVector(D, -q1.dot(D)).normalize(); const curl = new THREE.Vector3().crossVectors(D, q1); if (curl.dot(across) > 0) curl.negate();
+        this.grasp(1, held, q1, curl, D, k, true);
+        const q = new THREE.Quaternion().setFromUnitVectors(up, D); this.carry(pencil, 1, tip, q, k); pencil.scale.copy(prop.scale);
+        // The club waits under the arm.
+        const from = this.club.position.clone(), as = this.club.quaternion.clone(); this.placeClub(C.clone().addScaledVector(f, -0.17).addScaledVector(up, -0.07).addScaledVector(r, -b.shoulder - 0.045), f.clone().multiplyScalar(0.72).addScaledVector(up, -0.7).addScaledVector(r, -0.1).normalize(), up); this.club.position.lerpVectors(from, this.club.position.clone(), k); this.club.quaternion.copy(as.slerp(this.club.quaternion, k));
+      }
+    }
+    const ends = [0, 1].map((i) => this.palms[i].position.clone()), front = f.clone(); const old = [this.upper[1].position.clone(), this.upper[1].quaternion.clone(), this.fore[1].position.clone(), this.fore[1].quaternion.clone(), this.cap[1].position.clone(), this.cap[1].quaternion.clone()] as const;
+    this.arms(sh, ends, hints, front);
+    if (what !== 'card') { this.upper[1].position.copy(old[0]); this.upper[1].quaternion.copy(old[1]); this.fore[1].position.copy(old[2]); this.fore[1].quaternion.copy(old[3]); this.cap[1].position.copy(old[4]); this.cap[1].quaternion.copy(old[5]); } // the other arm goes on hanging with the club in it
+  }
+  /** Something in a hand stays in it on the way up. */
+  private carry(o: THREE.Object3D, i: number, at: THREE.Vector3, q: THREE.Quaternion, k: number): void { const near = this.palms[i].position.clone().add(v3(0.02, -0.08 * (1 - k), 0)); o.position.lerpVectors(near, at, smoothstep(0.3, 1, k)); o.quaternion.copy(q); }
 
   /** Neither arm can stretch: bring the hands back to what the shoulders allow. */
   private within(mid: THREE.Vector3, shoulders: THREE.Vector3[], at: () => THREE.Vector3[], R: number): THREE.Vector3[] {
@@ -514,7 +581,7 @@ export class Avatar extends THREE.Group {
   private placeClub(butt: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3): void { place(this.club, butt, dir, toe); }
 
   dispose(): void {
-    this.fader.set(1); this.fader.dispose(); this.hold(null); for (const g of [...this.flat, ...this.shut]) g.dispose(); this.rig.traverse((o) => { if (o instanceof THREE.Mesh && (o.material === this.mat || o === this.top || o === this.bottom)) o.geometry.dispose(); }); this.frame.dispose();
+    this.fader.set(1); this.fader.dispose(); this.hold(null); if (this.prop) this.rig.remove(this.prop, this.pencil!); for (const g of [...this.flat, ...this.shut]) g.dispose(); this.rig.traverse((o) => { if (o instanceof THREE.Mesh && (o.material === this.mat || o === this.top || o === this.bottom)) o.geometry.dispose(); }); this.frame.dispose();
     this.mat.dispose(); this.ghost?.dispose(); this.label.material.map?.dispose(); this.label.material.dispose();
   }
 }

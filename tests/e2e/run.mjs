@@ -483,6 +483,18 @@ const scenarios = {
     check(rest.every((l) => l.drift < 0.001 && l.off < 0.001), 'it stays exactly where it stopped until they get there'); check(live.every((l) => l.scale < 1.02), 'at its true size, or the speck that can be seen from far off');
     check(log.filter((l) => l.from === 'air' && l.phase === 'rest').every((l) => l.leap < 0.3), 'and does not move as it stops'); check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
+  /** What somebody is reading can be seen by the others, and an adjusted launch angle is for one shot only. */
+  async looks(b, port) {
+    const [a, c] = await Promise.all([open(b, port, { venue: 'course', name: 'Aisha' }), open(b, port, { venue: 'course', name: 'Ben' })]); await begin(a, 'Friends', 'Create private room'); await a.waitForSelector('.room'); const code = (await a.textContent('.room')).trim().slice(0, 4);
+    await c.fill('.code input', code); await c.click(`text=Join game ${code}`); await Promise.all([skipIntro(a), skipIntro(c)]); await until(a, (s) => s.remotes === 1, 'A sees B'); await blind(a, true); await blind(c, true);
+    const sees = (what, up) => a.waitForFunction(([what, up]) => { const r = [...window.__game.remotes.values()][0], v = r.avatar; return (r.state.look ?? null) === what && (up ? v.reading === what && v.raise === 1 && v.prop.visible : v.reading === null && !v.prop?.visible); }, [what, up], { timeout: 15000, polling: 60 });
+    for (const [key, what] of [['r', 'scope'], ['y', 'book'], ['t', 'card']]) { await c.keyboard.press(key); await sees(what, true); check(true, `others see the ${what} come out`); await c.keyboard.press(key); await sees(null, false); check(true, 'and go away again'); }
+    await c.keyboard.press('g'); await until(c, (s) => Math.hypot(s.me.x - s.round.lie.x, s.me.z - s.round.lie.z) < 3, 'at the tee'); await sleep(400); await c.keyboard.press('f'); await until(c, (s) => s.mode === 'ball' && s.down > 0.98, 'over the ball'); await c.keyboard.press('r'); await sees('scope', true); check(await a.evaluate(() => { const r = [...window.__game.remotes.values()][0]; return !!r.state.ball && r.avatar.gait !== null; }), 'over the ball they straighten up to look'); await c.keyboard.press('r'); await sees(null, false); await a.waitForFunction(() => [...window.__game.remotes.values()][0].avatar.gait === null); check(true, 'and bend back to it');
+    const angle = async () => parseFloat((await c.getAttribute('.act.angle', 'aria-label')).match(/[\d.]+/)[0]); await until(c, (s) => s.mode === 'ball' && s.down > 0.98, 'back over the ball'); const own = await angle(); for (let i = 0; i < 3; i++) await c.keyboard.press('j'); await sleep(200); const low = await angle(); check(low < own - 2, `three presses take it from ${own} to ${low} degrees`);
+    await c.evaluate(() => { const g = window.__game, was = g.impact.bind(g); g.impact = (s, ...r) => { window.__up = s.launch.launchDeg; was(s, ...r); }; }); await swing(c); await c.waitForFunction(() => window.__up !== undefined, null, { timeout: 20000 }); check((await c.evaluate(() => window.__up)) < own - 1, 'the shot flies at the chosen angle');
+    check((await stats(c)).loft === 1, 'and the next one starts from the club’s own');
+    check(a.errors.length + c.errors.length === 0, `no page errors ${a.errors} ${c.errors}`);
+  },
   /** A new version goes live in the middle of a round for two people and a computer golfer. */
   async update(b, port) {
     const own = port + 60; let server = await startServer(own); const [a, c] = await Promise.all([open(b, own, { venue: 'course', name: 'Aisha' }), open(b, own, { venue: 'course', name: 'Ben' })]);

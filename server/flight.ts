@@ -25,7 +25,7 @@ interface Stand { x: number; z: number; yaw: number }
 interface Brain {
   skill: number; /** No shot is started before this. */ next: number; plan: ReturnType<typeof planShot> | null;
   /** Holding the finish until then. */ still: number; /** When they last hit, and the way it went. */ hitAt: number; hitTo: number;
-  /** At the wheel, and where to. */ trip: { by: Chauffeur; to: CartPose; key: string } | null; /** Where the cart belongs for where they are going. */ spot: { key: string; at: CartPose } | null; /** Going on foot until then, because the cart cannot get through. */ afoot: number; /** Where they are walking to, since when, and how it is going. */ walk: { key: string; since: number; stuck: number; around: number; side: number; way: Step[]; sought: number } | null;
+  /** At the wheel, and where to. */ trip: { by: Chauffeur; to: CartPose; key: string; since: number } | null; /** Where the cart belongs for where they are going. */ spot: { key: string; at: CartPose } | null; /** Trouble getting the cart to where this is, and how often. */ jam: { key: string; n: number; since: number; far: number } | null; /** Going on foot until then, because the cart cannot get through. */ afoot: number; /** Where they are walking to, since when, and how it is going. */ walk: { key: string; since: number; stuck: number; around: number; side: number; way: Step[]; sought: number } | null;
   /** On the way home since. */ held: number; /** Watching their ball until it has come down, from here. */ landed: number; aside: { x: number; z: number } | null; /** The hole they last finished. */ was: number; leaving: number;
 }
 
@@ -57,7 +57,7 @@ export class Flight {
   /** Fills the empty places, once somebody is there to play with. */
   invite(): void {
     if (!this.rules.bots.length || this.brains.size) return;
-    for (const seed of this.rules.bots) { const p = botPerson(seed); if (this.room.full) break; const m = this.room.addBot(p.name, p.outfit, p.handicap); this.brains.set(m, { skill: p.handicap, next: Date.now() + 5000 + Math.random() * 2500, plan: null, still: 0, hitAt: -1e9, hitTo: 0, trip: null, walk: null, spot: null, afoot: 0, landed: 0, aside: null, held: 0, was: this.first, leaving: 0 }); }
+    for (const seed of this.rules.bots) { const p = botPerson(seed); if (this.room.full) break; const m = this.room.addBot(p.name, p.outfit, p.handicap); this.brains.set(m, { skill: p.handicap, next: Date.now() + 5000 + Math.random() * 2500, plan: null, still: 0, hitAt: -1e9, hitTo: 0, trip: null, walk: null, spot: null, jam: null, afoot: 0, landed: 0, aside: null, held: 0, was: this.first, leaving: 0 }); }
     this.clock = setInterval(() => this.tick(), TICK);
   }
   /** Everything the next server needs to carry on with this game. */
@@ -69,7 +69,7 @@ export class Flight {
     const who = (id: string) => this.room.members.get(id), all = (ids: string[]) => ids.flatMap((id) => who(id) ?? []), now = Date.now();
     this.state = s.state; this.last = JSON.stringify(s.state); this.honours = all(s.honours); this.slow = new Set(all(s.slow)); for (const [id, t] of s.tries) { const m = who(id); if (m) this.tries.set(m, t); }
     // The computer golfers think again about whatever they were doing, once the people have had time to come back.
-    for (const [id, b] of s.bots) { const m = who(id); if (!m) continue; m.state.ball = null; m.state.cart.v = m.state.cart.steer = 0; this.brains.set(m, { ...b, next: now + 4000, plan: null, still: now + 2500, trip: null, walk: null, spot: null, afoot: 0, landed: 0, aside: null, held: 0, leaving: 0 }); }
+    for (const [id, b] of s.bots) { const m = who(id); if (!m) continue; m.state.ball = null; m.state.cart.v = m.state.cart.steer = 0; this.brains.set(m, { ...b, next: now + 4000, plan: null, still: now + 2500, trip: null, walk: null, spot: null, jam: null, afoot: 0, landed: 0, aside: null, held: 0, leaving: 0 }); }
     if (this.brains.size) this.clock = setInterval(() => this.tick(), TICK);
     this.inAir = s.inAir; if (this.state.together) this.landing = setTimeout(() => { this.landing = null; this.settle(); }, Math.max(2500, s.inAir - now));
   }
@@ -178,9 +178,11 @@ export class Flight {
     const mine = !r.done && !r.wait && !(lead && r.hole > lead.last) && !this.mayPlay(m) && (late || (this.teed(m, now) && this.clear(m)));
     if (st.ball) { if (!mine) { b.plan = null; st.ball = null; // the turn went to somebody else: step back and let them play
         this.room.walk(m, st.x, st.z, st.yaw); return; } this.play(m, b, now, late); return; }
-    const to = mine ? besideLie(r, (x, z) => canStand(v, x, z)) : this.waitingPlace(m, r, lead?.last), far = Math.hypot(to.x - st.x, to.z - st.z);
+    const to = mine ? besideLie(r, (x, z) => canStand(v, x, z) && this.apart(m, x, z)) : this.waitingPlace(m, r, lead?.last), far = Math.hypot(to.x - st.x, to.z - st.z);
     if (late && far > 12 && lead!.first === 99 && this.unseen(m, to)) { this.jump(m, b); return; }
-    if (!this.reach(m, b, to, now, `${r.hole}|${r.strokes}|${mine ? 'up' : 'by'}|${r.done}`)) return;
+    // Near enough will do when somebody is standing on the very spot.
+    const near = mine && !st.seat && b.walk !== null && now - b.walk.since > 4000 && Math.hypot(r.lie.x - st.x, r.lie.z - st.z) < 3.2;
+    if (!near && !this.reach(m, b, to, now, `${r.hole}|${r.strokes}|${mine ? 'up' : 'by'}|${r.done}`)) return;
     if (mine) this.play(m, b, now, late); else this.look(m, now);
   }
   /** On the tee they watch the others drive before they set off, unless somebody is in no hurry at all. */
@@ -228,15 +230,18 @@ export class Flight {
   private reach(m: Member, b: Brain, to: Stand, now: number, why: string): boolean {
     const st = m.state, v = this.room.venue, c = st.cart, far = Math.hypot(to.x - st.x, to.z - st.z);
     if (st.seat) {
-      if (!b.trip || b.trip.key !== why) { if (this.parkedFor(m, b, to, why) || !this.setOff(m, b, to, why)) { b.trip = null; c.v = c.steer = 0; if (!this.parkedFor(m, b, to, why)) b.afoot = now + 25_000; this.room.seat(m, null, true); } return false; }
-      const pose = { ...c }, was = b.trip.by.steer(v, pose, TICK / 1000, this.carts(m), this.walkers(m)); this.room.roll(m, pose); if (was === 'going') return false;
+      if (!b.trip || b.trip.key !== why) { if (this.parkedFor(m, b, to, why) || !this.setOff(m, b, to, why)) { b.trip = null; c.v = c.steer = 0; if (!this.parkedFor(m, b, to, why)) b.afoot = now + 25_000 + far * 400; this.room.seat(m, null, true); } return false; }
+      const pose = { ...c }, was = b.trip.by.steer(v, pose, TICK / 1000, this.carts(m), this.walkers(m)); this.room.roll(m, pose); const close = this.parkedFor(m, b, to, why); 
+      if (was === 'going' && !(close && now - b.trip.since > 15_000 && Math.hypot(pose.x - this.at(m).lie.x, pose.z - this.at(m).lie.z) > 2.6)) return false; // near enough beats shuffling to and fro
+      if (b.jam?.key !== why) b.jam = { key: why, n: 0, since: now, far }; if (was === 'taken' || was === 'stuck') b.jam.n++;
+      if (b.jam.n > (far < 45 ? 2 : 4) || (now - b.jam.since > 30_000 + b.jam.far * 300 && !this.parkedFor(m, b, to, why))) { b.trip = null; b.afoot = now + 25_000 + far * 400; this.room.seat(m, null, true); return false; } // enough of this: the rest on foot
       // Someone is where they meant to stop: find another place. No way round at all: look for another way, and failing that, walk.
-      if (was === 'taken') { const no = b.trip.to; b.trip = b.spot = null; const p = this.spotFor(m, b, to, why); if (Math.hypot(p.x - no.x, p.z - no.z) < 1 || !this.setOff(m, b, to, why)) { b.afoot = now + 25_000; this.room.seat(m, null, true); } return false; }
-      b.trip = null; if (was === 'stuck' && !this.parkedFor(m, b, to, why)) { if (this.setOff(m, b, to, why, true)) return false; b.afoot = now + 25_000; } this.room.seat(m, null, true); return false;
+      if (was === 'taken') { const no = b.trip.to; b.trip = b.spot = null; const p = this.spotFor(m, b, to, why); if (close || Math.hypot(p.x - no.x, p.z - no.z) < 1 || !this.setOff(m, b, to, why)) { b.afoot = now + 25_000 + far * 400; this.room.seat(m, null, true); } return false; }
+      b.trip = null; if (was === 'stuck' && !this.parkedFor(m, b, to, why)) { if (this.setOff(m, b, to, why, true)) return false; b.afoot = now + 25_000 + far * 400; } this.room.seat(m, null, true); return false;
     }
     if (far < 0.35) { b.walk = null; return true; }
     if (far > BY_CART && now > b.afoot && !this.parkedFor(m, b, to, why)) {
-      const near = Math.hypot(c.x - st.x, c.z - st.z); if (near < 2.2) { b.walk = null; if (this.setOff(m, b, to, why)) this.room.seat(m, st.id); else b.afoot = now + 25_000; return false; }
+      const near = Math.hypot(c.x - st.x, c.z - st.z); if (near < 2.2) { b.walk = null; if (this.setOff(m, b, to, why)) this.room.seat(m, st.id); else b.afoot = now + 25_000 + far * 400; return false; }
       // The cart is worth walking to if it is not further off than where they are going.
       if (Math.hypot(c.x - to.x, c.z - to.z) > 14 && near < far + 25) { const s = this.beside(c); this.step(m, b, s, now, `cart${why}`); return false; }
     }
@@ -257,8 +262,8 @@ export class Flight {
   /** The cart is as near as it should go: the rest is on foot. */
   private parkedFor(m: Member, b: Brain, to: Stand, why: string): boolean { const c = m.state.cart, p = this.spotFor(m, b, to, why); return Math.hypot(c.x - p.x, c.z - p.z) < 7 || Math.hypot(c.x - to.x, c.z - to.z) < Math.min(BY_CART * 0.6, Math.hypot(p.x - to.x, p.z - to.z) - 4) || (greenSdf(to.x, -to.z) < 14 && Math.hypot(c.x - to.x, c.z - to.z) < Math.hypot(p.x - to.x, p.z - to.z) + 8); }
   private setOff(m: Member, b: Brain, to: Stand, key: string, round = false): boolean {
-    const p = this.spotFor(m, b, to, key), c = m.state.cart, things: Solid[] = round ? [...this.carts(m).map(cartBox), ...this.walkers(m).map((o) => post(o.x, o.z, 0.3, 1.8))] : [], way = findWay(this.room.venue, c, p, { avoid: things }); if (!way) return false;
-    b.trip = { by: new Chauffeur(way, 0.72 + ((m.state.bay * 7) % 5) * 0.04), to: p, key }; return true;
+    const p = this.spotFor(m, b, to, key), c = m.state.cart, things: Solid[] = [post(this.at(m).lie.x, this.at(m).lie.z, 0.6, 1), ...(round ? [...this.carts(m).map(cartBox), ...this.walkers(m).map((o) => post(o.x, o.z, 0.3, 1.8))] : [])], way = findWay(this.room.venue, c, p, { avoid: things }); if (!way) return false;
+    b.trip = { by: new Chauffeur(way, 0.72 + ((m.state.bay * 7) % 5) * 0.04), to: p, key, since: Date.now() }; return true;
   }
   /** Walks a little way, round whatever is in between. */
   private step(m: Member, b: Brain, to: Stand, now: number, why: string): boolean {
@@ -266,7 +271,7 @@ export class Flight {
     if (b.walk?.key !== why) b.walk = { key: why, since: now, stuck: 0, around: 0, side: 1, way: [], sought: 0 }; const k = b.walk, dt = TICK / 1000;
     // Something in between: think of a way round it. Only somebody hopelessly boxed in is ever simply put there.
     if (now - k.since > 90_000 + far * 500) { b.walk = null; this.room.walk(m, to.x, to.z, to.yaw); return true; }
-    if ((k.stuck > 0.4 || (far > 45 && !k.sought)) && now - k.sought > 2500) { k.sought = now; k.stuck = 0; k.around = 0; k.way = findWay(v, st, to, { foot: true, cell: far > 45 ? 2 : 1, room: 0.45, most: 14_000, avoid: this.all.filter((o) => !o.state.gone).map((o) => cartBox(o.state.cart)) }) ?? []; }
+    if ((k.stuck > 0.4 || (far > 45 && !k.sought)) && now - k.sought > 2500) { k.sought = now; k.stuck = 0; k.around = 0; const avoid = this.all.filter((o) => !o.state.gone).map((o) => cartBox(o.state.cart)), go = { foot: true, most: 14_000, avoid }; k.way = findWay(v, st, to, { ...go, cell: far > 45 ? 2 : 1, room: 0.45 }) ?? (far < 60 ? findWay(v, st, to, { ...go, cell: 0.5, room: 0.3 }) : null) ?? []; }
     while (k.way.length > 1 && Math.hypot(k.way[0].x - st.x, k.way[0].z - st.z) < 1.1) k.way.shift(); const next = k.way.length > 1 ? k.way[0] : to, left = Math.hypot(next.x - st.x, next.z - st.z);
     const turn = now < k.around ? 1.25 * k.side : 0, a = Math.atan2(next.x - st.x, st.z - next.z) + turn, w = standing(st.x, st.z), pace = far > 14 ? 0.62 : Math.min(1, 0.35 + far * 0.6), run = far > 14, top = run ? RUN_SPEED : WALK_SPEED; w.vx = Math.sin(a) * pace * top; w.vz = -Math.cos(a) * pace * top;
     walk(v, w, { x: Math.sin(a) * pace, z: -Math.cos(a) * pace, run, jump: false }, dt);
@@ -296,6 +301,6 @@ export class Flight {
     if (Math.hypot(c.x - st.x, c.z - st.z) > 2.2) { this.step(m, b, this.beside(c), now, 'home'); return; }
     // Off along the nearest path, somewhere a good way from here.
     const away = PATHS.flatMap((l) => l.pts).filter((p) => { const d = Math.hypot(p.x - c.x, -p.d - c.z); return d > 90 && d < 130; }).sort((p, q) => Math.hypot(p.x - PINS[this.at(m).hole].x, p.d - PINS[this.at(m).hole].d) - Math.hypot(q.x - PINS[this.at(m).hole].x, q.d - PINS[this.at(m).hole].d)); let way = null; for (const p of away.filter((_, i) => i % 9 === k % 9).slice(-4).reverse()) if ((way = findWay(v, c, { x: p.x, z: -p.d }))) break;
-    if (!way) { this.room.fade(m, true); return; } b.trip = { by: new Chauffeur(way, 0.9), to: { ...c }, key: 'home' }; b.held = now; this.room.seat(m, st.id);
+    if (!way) { this.room.fade(m, true); return; } b.trip = { by: new Chauffeur(way, 0.9), to: { ...c }, key: 'home', since: now }; b.held = now; this.room.seat(m, st.id);
   }
 }

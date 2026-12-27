@@ -34,6 +34,7 @@ export function Hud({ game }: { game: Game }) {
   useEffect(() => { game.onCard = () => setCard((o) => !o); return () => { game.onCard = null; }; }, [game]);
   // The card comes out by itself when the last putt has dropped.
   useEffect(() => { if (done && over) setCard(true); }, [done, over]);
+  useEffect(() => { game.carding = card && course; return () => { game.carding = false; }; }, [game, card, course]);
   const phase = useStore((s) => s.phase), tool = useStore((s) => s.tool), practice = useStore((s) => s.practice);
   const mode = useStore((s) => s.mode), aiming = useStore((s) => s.aiming), [touch] = useState(() => matchMedia('(pointer: coarse)').matches);
   return (

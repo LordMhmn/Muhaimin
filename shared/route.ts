@@ -20,7 +20,7 @@ const footing = (v: Venue, x: number, z: number): number | null => (!canStand(v,
 export interface Going { /** Give up after looking at this many squares. */ most?: number; /** Things to keep clear of that are not part of the place, and by how much. */ avoid?: readonly Solid[]; room?: number; foot?: boolean; /** Size of a square, metres. */ cell?: number }
 /** The way from one place to another in steps of a couple of metres, or null if there is none worth going. */
 export function findWay(v: Venue, from: Step, to: Step, { most = 26_000, avoid = [], room = 1.15, foot = false, cell: CELL = 2 }: Going = {}): Step[] | null {
-  const price = (x: number, z: number) => (avoid.some((s) => clearance(s, x, z).gap < room) ? null : foot ? footing(v, x, z) : toll(v, x, z));
+  const price = (x: number, z: number) => (avoid.some((s) => clearance(s, x, z).gap < room) ? null : foot ? footing(v, x, z) : toll(v, x, z) ?? (Math.hypot(x - from.x, z - from.z) < 16 && cartFits(v, x, z, 0) && cartFits(v, x, z, Math.PI / 2) && v.surface(x, z) !== 'water' ? 14 : null)); // whoever has ended up in the sand must be able to drive out of it
   const key = (i: number, j: number) => (i + SIDE) * 2 * SIDE + j + SIDE, cost = new Map<number, number | null>();
   const at = (i: number, j: number) => { const k = key(i, j); let c = cost.get(k); if (c === undefined) cost.set(k, c = price(from.x + i * CELL, from.z + j * CELL)); return c; };
   const gi = Math.round((to.x - from.x) / CELL), gj = Math.round((to.z - from.z) / CELL), left = (i: number, j: number) => Math.hypot(gi - i, gj - j) * (foot ? 1 : 1.25);
@@ -66,13 +66,13 @@ const inTheWay = (c: CartPose, others: readonly CartPose[], people: readonly Ste
 const ROOM = 1.05;
 /** Somebody at the wheel who knows where they are going. */
 export class Chauffeur {
-  private i = 0; private slow = 0; private back = 0; private tries = 0; private look = 0; private shut = 0; private mark: Step | null = null;
+  private i = 0; private slow = 0; private back = 0; private tries = 0; private look = 0; private shut = 0; private mark: Step | null = null; /** What they ran into lately. */ private snags: { at: Solid; left: number }[] = [];
   constructor(public way: Step[], /** How fast they like to drive, 0..1. */ private pace = 0.85) {}
   get left(): number { return this.way.length - this.i; }
   /** Drives on for a moment. `taken`: somebody is standing where they meant to stop. */
   steer(v: Venue, c: CartPose, dt: number, others: readonly CartPose[], people: readonly Step[] = []): 'going' | 'there' | 'stuck' | 'taken' {
     let w = this.way; const seek = () => { let best = Infinity, near = this.i; for (let k = this.i; k < Math.min(w.length, this.i + 14); k++) { const d = Math.hypot(w[k].x - c.x, w[k].z - c.z); if (d < best) { best = d; near = k; } } this.i = near; }; seek();
-    const end = w[w.length - 1], things = inTheWay(c, others, people), shut = (p: Step) => things.some((s) => clearance(s, p.x, p.z).gap < ROOM);
+    const end = w[w.length - 1], things = [...inTheWay(c, others, people), ...(this.snags = this.snags.filter((s) => (s.left -= dt) > 0)).map((s) => s.at)], shut = (p: Step) => things.some((s) => clearance(s, p.x, p.z).gap < ROOM);
     // Look along the way for anything standing on it, and go round before getting there.
     this.look -= dt; let hit = -1; for (let k = this.i, d = 0; k < w.length && d < 9 + Math.abs(c.v) * 1.6; k++) { if (k > this.i) d += Math.hypot(w[k].x - w[k - 1].x, w[k].z - w[k - 1].z); if (shut(w[k])) { hit = k; break; } }
     if (hit >= 0 && this.look <= 0) {
@@ -98,6 +98,6 @@ export class Chauffeur {
     const was = { x: c.x, z: c.z }, fast = c.v / 10.2; drive(v, c, halt ? { go: 0, turn: 0, brake: true } : { go: clamp(top, 0.12, 1), turn: clamp(off * 2.1, -1, 1), brake: fast > top + 0.12 }, dt, others);
     if (!this.mark || Math.hypot(c.x - this.mark.x, c.z - this.mark.z) > 9) { this.mark = { x: c.x, z: c.z }; this.tries = 0; }
     if (Math.hypot(c.x - was.x, c.z - was.z) < 0.35 * dt) this.slow += dt; else this.slow = Math.max(0, this.slow - dt * 2);
-    if (this.slow > 0.9) { this.slow = 0; if (++this.tries > 7) { this.tries = 0; return 'stuck'; } this.back = 0.9 + Math.min(this.tries, 3) * 0.25; this.look = 0; } return 'going';
+    if (this.slow > 0.9) { this.slow = 0; if (++this.tries > 7) { this.tries = 0; return 'stuck'; } this.back = 1 + Math.min(this.tries, 5) * 0.4; this.look = this.back; this.snags.push({ at: post(c.x + Math.sin(c.yaw) * 1.5, c.z - Math.cos(c.yaw) * 1.5, 0.5, 1), left: 14 }); } return 'going';
   }
 }

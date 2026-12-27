@@ -118,6 +118,9 @@ Every player plays their own ball at their own pace, from where it lies. Water a
 ### Playing, watching, coins
 
 - **A game on the course holds four golfers and eight people watching.** With a room code choose *Just watch*, or *Watch* in the clubhouse's Live list. Anyone who joins a full game watches, and can take a place when one is free.
+- **Computer golfers get everywhere under their own steam.** They drive round carts and people (backing off if boxed in), leave the cart beside the path at tees and greens, and get out and walk if there is no way through. They are only moved instantly when somebody presses "Skip ahead", starts the round again, or once every player has finished and nobody is within 170 m. After a shot they step back and watch the ball down before setting off.
+- **Reading things shows.** The rangefinder, yardage book and scorecard are sent as `look`, and everyone sees the golfer take them out.
+- **An adjusted launch angle is for one shot**; the next starts from the club's own.
 - **Coins are for members only**, because the server pays them out. Nine / eighteen holes: finishing 100 / 250, beating every computer golfer 100 / 150, finishing under par 100 / 200, your own best round under par 200 / 350. They add up. Picking up more than three holes on a nine means it was not finished. A scramble pays for finishing only.
 - **Three goals a day** (easy 50, medium 100, hard 200), the same for everyone, new at midnight UTC. All of it is in `shared/rewards.ts`.
 

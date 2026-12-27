@@ -402,3 +402,6 @@ kbd { font: 600 14px/1 var(--num); padding: 4px 6px; border-radius: 5px; border:
 @container app (max-height: 480px) and (max-width: 860px) { .act.rehearse .lbl { display: none; } .act.rehearse svg { display: block !important; } }
 @container app (max-height: 480px) and (max-width: 860px) { .act.rehearse[aria-pressed=true] .lbl { display: inline; } }
 @container app (max-height: 480px) and (max-width: 860px) { .act.angle svg { display: none; } }
+
+.paper .fit { display: inline-block; white-space: pre; line-height: 1.1; vertical-align: middle; } .paper .fit.two { line-height: .92; } .paper .fit.two span { display: block; width: max-content; }
+.paper .lines p { min-width: 0; } .paper th[scope=row] { width: 136px; }
