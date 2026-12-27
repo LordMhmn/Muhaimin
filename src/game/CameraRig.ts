@@ -34,13 +34,15 @@ export class CameraRig {
   /** On foot: where the feet are and which way the eyes point, in radians. */
   readonly feet = new THREE.Vector3(); bob = 0;
   walkYaw = 0; walkPitch = -0.12;
+  /** The way the player faces, in degrees like aim. */
+  get heading() { return (this.mode === 'scope' ? this.scopeYaw : this.walkYaw) / DEG; }
   /** Sitting in a cart: lower, and seen from further behind in third person. */ riding = false; private ride = 0;
   /** Where the aimed shot comes down. */
   readonly aimPoint = new THREE.Vector3(0, 0, -150);
   private yaw = 0; private pitch = -0.12; private fov = 66; private roll = 0;
   private pressed = false; private introT = 0; private settle = 0; private atBall = 0;
   private target = new THREE.Vector3(); private base = new THREE.Vector3(); private pos = new THREE.Vector3();
-  private scopeEye = new THREE.Vector3(); scopeYaw = 0; private scopePitch = 0; private sway = 0;
+  private scopeEye = new THREE.Vector3(); scopeYaw = 0; private scopePitch = 0;
   /** Metres to step away from the ball for practice swings, eased. */
   stepBack = 0; stepped = 0;
   aim = 0; side = 1; aspect = 1.6; times = 6;
@@ -124,9 +126,8 @@ export class CameraRig {
       }
     }
     if (this.mode === 'scope') {
-      // Hand-held: a tiny, slow drift that never fights the player.
-      this.sway += dt; this.pos.copy(this.scopeEye);
-      yaw = this.scopeYaw + Math.sin(this.sway * 1.1) * 0.00045; pitch = this.scopePitch + Math.sin(this.sway * 1.7 + 1) * 0.00035;
+      // Rock steady: nothing in the eyepiece moves unless the player moves it.
+      this.pos.copy(this.scopeEye); yaw = this.scopeYaw; pitch = this.scopePitch;
       fov = (2 * Math.atan(Math.tan(32 * DEG) / this.times)) / DEG; rate = 20;
     }
     let inv = 0;

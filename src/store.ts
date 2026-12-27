@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+import type { Me } from '../shared/account';
+import { CARDS } from '../shared/course';
 import type { ClubId } from '../shared/clubs';
 import type { Profile } from '../shared/protocol';
 import type { Hand } from '../shared/swing';
@@ -8,6 +10,7 @@ import type { PlannedShape, Shape } from '../shared/swing';
 import type { NetStatus } from './net/client';
 import { outfit, randomOutfit } from './outfits';
 
+export type Resting = 'Tee' | 'Fairway' | 'Rough' | 'Bunker' | 'Green' | 'Hazard' | 'Cart path' | 'Trees' | 'Beach' | 'Out of bounds' | 'Holed';
 export interface ShotCard {
   id: number; club: ClubId; grade: string; quality: number; power: number; tempo: string; shape: Shape;
   ballSpeedKmh: number; launchDeg: number;
@@ -17,7 +20,7 @@ export interface ShotCard {
 }
 /** What a practice swing would have done. `trace` is the club's path into the ball, in fractions of a full swing. */
 export interface Rehearsal { id: number; club: ClubId; power: number; metres: number; offline: number; path: number; bend: number; tempo: string; shape: Shape; grade: string; trace: [number, number][] }
-export interface RosterEntry { id: string; name: string; you: boolean; bay: number; shots: number; best: number; connected: boolean; color: string; last: string | null; round: Round | null; handicap: number }
+export interface RosterEntry { id: string; name: string; you: boolean; bay: number; shots: number; best: number; connected: boolean; color: string; last: string | null; round: Round | null; handicap: number | null }
 export interface Settings { sound: boolean; /** The small window that follows each shot, and the clip it makes. */ clip: boolean; ballCam: boolean; /** Seen from behind while walking and watching the ball. */ third: boolean; height: number; /** How far the view and the pointer move for the same hand movement. */ mouse: number; quality: 'auto' | 'low' | 'medium' | 'high' }
 
 export interface UiState {
@@ -27,8 +30,9 @@ export interface UiState {
   /** A phone held upright. The range is then drawn sideways, so it is always played horizontally. */
   upright: boolean;
   profile: Profile;
+  /** Who is signed in. */ account: Me | null; /** Whether accounts outlive a restart of the server. */ lasting: boolean; /** What the player has pencilled on their card. */ written: (number | null)[];
   settings: Settings;
-  net: NetStatus; room: string | null; isPublic: boolean;
+  net: NetStatus; room: string | null; isPublic: boolean; /** On the server, but nobody else can come in. */ privately: boolean;
   joining: boolean; menuError: string | null;
   club: ClubId; aim: number; /** The direction called straight: down the range, or along the hole. */ line: number;
   /** On foot, or standing over a ball. */
@@ -43,6 +47,7 @@ export interface UiState {
   /** On the course. */ round: Round | null;
   /** Whose cart they sit in: 'me', another player's id, or null. */ seat: string | null; /** A cart close enough to get into, and whose. */ cartNear: { id: string; name: string } | null;
   /** Metres from the player to where their next shot is, on the course. */ toBall: number; /** From there to the flag, and how much higher it is. */ pin: { m: number; rise: number } | null;
+  /** On the course: how strong it blows, which way from where the player faces (0 is straight away from them), and that in words. */ wind: { kmh: number; turn: number; words: string } | null;
   /** The browser has handed the mouse to the game. */ captured: boolean; /** Tab pressed: the pointer is loose while walking. */ loose: boolean;
   plan: { size: number; metres: number; offline: number; /** Metres the landing spot is above the ball. */ rise: number } | null;
   /** Why a ball cannot go where the player is looking. */
@@ -55,7 +60,7 @@ export interface UiState {
   tool: 'none' | 'book' | 'scope';
   /** The spot marked in the yardage book, and what it takes to hit it there. `mine` when it is measured from the player's own ball or feet. */
   note: { metres: number; plays: number; rise: number; club: ClubId; size: number; short: number; left: number | null; surface: string; mine: boolean } | null;
-  /** The shot that has just finished, shown for a moment. */ finished: { id: number; club: ClubId; total: number; carry: number; note: string } | null;
+  /** The shot that has just finished, shown for a moment. */ finished: { id: number; club: ClubId; total: number; carry: number; /** What it came to rest on. */ place: Resting; note: string } | null;
   /** Stepped back from the ball: swings are measured but nothing is hit. */
   practice: boolean; rehearsal: Rehearsal | null;
   toast: { id: number; text: string } | null;
@@ -68,10 +73,11 @@ export const persist = (k: string, v: unknown) => { try { localStorage.setItem(k
 
 let state: UiState = {
   screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null, upright: false,
-  profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomOutfit(), handicap: 18, cartColour: 'white' }),
+  profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomOutfit(), cartColour: 'white' }),
   settings: read<Settings>('palmera.settings', { sound: true, clip: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto' }),
-  net: 'solo', room: null, isPublic: true, joining: false, menuError: null,
-  club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', venue: 'range', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null,
+  account: null, lasting: true, written: CARDS.map(() => null),
+  net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
+  club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', venue: 'range', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null,
 };
 try { if (localStorage.getItem('palmera.venue') === '"course"') state.venue = 'course'; } catch { /* private mode */ }
 // Outfits saved by earlier versions are brought up to the current wardrobe.

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { Venue } from '../../../shared/venue';
+import { DEG } from '../../../shared/math';
+import type { Wind } from '../../../shared/wind';
 import type { Quality } from '../quality';
 import { buildLieGrass, buildTerrain, type TreeShadow } from './Terrain';
 import { bakeSky, HAZE, SUN } from './Sky';
@@ -16,6 +18,7 @@ export interface Kit { sky: ReturnType<typeof bakeSky>; grass: ReturnType<typeof
 export class World {
   readonly scene = new THREE.Scene();
   readonly time = { value: 0 };
+  /** What the flags and trees show. The range has a light sea breeze that is only for looks. */ wind: Wind = { to: 105, speed: 2.4 };
   readonly sun: THREE.DirectionalLight;
   private props!: Props;
   private lie!: THREE.InstancedMesh;
@@ -115,9 +118,13 @@ export class World {
 
   /** Show what the ball cam can see instead of what the player can; null puts it back. */
   bush(x: number, z: number): boolean { return this.course?.bush(x, z) ?? false; }
-  drone(cam: THREE.PerspectiveCamera | null): void { this.course?.drone(cam); }
+  drone(cam: THREE.PerspectiveCamera | null, land = 2): void { this.course?.drone(cam, land); }
+  /** Where the crisp shadows are; given back later to put them there again. */
+  shine(to?: [THREE.Vector3, THREE.Vector3]): [THREE.Vector3, THREE.Vector3] {
+    if (to) { this.sun.position.copy(to[0]); this.sun.target.position.copy(to[1]); this.sun.target.updateMatrixWorld(); } return [this.sun.position.clone(), this.sun.target.position.clone()];
+  }
   update(t: number, cam: THREE.PerspectiveCamera): void {
     this.time.value = t; this.course?.update(cam);
-    waveFlags(this.props.flags, t);
+    waveFlags(this.props.flags, t, this.wind.to * DEG, Math.min(1, 0.2 + this.wind.speed / 6));
   }
 }

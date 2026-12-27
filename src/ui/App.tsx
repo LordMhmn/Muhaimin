@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Game } from '../game/Game';
 import { isTurned, setState, useStore } from '../store';
+import { watchAccount } from '../net/account';
 import { Hud } from './Hud';
 import { Menu } from './Menu';
 
@@ -27,8 +28,9 @@ export function App() {
     }
     window.__game = g;
     setGame(g);
+    const unwatch = watchAccount((p, s) => { g.applySettings(s); g.preview(p); });
     g.load().catch((e) => { console.error(e); setState({ fatal: 'The game could not be loaded. Reload the page to try again.' }); });
-    return () => g.dispose();
+    return () => { unwatch(); g.dispose(); };
   }, []);
 
   return (

@@ -2,21 +2,26 @@ import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { isClubId, type ClubId } from '../shared/clubs';
 import { clamp } from '../shared/math';
-import { simulateShot } from '../shared/physics';
+import { FLIGHT_PACE, simulateShot } from '../shared/physics';
 import {
   MIN_SHOT_GAP_MS, RECONNECT_GRACE_MS,
   wrapAim, type Place, type PlayerState, type Profile, type ServerMessage, type ShotEvent,
 } from '../shared/protocol';
 import { BAY_COUNT } from '../shared/range';
 import { CART_REACH, CART_SPEED, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
-import { MAX_HANDICAP, afterShot, besideLie, canConcede, concede, newRound, pickUp } from '../shared/round';
+import { afterShot, besideLie, canConcede, concede, newRound, pickUp } from '../shared/round';
 import { teeOk } from '../shared/course';
+import { STILL, weather, windAt } from '../shared/wind';
 import type { Venue, VenueId } from '../shared/venue';
 import { VENUES } from '../shared/venues';
 import { PLACE_REACH, RUN_SPEED, canStand, onGrid, placeProblem } from '../shared/walk';
 import { ballAt, evaluateSwing, fromLie, measured, sanitiseSwing, type Hand } from '../shared/swing';
 
+/** What a room tells the record books. */
+export interface Ledger { finished(account: string, scores: number[], others: string[]): number | null; tally(account: string, shots: number, longest: number): void }
+type Who = { id: string; index: number | null } | null;
 export interface Member {
+  /** Whose account they are signed in to. */ account: string | null;
   state: PlayerState;
   /** Secret that lets the same browser reclaim its bay after a dropped connection. */
   token: string;
@@ -26,10 +31,11 @@ export interface Member {
   dropTimer: NodeJS.Timeout | null;
   /** Metres this player may still cover, topped up with time: nobody can outrun a sprint. */
   stride: number; strideAt: number;
+  /** Picked up on a hole without playing a shot, so this nine is not a score. */ skipped?: boolean;
+  /** The card that has already been written into the record. */ recorded?: unknown;
 }
 /** Steps saved up while messages are delayed. */
 const STRIDE_MAX = 14;
-export const cleanHandicap = (v: unknown): number | null => (num(v) ? Math.round(clamp(v, 0, MAX_HANDICAP) * 10) / 10 : null);
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 export const send = (ws: WebSocket | null, msg: ServerMessage) => {
@@ -42,8 +48,10 @@ export class Room {
   private shotCounter = 0;
 
   private readonly venue: Venue;
+  private readonly seed = Math.floor(Math.random() * 1e6); private readonly dawn = Date.now();
+  private get second() { return Math.floor((Date.now() - this.dawn) / 1000); }
 
-  constructor(readonly code: string, readonly isPublic: boolean, readonly place: VenueId, private onEmpty: (r: Room) => void) { this.venue = VENUES[place]; }
+  constructor(readonly code: string, readonly isPublic: boolean, readonly place: VenueId, private onEmpty: (r: Room) => void, private ledger: Ledger, readonly alone = false) { this.venue = VENUES[place]; }
 
   get size() { return this.members.size; }
   get full() { return this.members.size >= BAY_COUNT; }
@@ -54,13 +62,14 @@ export class Room {
     return undefined;
   }
 
-  join(ws: WebSocket, profile: Profile): Member {
+  join(ws: WebSocket, profile: Profile, who: Who = null): Member {
     const bay = this.freeBay(), home = this.venue.start(bay);
     const member: Member = {
+      account: who?.id ?? null,
       stride: STRIDE_MAX, strideAt: Date.now(),
       token: randomUUID(), socket: ws, lastShotAt: 0, lastClientShot: 0, dropTimer: null,
       state: {
-        ...profile, name: this.uniqueName(profile.name), id: randomUUID().slice(0, 8), bay,
+        ...profile, handicap: who?.index ?? null, name: this.uniqueName(profile.name), id: randomUUID().slice(0, 8), bay,
         x: home.x, z: home.z, yaw: home.yaw, lift: 0, ball: null, club: '7I', aim: 0, shots: 0, best: 0, connected: true,
         cart: parked(this.venue.parking(bay)), seat: null, round: this.place === 'course' ? newRound(bay) : null,
       },
@@ -72,7 +81,7 @@ export class Room {
   }
 
   /** Same player, new socket: keep bay and stats, retire the old connection. */
-  resume(member: Member, ws: WebSocket, profile: Profile): void {
+  resume(member: Member, ws: WebSocket, profile: Profile, who: Who = null): void {
     if (member.dropTimer) { clearTimeout(member.dropTimer); member.dropTimer = null; }
     const old = member.socket;
     member.socket = ws;
@@ -84,7 +93,7 @@ export class Room {
     member.stride = 1000; // they kept walking while the line was down
     member.state.connected = true;
     member.state.hand = profile.hand;
-    member.state.outfit = profile.outfit; member.state.handicap = profile.handicap; member.state.cartColour = profile.cartColour;
+    member.state.outfit = profile.outfit; member.account = who?.id ?? null; member.state.handicap = who?.index ?? null; member.state.cartColour = profile.cartColour;
     if (profile.name !== member.state.name) member.state.name = this.uniqueName(profile.name, member);
     this.broadcast({ t: 'joined', player: member.state }, member); // "joined" is an upsert on the client
     this.welcome(member);
@@ -92,9 +101,9 @@ export class Room {
 
   private welcome(m: Member): void {
     const now = Date.now();
-    this.live = this.live.filter((l) => now - l.at < l.event.result.duration * 1000 + 2000);
+    this.live = this.live.filter((l) => now - l.at < (l.event.result.duration / FLIGHT_PACE) * 1000 + 2000);
     send(m.socket, {
-      t: 'welcome', you: m.state.id, token: m.token, room: this.code, venue: this.place, isPublic: this.isPublic,
+      t: 'welcome', you: m.state.id, token: m.token, room: this.code, venue: this.place, isPublic: this.isPublic, alone: this.alone, day: { seed: this.seed, at: (Date.now() - this.dawn) / 1000 },
       players: [...this.members.values()].map((x) => x.state),
       live: this.live.map((l) => ({ ...l.event, elapsed: now - l.at })),
     });
@@ -112,13 +121,13 @@ export class Room {
     for (const o of this.members.values()) if (o !== m && o.state.seat === m.state.id) this.seat(o, null, true); // nobody is left sitting in a cart that has gone
     if (m.dropTimer) clearTimeout(m.dropTimer);
     if (!this.members.delete(m.state.id)) return;
+    if (m.account) this.ledger.tally(m.account, m.state.shots, m.state.best);
     this.broadcast({ t: 'left', id: m.state.id });
     if (this.members.size === 0) this.onEmpty(this);
   }
 
-  update(m: Member, club: unknown, aim: unknown, hand: unknown, handicap?: unknown): void {
-    const change: { club?: ClubId; aim?: number; hand?: Hand; handicap?: number } = {}, given = cleanHandicap(handicap);
-    if (given !== null) change.handicap = m.state.handicap = given;
+  update(m: Member, club: unknown, aim: unknown, hand: unknown): void {
+    const change: { club?: ClubId; aim?: number; hand?: Hand } = {};
     if (isClubId(club)) change.club = m.state.club = club;
     if (typeof aim === 'number' && Number.isFinite(aim)) change.aim = m.state.aim = wrapAim(aim);
     if (hand === 'left' || hand === 'right') change.hand = m.state.hand = hand;
@@ -182,11 +191,11 @@ export class Room {
   }
   round(m: Member, what: unknown): void {
     const st = m.state; if (!st.round) return;
-    if (what === 'again') st.round = newRound(st.bay);
-    else if (what === 'pickup') { if (st.round.done) return; st.round = pickUp(st.round, st.bay); st.ball = null; }
+    if (what === 'again') { st.round = newRound(st.bay); m.skipped = false; }
+    else if (what === 'pickup') { if (st.round.done) return; if (!st.round.strokes) m.skipped = true; st.round = pickUp(st.round, st.bay); st.ball = null; }
     else if (what === 'concede') { if (!canConcede(st.round)) return; st.round = concede(st.round, st.bay); st.ball = null; }
     else if (what !== 'go' || st.round.done) return;
-    if (what === 'pickup' || what === 'concede') { this.broadcast({ t: 'round', id: st.id, round: st.round }); return; }
+    if (what === 'pickup' || what === 'concede') { this.record(m); this.broadcast({ t: 'round', id: st.id, round: st.round }); return; }
     // Taken to the next shot, cart and all. Anyone riding along is let out where they are.
     for (const o of this.members.values()) if (o.state.seat === st.id && o !== m) this.seat(o, null, true);
     st.seat = null; st.ball = null; m.stride = STRIDE_MAX;
@@ -195,12 +204,19 @@ export class Room {
     this.broadcast({ t: 'moved', id: st.id, ...at, cart: st.cart, round: st.round });
   }
 
+  /** A nine just finished goes into the player's record, and may change their handicap. */
+  private record(m: Member): void {
+    const r = m.state.round; if (!r?.done || !m.account || m.recorded === r.scores) return; m.recorded = r.scores; if (m.skipped) return;
+    const index = this.ledger.finished(m.account, r.scores as number[], [...this.members.values()].filter((o) => o !== m).map((o) => o.state.name));
+    m.state.handicap = index; this.broadcast({ t: 'player', id: m.state.id, handicap: index });
+  }
+  rename(account: string, name: string): void { for (const m of this.members.values()) if (m.account === account && m.state.name !== name) { m.state.name = this.uniqueName(name, m); this.broadcast({ t: 'player', id: m.state.id, name: m.state.name }); } }
   pose(m: Member, s: unknown): void {
     if (typeof s === 'number' && Number.isFinite(s)) this.broadcast({ t: 'pose', id: m.state.id, s: clamp(s, -1, 0) }, m);
   }
 
   /** The server, not the client, decides what the swing produced. */
-  shot(m: Member, n: unknown, club: unknown, aim: unknown, rawSwing: unknown): void {
+  shot(m: Member, n: unknown, club: unknown, aim: unknown, rawSwing: unknown, at: unknown = 0): void {
     const count = typeof n === 'number' && Number.isSafeInteger(n) ? n : -1;
     const reject = (reason: string) => send(m.socket, { t: 'rejected', n: count, reason });
     if (count <= m.lastClientShot) return reject('duplicate');
@@ -218,19 +234,21 @@ export class Room {
     st.aim = wrapAim(aim);
     const grade = evaluateSwing(swing, club, st.hand, st.aim);
     grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club);
-    const result = simulateShot(grade.launch, ballAt(this.venue, spot.x, spot.z, club), st.aim, this.venue);
+    // The browser says which second it swung in, so that both feel the same wind; a second or two of delay is all it may differ by.
+    const second = this.second, wind = this.place === 'course' ? windAt(this.seed, num(at) ? clamp(at, second - 4, second + 2) : second) : STILL;
+    const result = simulateShot(grade.launch, ballAt(this.venue, spot.x, spot.z, club), st.aim, this.venue, weather(wind));
     if (st.round) { st.round = afterShot(st.round, st.bay, result).round; }
     st.shots += 1;
     if (result.surface !== 'water' && club !== 'PT') st.best = Math.max(st.best, measured(club, result));
     const event: ShotEvent = {
       shotId: `${this.code}-${++this.shotCounter}`, playerId: st.id, clientShot: count, club, hand: st.hand,
-      aim: st.aim, from: { ...spot }, grade, result, shots: st.shots, best: st.best, round: st.round, elapsed: 0,
+      aim: st.aim, from: { ...spot }, grade, result, shots: st.shots, best: st.best, round: st.round, wind, elapsed: 0,
     };
     // Off the ball now; on the course the next shot is somewhere else.
     if (st.round) st.ball = null;
-    this.live = this.live.filter((l) => now - l.at < l.event.result.duration * 1000);
+    this.live = this.live.filter((l) => now - l.at < (l.event.result.duration / FLIGHT_PACE) * 1000);
     this.live.push({ event, at: now });
-    this.broadcast({ t: 'shot', shot: event });
+    this.broadcast({ t: 'shot', shot: event }); this.record(m);
   }
 
   private broadcast(msg: ServerMessage, except?: Member): void {

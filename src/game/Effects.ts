@@ -32,7 +32,7 @@ export class Effects {
     }
     this.live = Math.max(this.live, life * 1.3);
   }
-  strike(p: Vec3, dir: [number, number], tee: boolean): void { if (!tee) this.burst(p, 26, [0.13, 0.24, 0.05], 1.4, 2.1, 0.013, 0.75, dir); else this.burst(p, 7, [0.5, 0.36, 0.2], 0.8, 1.3, 0.008, 0.5, dir); }
+  strike(p: Vec3, dir: [number, number], tee: boolean, _power = 1): void { if (!tee) this.burst(p, 26, [0.13, 0.24, 0.05], 1.4, 2.1, 0.013, 0.75, dir); else this.burst(p, 7, [0.5, 0.36, 0.2], 0.8, 1.3, 0.008, 0.5, dir); }
   /** Spray from a cart's wheels. */
   wheel(p: Vec3, wet: boolean, k: number): void { if (wet) this.burst(p, 9, [0.78, 0.88, 0.9], 1.6 * k + 0.4, 2.6 * k + 0.6, 0.11, 0.7); else this.burst(p, 5, [0.8, 0.7, 0.52], 0.9 * k + 0.2, 1.5 * k + 0.4, 0.07, 0.6); }
   /** Leaves knocked off a bush. */

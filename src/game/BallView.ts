@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DEG } from '../../shared/math';
-import { BALL_RADIUS, BallSim, STEP, type BallEvent, type Launch } from '../../shared/physics';
+import { BALL_RADIUS, BallSim, CALM, FLIGHT_PACE, STEP, type Environment, type BallEvent, type Launch } from '../../shared/physics';
 import { floorOf as groundHeight, here } from './here';
 import type { Vec3 } from '../../shared/math';
 
@@ -92,14 +92,14 @@ export class Flight {
   private tracer: Tracer;
   private acc = 0;
   private prev: Vec3;
-  private fade = 0;
+  private fade = 0; private pace = FLIGHT_PACE; private lofted: boolean;
   private quat = new THREE.Quaternion();
   readonly position = new THREE.Vector3();
   finished = false;
   onRest?: () => void;
 
-  constructor(private scene: THREE.Object3D, launch: Launch, origin: Vec3, color: string, width: number, private onEvent: (e: BallEvent) => void) {
-    this.sim = new BallSim(launch, origin, here.venue);
+  constructor(private scene: THREE.Object3D, launch: Launch, origin: Vec3, color: string, width: number, private onEvent: (e: BallEvent) => void, private env: Environment = CALM) {
+    this.sim = new BallSim(launch, origin, here.venue, env); this.lofted = launch.launchDeg > 1;
     this.sim.onEvent = onEvent;
     this.prev = { ...origin };
     this.position.set(origin.x, origin.y, origin.z);
@@ -109,8 +109,8 @@ export class Flight {
   }
 
   /** Swap in the server's launch, replaying up to the current moment. */
-  correct(launch: Launch): void {
-    const t = this.sim.t, next = new BallSim(launch, this.sim.origin, here.venue);
+  correct(launch: Launch, env = this.env): void {
+    this.env = env; const t = this.sim.t, next = new BallSim(launch, this.sim.origin, here.venue, env);
     while (next.t < t && !next.done) next.step();
     next.onEvent = this.onEvent;
     this.sim = next;
@@ -125,7 +125,8 @@ export class Flight {
   /** Returns false once the trail has faded and the flight can be dropped. */
   update(dt: number, camera: THREE.PerspectiveCamera, res: THREE.Vector2): boolean {
     const s = this.sim;
-    this.acc += Math.min(dt, 0.25);
+    // Slower in the air, easing up to true speed once it is down and rolling.
+    this.pace += ((this.lofted && s.phase === 'fly' ? FLIGHT_PACE : 1) - this.pace) * (1 - Math.exp(-dt * 2.5)); this.acc += Math.min(dt, 0.25) * this.pace;
     while (this.acc >= STEP && !s.done) {
       this.prev.x = s.pos.x; this.prev.y = s.pos.y; this.prev.z = s.pos.z;
       s.step(); this.acc -= STEP;
@@ -161,6 +162,8 @@ export class Flight {
     this.ball.visible = s.phase !== 'water' && s.phase !== 'holed';
     this.tracer.uniforms.uRes.value.copy(res);
   }
+  /** Kept out of a picture it does not belong in. */
+  show(on: boolean): void { this.tracer.mesh.visible = on; this.ball.visible = on && this.sim.phase !== 'water' && this.sim.phase !== 'holed'; }
   dispose(): void { this.scene.remove(this.ball, this.tracer.mesh); this.tracer.dispose(); }
 }
 

@@ -4,8 +4,19 @@ import { useDialog } from './Hud';
 import { Close } from './icons';
 
 export function SettingsSheet({ game, close }: { game: Game; close: () => void }) {
-  const s = useStore((x) => x.settings), hand = useStore((x) => x.profile.hand);
   const ref = useDialog(close, game);
+  return (
+    <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="sheet panel" role="dialog" aria-label="Settings" ref={ref} tabIndex={-1}>
+        <header><h2>Settings</h2><button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
+        <SettingsFields game={game} />
+      </div>
+    </div>
+  );
+}
+
+export function SettingsFields({ game }: { game: Game }) {
+  const s = useStore((x) => x.settings), hand = useStore((x) => x.profile.hand);
   const set = (p: Partial<Settings>) => game.applySettings({ ...s, ...p });
   const slider = (key: 'height' | 'mouse', label: string, lo: string, hi: string, min = -1, max = 1) => (
     <label className="field"><span>{label}</span>
@@ -14,9 +25,7 @@ export function SettingsSheet({ game, close }: { game: Game; close: () => void }
     </label>
   );
   return (
-    <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="sheet panel" role="dialog" aria-label="Settings" ref={ref} tabIndex={-1}>
-        <header><h2>Settings</h2><button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
+    <>
         <div className="field"><span>You swing</span>
           <div className="seg" role="radiogroup">
             {(['right', 'left'] as const).map((h) => <button key={h} role="radio" aria-checked={hand === h} onClick={() => game.setHand(h)}>{h === 'right' ? 'Right-handed' : 'Left-handed'}</button>)}
@@ -48,7 +57,6 @@ export function SettingsSheet({ game, close }: { game: Game; close: () => void }
           <dt>Ball cam</dt><dd>B save the clip, Z close it</dd>
           <dt>Pointer</dt><dd>Tab frees it while walking, Esc hands it back to the computer</dd>
         </dl>
-      </div>
-    </div>
+    </>
   );
 }

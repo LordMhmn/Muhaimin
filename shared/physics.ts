@@ -16,6 +16,8 @@ const BALL_MASS = 0.04593;
 const BALL_AREA = Math.PI * BALL_RADIUS * BALL_RADIUS;
 const G = 9.81;
 export const STEP = 1 / 120;
+/** Balls are shown a little slower in the air than they really fly, so there is time to enjoy them. Putts are not. */
+export const FLIGHT_PACE = 0.8;
 const MAX_TIME = 40;
 
 export interface Environment { airDensity: number; wind: Vec3 }
@@ -83,10 +85,12 @@ export class BallSim {
   /** Last spot the ball was over dry land: where it is dropped after finding water. */
   dry: { x: number; z: number };
   private inLeaves = 0;
+  /** Height of the ground under the ball: the wind is lighter near it. */
+  private floor: number;
   onEvent?: (e: BallEvent) => void;
 
   constructor(launch: Launch, origin: Vec3, private ground: Ground = RANGE_GROUND, private env: Environment = CALM) {
-    this.origin = { ...origin }; this.dry = { x: origin.x, z: origin.z };
+    this.origin = { ...origin }; this.floor = origin.y; this.dry = { x: origin.x, z: origin.z };
     this.pos = { ...origin };
     const a = launch.azimuthDeg * DEG, e = launch.launchDeg * DEG;
     const h = launch.speed * Math.cos(e);
@@ -114,7 +118,8 @@ export class BallSim {
 
   private accel(v: Vec3): Vec3 {
     const { wind, airDensity } = this.env;
-    const x = v.x - wind.x, y = v.y - wind.y, z = v.z - wind.z;
+    const gust = 0.35 + 0.65 * Math.max(0, Math.min(1, (this.pos.y - this.floor) / 12));
+    const x = v.x - wind.x * gust, y = v.y - wind.y * gust, z = v.z - wind.z * gust;
     const s = Math.sqrt(x * x + y * y + z * z);
     if (s < 0.01) return { x: 0, y: -G, z: 0 };
     const w = this.spin;
@@ -146,7 +151,7 @@ export class BallSim {
     const level = this.ground.waterLevel(p.x, p.z);
     if (Math.round(this.t / STEP) % 6 === 0 && this.ground.surface(p.x, p.z) !== 'water') this.dry = { x: p.x, z: p.z };
     if (p.y <= level && this.checkWater()) return;
-    const ground = this.ground.height(p.x, p.z) + BALL_RADIUS;
+    const ground = this.floor = this.ground.height(p.x, p.z) + BALL_RADIUS;
     if (p.y <= ground) this.bounce(ground);
   }
 

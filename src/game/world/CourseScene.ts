@@ -12,7 +12,7 @@ import { FORMS, WOODS, bakeTreeShadow, broadleaf, foliageMaterial, paddlePlant, 
 import { buildSea } from './Water';
 
 type V = [number, number, number];
-export interface CourseScene extends Props { update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null): void; /** Whether a bush grows here. */ bush(x: number, z: number): boolean; settle(cam: THREE.PerspectiveCamera): void }
+export interface CourseScene extends Props { update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number): void; /** Whether a bush grows here. */ bush(x: number, z: number): boolean; settle(cam: THREE.PerspectiveCamera): void }
 
 /** A trunk one metre high and one metre across the base; instances stretch and lean it. */
 function trunk(sides: number, rings: number, palm: boolean): THREE.BufferGeometry {
@@ -137,7 +137,7 @@ export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit
   return {
     group, flags: p.flags,
     update(cam) { land.update(cam, 4); forest.update(cam); },
-    drone(cam) { if (cam) land.update(cam, 2); forest.second(cam); },
+    drone(cam, budget) { if (cam) land.update(cam, budget); forest.second(cam); },
     bush(x, z) { const i = Math.floor(x / 4), j = Math.floor(z / 4); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (beds.get(`${i + a},${j + b}`)?.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2] * 0.8 + 0.4)) return true; return false; },
     settle(cam) { for (let i = 0; i < 12; i++) { land.update(cam, 400); if (!land.waiting) break; } forest.update(cam, true); },
   };

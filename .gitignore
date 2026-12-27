@@ -5,3 +5,4 @@ dist-solo
 *.log
 test-results
 .env
+data

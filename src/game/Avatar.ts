@@ -66,7 +66,7 @@ export class Avatar extends THREE.Group {
   private pelvis: THREE.Mesh; private torso: THREE.Mesh; private head: THREE.Mesh; private hands: THREE.Mesh; private tail: THREE.Mesh | null = null; private skirt: THREE.Mesh | null = null;
   private upper: THREE.Mesh[]; private fore: THREE.Mesh[]; private thigh: THREE.Mesh[]; private shin: THREE.Mesh[]; private shoe: THREE.Mesh[]; private palms: THREE.Mesh[];
   private club: ClubModel;
-  private label: THREE.Sprite;
+  private label: THREE.Sprite; private shirt = '';
   private mat = clothMaterial();
   /** Draws nothing but still casts a shadow. */
   private ghost: THREE.Material | null = null;
@@ -149,7 +149,7 @@ export class Avatar extends THREE.Group {
     this.club.add(this.hands);
     this.rig.add(this.club);
     this.add(this.rig);
-    this.label = nameTag(p.name, p.outfit.shirt);
+    this.shirt = p.outfit.shirt; this.label = nameTag(p.name, p.outfit.shirt);
     this.add(this.label);
     if (self) {
       this.label.visible = false;
@@ -169,6 +169,7 @@ export class Avatar extends THREE.Group {
     const feet = new Set<THREE.Object3D>([...this.shoe, ...this.shin, ...this.thigh]);
     for (const [m, real] of this.real) m.material = what === 'all' || (what === 'feet' && feet.has(m)) ? real : this.ghost;
   }
+  rename(name: string): void { const m = nameTag(name, this.shirt).material, old = this.label.material; m.opacity = old.opacity; this.label.material = m; old.map?.dispose(); old.dispose(); }
   /** The name over their head. */ tag(on: boolean): void { this.label.visible = on && !this.ghost; }
   setHand(h: 'left' | 'right') { this.rig.scale.x = h === 'right' ? 1 : -1; this.label.position.set(h === 'right' ? -0.8 : 0.8, 2.12, 0); }
   setClub(c: ClubId) { this.club.set(c); }

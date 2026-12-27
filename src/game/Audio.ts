@@ -63,6 +63,8 @@ export class GameAudio {
   brush(power: number): void { if (this.ctx) this.hiss(this.ctx.currentTime, 0.14, 'bandpass', 1500, 0.7, 0.16 * (0.4 + power), 600); }
   step(run: boolean, soft: boolean): void { if (this.ctx) this.hiss(this.ctx.currentTime, 0.07, 'lowpass', soft ? 900 : 1500, 0.6, run ? 0.075 : 0.045, 300); }
   page(): void { if (!this.ctx) return; const t = this.ctx.currentTime; this.hiss(t, 0.16, 'bandpass', 2600, 0.7, 0.13, 5200); this.hiss(t + 0.13, 0.07, 'bandpass', 1500, 0.8, 0.1, 700); }
+  /** A pencil on card. */
+  pencil(): void { if (!this.ctx) return; const t = this.ctx.currentTime; for (const d of [0, 0.09, 0.2]) this.hiss(t + d, 0.08, 'bandpass', 3400, 1.4, 0.05, 2500); }
   lock(): void { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(t, 0.05, 2100, 0.05); this.tone(t + 0.08, 0.07, 2100, 0.05); }
   /** Ball rattling into the cup. */
   cup(): void { if (!this.ctx) return; const t = this.ctx.currentTime; for (const [d, f, v] of [[0, 820, 0.22], [0.07, 640, 0.16], [0.13, 700, 0.1], [0.18, 610, 0.06]]) this.tone(t + d, 0.06, f, v, 'triangle', f * 0.7); }

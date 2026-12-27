@@ -1,0 +1,58 @@
+/** Parties, and who is where. Kept only in memory: a party lasts an evening, not a lifetime. */
+import { randomUUID } from 'node:crypto';
+import type { Friend, LiveGame, Me, PartyView, Whereabouts } from '../shared/account';
+import { CARDS } from '../shared/course';
+import { Refusal, type Account, type Accounts } from './accounts';
+import type { Room } from './room';
+
+interface Party { id: string; leader: string; members: string[]; invited: string[] }
+/** Someone counts as online for this long after their browser last asked for news. */
+const ONLINE_MS = 25_000, PARTY_MAX = 10;
+
+export class Social {
+  private parties = new Map<string, Party>(); private seen = new Map<string, number>();
+  constructor(private accounts: Accounts, private rooms: Map<string, Room>) {}
+  touch(a: Account) { this.seen.set(a.id, Date.now()); }
+  partyOf(id: string): Party | undefined { for (const p of this.parties.values()) if (p.members.includes(id)) return p; return undefined; }
+  together(a: string, b: string): boolean { return this.partyOf(a)?.members.includes(b) ?? false; }
+
+  private roomOf(id: string) { for (const r of this.rooms.values()) for (const m of r.members.values()) if (m.account === id && m.state.connected) return { room: r, member: m }; return null; }
+  private where(id: string, viewer: string): Whereabouts {
+    const at = this.roomOf(id), online = !!at || Date.now() - (this.seen.get(id) ?? 0) < ONLINE_MS; if (!at) return { online, playing: null };
+    const { room, member } = at, open = !room.full && (room.isPublic || this.together(id, viewer));
+    return { online, playing: { venue: room.place, kind: room.isPublic ? 'public' : room.alone ? 'alone' : 'private', room: open ? room.code : null, hole: member.state.round && !member.state.round.done ? CARDS[member.state.round.hole].n : null, players: room.size } };
+  }
+  private person(id: string, viewer: string): Friend[] { const a = this.accounts.byId.get(id); return a ? [{ username: a.username, name: a.name, index: a.index, ...this.where(id, viewer) }] : []; }
+
+  create(a: Account): Party { const had = this.partyOf(a.id); if (had) return had; const p: Party = { id: randomUUID().slice(0, 8), leader: a.id, members: [a.id], invited: [] }; this.parties.set(p.id, p); return p; }
+  invite(a: Account, username: unknown): string {
+    const b = this.accounts.find(username); if (!b || !a.friends.includes(b.id)) throw new Refusal('Only friends can be invited to a party.'); const p = this.create(a);
+    if (p.members.includes(b.id)) throw new Refusal(`${b.name} is already in the party.`); if (p.members.length + p.invited.length >= PARTY_MAX) throw new Refusal('The party is full: ten players at most.');
+    if (!p.invited.includes(b.id)) p.invited.push(b.id); return `Invited ${b.name}`;
+  }
+  join(a: Account, id: unknown) { const p = this.parties.get(String(id)); if (!p || !p.invited.includes(a.id)) throw new Refusal('That invitation is no longer open.', 404); this.leave(a); p.invited = p.invited.filter((x) => x !== a.id); p.members.push(a.id); }
+  refuse(a: Account, id: unknown) { const p = this.parties.get(String(id)); if (p) p.invited = p.invited.filter((x) => x !== a.id); }
+  leave(a: Account) { const p = this.partyOf(a.id); if (!p) return; p.members = p.members.filter((x) => x !== a.id); if (!p.members.length) this.parties.delete(p.id); else if (p.leader === a.id) p.leader = p.members[0]; }
+  forget(a: Account) { this.leave(a); for (const p of this.parties.values()) p.invited = p.invited.filter((x) => x !== a.id); this.seen.delete(a.id); }
+
+  private party(a: Account): PartyView | null { const p = this.partyOf(a.id), n = (id: string) => this.accounts.byId.get(id); return p ? { id: p.id, leader: n(p.leader)?.username ?? '', members: p.members.flatMap((id) => this.person(id, a.id)), invited: p.invited.flatMap((id) => n(id)?.name ?? []) } : null; }
+  private live(a: Account | null): LiveGame[] {
+    const out: LiveGame[] = [];
+    for (const r of this.rooms.values()) {
+      const on = [...r.members.values()].filter((m) => m.state.connected), mates = a ? on.some((m) => m.account && m.account !== a.id && a.friends.includes(m.account)) : false, party = a ? on.some((m) => m.account && this.together(m.account, a.id)) : false;
+      if (!on.length || (!r.isPublic && !mates && !party)) continue;
+      out.push({ room: !r.full && (r.isPublic || party) ? r.code : null, venue: r.place, kind: r.isPublic ? 'public' : 'friends', full: r.full, players: on.map((m) => ({ name: m.state.name, friend: !!a && !!m.account && a.friends.includes(m.account), status: m.state.round ? (m.state.round.done ? 'Finished' : `Hole ${m.state.round.hole + 1}`) : `${m.state.shots} shot${m.state.shots === 1 ? '' : 's'}` })) });
+    }
+    return out.sort((x, y) => y.players.length - x.players.length).slice(0, 40);
+  }
+  games() { return this.live(null); }
+  me(a: Account): Me {
+    const small = (id: string) => { const b = this.accounts.byId.get(id); return b ? [{ username: b.username, name: b.name }] : []; };
+    return {
+      username: a.username, name: a.name, since: a.since, index: a.index, nines: a.rounds.length, rounds: a.rounds.slice(-40).reverse(), stats: a.stats, look: a.look, settings: a.settings,
+      friends: a.friends.flatMap((id) => this.person(id, a.id)).sort((x, y) => Number(!!y.playing) - Number(!!x.playing) || Number(y.online) - Number(x.online) || x.name.localeCompare(y.name)),
+      asking: a.asking.flatMap(small), asked: [...this.accounts.byId.values()].filter((b) => b.asking.includes(a.id)).map((b) => ({ username: b.username, name: b.name })),
+      party: this.party(a), invites: [...this.parties.values()].filter((p) => p.invited.includes(a.id)).map((p) => ({ id: p.id, from: this.accounts.byId.get(p.leader)?.name ?? 'A friend' })), live: this.live(a),
+    };
+  }
+}

@@ -167,15 +167,17 @@ export function islands(): THREE.Mesh {
   return new THREE.Mesh(mergeGeometries(parts)!, new THREE.MeshLambertMaterial({ vertexColors: true }));
 }
 
-export function waveFlags(flags: THREE.Mesh[], t: number): void {
+/** `to` is the way the wind blows, in radians clockwise from -z; `force` 0 for a limp flag to 1 for one standing straight out. */
+export function waveFlags(flags: THREE.Mesh[], t: number, to = 1.8, force = 0.55): void {
+  const hang = 1 - force, beat = 3.5 + force * 5;
   for (const f of flags) {
     const p = (f.geometry as THREE.BufferGeometry).attributes.position as THREE.BufferAttribute, base = f.userData.base as Float32Array, w = f.userData.width as number;
     for (let i = 0; i < p.count; i++) {
       const x = base[i * 3], k = x / w;
-      p.setZ(i, Math.sin(k * 7 - t * 6 + f.position.x) * 0.09 * w * k);
-      p.setY(i, base[i * 3 + 1] - k * k * 0.1 * w + Math.sin(k * 5 - t * 5) * 0.025 * w * k);
+      p.setX(i, x * (1 - 0.55 * hang * hang)); p.setZ(i, Math.sin(k * 7 - t * beat + f.position.x) * (0.06 + 0.05 * force) * w * k);
+      p.setY(i, base[i * 3 + 1] - k * (0.08 + 0.95 * hang * hang) * w + Math.sin(k * 5 - t * (beat - 1)) * 0.025 * w * k);
     }
     p.needsUpdate = true;
-    f.rotation.y = 0.25 + Math.sin(t * 0.4 + f.position.z) * 0.2;
+    f.rotation.y = Math.PI / 2 - to + Math.sin(t * 0.4 + f.position.z) * 0.12;
   }
 }

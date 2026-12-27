@@ -5,8 +5,9 @@ import type { Hand, SwingGrade, SwingInput } from './swing';
 import type { CartPose } from './cart';
 import type { Round } from './round';
 import type { VenueId } from './venue';
+import type { Wind } from './wind';
 
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 /** Any direction, kept within -180..180 so that 0 is always straight down the range. */
 export const wrapAim = (deg: number) => { const a = ((deg % 360) + 540) % 360 - 180; return a === -180 ? 180 : a; };
 /** Quickest a player may hit two balls. */
@@ -23,8 +24,8 @@ export interface Outfit { figure: Figure; shirt: string; trousers: string; cap: 
 export interface Spot { x: number; z: number }
 /** Where someone is. `yaw` is in degrees like aim; `lift` is their height above the floor in a jump. */
 export interface Place { x: number; z: number; yaw: number; lift: number; ball: Spot | null }
-/** `handicap` is a handicap index, 0 to 54; `cartColour` the colour of their golf cart. */
-export interface Profile { name: string; hand: Hand; outfit: Outfit; handicap: number; cartColour: CartColour }
+/** `name` is the one shown in the game, never the username; `cartColour` the colour of their golf cart. */
+export interface Profile { name: string; hand: Hand; outfit: Outfit; cartColour: CartColour }
 
 export interface PlayerState extends Profile, Place {
   id: string;
@@ -35,6 +36,8 @@ export interface PlayerState extends Profile, Place {
   best: number;
   connected: boolean;
   cart: CartPose;
+  /** Handicap index, earned by a signed-in player from finished rounds; the server alone sets it. */
+  handicap: number | null;
   /** Whose cart they are sitting in: their own to drive it, somebody else's to ride along. */
   seat: string | null;
   /** Their round, on the course. */
@@ -58,20 +61,22 @@ export interface ShotEvent {
   best: number;
   /** The player's round once this ball has come to rest. */
   round: Round | null;
+  /** The wind it was hit into. */
+  wind: Wind;
   /** Milliseconds since impact (non-zero only for people who join mid-flight). */
   elapsed: number;
 }
 
-export type JoinMode = 'quick' | 'create' | 'code';
+export type JoinMode = 'quick' | 'create' | 'code' | 'alone';
 
 export type ClientMessage =
   | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile }
-  | { t: 'set'; club?: ClubId; aim?: number; hand?: Hand; handicap?: number }
+  | { t: 'set'; club?: ClubId; aim?: number; hand?: Hand }
   /** Walking about, or standing over `ball`. The server checks it and answers with 'placed' if it disagrees. */
   | ({ t: 'move' } & Place)
   /** Live backswing pose, -1..0, so others see you address and waggle. */
   | { t: 'pose'; s: number }
-  | { t: 'shot'; n: number; club: ClubId; aim: number; swing: SwingInput }
+  | { t: 'shot'; n: number; club: ClubId; aim: number; swing: SwingInput; /** The second of the room's day it was hit in, which fixes the wind. */ at: number }
   /** Get into someone's cart, or out of whichever one they are in. */
   | { t: 'seat'; cart: string | null }
   | ({ t: 'drive' } & CartPose)
@@ -84,10 +89,10 @@ export type ClientMessage =
   | { t: 'ping'; c: number };
 
 export type ServerMessage =
-  | { t: 'welcome'; you: string; token: string; room: string; venue: VenueId; isPublic: boolean; players: PlayerState[]; live: ShotEvent[] }
+  | { t: 'welcome'; you: string; token: string; room: string; venue: VenueId; isPublic: boolean; /** Nobody else may join. */ alone: boolean; /** The day's wind, and how many seconds into the day it is. */ day: { seed: number; at: number }; players: PlayerState[]; live: ShotEvent[] }
   | { t: 'joined'; player: PlayerState }
   | { t: 'left'; id: string }
-  | { t: 'player'; id: string; club?: ClubId; aim?: number; hand?: Hand; handicap?: number; connected?: boolean }
+  | { t: 'player'; id: string; club?: ClubId; aim?: number; hand?: Hand; name?: string; handicap?: number | null; connected?: boolean }
   | ({ t: 'move'; id: string } & Place)
   | ({ t: 'placed'; reason: string } & Place)
   | { t: 'seat'; id: string; cart: string | null }

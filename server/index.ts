@@ -1,14 +1,19 @@
 /** One process serves the built game and runs the multiplayer rooms. */
 import { randomInt } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { CART_COLOURS, PROTOCOL, type ClientMessage, type Outfit, type Profile, type ServerMessage } from '../shared/protocol';
+import { PROTOCOL, type ClientMessage, type ServerMessage } from '../shared/protocol';
 import type { VenueId } from '../shared/venue';
 import { venueId } from '../shared/venues';
-import { Room, cleanHandicap, send, type Member } from './room';
+import { Accounts, type Account } from './accounts';
+import { api, tokenOf } from './api';
+import { cleanProfile } from './clean';
+import { Room, send, type Member } from './room';
+import { Social } from './social';
+import { openStore } from './store';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const MAX_ROOMS = Number(process.env.MAX_ROOMS ?? 500);
@@ -18,11 +23,11 @@ const DIST = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist');
 const rooms = new Map<string, Room>();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no look-alikes
 
-function openRoom(isPublic: boolean, venue: VenueId): Room | null {
+function openRoom(isPublic: boolean, venue: VenueId, alone = false): Room | null {
   if (rooms.size >= MAX_ROOMS) return null;
   let code: string;
   do code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(''); while (rooms.has(code));
-  const room = new Room(code, isPublic, venue, (r) => rooms.delete(r.code));
+  const room = new Room(code, isPublic, venue, (r) => rooms.delete(r.code), { finished: (id, scores, others) => accounts.finished(id, scores, others), tally: (id, shots, longest) => accounts.tally(id, shots, longest) }, alone);
   rooms.set(code, room);
   return room;
 }
@@ -34,24 +39,11 @@ function bestPublicRoom(venue: VenueId): Room | null {
   return best ?? openRoom(true, venue);
 }
 
-// ---------------------------------------------------------------- input cleaning
-const colour = (v: unknown, fallback: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback);
-
-function cleanProfile(v: unknown): Profile {
-  const o = (v ?? {}) as Partial<Profile>;
-  const outfit = (o.outfit ?? {}) as Partial<Outfit>;
-  // eslint-disable-next-line no-control-regex
-  const name = typeof o.name === 'string' ? o.name.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, '').trim() : '';
-  return {
-    name: [...name].slice(0, 16).join('') || 'Golfer',
-    hand: o.hand === 'left' ? 'left' : 'right', handicap: cleanHandicap(o.handicap) ?? 18, cartColour: CART_COLOURS.find((c) => c === o.cartColour) ?? 'white',
-    outfit: {
-      shirt: colour(outfit.shirt, '#f4f1e6'), trousers: colour(outfit.trousers, '#2c3a4a'),
-      cap: colour(outfit.cap, '#f4f1e6'), skin: colour(outfit.skin, '#c68e64'),
-      figure: outfit.figure === 'female' ? 'female' : 'male', hair: colour(outfit.hair, '#2b1d17'),
-    },
-  };
-}
+// ---------------------------------------------------------------- accounts
+const accounts = new Accounts(openStore<Account>(process.env.DATABASE_URL, process.env.DATA_FILE ?? join(DIST, '..', 'data', 'accounts.json')));
+await accounts.open();
+const social = new Social(accounts, rooms);
+const answer = api(accounts, social, (a) => { for (const r of rooms.values()) r.rename(a.id, a.name); });
 
 // ---------------------------------------------------------------- http
 const MIME: Record<string, string> = {
@@ -69,6 +61,7 @@ const http = createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, rooms: rooms.size, players }));
     return;
   }
+  if (path.startsWith('/api/')) { void answer(req, res, path); return; }
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405).end(); return; }
   let file = normalize(join(DIST, path));
   if (file !== DIST && !file.startsWith(DIST + sep)) { res.writeHead(403).end(); return; }
@@ -92,7 +85,9 @@ const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 4096 })
 const BEAT_MS = Number(process.env.BEAT_MS) || 10_000;
 interface Session { room: Room; member: Member }
 
-wss.on('connection', (ws: WebSocket) => {
+wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
+  // Another site may open a socket with the player's cookie, so the cookie only counts when the page is ours.
+  const ours = !req.headers.origin || new URL(req.headers.origin).host === req.headers.host, account = ours ? accounts.who(tokenOf(req)) : null;
   let session: Session | null = null;
   let heard = Date.now();
   // Token bucket: generous for real play, stops floods.
@@ -119,35 +114,36 @@ wss.on('connection', (ws: WebSocket) => {
     if (msg.t === 'join') {
       if (session) return;
       if (msg.v !== PROTOCOL) return fail('version', 'The game was updated. Please refresh the page.');
-      const profile = cleanProfile(msg.profile);
+      const who = account && accounts.byId.has(account.id) ? account : null, profile = cleanProfile(msg.profile); if (who) profile.name = who.name;
       const code = typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : '';
       const known = rooms.get(code);
       const token = typeof msg.token === 'string' ? msg.token : undefined;
       const returning = known?.byToken(token);
       if (known && returning) {
-        known.resume(returning, ws, profile);
+        known.resume(returning, ws, profile, who);
         session = { room: known, member: returning };
         return;
       }
       let room: Room | null | undefined;
       if (msg.mode === 'quick') room = bestPublicRoom(venueId(msg.venue));
-      else if (msg.mode === 'create') room = openRoom(false, venueId(msg.venue));
+      else if (msg.mode === 'create' || msg.mode === 'alone') room = openRoom(false, venueId(msg.venue), msg.mode === 'alone');
       else if (msg.mode === 'code') {
         room = known;
         if (!room) return fail('not-found', `No game is open with code ${code.slice(0, 8) || '(blank)'}.`);
+        if (room.alone && !(who && [...room.members.values()].some((m) => m.account && social.together(m.account, who.id)))) return fail('not-found', 'That player is playing alone.');
         if (room.full) return fail('full', 'All ten places in that game are taken.');
       } else return fail('bad-request', 'Unknown join request.');
       if (!room) return fail('busy', 'The server is full right now. Please try again shortly.');
-      session = { room, member: room.join(ws, profile) };
+      session = { room, member: room.join(ws, profile, who) };
       return;
     }
     if (!session) return;
     const { room, member } = session;
     switch (msg.t) {
-      case 'set': room.update(member, msg.club, msg.aim, msg.hand, msg.handicap); break;
+      case 'set': room.update(member, msg.club, msg.aim, msg.hand); break;
       case 'move': room.move(member, msg); break;
       case 'pose': room.pose(member, msg.s); break;
-      case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing); break;
+      case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing, msg.at); break;
       case 'seat': room.seat(member, msg.cart); break;
       case 'drive': room.drive(member, msg); break;
       case 'round': room.round(member, msg.do); break;
@@ -167,7 +163,7 @@ http.listen(PORT, () => console.log(`Palmera server listening on http://localhos
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, () => {
     for (const c of wss.clients) c.close(1001, 'server restarting');
-    http.close(() => process.exit(0));
-    setTimeout(() => process.exit(0), 1500).unref();
+    // Give unsaved scores a moment to reach the database.
+    void Promise.race([accounts.store.flush(), new Promise((r) => setTimeout(r, 8000))]).then(() => { http.close(() => process.exit(0)); setTimeout(() => process.exit(0), 1200).unref(); });
   });
 }
