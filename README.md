@@ -9,7 +9,7 @@ You need [Node.js](https://nodejs.org) 20 or newer (choose "LTS"). In a terminal
 ```
 npm install
 npm run build
-npm start
+npm run play
 ```
 
 Open **http://localhost:8787**. That one command runs both the game and the multiplayer server.
@@ -131,7 +131,7 @@ Everything is one Node process on one port, so any host that supports WebSockets
 
 Settings: `PORT` (default 8787), `MAX_ROOMS` (default 500). If the page is hosted separately from the server, build with `VITE_SERVER_URL=wss://your-server/ws`.
 
-Rooms live in memory, on a single instance. **An update does not end the games being played:** on `SIGTERM` the server puts every room away (the `games` table, or `data/games` without a database), then closes the lines; the pages ring again within a second or so and the new server takes each game off the shelf the first time somebody asks for it (`Room.pack`, `Room.unpack`, `recover` in `server/index.ts`). Pages that were open keep running the old version of the game until they are back in the menu, so:
+Rooms live in memory, on a single instance. **An update does not end the games being played** (so long as the server hears the signal: `npm start` uses `exec` for that; on Windows use `npm run play`): on `SIGTERM` the server puts every room away (the `games` table, or `data/games` without a database), then closes the lines; the pages ring again within a second or so and the new server takes each game off the shelf the first time somebody asks for it (`Room.pack`, `Room.unpack`, `recover` in `server/index.ts`). Pages that were open keep running the old version of the game until they are back in the menu, so:
 - keep `PROTOCOL` as it is for changes that only add things, and make the server put up with what older pages send;
 - give `SAVED` in `server/room.ts` a new number when what is put away changes shape: games in the old shape are then let go.
 
