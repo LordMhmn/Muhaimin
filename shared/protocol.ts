@@ -100,7 +100,7 @@ export type ClientMessage =
   /** Put something on the speaker of a cart, or turn it off. */
   | { t: 'music'; cart: string; play: Tune | null }
   /** Do not wait for balls in the air or slow computer golfers. Ignored while other people are playing. */
-  | { t: 'skip' }
+  | { t: 'skip'; /** Bring the computer golfers along too. */ ahead?: boolean }
   | { t: 'leave' }
   /** The page is closing or reloading: free the line now, keep the bay for a while. */
   | { t: 'away' }

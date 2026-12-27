@@ -504,7 +504,7 @@ export class Game {
   /** Why the player has to wait before hitting, if they do. */
   hold(): string | null { const s = getState(); return this.net.status === 'online' ? mustWait(s.game, this.meId, this.round, (id) => this.remotes.get(id)?.state.name ?? 'someone else') : null; }
   /** With only computer golfers for company there is no need to watch every ball land. */
-  hurry(): void { if (!this.alone) return; for (const f of this.flights) f.fastForward(60); this.net.send({ t: 'skip' }); }
+  hurry(): void { if (!this.alone || !this.hold()) return; for (const f of this.flights) f.fastForward(60); this.net.send({ t: 'skip', ahead: true }); }
   // ------------------------------------------------------------ the music in the carts
   private speaker = new Speaker(this.audio, () => (performance.now() - this.day.dawn) / 1000); private music: Music | null = null;
   private get booms() { return [{ id: this.meId ?? 'me', name: 'Your cart', own: true, music: this.music, x: this.cart.x, z: this.cart.z }, ...[...this.remotes.values()].filter((r) => !r.state.gone).map((r) => ({ id: r.state.id, name: `${r.state.name}’s cart`, own: false, music: r.state.music, x: r.cart.at.x, z: r.cart.at.z }))]; }

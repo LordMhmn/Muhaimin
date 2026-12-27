@@ -268,7 +268,7 @@ export class Room {
     st.seat = null; st.ball = null; m.stride = STRIDE_MAX;
     const at = besideLie(st.round, (x, z) => canStand(this.venue, x, z)); Object.assign(st, at, { lift: 0 });
     st.cart = parkNear(this.venue, st.round.lie, (at.yaw * Math.PI) / 180, this.carts(m)) ?? st.cart;
-    this.broadcast({ t: 'moved', id: st.id, ...at, cart: st.cart, round: st.round }); if (what === 'go') this.flight?.brought(m);
+    this.broadcast({ t: 'moved', id: st.id, ...at, cart: st.cart, round: st.round });
   }
 
   /** A nine just finished goes into the player's record, and may change their handicap. That waits for the end of the round to show. */
@@ -395,7 +395,7 @@ export function dispatch(room: Room, member: Member, msg: ClientMessage): void {
     case 'drive': room.drive(member, msg); break;
     case 'round': room.round(member, msg.do); break;
     case 'enter': room.enter(member); break;
-    case 'skip': room.flight?.skip(member); break;
+    case 'skip': room.flight?.skip(member, msg.ahead === true); break;
     case 'music': room.music(member, msg.cart, msg.play); break;
   }
 }

@@ -98,9 +98,9 @@ export function lean(v: Venue, x: number, z: number, yaw: number): number {
   return Math.hypot((h(1.1, 0) - h(-1.1, 0)) / 2.2, (h(0, 0.7) - h(0, -0.7)) / 1.4);
 }
 /** Somewhere level to leave a cart by a ball at `at`: beside or behind it rather than in the way of the shot, and clear of other carts. */
-export function parkNear(v: Venue, at: { x: number; z: number }, aim: number, others: readonly At[] = []): CartPose | null {
+export function parkNear(v: Venue, at: { x: number; z: number }, aim: number, others: readonly At[] = [], from = 3.6): CartPose | null {
   // A flat place a little further off is better than a slope close by.
-  for (const [most, reach] of [[0.045, 26], [0.075, 36], [0.12, 48], [9, 60]]) for (let r = 3.6; r < reach; r *= 1.12) for (const k of [1, -1, 1.25, -1.25, 1.5, -1.5, 1.75, -1.75, 2, 0.75, -0.75, 0.5, -0.5]) {
+  for (const [most, reach] of [[0.045, 26], [0.075, 36], [0.12, 48], [9, 60]]) for (let r = from; r < reach; r *= 1.12) for (const k of [1, -1, 1.25, -1.25, 1.5, -1.5, 1.75, -1.75, 2, 0.75, -0.75, 0.5, -0.5]) {
     const a = aim + (k * Math.PI) / 2, x = at.x + Math.sin(a) * r, z = at.z - Math.cos(a) * r;
     if (!cartFits(v, x, z, aim, true) || others.some((o) => cartGap({ x, z, yaw: aim }, o) < 0.5)) continue;
     if (lean(v, x, z, aim) <= most) return { x, z, yaw: aim, v: 0, steer: 0 };
