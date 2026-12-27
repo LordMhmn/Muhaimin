@@ -44,6 +44,15 @@ describe('ball flight', () => {
       else expect(r.rest.y).toBeGreaterThanOrEqual(SEA_LEVEL);
     }
   });
+  it('really bounces: visible hops on turf, higher on a cart path, a thud in sand, and wedges check up', () => {
+    const on = (surface: 'fairway' | 'green' | 'path' | 'sand' | 'rough', club: 'DR' | '7I' | 'SW') => {
+      const g = { height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => surface, waterLevel: () => -99, trunks: [], trunksNear: () => [] }, s = new BallSim(evaluateSwing(pureSwing(), club, 'right', 0).launch, { x: 0, y: 0.02, z: 0 }, g);
+      let hops = 0, top = 0; s.onEvent = (e) => { if (e.type === 'bounce') hops++; }; while (!s.done) { s.step(); if (hops === 1) top = Math.max(top, s.pos.y); } return { top, hops, run: s.distance - s.carry! };
+    };
+    for (const s of ['fairway', 'green'] as const) for (const c of ['DR', '7I', 'SW'] as const) { const r = on(s, c); expect(r.top).toBeGreaterThan(0.5); expect(r.top).toBeLessThan(3); expect(r.hops).toBeGreaterThanOrEqual(3); }
+    expect(on('path', '7I').top).toBeGreaterThan(on('fairway', '7I').top * 2); expect(on('rough', '7I').top).toBeLessThan(on('fairway', '7I').top * 0.5); expect(on('sand', '7I').top).toBeLessThan(0.12);
+    expect(on('fairway', 'DR').run).toBeGreaterThan(15); expect(on('fairway', 'DR').run).toBeLessThan(32); expect(on('green', 'SW').run).toBeLessThan(4);
+  });
   it('sand kills the roll', () => {
     const b = BUNKERS[3];
     const o = { x: b.x, y: groundHeight(b.x, -b.d) + 6, z: -b.d };
@@ -109,6 +118,10 @@ describe('swing', () => {
       expect(far.Draw).toBeLessThan(13); expect(far.Fade).toBeLessThan(13); expect(far.Hook).toBeGreaterThan(far.Draw + 3); expect(far.Slice).toBeGreaterThan(far.Fade + 3);
     }
     expect(hit('7I').grade.shape).toBe('Straight');
+  });
+  it('the curve can be seen: a draw bows several metres off a straight line, a hook further, and a draw ends near the target', () => {
+    for (const club of ['DR', '5I', '7I'] as const) { const bow = (path: number) => { const sim = new BallSim(evaluateSwing({ ...pureSwing(), path }, club, 'right', 0).launch, ballOrigin(4, club)), o = { ...sim.pos }, pts: { x: number; z: number }[] = []; while (!sim.done && sim.carry === null) { sim.step(); pts.push({ ...sim.pos }); } const e = pts[pts.length - 1], l = Math.hypot(e.x - o.x, e.z - o.z); return { bow: Math.max(...pts.map((q) => Math.abs((q.x - o.x) * (e.z - o.z) - (q.z - o.z) * (e.x - o.x)) / l)), side: Math.abs(e.x - o.x) }; };
+      expect(bow(6.5).bow).toBeGreaterThan(5); expect(bow(6.5).side).toBeLessThan(9); expect(bow(14).bow).toBeGreaterThan(bow(6.5).bow * 1.4); expect(bow(0).bow).toBeLessThan(0.2); }
   });
   it('a controlled draw or fade is still a pure strike; a hook is not', () => {
     expect(hit('DR', { path: 6.5 }).grade.quality).toBeGreaterThan(0.97); expect(hit('DR', { path: 14 }).grade.quality).toBeLessThan(hit('DR').grade.quality - 0.05);

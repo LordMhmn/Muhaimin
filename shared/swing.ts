@@ -50,6 +50,12 @@ export interface SwingGrade {
 export const MIN_LENGTH = 0.06;
 export const FULL_OVERSWING = 1.05;
 
+/**
+ * A swing is measured along its own line, not across the screen, so a backswing slanted for a draw or a fade is full at the
+ * same pull as a straight one. Steeper than 55 degrees no longer counts as more swing.
+ */
+export const slant = (across: number, up: number): number => 1 / Math.cos(Math.min(Math.atan2(Math.abs(up), Math.max(Math.abs(across), 1e-6)), (55 * Math.PI) / 180));
+
 const forwardTravel = (samples: Sample[], hand: Hand) => { const s = handSign(hand), x0 = samples[0].x; return samples.map((p) => (x0 - p.x) * s); };
 
 /**
@@ -104,13 +110,13 @@ export function analyseSwipe(samples: Sample[], hand: Hand, fullSwingPx: number)
   let mid = a;
   while (mid < b && f[mid] - f[a] < travelled / 2) mid++;
   const bend = mid > a && mid < b && px > 40 ? angle(mid, b) - angle(a, mid) : 0;
-  const backPx = -Math.min(f[top], 0);
+  const backPx = -Math.min(f[top], 0), along = slant(px, samples[peak].y - samples[top].y);
   return {
-    length: px / fullSwingPx,
-    speed: travelled / fullSwingPx / (ms / 1000),
+    length: (px * along) / fullSwingPx,
+    speed: (travelled * along) / fullSwingPx / (ms / 1000),
     path: angle(a, b),
     bend,
-    back: backPx / fullSwingPx,
+    back: (backPx * along) / fullSwingPx,
     rhythm: backPx > 8 ? backswingMs(samples, f, top) / ms : 0,
   };
 }
@@ -148,6 +154,9 @@ export function sanitiseSwing(v: unknown): SwingInput | null {
   };
 }
 
+/** How hard each club curves the ball. Shorter clubs are in the air for less time over less ground, so they lean over further. */
+const BEND: Record<ClubId, number> = { DR: 70, '3W': 64, '5W': 62, '4I': 60, '5I': 58, '6I': 58, '7I': 58, '8I': 58, '9I': 60, PW: 62, SW: 64, PT: 0 };
+
 const soften = (deg: number, dead: number) => Math.sign(deg) * Math.max(0, Math.abs(deg) - dead);
 
 /** Pure function of its inputs: the client predicts with it, the server decides with it. */
@@ -184,8 +193,10 @@ export function evaluateSwing(input: SwingInput, clubId: ClubId, hand: Hand, aim
 
   // The line decides where it starts; the face across that line decides how it curves, more than in proportion.
   const twist = bendErr * 0.5 - pathErr, turn = Math.abs(twist);
-  const start = pathErr * (putt ? 0.55 : 0.5) * miss + Math.sign(twist || 1) * rushed * 1.6 * miss;
-  const curve = putt ? 0 : Math.sign(twist) * (turn * 105 + turn * turn * 9) * miss * (club.kind === 'driver' ? 0.78 : 1) + Math.sign(twist || 1) * rushed * 750 * miss;
+  // Flights are bolder than life, so a draw can be seen to draw: out to one side, then a clear turn back to the line.
+  const start = (putt ? pathErr * 0.55 * miss : Math.sign(pathErr) * 8 * (1 - Math.exp(-Math.abs(pathErr) / 3.2))) + Math.sign(twist || 1) * rushed * 1.6 * miss;
+  const tilt = BEND[clubId] * (1 - Math.exp(-turn / 11)); // how far the spin leans over, in degrees
+  const curve = putt ? 0 : Math.sign(twist) * Math.tan((tilt * Math.PI) / 180) * club.backspin * lerp(0.5, 1, Math.pow(clamp(length, 0, 1), 0.62)) + Math.sign(twist || 1) * rushed * 750 * miss;
   const thin = (1 - quality) * (putt ? 0 : 1);
 
   const launch: Launch = {
@@ -193,7 +204,7 @@ export function evaluateSwing(input: SwingInput, clubId: ClubId, hand: Hand, aim
     launchDeg: club.launchDeg * (1 - thin * 0.24) * lerp(0.86, 1, clamp(power, 0, 1)),
     azimuthDeg: aimDeg + clamp(start, -40, 40) * s,
     backspin: club.backspin * lerp(0.5, 1, swingFraction) * (1 - thin * 0.3),
-    sidespin: clamp(curve, -4200, 4200) * s,
+    sidespin: clamp(curve, -9000, 9000) * s,
   };
 
   const label = quality > 0.93 ? 'Perfect' : quality > 0.83 ? 'Excellent' : quality > 0.68 ? 'Good' : quality > 0.48 ? 'Fair' : 'Poor';
@@ -213,15 +224,31 @@ export function ballAt(v: Venue, x: number, z: number, clubId: ClubId): Vec3 {
 export const pegAt = (v: Venue, x: number, z: number, clubId: ClubId): number => { const { tee } = getClub(clubId); return tee && v.peg(x, z) ? tee : 0; };
 export function ballOrigin(bay: number, clubId: ClubId): Vec3 { const p = bayPosition(bay); return ballAt(RANGE, p.x, p.z, clubId); }
 
+type Lie = 'rough' | 'jungle' | 'sand';
+/** Share of its carry each club loses from a poor lie, in percent. Low lofts and long shafts catch the most grass and sand; wedges are built for it. */
+export const LIE_LOSS: Record<Lie, Record<ClubId, number>> = {
+  rough: { DR: 32, '3W': 26, '5W': 22, '4I': 20, '5I': 18, '6I': 16, '7I': 14, '8I': 12, '9I': 10, PW: 8, SW: 6, PT: 0 },
+  jungle: { DR: 55, '3W': 48, '5W': 43, '4I': 38, '5I': 35, '6I': 32, '7I': 29, '8I': 26, '9I': 23, PW: 20, SW: 17, PT: 0 },
+  sand: { DR: 60, '3W': 50, '5W': 45, '4I': 38, '5I': 34, '6I': 30, '7I': 26, '8I': 23, '9I': 20, PW: 16, SW: 10, PT: 0 },
+};
+const LIE_SPIN: Record<Lie, number> = { rough: 0.68, jungle: 0.5, sand: 0.75 };
+/** The poor lie at a spot, if it is one, and what this club loses there. */
+export function lieAt(v: Venue, x: number, z: number, clubId: ClubId): { lie: Lie; name: string; loss: number } | null {
+  if (v.id === 'range' || clubId === 'PT') return null; const on = v.surface(x, z), lie = on === 'beach' ? 'sand' : on;
+  return lie === 'rough' || lie === 'jungle' || lie === 'sand' ? { lie, name: lie === 'jungle' ? 'Deep rough' : on === 'beach' ? 'Beach' : lie === 'sand' ? 'Bunker' : 'Rough', loss: LIE_LOSS[lie][clubId] } : null;
+}
+/** Ball speed that gets through, worked out so the carry really is short by the share in the table. */
+const lieSpeeds = new Map<string, number>();
+function lieSpeed(lie: Lie, id: ClubId): number {
+  const key = lie + id, had = lieSpeeds.get(key); if (had !== undefined) return had;
+  const l = evaluateSwing(PURE, id, 'right', 0).launch, want = CLUB_DISTANCE[id] * (1 - LIE_LOSS[lie][id] / 100); let a = 0.25, b = 1.1;
+  for (let i = 0; i < 12; i++) { const k = (a + b) / 2; if (simulateShot({ ...l, speed: l.speed * k, backspin: l.backspin * LIE_SPIN[lie] }, { x: 0, y: BALL_RADIUS, z: 0 }, 0, PLAIN).carry < want) a = k; else b = k; }
+  const k = (a + b) / 2; lieSpeeds.set(key, k); return k;
+}
 /** How much of the club's speed and spin gets through from this ground. */
-function lieOf(v: Venue, x: number, z: number, clubId: ClubId): { speed: number; spin: number; name: string } {
-  const { kind, id } = getClub(clubId), on = v.surface(x, z), long = kind === 'driver' || kind === 'wood';
-  if (v.id === 'range' || kind === 'putter') return { speed: 1, spin: 1, name: on };
-  if (on === 'rough') return { speed: kind === 'driver' ? 0.76 : long ? 0.84 : kind === 'iron' ? 0.91 : 0.96, spin: 0.68, name: on };
-  if (on === 'jungle') return { speed: long ? 0.65 : 0.8, spin: 0.5, name: on };
-  if (on === 'sand' || on === 'beach') return { speed: long ? 0.62 : id === 'SW' ? 0.93 : kind === 'wedge' ? 0.86 : 0.76, spin: 0.75, name: on };
-  if (kind === 'driver' && on !== 'tee') return { speed: 0.93, spin: 1.05, name: on };
-  return { speed: 1, spin: 1, name: on };
+function lieOf(v: Venue, x: number, z: number, clubId: ClubId): { speed: number; spin: number } {
+  const bad = lieAt(v, x, z, clubId); if (bad) return { speed: lieSpeed(bad.lie, clubId), spin: LIE_SPIN[bad.lie] };
+  return clubId === 'DR' && v.id !== 'range' && v.surface(x, z) !== 'tee' ? { speed: 0.93, spin: 1.05 } : { speed: 1, spin: 1 };
 }
 
 /**
@@ -240,6 +267,12 @@ export function fromLie(v: Venue, launch: Launch, x: number, z: number, aimDeg: 
     backspin: launch.backspin * lie.spin, sidespin: launch.sidespin * lie.spin + lean * 55,
   };
 }
+
+/** A dead level green. Putts are planned on this, so no line on the screen ever gives away what the slope will do. */
+export const LEVEL_GREEN: Ground = { height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'green', waterLevel: () => -99, trunks: [], trunksNear: () => [] };
+/** How far a clean putt of this size rolls on a level green, and the size it takes to roll that far. */
+export function puttRoll(size: number): number { return simulateShot(evaluateSwing({ ...PURE, length: size, speed: 2.2 + 2.4 * Math.min(1, size) }, 'PT', 'right', 0).launch, { x: 0, y: BALL_RADIUS, z: 0 }, 0, LEVEL_GREEN).total; }
+export function puttSize(metres: number): number { let a = 0.05, b = 1; for (let i = 0; i < 9; i++) { const m = (a + b) / 2; if (puttRoll(m) < metres) a = m; else b = m; } return (a + b) / 2; }
 
 const PURE: SwingInput = { length: 1, speed: 4.6, path: 0, bend: 0, back: 0.5, rhythm: 3 };
 /** Yardage-book ground: dead level fairway, no greens or sand. */

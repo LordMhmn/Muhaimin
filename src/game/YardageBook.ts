@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../../shared/math';
 import type { Profile } from '../../shared/protocol';
-import { pageCount, PAGE_H, PAGE_W, drawPage, type BookData } from './bookPages';
+import { pageCount, PAGE_H, PAGE_W, drawPage, type BookData, type PageMap } from './bookPages';
 import { Sculpt, clothMaterial, loft, rgb, shade } from './body';
 
 const W = 0.15, H = (W * PAGE_H) / PAGE_W;
@@ -67,11 +67,19 @@ export class YardageBook extends THREE.Group {
     if (this.turn < 0.6) return;
     const next = (this.page + step + pageCount(data.venue)) % pageCount(data.venue);
     // Forward: the old page lifts away. Back: the earlier page comes down on top.
-    if (step > 0) { this.paint(1, this.page, data); this.paint(0, next, data); } else this.paint(1, next, data);
-    this.page = next; this.turn = 0; this.turnDir = step > 0 ? 1 : -1; this.turning.visible = true; this.data = data;
+    if (step > 0) this.paint(1, this.page, data); this.page = next; this.paint(step > 0 ? 0 : 1, next, data); this.turn = 0; this.turnDir = step > 0 ? 1 : -1; this.turning.visible = true; this.data = data;
   }
   private data: BookData | null = null;
-  private paint(i: number, page: number, data: BookData): void { drawPage(this.sheets[i].ctx, page, data); this.sheets[i].tex.needsUpdate = true; }
+  /** The maps on the page lying open. */ private maps: PageMap[] = []; private ray = new THREE.Raycaster();
+  private paint(i: number, page: number, data: BookData): void { const m = drawPage(this.sheets[i].ctx, page, data); if (page === this.page) this.maps = m; this.sheets[i].tex.needsUpdate = true; }
+  /** Draw the open page again, with whatever has been marked on it. */
+  redraw(data: BookData): void { this.paint(0, this.page, data); }
+  /** The place on the ground under a point of the view (-1 to 1 each way), if it falls on a map. */
+  touch(x: number, y: number, cam: THREE.Camera): { map: PageMap; x: number; z: number } | null {
+    if (this.turn < 1 || !this.want) return null;
+    this.updateMatrixWorld(true); this.ray.setFromCamera(new THREE.Vector2(x, y), cam); const uv = this.ray.intersectObject(this.front, false)[0]?.uv; if (!uv) return null;
+    const px = uv.x * PAGE_W, py = (1 - uv.y) * PAGE_H, map = this.maps.find((m) => px >= m.x && px <= m.x + m.w && py >= m.y && py <= m.y + m.h); return map ? { map, ...map.at(px, py) } : null;
+  }
 
   update(dt: number, cam: THREE.PerspectiveCamera, side: number, time: number): void {
     this.open = lerp(this.open, this.want ? 1 : 0, 1 - Math.exp(-dt * (this.want ? 9 : 13)));

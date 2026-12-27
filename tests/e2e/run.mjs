@@ -130,7 +130,7 @@ const scenarios = {
     const d = await lastDistance(p); check(d > 200 && d < 300, `shot measured: ${d} m`);
     check(/km\/h/.test(await p.textContent('.shot dl')), 'ball speed shown');
     await until(p, (s) => s.phase === 'address' && s.down > 0.98, 'returns to the ball'); check((await stats(p)).overBall < 0.02, 'camera returns to straight above a fresh ball');
-    await p.evaluate(() => window.__game.setClub('SW')); await swing(p); await until(p, (s) => s.phase === 'flight', 'flight'); await sleep(1000); await p.keyboard.press('n'); check((await stats(p)).phase === 'address', 'N brings the next ball early'); await until(p, (s) => s.down > 0.98, 'down'); await swing(p); await until(p, (s) => s.phase === 'result', 'second shot');
+    await p.evaluate(() => window.__game.setClub('SW')); await swing(p); await until(p, (s) => s.phase === 'flight', 'flight'); await sleep(1000); await p.keyboard.press('n'); await until(p, (s) => s.phase === 'result', 'skipped to the end'); await p.waitForSelector('.finished .carry'); const pop = await p.textContent('.finished'); check(/^\d+m ?Carry \d+ m/.test(pop), `the finished shot pops up: ${pop}`); await p.keyboard.press('n'); check((await stats(p)).phase === 'address', 'N skips to the end, then brings the next ball'); await p.waitForSelector('.finished', { state: 'detached', timeout: 15000 }); check(true, 'and the pop-up goes by itself'); await until(p, (s) => s.down > 0.98, 'down'); await swing(p); await until(p, (s) => s.phase === 'result', 'second shot');
     check((await lastDistance(p)) < 110, 'sand wedge goes much shorter than the driver');
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
@@ -138,7 +138,7 @@ const scenarios = {
     const p = await open(b, port); await p.click('text=Practise alone'); await toBall(p);
     await p.keyboard.press('y'); check((await stats(p)).tool === 'book', 'Y raises the yardage book'); await sleep(900);
     await p.keyboard.press('e'); check((await stats(p)).page === 1, 'E turns the page'); await sleep(900);
-    await p.mouse.click(420, 300); check((await stats(p)).page === 2, 'tapping the book turns the page'); await sleep(900); await p.screenshot({ path: `${OUT}/yardage-book.png` });
+    await p.mouse.click(420, 300); await p.waitForSelector('.book-note'); check((await stats(p)).page === 1, 'tapping a map measures a shot and keeps the page'); await p.screenshot({ path: `${OUT}/book-note-range.png` }); await p.mouse.click(720, 440); check((await stats(p)).page === 2, 'tapping beside it turns the page'); await sleep(900); await p.screenshot({ path: `${OUT}/yardage-book.png` });
     await swing(p); await sleep(400); check((await stats(p)).phase === 'address', 'cannot swing while holding the book');
     await p.click('[aria-label="Rangefinder"]'); await until(p, (s) => s.tool === 'scope' && s.fov < 14, 'zoomed'); check(true, 'rangefinder zooms in');
     check((await stats(p)).ping === null && !/\d/.test(await p.textContent('.scope-value span')), 'nothing is measured until you click');
@@ -232,10 +232,13 @@ const scenarios = {
   /** On the course: tee up, hit, go to the ball, drive the cart, read the card. */
   async course(b, port) {
     const p = await open(b, port, { venue: 'course' }); await p.click('text=Play alone'); await skipIntro(p);
-    let s = await stats(p); check(s.venue === 'course' && s.round.hole === 0, 'on the first tee'); check(/Par 5, 516 m/.test(await p.textContent('.hole')), 'the banner reads the hole');
+    let s = await stats(p); check(s.venue === 'course' && s.round.hole === 0, 'on the first tee'); check(/Hole 1 · Par 5 · 516 m/.test(await p.textContent('.tracker')), 'the tracker reads the hole');
     await p.keyboard.press('g'); await sleep(400); await p.click('[aria-label="Play your shot"]'); s = await until(p, (x) => x.mode === 'ball' && x.down > 0.98, 'over the ball'); check(s.club === 'DR' && s.spot.x === s.round.lie.x, 'teed up with the driver in hand');
+    // Tap the hole in the yardage book and aim there.
+    await p.keyboard.press('y'); await sleep(900); const spot = await p.evaluate(() => { const g = window.__game, f = g.book.front; g.book.updateMatrixWorld(true); const v = f.localToWorld(g.cam.position.clone().set((300 / 1024 - 0.5) * 0.15, (-(640 / 1420) * 0.15 * 1420) / 1024, 0)).project(g.cam), r = g.canvas.getBoundingClientRect(); return [r.x + ((v.x + 1) / 2) * r.width, r.y + ((1 - v.y) / 2) * r.height]; }); await p.mouse.click(...spot); await p.waitForSelector('.book-note'); const note = await p.textContent('.book-note'), was = s.aim; check(/^\d+ m/.test(note) && /swing|short/.test(note), `a tap in the book reads: ${note}`); await p.screenshot({ path: `${OUT}/book-note.png` });
+    await p.click('text=Aim here'); s = await until(p, (x) => x.tool === 'none' && x.down > 0.98, 'book away'); check(s.aim !== was, `and Aim here turns the shot there (${was}° to ${s.aim}°)`); await p.evaluate(() => window.__game.setClub('DR')); check((await p.textContent('.t-shots .now')) === '1' && (await p.textContent('.t-score')) === 'E', 'the tracker marks shot 1, level par');
     await swing(p); await until(p, (x) => x.phase === 'flight', 'flight'); s = await until(p, (x) => x.round.strokes === 1, 'finished'); check(Math.hypot(s.round.lie.x - s.spot.x, s.round.lie.z - s.spot.z) > 150, 'the ball lies where it finished');
-    await p.screenshot({ path: `${OUT}/course-result.png` }); s = await until(p, (x) => x.mode === 'walk', 'walk'); check(true, 'back on foot after the shot');
+    await p.screenshot({ path: `${OUT}/course-result.png` }); s = await until(p, (x) => x.mode === 'walk', 'walk'); check(true, 'back on foot after the shot'); check((await p.textContent('.t-shots .now')) === '2' && (await p.locator('.t-shots .hit').count()) === 1, 'the tracker moves on to shot 2'); await p.click('.tracker'); await p.waitForSelector('[aria-label=Scorecard][role=dialog]'); check(true, 'and opens the scorecard'); await p.keyboard.press('Escape'); await p.waitForSelector('.card', { state: 'detached' });
     // Drive some of the way.
     await p.evaluate(() => { const g = window.__game; g.me.x = g.cart.x + Math.cos(g.cart.yaw) * -1.5; g.me.z = g.cart.z + Math.sin(g.cart.yaw) * -1.5; }); await until(p, (x) => x.cartNear, 'near the cart'); await p.keyboard.press('c'); await until(p, (x) => x.seat === 'me', 'seated'); const c0 = (await stats(p)).cart;
     await p.keyboard.down('w'); await sleep(2500); await p.keyboard.up('w'); s = await stats(p); check(Math.hypot(s.cart.x - c0.x, s.cart.z - c0.z) > 4, `the cart drives (${Math.hypot(s.cart.x - c0.x, s.cart.z - c0.z).toFixed(0)} m)`); check(Math.hypot(s.me.x - s.cart.x, s.me.z - s.cart.z) < 1.5, 'with the player in it'); await p.screenshot({ path: `${OUT}/cart.png` });
@@ -246,6 +249,21 @@ const scenarios = {
     // Straight to the last green, and hole a short putt.
     await p.evaluate(() => { const g = window.__game; while (g.round.hole < 8) g.pickUp(); }); await p.keyboard.press('g'); await sleep(400); await p.keyboard.press('y'); await sleep(900); s = await stats(p); check(s.page === 9, 'the book opens at the hole being played'); await p.screenshot({ path: `${OUT}/hole-page.png` }); await p.keyboard.press('y'); await sleep(300);
     await p.evaluate(() => { const g = window.__game; for (let i = 0; i < 1; i++) g.pickUp(); }); s = await until(p, (x) => x.round.done, 'done'); await p.waitForSelector('[aria-label=Scorecard][role=dialog]'); check(true, 'the card comes out when the nine is done'); await p.click('[role=dialog] >> text=Play the nine again'); s = await until(p, (x) => x.round.hole === 0 && !x.round.done, 'again'); check(s.round.scores.every((v) => v === null), 'and can be started again');
+    check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
+  /** Choosing a tee spot, the ball cam and its clip, putting, a conceded putt, the zoom and the card. */
+  async round(b, port) {
+    const p = await open(b, port, { venue: 'course' }); await p.click('text=Play alone'); await skipIntro(p);
+    await p.keyboard.press('g'); await sleep(400); const from = (await stats(p)).round.lie;
+    await p.evaluate(() => { const g = window.__game; g.me.x += 1.1; g.me.z += 1.4; }); await sleep(300); await p.keyboard.press('f'); let s = await until(p, (x) => x.mode === 'ball' && x.down > 0.98, 'over the ball'); check(Math.hypot(s.spot.x - from.x, s.spot.z - from.z) > 0.5 && s.own.tee, `teed up where the player chose (${Math.hypot(s.spot.x - from.x, s.spot.z - from.z).toFixed(1)} m from the middle)`);
+    await swing(p); s = await until(p, (x) => x.phase === 'flight', 'flight'); check(!s.own.ball && !s.own.tee && s.film, 'no ball is left behind, and the ball cam is running'); await p.waitForSelector('.ballcam.live canvas', { timeout: 20000 });
+    await p.keyboard.press('f'); s = await until(p, (x) => x.mode === 'walk', 'stepped away'); await sleep(300); s = await stats(p); check(!s.own.ball || !s.up, 'still none after walking off while it flies'); await p.screenshot({ path: `${OUT}/ballcam.png` });
+    await p.waitForSelector('.keep', { timeout: 90000 }); s = await stats(p); check(s.clip > 5000, `the clip is ready (${Math.round(s.clip / 1000)} kB)`); const dl = p.waitForEvent('download', { timeout: 15000 }); await p.keyboard.press('b'); const file = (await dl).suggestedFilename(); check(/^palmera-.*\.(mp4|webm)$/.test(file), `B saves it as ${file}`); await p.waitForSelector('.ballcam', { state: 'detached' });
+    const at = await p.evaluate(() => { const g = window.__game; const t = g.pinSpot(); g.setRound({ ...g.round, strokes: 2, lie: { x: t.x + 4.1234, z: t.z + 3.4567 } }); g.goToBall(); return t; });
+    await sleep(300); await p.keyboard.press('f'); s = await until(p, (x) => x.mode === 'ball' && x.down > 0.98 && x.grid, 'on the green'); check(s.club === 'PT' && s.green && !s.green.given, 'the putter and the slope grid come out on the green'); check(Math.abs(s.own.at.x - at.x - 4.1234) < 0.002 && Math.abs(s.own.at.z - at.z - 3.4567) < 0.002, 'the ball is played from exactly where it lies'); await p.screenshot({ path: `${OUT}/putting.png` });
+    await p.keyboard.press('f'); await until(p, (x) => x.mode === 'walk', 'walk'); await p.evaluate(() => { const g = window.__game, t = g.pinSpot(); g.setRound({ ...g.round, lie: { x: t.x + 0.6, z: t.z } }); g.goToBall(); }); await until(p, (x) => x.green?.given, 'given'); await p.keyboard.press('k'); s = await until(p, (x) => x.round.hole === 1, 'hole 2'); check(s.round.scores[0] === 3, 'a short putt can be given, for one stroke');
+    await p.keyboard.press('t'); const card = await p.textContent('.card'); check(card.includes('Slope 126') && card.includes('Course rating 36.1') && card.includes('Eagle') && card.includes('Nett'), 'the card shows the result, rating, slope, gross and nett'); await p.keyboard.press('t'); await p.waitForSelector('.card', { state: 'detached' });
+    await p.keyboard.press('r'); await until(p, (x) => x.tool === 'scope', 'scope'); const t0 = (await stats(p)).times; await p.keyboard.press('Equal'); await p.keyboard.press('Equal'); check((await stats(p)).times > t0, 'the rangefinder zooms in'); await p.click('[aria-label="Zoom out"]'); check((await stats(p)).times < t0 * 2, 'and out');
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
   /** Two people on the course, one giving the other a lift. */
@@ -297,9 +315,10 @@ const scenarios = {
     check((await a.textContent('.roster')).includes('Ben') && (await c.textContent('.roster')).includes('Aisha'), 'players see each other by name');
     check((await stats(a)).bay !== (await stats(c)).bay, 'each player has their own bay');
     await a.click('[aria-label="Look at Ben"]'); await sleep(1800); await a.screenshot({ path: `${OUT}/watching-other-player.png` }); check((await stats(a)).cameraMode === 'watch', 'A can turn to watch B');
-    await swing(c);
-    const s1 = await until(a, (s) => s.flights === 1, 'B\'s ball appears for A'); const f1 = s1.flightPositions[0];
-    const s2 = await until(a, (s) => s.flightPositions[0] && f1.z - s.flightPositions[0].z > 30, 'B\'s ball travels for A'); check(s2.flightPositions[0].y > 1, 'A watches B\'s ball fly');
+    // Watched from inside the page: two games on a slow machine answer too late to be asked from outside.
+    await a.evaluate(() => { const g = window.__game, w = window.watched = { path: [], ground: 0 }, f = () => { const b = g.stats().flightPositions[0]; if (b) w.path.push([b.y, b.z]); requestAnimationFrame(f); }; f(); });
+    await swing(c); await a.waitForFunction(() => { const p = window.watched.path; return p.length > 3 && p[0][1] - p[p.length - 1][1] > 30; }, null, { timeout: 45000 });
+    check(await a.evaluate(() => Math.max(...window.watched.path.map((p) => p[0])) > 1), 'A watches B\'s ball fly');
     check((await stats(a)).phase === 'address', 'B\'s shot does not disturb A'); check((await stats(a)).scars === 1, 'A sees B\'s divot');
     await swing(a); await until(a, (s) => s.flights === 2 || s.phase === 'flight', 'both practising at once'); check(true, 'both can play at the same time');
     await c.waitForSelector('.shot-head b', { timeout: 45000 }); /* recorded for good; the banner only shows briefly */ const own = await lastDistance(c);

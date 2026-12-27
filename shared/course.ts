@@ -141,21 +141,23 @@ function link(pts: Spot2[], y0: number, y1: number): Strip {
 }
 
 // Cart paths: beside each hole, then on to the next tee. Each is one continuous line.
-const PATH_SIDE = 31, PATH_HALF = 1.3;
-export interface PathLine { pts: Spot2[] }
+const PATH_SIDE = 31;
+export const PATH_HALF = 1.3;
+export interface PathLine { pts: (Spot2 & { y: number })[] }
 const pathOf = (i: number): Spot2[] => {
-  const h = HOLES[i], out: Spot2[] = [], par3 = h.par === 3, side = (a: number) => h.path * (lerp(9, h.pathAt ?? (par3 ? 29 : PATH_SIDE), smoothstep(-6, 40, a)) - 3 * smoothstep(h.length - 60, h.length, a) + 1.6 * Math.sin(a * 0.035 + i));
+  const h = HOLES[i], out: Spot2[] = [], par3 = h.par === 3, side = (a: number) => h.path * (lerp(9, h.pathAt ?? (par3 ? 29 : PATH_SIDE), smoothstep(-6, 40, a)) - 3 * smoothstep(h.length - 60, h.length, a) + 1.8 * Math.sin(a * 0.018 + i));
   for (let a = -8; a <= h.length + 2; a += 6) out.push(onHole(i, a, side(a)));
   return out;
 };
 const holePaths = HOLES.map((_, i) => pathOf(i));
 const links: Strip[] = [];
-export const PATHS: PathLine[] = HOLES.map((_, i) => {
+/** The rough route. It is eased into the line that is actually paved further down, once the hazards are known. */
+const routes: Spot2[][] = HOLES.map((_, i) => {
   const from = holePaths[i][holePaths[i].length - 1], next = (i + 1) % HOLES.length, to = holePaths[next][0];
   const out = onHole(i, HOLES[i].length + 25, HOLES[i].path * 28), into = onHole(next, -25, HOLES[next].path * 7);
   const l = link(Math.hypot(from.x - to.x, from.d - to.d) < 45 ? [from, to] : [from, out, into, to], heightAt(holeStrips[i], (HOLES[i].length + LEAD) / holeStrips[i].step), HOLES[next].climb[0][1]);
   links.push(l);
-  return { pts: [...holePaths[i], ...l.x.map((x, k) => ({ x, d: l.d[k] })).slice(1, -1), to] };
+  return [...holePaths[i], ...l.x.map((x, k) => ({ x, d: l.d[k] })).slice(1, -1), to];
 });
 export const STRIPS: Strip[] = [...holeStrips, ...links];
 
@@ -222,7 +224,37 @@ export const POOLS: Pool[] = HOLES.flatMap((h, i) => h.water.map((w) => {
   return { kind: w.kind, hole: i, pts };
 }));
 
-const near = { green: new Cells<(typeof greens)[number]>(16), tee: new Cells<Pad>(16), sand: new Cells<Ellipse>(16), pool: new Cells<{ pool: Pool; k: number }>(16), path: new Cells<[Spot2, Spot2]>(16), trunk: new Cells<Palm>(8), solid: new Cells<Solid>(8), bridge: new Cells<Bridge>(16) };
+/** How far outside a tee's rounded edge a point is. */
+const padSdf = (t: Pad, x: number, d: number) => {
+  const c = Math.cos(t.hd), s = Math.sin(t.hd), u = (x - t.x) * c - (d - t.d) * s, v = (x - t.x) * s + (d - t.d) * c, r = 1.4, qx = Math.abs(u) - TEE_WIDTH + r, qd = Math.abs(v) - TEE_DEPTH + r;
+  return Math.hypot(Math.max(qx, 0), Math.max(qd, 0)) + Math.min(Math.max(qx, qd), 0) - r;
+};
+/**
+ * The paved line: one loop round all nine holes in long, easy curves, bent clear of greens, tees, sand and lakes.
+ * It is graded too: `y` is its own height, level from side to side and smooth along its length.
+ */
+const LAY = 3;
+export const PATHS: PathLine[] = (() => {
+  const p: Spot2[] = [], from: number[] = [];
+  for (const r of routes) {
+    from.push(p.length); let carry = 0;
+    for (let k = 0; k < r.length - 1; k++) { const a = r[k], b = r[k + 1], l = Math.hypot(b.x - a.x, b.d - a.d); let t = carry; for (; t < l; t += LAY) p.push({ x: lerp(a.x, b.x, t / l), d: lerp(a.d, b.d, t / l) }); carry = t - l; }
+  }
+  const n = p.length, hard = new Cells<(x: number, d: number) => number>(24), put = (f: (x: number, d: number) => number, x: number, d: number, r: number) => hard.add(f, x, d, r + 10);
+  for (const g of greens) put((x, d) => ellipseSdf(g, x, d) - 7, g.x, g.d, 20); for (const t of TEES) put((x, d) => padSdf(t, x, d) - 4, t.x, t.d, 12); for (const b of SANDS) put((x, d) => ellipseSdf(b, x, d) - 3.6, b.x, b.d, 14);
+  for (const l of POOLS) if (l.kind === 'lake') l.pts.slice(1).forEach((q, k) => { const o = l.pts[k], bx = q.x - o.x, bd = q.d - o.d; put((x, d) => { const t = clamp(((x - o.x) * bx + (d - o.d) * bd) / (bx * bx + bd * bd), 0, 1); return Math.hypot(x - o.x - bx * t, d - o.d - bd * t) - lerp(o.r, q.r, t) - 4.5; }, (o.x + q.x) / 2, (o.d + q.d) / 2, Math.hypot(bx, bd) / 2 + Math.max(o.r, q.r)); });
+  for (let pass = 0; pass < 110; pass++) {
+    const was = p.map((q) => ({ ...q }));
+    for (let i = 0; i < n; i++) {
+      const a = was[(i + n - 1) % n], b = was[(i + 1) % n], q = p[i]; q.x += ((a.x + b.x) / 2 - q.x) * 0.8; q.d += ((a.d + b.d) / 2 - q.d) * 0.8;
+      if (pass < 106) for (const f of hard.at(q.x, q.d)) { const s = f(q.x, q.d); if (s >= 0) continue; const gx = f(q.x + 0.2, q.d) - s, gd = f(q.x, q.d + 0.2) - s, l = Math.hypot(gx, gd) || 1; q.x -= (gx / l) * s; q.d -= (gd / l) * s; }
+    }
+  }
+  let y = p.map((q) => base(q.x, q.d)); for (let k = 0; k < 24; k++) y = y.map((v, i) => (y[(i + n - 1) % n] + v + y[(i + 1) % n]) / 3);
+  return routes.map((_, i) => ({ pts: Array.from({ length: (i + 1 < from.length ? from[i + 1] : n) - from[i] + 1 }, (_, k) => { const j = (from[i] + k) % n; return { ...p[j], y: y[j] }; }) }));
+})();
+
+const near = { green: new Cells<(typeof greens)[number]>(16), tee: new Cells<Pad>(16), sand: new Cells<Ellipse>(16), pool: new Cells<{ pool: Pool; k: number }>(16), path: new Cells<[Spot2 & { y: number }, Spot2 & { y: number }]>(16), trunk: new Cells<Palm>(8), solid: new Cells<Solid>(8), bridge: new Cells<Bridge>(16) };
 for (const g of greens) near.green.add(g, g.x, g.d, 24);
 for (const t of TEES) near.tee.add(t, t.x, t.d, 18);
 for (const b of SANDS) near.sand.add(b, b.x, b.d, Math.max(b.rx, b.rd) + 8);
@@ -232,14 +264,11 @@ for (const l of PATHS) for (let k = 0; k < l.pts.length - 1; k++) { const p = l.
 const FAR = 14;
 export function greenSdf(x: number, d: number): number { let m = FAR; for (const g of near.green.at(x, d)) m = Math.min(m, ellipseSdf(g, x, d, 0.09)); return m; }
 export function bunkerSdf(x: number, d: number): number { let m = FAR; for (const b of near.sand.at(x, d)) m = Math.min(m, ellipseSdf(b, x, d, 0.24)); return m; }
-const padSdf = (t: Pad, x: number, d: number) => {
-  const c = Math.cos(t.hd), s = Math.sin(t.hd), u = (x - t.x) * c - (d - t.d) * s, v = (x - t.x) * s + (d - t.d) * c, r = 1.4, qx = Math.abs(u) - TEE_WIDTH + r, qd = Math.abs(v) - TEE_DEPTH + r;
-  return Math.hypot(Math.max(qx, 0), Math.max(qd, 0)) + Math.min(Math.max(qx, qd), 0) - r;
-};
 export function teeSdf(x: number, d: number): number { let m = FAR; for (const t of near.tee.at(x, d)) m = Math.min(m, padSdf(t, x, d)); return m; }
+let graded = 0; // height of the path at the point last asked about
 export function pathSdf(x: number, d: number): number {
   let m = FAR;
-  for (const [p, q] of near.path.at(x, d)) { const bx = q.x - p.x, bd = q.d - p.d, t = clamp(((x - p.x) * bx + (d - p.d) * bd) / (bx * bx + bd * bd || 1), 0, 1); m = Math.min(m, Math.hypot(x - p.x - bx * t, d - p.d - bd * t) - PATH_HALF); }
+  for (const [p, q] of near.path.at(x, d)) { const bx = q.x - p.x, bd = q.d - p.d, t = clamp(((x - p.x) * bx + (d - p.d) * bd) / (bx * bx + bd * bd || 1), 0, 1), s = Math.hypot(x - p.x - bx * t, d - p.d - bd * t) - PATH_HALF; if (s < m) { m = s; graded = lerp(p.y, q.y, t); } }
   return m;
 }
 /** Nearest water: signed distance to its bank, its level there, and how big it is. */
@@ -314,7 +343,10 @@ export function groundHeight(x: number, z: number): number {
     const bank = w.creek ? 5 : 10;
     if (w.sdf < bank) { h = lerp(w.level + 0.35, h, smoothstep(0, bank, w.sdf)); h -= (w.creek ? 1.1 : 2.4) * smoothstep(0.3, w.creek ? -1.6 : -5, w.sdf); }
   }
-  for (const t of near.tee.at(x, d)) { const s = padSdf(t, x, d); if (s < 6) h = lerp(t.level, h, smoothstep(0.3, 6, s)); }
+  let pad = 1;
+  for (const t of near.tee.at(x, d)) { const s = padSdf(t, x, d); if (s < 6) { h = lerp(t.level, h, smoothstep(0.3, 6, s)); pad = Math.min(pad, smoothstep(0.1, 1.2, s)); } }
+  // A level bench cut for the path, giving way to tee platforms and to the water's edge.
+  const way = pathSdf(x, d); if (way < 5) h = lerp(h, graded, (1 - smoothstep(0.3, 5, way)) * pad * (w ? smoothstep(0.2, 3, w.sdf) : 1));
   for (const g of near.green.at(x, d)) {
     const s = ellipseSdf(g, x, d, 0.09); if (s >= 7) continue;
     const spec = HOLES[g.i].green, u = (x - g.x) * Math.cos(g.hd) - (d - g.d) * Math.sin(g.hd), v = (x - g.x) * Math.sin(g.hd) + (d - g.d) * Math.cos(g.hd);
@@ -412,12 +444,34 @@ solid(box(HOUSE.x, HOUSE.z, HOUSE.hx, HOUSE.hz, 99));
 // ---------------------------------------------------------------- playing it
 export const CARDS: HoleCard[] = HOLES;
 export const COURSE_PAR = HOLES.reduce((s, h) => s + h.par, 0);
+/**
+ * How hard the nine plays from the blue tees. The club does not publish a rating for the nine alone, so this is half of the
+ * 18-hole blue rating listed for Damai by 18Birdies (72.2, slope 126). Other listings differ by up to a stroke.
+ */
+export const RATING = { course: 36.1, slope: 126 };
 export const COURSE_LENGTH = HOLES.reduce((s, h) => s + h.length, 0);
 const grid = (v: number) => Math.round(v * 100) / 100;
+/** Nearest tenth of a millimetre: a ball is played from exactly where it stopped. */
+const exact = (v: number) => Math.round(v * 1e4) / 1e4;
 /** Where player `i` tees up. Each has their own patch, so friends can play side by side. */
 export function teeSpot(hole: number, i: number): { x: number; z: number } {
   const p = onHole(hole, 2 - Math.floor(i / 4) * 2.4, -3 + (i % 4) * 2); return { x: grid(p.x), z: grid(-p.d) };
 }
+const blue = (hole: number) => TEES[hole * 3];
+/** The markers: how far in front of the middle of the tee they stand, and to each side. */
+export const MARKERS = { ahead: 3.4, side: 4.5 };
+const TEE_BACK = 4.1;
+/** Right of the middle of the tee, and ahead of it toward the hole. */
+const onTee = (hole: number, x: number, z: number) => { const t = blue(hole), c = Math.cos(t.hd), s = Math.sin(t.hd); return { u: (x - t.x) * c - (-z - t.d) * s, v: (x - t.x) * s + (-z - t.d) * c }; };
+/** Whether a ball may be teed here: between the markers and behind them, on the tee. */
+export function teeOk(hole: number, x: number, z: number): boolean { const { u, v } = onTee(hole, x, z); return Math.abs(u) <= MARKERS.side + 0.01 && v <= MARKERS.ahead + 0.01 && v >= -TEE_BACK - 0.01; }
+/** The closest place to (x, z) where a ball may be teed. */
+export function nearestTee(hole: number, x: number, z: number): { x: number; z: number } {
+  const t = blue(hole), p = onTee(hole, x, z), u = clamp(p.u, 0.1 - MARKERS.side, MARKERS.side - 0.1), v = clamp(p.v, 0.1 - TEE_BACK, MARKERS.ahead - 0.1), c = Math.cos(t.hd), s = Math.sin(t.hd);
+  return { x: grid(t.x + u * c + v * s), z: grid(-(t.d - u * s + v * c)) };
+}
+/** Putts this close to the hole can be given: tap-ins, counted as one more stroke. */
+export const GIMME = 0.9;
 /** Direction to aim from here: at the flag if it is in range, otherwise at the middle of the fairway ahead. Degrees. */
 export function lineOfPlay(hole: number, x: number, z: number): number {
   const pin = PINS[hole], L = HOLES[hole].length, at = placeOn(hole, x, z);
@@ -432,7 +486,7 @@ export function fairLie(hole: number, x: number, z: number, drop = false): { x: 
     const w = poolAt(u, -v); if (drop && w && w.sdf < 1.2) return false;
     return COURSE.deck(u, v) === null && !near.solid.at(u, v).some((o) => clearance(o, u, v).gap < 0.45);
   };
-  if (ok(x, z)) return { x: grid(x), z: grid(z) };
+  if (ok(x, z) || (!drop && greenSdf(x, -z) < 0)) return { x: exact(x), z: exact(z) }; // beside the flagstick is fine: it comes out
   for (let r = 0.5; r < 45; r += 0.5) for (let k = 0, n = Math.ceil(r * 4) + 6; k < n; k++) {
     const a = (k / n) * Math.PI * 2, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r;
     if ((!drop || Math.hypot(pin.x - u, pin.d + v) >= far - 0.5) && ok(u, v)) return { x: grid(u), z: grid(v) };
@@ -441,7 +495,7 @@ export function fairLie(hole: number, x: number, z: number, drop = false): { x: 
 }
 
 export const COURSE: Venue = {
-  id: 'course', height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: waterLevelAt,
+  id: 'course', wade: (x, z) => { const w = poolAt(x, -z); return !!w && w.sdf < 0.5; }, height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: waterLevelAt,
   trunks: TREES, trunksNear: (x, z) => near.trunk.at(x, z),
   cupNear: (x, z) => { for (const p of PINS) if (Math.abs(p.x - x) < 1 && Math.abs(-p.d - z) < 1) return { x: p.x, z: -p.d }; return null; },
   targets: PINS, greenSdf, bunkerSdf,

@@ -59,6 +59,11 @@ describe('gesture reading', () => {
     };
     for (const back of [200, 150, 100]) for (const pause of [50, 120, 200, 300, 500, 800, 1500, 4000]) expect(stroke(back, pause)).toEqual([back / 2, 'Smooth']);
   });
+  it('a slanted backswing for a draw or fade is full at the same pull as a level one', () => {
+    for (const deg of [-35, -14, -6.5, 0, 6.5, 14, 35]) { const a = (deg * Math.PI) / 180, s: Sample[] = [];
+      for (let i = 0; i <= 25; i++) s.push({ x: 600 + 8 * i * Math.cos(a), y: 500 + 8 * i * Math.sin(a), t: i * 20 }); for (let i = 1; i <= 13; i++) s.push({ x: 600 + 200 * (1 - i / 13) * Math.cos(a), y: 500 + 200 * (1 - i / 13) * Math.sin(a), t: 500 + i * 16 });
+      const g = analyseSwipe(s, 'right', 200)!; expect(g.length).toBeCloseTo(1, 2); expect(g.path).toBeCloseTo(deg, 0); }
+  });
   it('creeping back to the ball is a change of mind, not a shot', () => expect(analyseSwipe(swipe({ back: 200, fwd: 200, fwdMs: 6000 }), 'right', 200)).toBeNull());
   it('rejects forged input', () => {
     for (const bad of [null, 5, {}, { length: 1 }, { length: NaN, speed: 1, path: 0, bend: 0, back: 0, rhythm: 0 }, { length: 1, speed: -4, path: 0, bend: 0, back: 0, rhythm: 0 }]) expect(sanitiseSwing(bad)).toBeNull();

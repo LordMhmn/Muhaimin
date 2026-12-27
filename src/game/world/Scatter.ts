@@ -3,7 +3,9 @@ import * as THREE from 'three';
 export interface Plant { x: number; y: number; z: number; sx: number; sy: number; sz: number; turn: number; tint: [number, number, number]; /** Lean of a trunk, metres at its top. */ lean?: [number, number] }
 export interface PlantKind { near: THREE.BufferGeometry; far: THREE.BufferGeometry; material: THREE.Material; plants: Plant[]; /** Metres within which the detailed shape is used, and beyond which none is drawn. */ detail: number; reach: number; shades?: boolean }
 interface Patch { x: number; y: number; z: number; r: number; from: number; count: number }
-interface Layer { kind: PlantKind; matrices: Float32Array; colors: Float32Array; patches: Patch[]; meshes: [THREE.InstancedMesh, THREE.InstancedMesh] }
+interface Layer { kind: PlantKind; matrices: Float32Array; colors: Float32Array; patches: Patch[] }
+/** One pair of eyes on the plants: its own copy of what is in sight. */
+interface View { group: THREE.Group; meshes: [THREE.InstancedMesh, THREE.InstancedMesh][]; at: THREE.Vector3; facing: THREE.Quaternion; fov: number; aspect: number }
 
 /**
  * Thousands of plants in a handful of draw calls. Plants are kept in patches; whenever the view has moved enough, only the
@@ -12,7 +14,7 @@ interface Layer { kind: PlantKind; matrices: Float32Array; colors: Float32Array;
 export class Scatter {
   readonly group = new THREE.Group();
   private layers: Layer[];
-  private at = new THREE.Vector3(1e9, 0, 0); private facing = new THREE.Quaternion(); private fov = 0; private aspect = 0;
+  private main: View; private other: View | null = null;
 
   constructor(kinds: PlantKind[], patch = 40) {
     this.layers = kinds.filter((k) => k.plants.length).map((kind) => {
@@ -30,12 +32,22 @@ export class Scatter {
         }
         box.getCenter(c); patches.push({ x: c.x, y: c.y, z: c.z, r: box.min.distanceTo(box.max) / 2 + big, from, count: list.length });
       }
-      const make = (g: THREE.BufferGeometry) => {
-        const m = new THREE.InstancedMesh(g, kind.material, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
-        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; this.group.add(m); return m;
-      };
-      return { kind, matrices, colors, patches, meshes: [make(kind.near), make(kind.far)] };
+      return { kind, matrices, colors, patches };
     });
+    this.main = this.view();
+  }
+  private view(): View {
+    const group = new THREE.Group(); this.group.add(group);
+    const meshes = this.layers.map(({ kind }) => [kind.near, kind.far].map((g) => {
+      const n = kind.plants.length, m = new THREE.InstancedMesh(g, kind.material, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; group.add(m); return m;
+    }) as [THREE.InstancedMesh, THREE.InstancedMesh]);
+    return { group, meshes, at: new THREE.Vector3(1e9, 0, 0), facing: new THREE.Quaternion(), fov: 0, aspect: 0 };
+  }
+  /** Look through a second camera, with lighter shapes, until called with null. */
+  second(cam: THREE.PerspectiveCamera | null): void {
+    if (cam) { this.other ??= this.view(); this.look(this.other, cam, false, 0.45); }
+    if (this.other) this.other.group.visible = !!cam; this.main.group.visible = !cam;
   }
 
   /** Every plant at once in its light form, for the shadow photograph. */
@@ -45,22 +57,23 @@ export class Scatter {
     return g;
   }
 
-  update(cam: THREE.PerspectiveCamera, force = false): void {
-    if (!force && this.at.distanceToSquared(cam.position) < 16 && this.facing.angleTo(cam.quaternion) < 0.1 && Math.abs(cam.fov - this.fov) < this.fov * 0.08 && cam.aspect === this.aspect) return;
-    this.at.copy(cam.position); this.facing.copy(cam.quaternion); this.fov = cam.fov; this.aspect = cam.aspect;
+  update(cam: THREE.PerspectiveCamera, force = false): void { this.look(this.main, cam, force, 1); }
+  private look(e: View, cam: THREE.PerspectiveCamera, force: boolean, quality: number): void {
+    if (!force && e.at.distanceToSquared(cam.position) < 16 && e.facing.angleTo(cam.quaternion) < 0.1 && Math.abs(cam.fov - e.fov) < e.fov * 0.08 && cam.aspect === e.aspect) return;
+    e.at.copy(cam.position); e.facing.copy(cam.quaternion); e.fov = cam.fov; e.aspect = cam.aspect;
     // Looks a little wider than the camera, so turning the head never outruns it.
     const wide = VIEW; wide.fov = Math.min(150, cam.fov * 1.12 + 14); wide.aspect = cam.aspect * 1.06; wide.near = 0.1; wide.far = 4000; wide.position.copy(cam.position); wide.quaternion.copy(cam.quaternion); wide.updateProjectionMatrix(); wide.updateMatrixWorld();
     FRUSTUM.setFromProjectionMatrix(M.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
     const zoom = Math.tan(0.558) / Math.tan((cam.fov * Math.PI) / 360);
-    for (const l of this.layers) {
-      const n = [0, 0], near = l.kind.detail * Math.min(zoom, 4), reach = l.kind.reach * Math.max(1, zoom);
+    for (const [i, l] of this.layers.entries()) {
+      const n = [0, 0], meshes = e.meshes[i], near = l.kind.detail * Math.min(zoom, 4) * quality, reach = l.kind.reach * Math.max(1, zoom);
       for (const p of l.patches) {
         SPHERE.center.set(p.x, p.y, p.z); SPHERE.radius = p.r + 5;
         const d = SPHERE.center.distanceTo(cam.position) - p.r; if (d > reach || !FRUSTUM.intersectsSphere(SPHERE)) continue;
-        const k = d < near ? 0 : 1, m = l.meshes[k];
+        const k = d < near ? 0 : 1, m = meshes[k];
         m.instanceMatrix.array.set(l.matrices.subarray(p.from * 16, (p.from + p.count) * 16), n[k] * 16); m.instanceColor!.array.set(l.colors.subarray(p.from * 3, (p.from + p.count) * 3), n[k] * 3); n[k] += p.count;
       }
-      l.meshes.forEach((m, k) => {
+      meshes.forEach((m, k) => {
         m.count = n[k]; m.visible = n[k] > 0;
         for (const [a, size] of [[m.instanceMatrix, 16], [m.instanceColor!, 3]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, n[k] * size); a.needsUpdate = true; }
       });

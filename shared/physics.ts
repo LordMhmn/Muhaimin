@@ -45,17 +45,21 @@ export interface Launch {
   /** rpm, positive curves right */ sidespin: number;
 }
 
-interface SurfaceProps { bounce: number; grip: number; roll: number; soften: number }
+/**
+ * `bounce` scales how lively the ground is; `least` is the liveliness left when the ball hits hard; `dent` is how far the ball digs in
+ * and so how much forward speed the front wall of its own pitch mark turns upward; `soften` is speed lost to the turf.
+ */
+interface SurfaceProps { bounce: number; least: number; dent: number; grip: number; roll: number; soften: number }
 const SURFACES: Record<Surface, SurfaceProps> = {
-  tee: { bounce: 0.85, grip: 0.4, roll: 0.13, soften: 0.05 },
-  fairway: { bounce: 0.78, grip: 0.45, roll: 0.21, soften: 0.27 },
-  green: { bounce: 0.68, grip: 0.5, roll: 0.08, soften: 0.27 },
-  rough: { bounce: 0.55, grip: 0.5, roll: 0.45, soften: 0.42 },
-  sand: { bounce: 0.22, grip: 0.7, roll: 1.1, soften: 0.6 },
-  beach: { bounce: 0.3, grip: 0.7, roll: 0.9, soften: 0.5 },
-  water: { bounce: 0, grip: 1, roll: 2, soften: 1 },
-  path: { bounce: 1.15, grip: 0.35, roll: 0.1, soften: 0.03 },
-  jungle: { bounce: 0.32, grip: 0.65, roll: 1, soften: 0.62 },
+  tee: { bounce: 1, least: 0.2, dent: 0.75, grip: 0.4, roll: 0.13, soften: 0.05 },
+  fairway: { bounce: 1.05, least: 0.21, dent: 0.8, grip: 0.45, roll: 0.24, soften: 0.24 },
+  green: { bounce: 1, least: 0.2, dent: 0.7, grip: 0.5, roll: 0.08, soften: 0.24 },
+  rough: { bounce: 0.72, least: 0.13, dent: 0.45, grip: 0.5, roll: 0.45, soften: 0.42 },
+  sand: { bounce: 0.22, least: 0.05, dent: 0.1, grip: 0.7, roll: 1.1, soften: 0.6 },
+  beach: { bounce: 0.3, least: 0.07, dent: 0.1, grip: 0.7, roll: 0.9, soften: 0.5 },
+  water: { bounce: 0, least: 0, dent: 0, grip: 1, roll: 2, soften: 1 },
+  path: { bounce: 1.5, least: 0.55, dent: 0, grip: 0.35, roll: 0.1, soften: 0.03 },
+  jungle: { bounce: 0.38, least: 0.08, dent: 0.2, grip: 0.65, roll: 1, soften: 0.62 },
 };
 
 export type BallPhase = 'fly' | 'roll' | 'rest' | 'water' | 'holed';
@@ -165,12 +169,17 @@ export class BallSim {
     const props = SURFACES[surface];
     if (this.carry === null) this.carry = this.distance;
     p.y = ground;
-    const n = this.ground.normal(p.x, p.z);
-    const vn = v.x * n.x + v.y * n.y + v.z * n.z;
+    let n = this.ground.normal(p.x, p.z);
+    let vn = v.x * n.x + v.y * n.y + v.z * n.z;
     if (vn >= 0) return;
+    // The ball presses a dent and leaves off its front wall, as if the ground leaned back a little: more for a fast, shallow landing (after Penner).
+    const total = this.speed, gx = v.x - vn * n.x, gy = v.y - vn * n.y, gz = v.z - vn * n.z, along = Math.hypot(gx, gy, gz);
+    if (props.dent && along > 0.5 && -vn > 1) {
+      const lean = Math.min(17, 15.4 * (total / 18.6) * (Math.atan2(along, -vn) / DEG / 44.4)) * props.dent * Math.min(1, -vn / 5) * DEG, s = Math.sin(lean) / along, c = Math.cos(lean);
+      n = { x: n.x * c - gx * s, y: n.y * c - gy * s, z: n.z * c - gz * s }; vn = v.x * n.x + v.y * n.y + v.z * n.z;
+    }
     const impact = -vn;
-    let e = impact < 20 ? 0.51 - 0.0375 * impact + 0.000903 * impact * impact : 0.12;
-    e *= props.bounce;
+    const e = Math.max(props.least, (impact < 20 ? 0.51 - 0.0375 * impact + 0.000903 * impact * impact : 0.12) * props.bounce);
     // Tangential velocity, and slip of the contact patch including spin.
     const keep = 1 - props.soften * Math.min(1, impact / 8);
     const tx = (v.x - vn * n.x) * keep, ty = (v.y - vn * n.y) * keep, tz = (v.z - vn * n.z) * keep;
@@ -192,7 +201,7 @@ export class BallSim {
     w.y -= q * (n.z * ix - n.x * iz);
     w.z -= q * (n.x * iy - n.y * ix);
     if (impact > 0.4) this.emit('bounce', surface, impact);
-    if (up < 0.45) this.phase = 'roll';
+    if (v.y < 0.4) this.phase = 'roll'; // hops under a centimetre are not worth drawing
   }
 
   private roll(): void {

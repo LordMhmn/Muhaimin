@@ -33,6 +33,10 @@ export class Effects {
     this.live = Math.max(this.live, life * 1.3);
   }
   strike(p: Vec3, dir: [number, number], tee: boolean): void { if (!tee) this.burst(p, 26, [0.13, 0.24, 0.05], 1.4, 2.1, 0.013, 0.75, dir); else this.burst(p, 7, [0.5, 0.36, 0.2], 0.8, 1.3, 0.008, 0.5, dir); }
+  /** Spray from a cart's wheels. */
+  wheel(p: Vec3, wet: boolean, k: number): void { if (wet) this.burst(p, 9, [0.78, 0.88, 0.9], 1.6 * k + 0.4, 2.6 * k + 0.6, 0.11, 0.7); else this.burst(p, 5, [0.8, 0.7, 0.52], 0.9 * k + 0.2, 1.5 * k + 0.4, 0.07, 0.6); }
+  /** Leaves knocked off a bush. */
+  leaves(p: Vec3, k: number): void { this.burst(p, 10, [0.13, 0.27, 0.05], 1.3 * k + 0.5, 1.6 * k + 0.8, 0.075, 0.9); }
   ball(e: BallEvent): void {
     const k = Math.min(1, e.speed / 18);
     if (e.type === 'splash') { this.burst(e.pos, 46, [0.75, 0.87, 0.9], 2.2, 6.5, 0.22, 1.2); return; }

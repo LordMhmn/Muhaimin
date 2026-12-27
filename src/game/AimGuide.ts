@@ -21,16 +21,25 @@ export class AimGuide {
     this.spot.add(ring, dot, this.icon); this.spot.traverse((o) => { o.renderOrder = 4; });
     scene.add(this.arc.mesh, this.ground.mesh, this.spot); this.show(false);
   }
-  show(on: boolean): void { this.arc.mesh.visible = this.ground.mesh.visible = this.spot.visible = on; }
+  private putting = false; private on = false;
+  show(on: boolean): void { this.on = on; this.ground.mesh.visible = on; this.arc.mesh.visible = this.spot.visible = on && !this.putting; }
+  get parts(): THREE.Object3D[] { return [this.arc.mesh, this.ground.mesh, this.spot]; }
+  /** A putt gets a straight line where the putter faces, as long as this stroke rolls on a level green. What the slope does to it is for the player to read. */
+  putt(origin: Vec3, aim: number, metres: number): Plan {
+    this.putting = true; this.show(this.on); const a = (aim * Math.PI) / 180, at = (m: number) => { const x = origin.x + Math.sin(a) * m, z = origin.z - Math.cos(a) * m; return { x, y: groundHeight(x, z) + 0.035, z }; };
+    this.ground.clear(); for (let i = 0; i <= 120; i++) this.ground.push(at((metres * (120 - i)) / 120), true); // drawn toward the ball, so it fades out at the far end
+    return { metres, offline: 0, land: at(metres) };
+  }
 
-  /** Runs the real ball physics. A putt is marked where it stops, anything else where it lands. */
-  plan(launch: Launch, origin: Vec3, aim: number, putt: boolean): Plan {
+  /** Runs the real ball physics and marks where the ball lands. */
+  plan(launch: Launch, origin: Vec3, aim: number): Plan {
+    this.putting = false; this.show(this.on);
     const sim = new BallSim(launch, origin, here.venue), path: Vec3[] = [{ ...origin }];
-    let land: Vec3 | null = null; sim.onEvent = (e) => { if (!land && !putt) land = { ...e.pos }; };
+    let land: Vec3 | null = null; sim.onEvent = (e) => { if (!land) land = { ...e.pos }; };
     while (!sim.done) { sim.step(); if (!land) path.push({ ...sim.pos }); }
     const r = finishResult(sim, aim), end = land ?? r.rest;
     this.arc.clear(); const every = Math.max(1, Math.floor(path.length / 400));
-    path.forEach((p, i) => { if (i % every === 0) this.arc.push({ x: p.x, y: p.y + (putt ? 0.03 : 0), z: p.z }, putt); });
+    path.forEach((p, i) => { if (i % every === 0) this.arc.push({ x: p.x, y: p.y, z: p.z }); });
     this.arc.push(end, true);
     // The line to it, laid along the ground.
     this.ground.clear(); for (let i = 0; i <= 120; i++) { const x = origin.x + ((end.x - origin.x) * i) / 120, z = origin.z + ((end.z - origin.z) * i) / 120; this.ground.push({ x, y: groundHeight(x, z) + 0.06, z }, true); }
@@ -38,11 +47,11 @@ export class AimGuide {
     return { metres: Math.hypot(end.x - origin.x, end.z - origin.z), offline: r.offline, land: end };
   }
   update(cam: THREE.PerspectiveCamera, res: THREE.Vector2): void {
-    if (!this.spot.visible) return;
+    this.ground.uniforms.uRes.value.copy(res); if (!this.spot.visible) return;
     // The marker keeps a readable size however far away it is.
     const k = cam.position.distanceTo(this.spot.position) * Math.tan((cam.fov * Math.PI) / 360);
     const s = Math.max(0.12, k * 0.04); this.spot.scale.setScalar(s); this.icon.scale.setScalar((k * 0.17) / s);
-    this.arc.uniforms.uRes.value.copy(res); this.ground.uniforms.uRes.value.copy(res);
+    this.arc.uniforms.uRes.value.copy(res);
   }
 }
 

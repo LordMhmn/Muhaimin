@@ -1,4 +1,4 @@
-import { analyseSwipe, handSign, strokeTop, throughBall, type Hand, type Sample, type SwingInput } from '../../shared/swing';
+import { analyseSwipe, handSign, slant, strokeTop, throughBall, type Hand, type Sample, type SwingInput } from '../../shared/swing';
 
 /** Live gesture state. Pixels in the game's own frame; `back` and `through` are fractions of a full swing. */
 export interface Gesture {
@@ -33,6 +33,8 @@ interface Handlers {
   /** A tool is raised, so every drag turns the head and a tap goes to the tool. */
   holdingTool(): boolean;
   tap(x: number, y: number): void;
+  /** Two fingers spreading (above 1) or closing. */
+  pinch(by: number): void;
   look(dx: number, dy: number, touch: boolean): void;
 }
 
@@ -44,6 +46,7 @@ export function fullSwingPx(width: number, touch: boolean): number {
 /** One code path for mouse, pen and finger, via Pointer Events. */
 export class SwipeInput {
   private id: number | null = null;
+  private second: { id: number; x: number; y: number } | null = null; private pinched = false;
   private mode: 'swing' | 'look' = 'swing';
   private samples: Sample[] = [];
   private touch = false;
@@ -79,12 +82,13 @@ export class SwipeInput {
   private at(e: PointerEvent): { x: number; y: number } { return this.h.turned() ? { x: e.clientY, y: innerWidth - e.clientX } : this.h.point(e); }
 
   private down = (e: PointerEvent): void => {
+    if (this.id !== null && this.mode === 'look' && this.touch && !this.second && e.pointerId !== this.id && this.h.holdingTool()) { this.second = { id: e.pointerId, ...this.at(e) }; this.pinched = true; try { this.el.setPointerCapture(e.pointerId); } catch { /* synthetic pointers */ } return; }
     if (this.id !== null || (e.pointerType === 'mouse' && e.button > 2)) return;
     const at = this.at(e), mode = this.h.mode(), wantsLook = mode === 'look';
     if (e.pointerType === 'mouse' && this.h.grab()) return;
     if (mode === 'none') return;
     if (!wantsLook && (e.button !== 0 || !this.h.canSwing())) { if (e.button === 0) this.h.skip(); return; }
-    this.struck = false;
+    this.struck = false; this.second = null; this.pinched = false;
     this.id = e.pointerId; this.touch = e.pointerType !== 'mouse'; this.mode = wantsLook ? 'look' : 'swing';
     this.last = at;
     this.samples = [{ ...at, t: e.timeStamp }];
@@ -96,6 +100,10 @@ export class SwipeInput {
     e.preventDefault();
   };
   private move = (e: PointerEvent): void => {
+    if (this.second && (e.pointerId === this.second.id || e.pointerId === this.id)) {
+      const s = this.second, at = this.at(e), was = Math.hypot(s.x - this.last.x, s.y - this.last.y); if (e.pointerId === s.id) Object.assign(s, at); else this.last = at;
+      const now = Math.hypot(s.x - this.last.x, s.y - this.last.y); if (was > 20 && now > 20) this.h.pinch(now / was); return;
+    }
     if (e.pointerId !== this.id) return;
     if (this.mode === 'look') { if (document.pointerLockElement) return; const at = this.at(e); if (this.touch || !this.h.free(0, 0)) this.h.look(at.x - this.last.x, at.y - this.last.y, this.touch); this.last = at; return; }
     const batch = e.getCoalescedEvents?.() ?? [];
@@ -111,17 +119,20 @@ export class SwipeInput {
     if (this.samples.length > 3000) this.samples.splice(1, 1000);
   }
   private up = (e: PointerEvent): void => {
+    if (this.second?.id === e.pointerId) { this.second = null; return; }
     if (e.pointerId !== this.id) return;
     this.id = null;
     if (this.mode === 'look') {
       const a = this.samples[0], at = this.at(e);
-      if (this.h.holdingTool() && Math.hypot(at.x - a.x, at.y - a.y) < 8 && e.timeStamp - a.t < 500) this.h.tap(at.x, at.y);
+      this.second = null;
+      if (this.h.holdingTool() && !this.pinched && Math.hypot(at.x - a.x, at.y - a.y) < 8 && e.timeStamp - a.t < 500) this.h.tap(at.x, at.y);
       return;
     }
     this.push(e); this.contact();
     if (this.struck) this.h.finish(); else this.h.cancel();
   };
   private cancel = (e: PointerEvent): void => {
+    if (this.second?.id === e.pointerId) { this.second = null; return; }
     if (e.pointerId !== this.id) return;
     this.id = null;
     if (this.mode === 'look') return; if (this.struck) this.h.finish(); else this.h.cancel();
@@ -141,8 +152,8 @@ export class SwipeInput {
 
   private emit(): void {
     const s = handSign(this.h.hand()), n = this.samples.length - 1, a = this.samples[0], z = this.samples[n], full = this.full;
-    const f = this.samples.map((p) => (a.x - p.x) * s), top = strokeTop(this.samples, f, full), at = -f[n] / full;
+    const f = this.samples.map((p) => (a.x - p.x) * s), top = strokeTop(this.samples, f, full), long = (i: number) => (-f[i] * slant(f[i], this.samples[i].y - a.y)) / full, at = long(n);
     const forward = !this.struck && f[n] - f[top] > full * 0.05;
-    this.h.move({ x0: a.x, y0: a.y, x: z.x, y: z.y, full, back: Math.max(0, at), through: Math.max(0, -at), size: Math.max(0, -f[forward ? top : n] / full), forward, struck: this.struck, trace: this.samples });
+    this.h.move({ x0: a.x, y0: a.y, x: z.x, y: z.y, full, back: Math.max(0, at), through: Math.max(0, -at), size: Math.max(0, long(forward ? top : n)), forward, struck: this.struck, trace: this.samples });
   }
 }

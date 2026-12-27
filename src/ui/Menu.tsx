@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import type { Figure, JoinMode, Profile } from '../../shared/protocol';
+import { CART_COLOURS, type Figure, type JoinMode, type Profile } from '../../shared/protocol';
+import { MAX_HANDICAP } from '../../shared/round';
+import { CART_PAINT } from '../game/CartModel';
 import { LOOKS, SKINS, outfit } from '../outfits';
 import type { Game } from '../game/Game';
 import { setState, useStore } from '../store';
@@ -57,6 +59,13 @@ export function Menu({ game }: { game: Game }) {
         <div className="field two">
           <Swatches label="Outfit" options={LOOKS[p.outfit.figure].map((l) => l.shirt)} names={LOOKS[p.outfit.figure].map((l) => l.name)} value={p.outfit.shirt} onPick={(shirt) => wear({ shirt })} />
           <Swatches label="Skin" options={SKINS} value={p.outfit.skin} onPick={(skin) => wear({ skin })} />
+        </div>
+
+        <div className="pair">
+          <Swatches label="Golf cart" options={CART_COLOURS.map((c) => CART_PAINT[c])} names={['White cart', 'Green cart', 'Navy cart']} value={CART_PAINT[p.cartColour]} onPick={(c) => setP({ ...p, cartColour: CART_COLOURS.find((k) => CART_PAINT[k] === c)! })} />
+          <label className="field"><span>Handicap index</span>
+            <input type="number" inputMode="numeric" min={0} max={MAX_HANDICAP} step={1} value={p.handicap} onChange={(e) => set({ ...p, handicap: Math.max(0, Math.min(MAX_HANDICAP, Number(e.target.value) || 0)) })} />
+          </label>
         </div>
 
         {error && <p className="error" role="alert">{error}</p>}

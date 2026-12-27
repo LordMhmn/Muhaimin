@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { BRIDGES, CARDS, COURSE, COURSE_LENGTH, COURSE_PAR, PATHS, PINS, TREES, edgeOf, fairLie, greenSdf, groundHeight, lineOfPlay, onHole, placeOn, surfaceAt, teeSpot } from '../shared/course';
-import { CART_SPEED, cartFits, drive, parkNear, parked, seatAt, stepOut } from '../shared/cart';
+import { BRIDGES, CARDS, COURSE, COURSE_LENGTH, COURSE_PAR, GIMME, PATHS, PATH_HALF, poolAt, PINS, POOLS, TREES, bunkerSdf, edgeOf, fairLie, greenSdf, groundHeight, lineOfPlay, nearestTee, onHole, placeOn, surfaceAt, teeOk, teeSdf, teeSpot } from '../shared/course';
+import { CART_SPEED, cartFits, cartFloor, drive, parkNear, parked, seatAt, stepOut } from '../shared/cart';
 import { simulateShot, type ShotResult } from '../shared/physics';
 import { RANGE } from '../shared/venue';
-import { afterShot, besideLie, newRound, parText, pickUp, scoreName, strokesTotal, toPar } from '../shared/round';
-import { CLUB_DISTANCE, ballAt, evaluateSwing, fromLie, pureSwing } from '../shared/swing';
+import { afterShot, besideLie, canConcede, concede, courseHandicap, nettToPar, nettTotal, strokesGiven, newRound, parText, pickUp, scoreName, strokesTotal, toPar } from '../shared/round';
+import { CLUB_DISTANCE, LEVEL_GREEN, LIE_LOSS, ballAt, evaluateSwing, fromLie, lieAt, pureSwing } from '../shared/swing';
 import { canStand, floorAt, standing, walk } from '../shared/walk';
 import { CLUBS } from '../shared/clubs';
 
@@ -67,15 +67,39 @@ describe('getting round', () => {
     });
   });
   it('bridges carry the path over the water', () => { expect(BRIDGES.length).toBeGreaterThanOrEqual(3); for (const b of BRIDGES) { expect(surfaceAt(b.x, -b.d)).toBe('water'); expect(canStand(COURSE, b.x, -b.d)).toBe(true); expect(floorAt(COURSE, b.x, -b.d)).toBeGreaterThan(COURSE.waterLevel(b.x, -b.d) + 0.2); } });
-  it('carts stay off greens, sand and water, and out of trees', () => {
-    for (let i = 0; i < 9; i++) expect(cartFits(COURSE, PINS[i].x, -PINS[i].d, 0)).toBe(false);
+  it('the path is one smooth, gently graded loop that keeps clear of greens, tees and sand', () => {
+    const p = PATHS.flatMap((l) => l.pts.slice(0, -1)), n = p.length;
+    for (let i = 0; i < n; i++) {
+      const a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n], h = (u: typeof a, v: typeof a) => Math.atan2(v.x - u.x, v.d - u.d), l = Math.hypot(c.x - b.x, c.d - b.d);
+      const t = h(b, c) - h(a, b); expect(Math.abs(Math.atan2(Math.sin(t), Math.cos(t))) / l).toBeLessThan(1 / 5); expect(l).toBeLessThan(6); expect(Math.abs(c.y - b.y) / l).toBeLessThan(0.3);
+      expect(greenSdf(b.x, b.d)).toBeGreaterThan(PATH_HALF); expect(bunkerSdf(b.x, b.d)).toBeGreaterThan(PATH_HALF); expect(teeSdf(b.x, b.d)).toBeGreaterThan(PATH_HALF);
+      if ((poolAt(b.x, b.d)?.sdf ?? 9) < 4) continue; // the banks under a bridge
+      const nx = (c.d - b.d) / l, nd = -(c.x - b.x) / l; expect(Math.abs(COURSE.height(b.x + nx, -b.d - nd) - COURSE.height(b.x - nx, -b.d + nd))).toBeLessThan(0.12); // level across
+    }
+  });
+  it('a cart that clips a trunk with one corner slides past it; head on it stops', () => {
+    const t = TREES.filter((o) => TREES.every((p) => p === o || Math.hypot(p.x - o.x, p.z - o.z) > 6) && edgeOf(o.x, -o.z) < -12 && greenSdf(o.x, -o.z) > 8).slice(0, 8); expect(t.length).toBeGreaterThan(3);
+    const past = (o: (typeof t)[0], off: number) => { const c = { x: o.x + off, z: o.z + 5, yaw: 0, v: 0, steer: 0 }; for (let k = 0; k < 240; k++) drive(COURSE, c, { go: 1, turn: 0, brake: false }, 1 / 30); return c.z < o.z - 3; };
+    expect(t.filter((o) => past(o, 0.62)).length).toBeGreaterThanOrEqual(t.length - 1); expect(t.filter((o) => past(o, 0)).length).toBe(0);
+  });
+  it('rough and sand cost every club the share of its carry that is on the card, long clubs most', () => {
+    const { x, d } = onHole(0, 150, 0), base = lieAt(COURSE, x, -d, '7I'); expect(base).toBeNull();
+    for (const lie of ['rough', 'jungle', 'sand'] as const) { const v = { ...LEVEL_GREEN, id: 'course', surface: (_x: number, z: number) => (z > -1 ? lie : 'fairway'), peg: () => false } as unknown as typeof COURSE;
+      for (const c of ['DR', '5W', '4I', '7I', 'PW', 'SW'] as const) { const l = fromLie(v, evaluateSwing(pureSwing(), c, 'right', 0).launch, 0, 0, 0, c), r = simulateShot(l, { x: 0, y: 0.0214, z: 0 }, 0, v); expect(100 * (1 - r.carry / CLUB_DISTANCE[c]), `${lie} ${c}`).toBeGreaterThan(LIE_LOSS[lie][c] - 2.5); expect(100 * (1 - r.carry / CLUB_DISTANCE[c]), `${lie} ${c}`).toBeLessThan(LIE_LOSS[lie][c] + 2.5); }
+      expect(LIE_LOSS[lie].DR).toBeGreaterThan(LIE_LOSS[lie]['7I'] * 1.5); expect(LIE_LOSS[lie]['7I']).toBeGreaterThan(LIE_LOSS[lie].SW); }
+  });
+  it('carts go through greens, sand, creeks and lakes, slower where it is soft, but not through trees', () => {
+    const run = (x: number, z: number) => { let best = 0; for (const a of [0, 1.57, 3.14, 4.71]) { const c = { x, z, yaw: a, v: 0, steer: 0 }; let stuck = false; for (let k = 0; k < 40; k++) stuck = drive(COURSE, c, { go: 1, turn: 0, brake: false }, 1 / 30) > 0 || stuck; if (!stuck) best = Math.max(best, c.v); } return best; };
+    for (const p of PINS) expect(run(p.x + 2, -p.d)).toBeGreaterThan(2);
+    for (const l of POOLS) { const m = l.pts[l.pts.length >> 1]; if (COURSE.deck(m.x, -m.d) === null && COURSE.inBounds(m.x, -m.d)) { expect(cartFits(COURSE, m.x, -m.d, 0)).toBe(true); const v = run(m.x, -m.d); expect(v).toBeGreaterThan(0.8); if (l.kind === 'lake') { expect(v).toBeLessThan(CART_SPEED * 0.5); expect(COURSE.waterLevel(m.x, -m.d) - cartFloor(COURSE, m.x, -m.d)).toBeLessThan(0.45); } } }
+    expect(cartFits(COURSE, PINS[0].x, -PINS[0].d, 0, true)).toBe(false); // but nobody's cart is left parked there
     for (const t of TREES.filter((_, i) => i % 40 === 0)) for (const a of [0, 1.6, 3.1, 4.7]) {
       const c = { x: t.x - Math.sin(a) * 6, z: t.z + Math.cos(a) * 6, yaw: a, v: 0, steer: 0 }; if (!cartFits(COURSE, c.x, c.z, a)) continue;
       for (let k = 0; k < 90; k++) { drive(COURSE, c, { go: 1, turn: 0, brake: false }, 1 / 30); expect(Math.hypot(c.x - t.x, c.z - t.z)).toBeGreaterThan(0.6); }
     }
   });
   it('there is a cart ready for everyone on the range and the course, with room to get out', () => {
-    for (const v of [RANGE, COURSE]) for (let i = 0; i < 10; i++) { const p = parked(v.parking(i)); expect(cartFits(v, p.x, p.z, p.yaw), `${v.id} ${i}`).toBe(true); const o = stepOut(p, false, (x, z) => canStand(v, x, z)); expect(canStand(v, o.x, o.z)).toBe(true); expect(Math.hypot(seatAt(p, false).x - p.x, seatAt(p, false).z - p.z)).toBeCloseTo(0.3); expect(canStand(v, v.start(i).x, v.start(i).z)).toBe(true); }
+    for (const v of [RANGE, COURSE]) for (let i = 0; i < 10; i++) { const p = parked(v.parking(i)); expect(cartFits(v, p.x, p.z, p.yaw), `${v.id} ${i}`).toBe(true); const o = stepOut(p, false, (x, z) => canStand(v, x, z))!; expect(canStand(v, o.x, o.z)).toBe(true); expect(Math.hypot(seatAt(p, false).x - p.x, seatAt(p, false).z - p.z)).toBeCloseTo(0.3); expect(canStand(v, v.start(i).x, v.start(i).z)).toBe(true); }
   });
 });
 
@@ -89,6 +113,26 @@ describe('keeping score', () => {
     const h = afterShot(o.round, 1, res({ holed: true, surface: 'green' })); expect(h.round).toMatchObject({ hole: 1, strokes: 0, scores: [6, null, null, null, null, null, null, null, null] }); expect(h.round.lie).toEqual(teeSpot(1, 1));
     expect(toPar(h.round)).toBe(1); expect(parText(1)).toBe('+1'); expect(scoreName(6, 5)).toBe('Bogey'); expect(scoreName(1, 3)).toBe('Hole in one');
     let p = h.round; for (let i = 1; i < 9; i++) p = pickUp(p, 1); expect(p.done).toBe(true); expect(strokesTotal(p)).toBe(6 + 2 * (36 - 5)); expect(pickUp(p, 1)).toBe(p);
+  });
+  it('the ball is played from exactly where it stopped, greens included', () => {
+    const p = PINS[2], r = { ...newRound(0), hole: 2, strokes: 2 };
+    for (const [dx, dz] of [[0.123456, 0.2], [1.23456, -2.71828], [-4.0451, 3.3333]]) { const at = afterShot(r, 0, res({ surface: 'green', rest: { x: p.x + dx, y: 0, z: -p.d + dz } })).round.lie; expect(Math.hypot(at.x - p.x - dx, at.z + p.d - dz)).toBeLessThan(2e-4); }
+  });
+  it('gives the putt only inside the circle on the green, and counts it', () => {
+    const p = PINS[2], at = (d: number, strokes = 2) => ({ ...newRound(0), hole: 2, strokes, lie: { x: p.x + d, z: -p.d } });
+    expect(canConcede(at(GIMME - 0.01))).toBe(true); expect(canConcede(at(GIMME + 0.05))).toBe(false); expect(canConcede(at(0.3, 0))).toBe(false); expect(concede(at(3), 0)).toEqual(at(3));
+    expect(concede(at(0.5), 0)).toMatchObject({ hole: 3, strokes: 0 }); expect(concede(at(0.5), 0).scores[2]).toBe(3);
+  });
+  it('takes a tee anywhere behind the markers and nowhere else', () => {
+    for (let i = 0; i < 9; i++) { for (let k = 0; k < 10; k++) { const t = teeSpot(i, k); expect(teeOk(i, t.x, t.z)).toBe(true); expect(surfaceAt(t.x, t.z)).toBe('tee'); }
+      for (const [s, a] of [[0, 60], [-30, 0], [9, 9], [2, 2], [0, -40]]) { const p = onHole(i, a, s), t = nearestTee(i, p.x, -p.d); expect(teeOk(i, t.x, t.z)).toBe(true); expect(surfaceAt(t.x, t.z)).toBe('tee'); }
+      const front = onHole(i, 4.2, 0); expect(teeOk(i, front.x, -front.d)).toBe(false); }
+  });
+  it('works out handicap strokes, hardest holes first, and nett scores', () => {
+    expect(courseHandicap(0)).toBe(0); expect(courseHandicap(18)).toBe(10); expect(courseHandicap(54)).toBe(30);
+    for (const h of [0, 4.2, 18, 36, 54]) expect(strokesGiven(h).reduce((a, b) => a + b, 0)).toBe(courseHandicap(h));
+    const g = strokesGiven(18), hard = CARDS.map((c, i) => [c.index, i]).sort((a, b) => a[0] - b[0])[0][1]; expect(g[hard]).toBe(2); expect(Math.min(...g)).toBe(1);
+    const r = { ...newRound(0), scores: CARDS.map((c) => c.par + 1), done: true }; expect(strokesTotal(r)).toBe(45); expect(nettTotal(r, 18)).toBe(35); expect(nettToPar(r, 18)).toBe(-1);
   });
   it('a sensible golfer gets round all nine, and is always given somewhere to stand and play', () => {
     let r = newRound(0), shots = 0; const cards: number[] = [];

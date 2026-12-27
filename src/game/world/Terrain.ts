@@ -112,7 +112,7 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           vec3 c = mix(rough, fair, 1. - smoothstep(-w, w, s.b));
           c = mix(c, collar, 1. - smoothstep(-w, w, s.r - .9));
           c = mix(c, green, 1. - smoothstep(-w, w, s.r));
-          ${course ? `vec3 slab = vec3(.40,.375,.325) * (.86 + .22 * n1.g) * (.95 + .1 * texture2D(uNoise, p * .9).b); c *= 1. - .3 * (1. - smoothstep(0., .5, abs(path))); c = mix(c, slab, 1. - smoothstep(-w, w, path));` : ''}
+          ${course ? `vec3 slab = vec3(.50,.475,.425) * (.9 + .16 * n1.g) * (.97 + .06 * texture2D(uNoise, p * vec2(.9, 2.3)).b); slab *= 1. - .16 * smoothstep(-.34, -.05, path) * (.6 + .4 * n1.g); c *= 1. - .34 * (1. - smoothstep(0., .34, abs(path))); c = mix(c, slab, 1. - smoothstep(-w, w, path));` : ''}
           c = mix(c, tee, 1. - smoothstep(-w, w, s.a));
           // Shaded lip where turf rolls over into the bunker.
           c *= 1. - .35 * (1. - smoothstep(0., .55, abs(s.g - .05)));

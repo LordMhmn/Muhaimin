@@ -6,7 +6,8 @@ import { clearAt } from '../../shared/walk';
 const damp = (a: number, b: number, rate: number, dt: number) => a + (b - a) * (1 - Math.exp(-rate * dt));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export const SCOPE_ZOOM = 6;
+/** Rangefinder magnification: how far it zooms out and in, and where it starts. */
+export const SCOPE_MIN = 2, SCOPE_MAX = 14;
 /** Over the ball the eye is exactly above it, looking straight down. */
 const OVER_Y = 1.72, OVER_FOV = 72;
 const WALK_EYE = 1.67;
@@ -42,7 +43,7 @@ export class CameraRig {
   private scopeEye = new THREE.Vector3(); scopeYaw = 0; private scopePitch = 0; private sway = 0;
   /** Metres to step away from the ball for practice swings, eased. */
   stepBack = 0; stepped = 0;
-  aim = 0; side = 1; aspect = 1.6;
+  aim = 0; side = 1; aspect = 1.6; times = 6;
 
   constructor(readonly cam: THREE.PerspectiveCamera) { cam.rotation.order = 'YXZ'; }
 
@@ -72,7 +73,7 @@ export class CameraRig {
   rest(): void { this.mode = this.home; }
   follow(p: THREE.Vector3): void { if (this.mode !== 'follow') { this.mode = 'follow'; this.settle = 0; } this.target.copy(p); }
   watch(p: THREE.Vector3): void { this.mode = 'watch'; this.target.copy(p); }
-  /** Eye to the rangefinder: 6x zoom from one fixed spot, turning exactly with the drag. */
+  /** Eye to the rangefinder: zoomed in from one fixed spot, turning exactly with the drag. */
   scope(yaw: number, pitch: number): void {
     if (this.mode !== 'scope') { this.standing(this.scopeEye); this.mode = 'scope'; }
     this.scopeYaw = yaw; this.scopePitch = pitch;
@@ -126,7 +127,7 @@ export class CameraRig {
       // Hand-held: a tiny, slow drift that never fights the player.
       this.sway += dt; this.pos.copy(this.scopeEye);
       yaw = this.scopeYaw + Math.sin(this.sway * 1.1) * 0.00045; pitch = this.scopePitch + Math.sin(this.sway * 1.7 + 1) * 0.00035;
-      fov = (2 * Math.atan(Math.tan(32 * DEG) / SCOPE_ZOOM)) / DEG; rate = 20;
+      fov = (2 * Math.atan(Math.tan(32 * DEG) / this.times)) / DEG; rate = 20;
     }
     let inv = 0;
     if (this.mode === 'intro') {

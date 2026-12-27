@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CLUBS, getClub } from '../../shared/clubs';
-import { CARDS, COURSE_LENGTH, COURSE_PAR } from '../../shared/course';
-import { parText, played, strokesTotal, toPar } from '../../shared/round';
-import { CLUB_DISTANCE, measured } from '../../shared/swing';
+import { CARDS, COURSE_LENGTH, COURSE_PAR, RATING } from '../../shared/course';
+import { MAX_HANDICAP, courseHandicap, nettToPar, nettTotal, parText, played, scoreName, strokesGiven, strokesTotal, toPar } from '../../shared/round';
+import { BALL_RADIUS, simulateShot } from '../../shared/physics';
+import { CLUB_DISTANCE, LEVEL_GREEN, LIE_LOSS, measured } from '../../shared/swing';
 import type { Game } from '../game/Game';
 import { isTurned, setState, toast, useStore, type ShotCard } from '../store';
 import { wrapAim } from '../../shared/protocol';
 import { SettingsSheet } from './SettingsSheet';
 import { SwingGuide } from './SwingGuide';
-import { Ball, Book, Cart, Close, Curve, Exit, Eye, Flag, Gear, Jump, Left, Link, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
+import { Ball, Book, Cart, Check, Close, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Jump, Left, Link, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
 
 export function Hud({ game }: { game: Game }) {
+  const online = useStore((s) => s.net !== 'solo'); // alone on the course the tracker already says it all
   const [bag, setBag] = useState(false), [settings, setSettings] = useState(false), [card, setCard] = useState(false);
   const course = useStore((s) => s.round !== null), done = useStore((s) => s.round?.done ?? false), seat = useStore((s) => s.seat), over = useStore((s) => s.phase === 'address');
   useEffect(() => { game.onCard = () => setCard((o) => !o); return () => { game.onCard = null; }; }, [game]);
@@ -24,18 +26,21 @@ export function Hud({ game }: { game: Game }) {
       onClick={(e) => { if (e.detail > 0) { const b = document.activeElement; if (b instanceof HTMLButtonElement && !b.closest('[role=dialog]')) b.blur(); } }}>
       {tool === 'scope' && <Rangefinder game={game} />}
       <SwingGuide game={game} />
-      <Roster game={game} />
+      {(!course || online) && <Roster game={game} />}
       <div className="corner">
         <button className="icon" aria-label="Settings" onClick={() => setSettings(true)}><Gear /></button>
         <button className="icon" aria-label="Leave the game" onClick={() => game.leave()}><Exit /></button>
       </div>
       <Tools game={game} />
-      {course && tool !== 'book' && <HoleBanner open={() => setCard(true)} />}
+      {course && <Tracker open={() => setCard(true)} />}
+      {course && tool !== 'book' && <HoleBanner />}
       {mode === 'ball' && tool === 'none' && <Aim game={game} />}
       <Sight />
       <Actions game={game} touch={touch} />
       {touch && mode === 'walk' && tool === 'none' && <Pad game={game} />}
       <FlightReadout game={game} />
+      <Finished />
+      <BallCamWindow game={game} touch={touch} />
       <ClubCard game={game} open={() => setBag(true)} />
       {practice ? <PracticePanel /> : <ShotPanel />}
       <Toast />
@@ -93,6 +98,7 @@ function Tools({ game }: { game: Game }) {
       </div>}
       {tool === 'book' && (
         <div className="pager panel">
+          <BookNote game={game} />
           <button className="icon" aria-label="Previous page" onClick={() => game.turnPage(-1)}><Left /></button>
           <button className="icon" aria-label="Next page" onClick={() => game.turnPage(1)}><Right /></button>
         </div>
@@ -101,10 +107,28 @@ function Tools({ game }: { game: Game }) {
   );
 }
 
+const ON: Record<string, string> = { flag: 'the flag', tee: 'the tee', fairway: 'the fairway', rough: 'the rough', green: 'the green', sand: 'the bunker', water: 'the water', beach: 'the beach', path: 'the cart path', jungle: 'the trees' };
+/** The shot to the spot tapped in the yardage book. */
+function BookNote({ game }: { game: Game }) {
+  const n = useStore((s) => s.note), page = useStore((s) => s.tool === 'book');
+  if (!page) return null;
+  if (!n) return <p className="book-tip">Tap anywhere on a map to see how far it is</p>;
+  const near = n.club === 'PT', far = near ? n.metres.toFixed(1) : String(Math.round(n.metres)), adjust = Math.round(n.plays) !== Math.round(n.metres);
+  return (
+    <div className="book-note" aria-live="polite">
+      <b>{far}<small> m</small></b>
+      <span><strong>{n.short ? `${getClub(n.club).name}, ${Math.round(n.short)} m short` : `${getClub(n.club).name}, ${Math.round(n.size * 100)}% swing`}</strong>
+        <small>To {ON[n.surface] ?? 'there'}{n.mine ? '' : ' from the tee'}{adjust && !near ? `, plays ${Math.round(n.plays)} ${n.rise > 0 ? 'uphill' : 'downhill'}` : ''}{n.left !== null ? `. Leaves ${near || n.left < 10 ? n.left.toFixed(1) : Math.round(n.left)} m` : ''}</small></span>
+      {n.mine && <button className="act main" onClick={() => game.playMark()}><Target />Aim here</button>}
+    </div>
+  );
+}
+
 /** What the player can do right now, with its key. */
 function Actions({ game, touch }: { game: Game; touch: boolean }) {
   const mode = useStore((s) => s.mode), tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), practice = useStore((s) => s.practice), aiming = useStore((s) => s.aiming), problem = useStore((s) => s.placeProblem), plan = useStore((s) => s.plan), club = useStore((s) => s.club);
   const round = useStore((s) => s.round), toBall = useStore((s) => s.toBall), seat = useStore((s) => s.seat), near = useStore((s) => s.cartNear), shape = useStore((s) => s.shape);
+  const given = useStore((s) => s.green?.given ?? false);
   const last = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => () => game.setAimHeld(false), [game]);
   if (tool !== 'none') return null;
@@ -112,6 +136,7 @@ function Actions({ game, touch }: { game: Game; touch: boolean }) {
   // On a phone the same thumb that holds the button moves the target.
   const at = (e: React.PointerEvent) => (isTurned() ? { x: e.clientY, y: -e.clientX } : { x: e.clientX, y: e.clientY });
   const release = () => { if (last.current) { last.current = null; game.setAimHeld(false); } };
+  const concede = given && <button className="act main" aria-label="Take the putt as given" onClick={() => game.concede()}><Check />Putt given, pick up{key('K')}</button>;
   if (mode === 'walk') {
     const start = round && !round.strokes, far = round && toBall > 3;
     const ride = seat ? <button className={`act ${far || !round ? '' : 'main'}`} aria-label="Get out of the cart" onClick={() => game.toggleCart()}><Cart />Get out{key('C')}</button>
@@ -119,17 +144,20 @@ function Actions({ game, touch }: { game: Game; touch: boolean }) {
     if (round?.done) return <div className="actions"><button className="act main" onClick={() => game.playAgain()}><Flag />Play the nine again</button>{ride}</div>;
     return (
       <div className="actions">
+        {concede}
         {round && far
           ? <button className="act main" aria-label={start ? 'Go to the tee' : 'Go to your ball'} onClick={() => game.goToBall()}><Flag />{start ? `Go to tee ${round.hole + 1}` : 'Go to your ball'}{key('G')}</button>
-          : !seat && <button className={`act main ${problem ? 'bad' : ''}`} aria-label={round ? 'Play your shot' : 'Put a ball down'} onClick={() => game.placeHere()}><Ball />{problem ?? (round ? (start ? 'Tee up' : 'Play your shot') : 'Put a ball down')}{key('F')}</button>}
+          : !seat && <button className={`act ${concede ? '' : 'main'} ${problem ? 'bad' : ''}`} aria-label={round ? 'Play your shot' : 'Put a ball down'} onClick={() => game.placeHere()}><Ball />{problem ?? (round ? (start ? 'Tee it here' : concede ? 'Putt it out' : 'Play your shot') : 'Put a ball down')}{key('F')}</button>}
         {ride}
       </div>
     );
   }
   return (
     <>
-      {aiming && plan && <div className="plan" aria-live="off"><b>{Math.round(plan.metres)}<small> m</small></b><span>{club === 'PT' ? 'Rolls' : 'Carries'} here with a {Math.round(plan.size * 100)}%{shape === 'Straight' || club === 'PT' ? '' : ` ${shape.toLowerCase()}`} swing{plan.rise ? `, ${Math.abs(plan.rise)} m ${plan.rise < 0 ? 'downhill' : 'uphill'}` : ''}</span><small>Left and right turns the shot. Up and down changes the swing.</small></div>}
+      {aiming && plan && club === 'PT' && <div className="plan" aria-live="off"><b>{plan.metres.toFixed(1)}<small> m</small></b><span>A {Math.round(plan.size * 100)}% stroke on a level green</span><small>The line shows where the putter faces. Read the slope and aim off for it.</small></div>}
+      {aiming && plan && club !== 'PT' && <div className="plan" aria-live="off"><b>{Math.round(plan.metres)}<small> m</small></b><span>Carries here with a {Math.round(plan.size * 100)}%{shape === 'Straight' ? '' : ` ${shape.toLowerCase()}`} swing{plan.rise ? `, ${Math.abs(plan.rise)} m ${plan.rise < 0 ? 'downhill' : 'uphill'}` : ''}</span><small>Left and right turns the shot. Up and down changes the swing.</small></div>}
       <div className="actions">
+        {phase === 'address' && concede}
         {phase === 'address'
           ? <>
             <button className="act main hold" aria-label="Hold to aim" aria-pressed={aiming}
@@ -137,9 +165,9 @@ function Actions({ game, touch }: { game: Game; touch: boolean }) {
               onPointerMove={(e) => { const p = at(e), l = last.current; if (!l) return; last.current = p; game.aimBy((p.x - l.x) * (touch ? 2 : 1), (p.y - l.y) * (touch ? 2 : 1)); }}
               onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} onContextMenu={(e) => e.preventDefault()}><Target />{aiming ? 'Drag to aim' : 'Hold to aim'}{key('Space')}</button>
             {club !== 'PT' && <button className="act shape" aria-label={`Shot shape: ${shape}`} aria-pressed={shape !== 'Straight'} onClick={() => game.cycleShape()}><Curve />{shape}{key('X')}</button>}
-            <button className="act" aria-pressed={practice} aria-label={practice ? 'Back to the ball' : 'Practice swing'} onClick={() => game.setPractice(!practice)}><Rehearse />{practice ? 'Back to the ball' : 'Practice'}{key('P')}</button>
+            {!concede && <button className="act" aria-pressed={practice} aria-label={practice ? 'Back to the ball' : 'Practice swing'} onClick={() => game.setPractice(!practice)}><Rehearse />{practice ? 'Back to the ball' : 'Practice'}{key('P')}</button>}
           </>
-          : <button className="act main" onClick={() => game.nextBall()}><Ball />{round ? (phase === 'flight' ? 'Skip to the end' : 'Carry on') : 'Next ball'}{key('N')}</button>}
+          : <button className="act main" onClick={() => game.nextBall()}><Ball />{phase === 'flight' ? 'Skip to the end' : round ? 'Carry on' : 'Next ball'}{key('N')}</button>}
         <button className="act" aria-label="Step away" onClick={() => game.stepAway()}><Step />Step away{key('F')}</button>
       </div>
     </>
@@ -177,7 +205,7 @@ const SURFACE = { tee: 'Tee', fairway: 'Fairway', rough: 'Rough', green: 'Green'
 /** The view through the eyepiece. Numbers are written straight to the page so the scope never waits for React. */
 function Rangefinder({ game }: { game: Game }) {
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches);
-  const root = useRef<HTMLDivElement>(null), value = useRef<HTMLSpanElement>(null), status = useRef<HTMLParagraphElement>(null), plays = useRef<HTMLParagraphElement>(null);
+  const root = useRef<HTMLDivElement>(null), value = useRef<HTMLSpanElement>(null), status = useRef<HTMLParagraphElement>(null), times = useRef<HTMLParagraphElement>(null), plays = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     game.onRange = (r) => {
       if (!root.current) return;
@@ -186,20 +214,26 @@ function Rangefinder({ game }: { game: Game }) {
       status.current!.textContent = !r ? (touch ? 'Tap to measure' : 'Click to measure') : r.kind === 'flag' ? 'Pin locked' : r.kind === 'none' ? 'Out of range' : SURFACE[r.surface];
       plays.current!.textContent = r && r.kind !== 'none' ? `Plays ${Math.round(r.plays)}` : '';
     };
-    return () => { game.onRange = null; };
+    game.onZoom = (t) => { if (times.current) times.current.textContent = `${t.toFixed(t < 9.95 ? 1 : 0)}×`; };
+    game.zoomScope(1);
+    return () => { game.onRange = null; game.onZoom = null; };
   }, [game, touch]);
   return (
     <div className="scope" ref={root} data-lock="0">
       <div className="scope-tube" />
       <div className="scope-lens">
-        <p className="scope-mode">6×</p>
+        <p className="scope-mode" ref={times} />
         <svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="4.500" /><circle className="ring" r="20" /><path d="M0-9v-7M0 9v7M-9 0h-7M9 0h7" /></svg>
         <div className="scope-read" aria-live="polite">
           <div className="scope-value"><i>⚑</i><span ref={value}>- - -</span><small>m</small></div>
           <p ref={status}>{touch ? 'Tap to measure' : 'Click to measure'}</p><p ref={plays} className="scope-plays" />
         </div>
       </div>
-      <p className="scope-help">{touch ? 'Drag to look around. Tap anything to measure it.' : 'Look around with the mouse. Click to measure what is in the ring.'}</p>
+      <div className="scope-zoom">
+        <button className="icon" aria-label="Zoom in" onClick={() => game.zoomScope(1.35)}><Plus /></button>
+        <button className="icon" aria-label="Zoom out" onClick={() => game.zoomScope(1 / 1.35)}><Minus /></button>
+      </div>
+      <p className="scope-help">{touch ? 'Drag to look around, pinch to zoom. Tap anything to measure it.' : 'Look around with the mouse, scroll to zoom. Click to measure what is in the ring.'}</p>
     </div>
   );
 }
@@ -228,31 +262,69 @@ function Aim({ game }: { game: Game }) {
   );
 }
 
-/** Where the round stands: hole, distance to the flag and score. Opens the card. */
-function HoleBanner({ open }: { open: () => void }) {
-  const r = useStore((s) => s.round), pin = useStore((s) => s.pin);
+/** The player's own score as it stands, laid out like a television caption. Opens the full card. */
+function Tracker({ open }: { open: () => void }) {
+  const r = useStore((s) => s.round), name = useStore((s) => s.profile.name) || 'Golfer';
   if (!r) return null;
-  const h = CARDS[r.hole], n = played(r);
+  const h = CARDS[r.hole], score = parText(toPar(r)), shot = r.strokes + 1;
+  // One box for every stroke of par. A hole that runs over keeps the latest six in view.
+  const last = Math.max(h.par, shot), first = Math.max(1, last - 5), boxes = Array.from({ length: last - first + 1 }, (_, i) => first + i);
   return (
-    <button className="hole panel" onClick={open} aria-label="Scorecard">
-      <b>{r.done ? 'F' : h.n}</b>
-      {r.done ? <span><strong>Round finished</strong><small>{strokesTotal(r)} strokes</small></span>
-        : <><span><strong>Par {h.par}, {h.length} m</strong><small>{h.name}</small></span>
-          {pin && <span className="to"><strong>{pin.m} m</strong><small>{pin.rise ? `flag ${Math.abs(pin.rise)} m ${pin.rise > 0 ? 'up' : 'down'}` : 'to the flag'}</small></span>}
-          <span><strong>Shot {r.strokes + 1}</strong><small>{n ? parText(toPar(r)) : 'Even'}</small></span></>}
+    <button className="tracker" onClick={open} aria-label={r.done ? `Score: ${name}, round finished, ${strokesTotal(r)} strokes, ${score}. Open the scorecard` : `Score: ${name}, hole ${h.n}, par ${h.par}, shot ${shot}, ${score}. Open the scorecard`}>
+      <span className="t-body">
+        <strong>{name}</strong>
+        <span className="t-hole">{r.done ? <><b>Finished</b> · {strokesTotal(r)} strokes</> : <><b>Hole {h.n}</b> · Par {h.par}<span className="t-long"> · {h.length} m</span></>}</span>
+      </span>
+      {!r.done && <span className="t-shots" aria-hidden="true">{boxes.map((n) => <i key={n} className={n < shot ? 'hit' : n === shot ? 'now' : n > h.par ? 'over' : ''}>{n}</i>)}</span>}
+      <span className={`t-score ${score.length > 2 ? 'long' : ''}`}>{score}</span>
     </button>
   );
 }
 
+/** How far it is to the flag, and the name of the hole. */
+function HoleBanner() {
+  const r = useStore((s) => s.round), pin = useStore((s) => s.pin);
+  if (!r || r.done || !pin) return null;
+  return (
+    <div className="hole panel">
+      <Flag /><span className="to"><strong>{pin.m} m</strong></span>
+      <span><strong>{CARDS[r.hole].name}</strong><small>{pin.rise ? `Flag ${Math.abs(pin.rise)} m ${pin.rise > 0 ? 'up' : 'down'}` : 'Level with the flag'}</small></span>
+    </div>
+  );
+}
+
+/** The drone's view of the shot, and the offer to keep it afterwards. */
+function BallCamWindow({ game, touch }: { game: Game; touch: boolean }) {
+  const [cam, setCam] = useState<Parameters<NonNullable<Game['onBallCam']>>[0]>(null), run = useRef(0);
+  useEffect(() => { game.onBallCam = (c) => { if (c?.live) run.current++; setCam(c); }; return () => { game.onBallCam = null; }; }, [game]);
+  const mount = useCallback((c: HTMLCanvasElement | null) => game.setBallCamCanvas(c), [game]);
+  // Nobody has to deal with it: a clip that is not wanted goes away by itself.
+  useEffect(() => { if (!cam?.clip) return; const t = setTimeout(() => game.closeClip(), 15000); return () => clearTimeout(t); }, [cam, game]);
+  if (!cam) return null;
+  return (
+    <section className={`ballcam ${cam.live ? 'live' : ''}`} aria-label="Ball cam">
+      {cam.live ? <canvas key={run.current} ref={mount} /> : <video src={cam.clip!.url} autoPlay loop muted playsInline />}
+      {cam.live ? <p><i />Ball cam</p> : (
+        <div className="keep"><span>Keep clip?</span>
+          <button className="btn primary" onClick={() => void game.saveClip()}><Save />Save{!touch && <kbd>B</kbd>}</button>
+          <button className="btn" onClick={() => game.closeClip()}>Close{!touch && <kbd>Z</kbd>}</button>
+        </div>)}
+    </section>
+  );
+}
+
 function Scorecard({ game, close }: { game: Game; close: () => void }) {
+  const index = useStore((s) => s.profile.handicap);
+  useEffect(() => { const key = (e: KeyboardEvent) => { if (e.code === 'KeyT' && !e.repeat && !(e.target as HTMLElement).closest('input')) close(); }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); }, [close]);
   const r = useStore((s) => s.round), roster = useStore((s) => s.roster), phase = useStore((s) => s.phase);
   const ref = useDialog(close, game);
   if (!r) return null;
+  const given = strokesGiven(index), course = courseHandicap(index), n = played(r);
   const mark = (v: number | null, par: number) => (v === null ? '' : v <= par - 2 ? 'eagle' : v === par - 1 ? 'birdie' : v === par + 1 ? 'bogey' : v > par + 1 ? 'double' : '');
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className="card panel" role="dialog" aria-label="Scorecard" ref={ref} tabIndex={-1}>
-        <header><h2>Mountain Nine</h2><button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
+        <header><h2>Mountain Nine</h2><p className="rating">Blue tees<span>Course rating <b>{RATING.course.toFixed(1)}</b></span><span>Slope <b>{RATING.slope}</b></span></p><button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
         <div className="card-scroll"><table>
           <thead><tr><th scope="row">Hole</th>{CARDS.map((h) => <th key={h.n} className={!r.done && h.n === r.hole + 1 ? 'now' : ''}>{h.n}</th>)}<th>Out</th></tr></thead>
           <tbody>
@@ -264,8 +336,19 @@ function Scorecard({ game, close }: { game: Game; close: () => void }) {
                 {p.round!.scores.map((v, i) => <td key={i}><span className={mark(v, CARDS[i].par)}>{v ?? ''}</span></td>)}
                 <td>{played(p.round!) ? <>{strokesTotal(p.round!)} <small>{parText(toPar(p.round!))}</small></> : ''}</td></tr>
             ))}
+            <tr className="names"><th scope="row">Result</th>{r.scores.map((v, i) => <td key={i}>{v === null ? '' : v - CARDS[i].par > 2 ? `+${v - CARDS[i].par}` : scoreName(v, CARDS[i].par)}</td>)}<td /></tr>
+            <tr><th scope="row">Your strokes</th>{given.map((g, i) => <td key={i}><small>{g || ''}</small></td>)}<td><small>{course}</small></td></tr>
+            <tr><th scope="row">Your nett</th>{r.scores.map((v, i) => <td key={i}>{v === null ? '' : v - given[i]}</td>)}<td>{n ? nettTotal(r, index) : ''}</td></tr>
           </tbody>
         </table></div>
+        <div className="totals">
+          <p><small>Gross</small><b>{n ? strokesTotal(r) : 'None yet'}</b><span>{n ? `${parText(toPar(r))} after ${n}` : ''}</span></p>
+          <p><small>Nett</small><b>{n ? nettTotal(r, index) : 'None yet'}</b><span>{n ? `${parText(nettToPar(r, index))} after ${n}` : ''}</span></p>
+          <div className="hcp"><small id="hcp-l">Handicap index</small>
+            <button className="icon" aria-label="Lower handicap" disabled={index <= 0} onClick={() => game.setHandicap(index - 1)}><Minus /></button><b aria-labelledby="hcp-l">{index}</b>
+            <button className="icon" aria-label="Higher handicap" disabled={index >= MAX_HANDICAP} onClick={() => game.setHandicap(index + 1)}><Plus /></button>
+            <span>{course} {course === 1 ? 'stroke' : 'strokes'} over nine</span></div>
+        </div>
         <footer>
           {r.done ? <button className="btn primary" onClick={() => { close(); game.playAgain(); }}>Play the nine again</button>
             : <button className="btn" disabled={phase !== 'address'} onClick={() => { close(); game.pickUp(); }}>Pick up on hole {r.hole + 1} and take {Math.max(CARDS[r.hole].par * 2, r.strokes + 1)}</button>}
@@ -283,13 +366,14 @@ function Sight() {
 }
 
 function ClubCard({ game, open }: { game: Game; open: () => void }) {
-  const id = useStore((s) => s.club), c = getClub(id);
+  const id = useStore((s) => s.club), c = getClub(id), bad = useStore((s) => s.badLie), loss = bad ? LIE_LOSS[bad.lie][id] : 0;
   return (
     <section className="club panel" aria-label="Selected club">
       <button className="icon" aria-label="Longer club" onClick={() => game.cycleClub(-1)}><Left /></button>
       <button className="club-main" onClick={open} aria-label={`${c.name}. Open bag`}>
         <span className="club-name">{c.name}</span>
-        <span className="club-dist">{Math.round(CLUB_DISTANCE[id])}<small> m {c.kind === 'putter' ? 'roll' : 'carry'}</small></span>
+        <span className="club-dist">{Math.round(CLUB_DISTANCE[id] * (1 - loss / 100))}<small> m {c.kind === 'putter' ? 'roll' : 'carry'}</small></span>
+        {loss > 0 && <span className="club-lie">{bad!.name}, {loss}% shorter</span>}
       </button>
       <button className="icon" aria-label="Shorter club" onClick={() => game.cycleClub(1)}><Right /></button>
     </section>
@@ -297,19 +381,19 @@ function ClubCard({ game, open }: { game: Game; open: () => void }) {
 }
 
 function Bag({ game, close }: { game: Game; close: () => void }) {
-  const selected = useStore((s) => s.club);
+  const selected = useStore((s) => s.club), bad = useStore((s) => s.badLie);
   const ref = useDialog(close, game);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className="bag panel" role="dialog" aria-label="Golf bag" ref={ref} tabIndex={-1}>
-        <h2>Your bag <small>carry in the air, metres</small></h2>
+        <h2>Your bag <small>carry in metres{bad ? `, from ${bad.lie === 'sand' ? 'sand' : bad.name.toLowerCase()}` : ''}</small></h2>
         <ul>
           {CLUBS.map((c) => (
             <li key={c.id}>
               <button aria-pressed={c.id === selected} onClick={() => { game.setClub(c.id); close(); }}>
                 <b>{c.short}</b>
                 <span><strong>{c.name}</strong><small>{c.trait}</small></span>
-                <em>{Math.round(CLUB_DISTANCE[c.id])}<small> m</small></em>
+                <em>{Math.round(CLUB_DISTANCE[c.id] * (1 - (bad ? LIE_LOSS[bad.lie][c.id] : 0) / 100))}<small> m</small></em>
               </button>
             </li>
           ))}
@@ -337,18 +421,36 @@ const side = (m: number) => (Math.abs(m) < 1 ? 'on line' : `${Math.abs(m).toFixe
 /** Live distance while the ball travels, then the verdict. */
 function FlightReadout({ game }: { game: Game }) {
   const phase = useStore((s) => s.phase), shot = useStore((s) => s.current);
-  const live = useRef<HTMLSpanElement>(null), course = useStore((s) => s.round !== null);
+  const live = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     game.onLive = (m) => { if (live.current && m !== null) live.current.textContent = String(m); };
     return () => { game.onLive = null; };
   }, [game]);
-  if (!shot || (phase !== 'flight' && phase !== 'result')) return null;
-  const done = phase === 'result' && shot.total !== null;
+  if (!shot || phase !== 'flight') return null;
   return (
-    <div className={`readout ${done ? 'done' : ''}`} aria-live="polite">
-      {done && <span className={`grade g-${shot.grade.toLowerCase()}`}>{shot.grade}{shot.shape === 'Straight' ? '' : `, ${shot.shape.toLowerCase()}`}</span>}
-      <div className="metres">{done ? measured(shot.club, { carry: shot.carry!, total: shot.total! }).toFixed(1) : <span ref={live}>0</span>}<small>m{shot.club === 'PT' ? '' : ' carry'}</small></div>
-      {done ? <p>{shot.note ?? `${getClub(shot.club).name}, ${side(shot.offline!)}`}</p> : <p className="skip">{course ? 'Click or tap to skip to the end' : 'Click or tap for the next ball'}</p>}
+    <div className="readout">
+      <div className="metres"><span ref={live}>0</span><small>m{shot.club === 'PT' ? '' : ' carry'}</small></div>
+      <p className="skip">Click or tap to skip to the end</p>
+    </div>
+  );
+}
+
+/** How long the finished shot stays up, fading included. */
+const POP_MS = 3800;
+/** Total distance once the ball has stopped, with the carry in small print. Fades by itself. */
+function Finished() {
+  const f = useStore((s) => s.finished), phase = useStore((s) => s.phase), aiming = useStore((s) => s.aiming), tool = useStore((s) => s.tool);
+  useEffect(() => {
+    if (!f) return;
+    const id = setTimeout(() => setState((s) => (s.finished?.id === f.id ? { finished: null } : {})), POP_MS);
+    return () => clearTimeout(id);
+  }, [f]);
+  if (!f || phase === 'swinging' || phase === 'flight' || aiming || tool !== 'none') return null;
+  return (
+    <div className="readout finished" role="status" key={f.id}>
+      <div className="metres">{f.club === 'PT' ? f.total.toFixed(1) : Math.round(f.total)}<small>m</small></div>
+      {f.club !== 'PT' && <p className="carry">Carry {Math.round(f.carry)} m</p>}
+      <p className="skip">{f.note}</p>
     </div>
   );
 }
@@ -378,11 +480,22 @@ function PracticePanel() {
   );
 }
 
+/** How far a ball rolls off a stimpmeter on a level green, in feet, the way green speed is quoted. */
+const STIMP = simulateShot({ speed: 1.83, launchDeg: 0, azimuthDeg: 0, backspin: -818, sidespin: 0 }, { x: 0, y: BALL_RADIUS, z: 0 }, 0, LEVEL_GREEN).total * 3.281;
 const dist = (s: ShotCard) => measured(s.club, { carry: s.carry!, total: s.total! });
 function ShotPanel() {
   const history = useStore((s) => s.history), shots = useStore((s) => s.shots), best = useStore((s) => s.best);
   const [open, setOpen] = useState(false);
-  const s: ShotCard | undefined = history[0], prev = history[1];
+  const s: ShotCard | undefined = history[0], prev = history[1], green = useStore((s) => s.green), putter = useStore((s) => s.club === 'PT');
+  // On the green the panel turns to the putt in hand.
+  if (green && putter) return (
+    <section className="shot panel putt" aria-label="The putt">
+      <div className="shot-head"><span>To the hole</span><b>{green.m.toFixed(1)}<small> m</small></b></div>
+      <dl><div><dt>Hole is</dt><dd>{Math.abs(green.rise) < 2 ? 'level' : `${Math.abs(green.rise)} cm ${green.rise > 0 ? 'higher' : 'lower'}`}</dd></div><div><dt>Green speed</dt><dd>{STIMP.toFixed(1)}</dd></div></dl>
+      <p className="key"><i className="low" />Lower<i className="same" />Level<i className="high" />Higher</p>
+      <p className="note">Dots run downhill, faster on steeper ground.</p>
+    </section>
+  );
   return (
     <section className={`shot panel ${open ? 'open' : ''}`} aria-label="Last shot">
       <button className="shot-head" aria-expanded={open} onClick={() => setOpen(!open)}>

@@ -1,5 +1,5 @@
 /** Keeping score over nine holes. The server decides; the browser runs the same code to show it without waiting. */
-import { CARDS, edgeOf, fairLie, lineOfPlay, teeSpot } from './course';
+import { CARDS, COURSE_PAR, GIMME, PINS, RATING, edgeOf, greenSdf, fairLie, lineOfPlay, teeSpot } from './course';
 import type { ShotResult } from './physics';
 import type { Spot } from './protocol';
 
@@ -25,6 +25,9 @@ export function afterShot(r: Round, slot: number, s: ShotResult): { round: Round
   if (edgeOf(s.rest.x, -s.rest.z) > 0) return { round: { ...r, strokes: strokes + 1, lie: { ...r.lie } }, outcome: 'out' };
   return { round: { ...r, strokes, lie: fairLie(r.hole, s.rest.x, s.rest.z) }, outcome: 'play' };
 }
+/** On the green and inside the concede circle: close enough to pick up and count one more. */
+export const canConcede = (r: Round | null): boolean => !!r && !r.done && r.strokes > 0 && greenSdf(r.lie.x, -r.lie.z) < 0 && Math.hypot(PINS[r.hole].x - r.lie.x, PINS[r.hole].d + r.lie.z) <= GIMME;
+export const concede = (r: Round, slot: number): Round => (canConcede(r) ? finish(r, slot, r.strokes + 1) : r);
 /** Give up on the hole and write down double par, or one more than already played if that is worse. */
 export const pickUp = (r: Round, slot: number): Round => (r.done ? r : finish(r, slot, Math.max(CARDS[r.hole].par * 2, r.strokes + 1)));
 
@@ -34,6 +37,23 @@ export const strokesTotal = (r: Round) => r.scores.reduce<number>((s, v) => s + 
 export const toPar = (r: Round) => r.scores.reduce<number>((s, v, i) => s + (v === null ? 0 : v - CARDS[i].par), 0);
 export const parText = (n: number) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `−${-n}`);
 export const scoreName = (score: number, par: number): string => score === 1 ? 'Hole in one' : ({ [-3]: 'Albatross', [-2]: 'Eagle', [-1]: 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' } as Record<number, string>)[score - par] ?? `${score - par} over par`;
+
+// ---------------------------------------------------------------- handicap
+export const MAX_HANDICAP = 54;
+/** Strokes given over these nine holes: half the handicap index, adjusted for how hard the course is (World Handicap System). */
+export const courseHandicap = (index: number): number => Math.round((Math.round(index * 5) / 10) * (RATING.slope / 113) + (RATING.course - COURSE_PAR)) || 0;
+/** Holes from hardest to easiest. */
+const ORDER = CARDS.map((_, i) => i).sort((a, b) => CARDS[a].index - CARDS[b].index);
+/** Strokes received on each hole, the hardest first. A plus handicap gives them back, easiest first. */
+export function strokesGiven(index: number): number[] {
+  const n = courseHandicap(index), out = CARDS.map(() => Math.trunc(n / CARDS.length)), left = Math.abs(n) % CARDS.length;
+  for (let k = 0; k < left; k++) out[n > 0 ? ORDER[k] : ORDER[ORDER.length - 1 - k]] += Math.sign(n);
+  return out;
+}
+/** Score after handicap, over the holes finished. */
+export const nettTotal = (r: Round, index: number) => { const g = strokesGiven(index); return r.scores.reduce<number>((s, v, i) => s + (v === null ? 0 : v - g[i]), 0); };
+export const nettToPar = (r: Round, index: number) => { const g = strokesGiven(index); return r.scores.reduce<number>((s, v, i) => s + (v === null ? 0 : v - g[i] - CARDS[i].par), 0); };
+
 /** Where someone stands to play their next shot, and which way they look. */
 export function besideLie(r: Round, ok: (x: number, z: number) => boolean): { x: number; z: number; yaw: number } {
   const yaw = lineOfPlay(r.hole, r.lie.x, r.lie.z), a = (yaw * Math.PI) / 180;

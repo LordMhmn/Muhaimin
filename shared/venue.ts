@@ -16,6 +16,8 @@ export interface Venue extends Ground {
   greenSdf(x: number, d: number): number;
   bunkerSdf(x: number, d: number): number;
   inBounds(x: number, z: number): boolean;
+  /** Water a cart may splash through although it lies beyond the edge of the course. */
+  wade?(x: number, z: number): boolean;
   /** Decks and bridges to stand on; null where there is only ground. */
   deck(x: number, z: number): number | null;
   solidsNear(x: number, z: number): Solid[];

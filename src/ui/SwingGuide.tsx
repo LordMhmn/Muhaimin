@@ -18,12 +18,12 @@ export function SwingGuide({ game }: { game: Game }) {
       svg.dataset.on = g ? '1' : '0';
       if (!g) return;
       // The ball is where the drag began; the mark is a full backswing.
-      const dir = hand === 'right' ? 1 : -1, end = g.x0 + dir * g.full, p = Math.round(g.size * 100), shown = Math.min(p, 105);
+      const dir = hand === 'right' ? 1 : -1, reach = g.full * Math.cos((SHAPE_PATH[shape] * Math.PI) / 180), end = g.x0 + dir * reach, p = Math.round(g.size * 100), shown = Math.min(p, 105);
       // A planned curve tilts the track: follow it back and through, and the club travels along the line that makes that shape.
-      const tilt = Math.tan((SHAPE_PATH[shape] * Math.PI) / 180), ey = g.y0 + tilt * g.full;
+      const tilt = Math.tan((SHAPE_PATH[shape] * Math.PI) / 180), ey = g.y0 + tilt * reach;
       line(track.current, g.x0 - dir * g.full * 0.45, g.y0 - tilt * g.full * 0.45, end, ey);
       // The size of swing chosen while aiming.
-      const m = g.x0 + dir * g.full * size; { const my = g.y0 + tilt * g.full * size; line(mark.current, m, my - 11, m, my + 11); } mark.current!.style.display = size < 0.97 ? '' : 'none';
+      const m = g.x0 + dir * reach * size; { const my = g.y0 + tilt * reach * size; line(mark.current, m, my - 11, m, my + 11); } mark.current!.style.display = size < 0.97 ? '' : 'none';
       line(fill.current, g.x0, g.y0, g.x, g.y);
       dot.current?.setAttribute('cx', `${g.x}`); dot.current?.setAttribute('cy', `${g.y}`);
       full.current?.setAttribute('transform', `translate(${end} ${ey})`);

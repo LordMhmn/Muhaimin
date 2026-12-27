@@ -5,10 +5,10 @@ import { createServer } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { PROTOCOL, type ClientMessage, type Outfit, type Profile, type ServerMessage } from '../shared/protocol';
+import { CART_COLOURS, PROTOCOL, type ClientMessage, type Outfit, type Profile, type ServerMessage } from '../shared/protocol';
 import type { VenueId } from '../shared/venue';
 import { venueId } from '../shared/venues';
-import { Room, send, type Member } from './room';
+import { Room, cleanHandicap, send, type Member } from './room';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const MAX_ROOMS = Number(process.env.MAX_ROOMS ?? 500);
@@ -44,7 +44,7 @@ function cleanProfile(v: unknown): Profile {
   const name = typeof o.name === 'string' ? o.name.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, '').trim() : '';
   return {
     name: [...name].slice(0, 16).join('') || 'Golfer',
-    hand: o.hand === 'left' ? 'left' : 'right',
+    hand: o.hand === 'left' ? 'left' : 'right', handicap: cleanHandicap(o.handicap) ?? 18, cartColour: CART_COLOURS.find((c) => c === o.cartColour) ?? 'white',
     outfit: {
       shirt: colour(outfit.shirt, '#f4f1e6'), trousers: colour(outfit.trousers, '#2c3a4a'),
       cap: colour(outfit.cap, '#f4f1e6'), skin: colour(outfit.skin, '#c68e64'),
@@ -144,7 +144,7 @@ wss.on('connection', (ws: WebSocket) => {
     if (!session) return;
     const { room, member } = session;
     switch (msg.t) {
-      case 'set': room.update(member, msg.club, msg.aim, msg.hand); break;
+      case 'set': room.update(member, msg.club, msg.aim, msg.hand, msg.handicap); break;
       case 'move': room.move(member, msg); break;
       case 'pose': room.pose(member, msg.s); break;
       case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing); break;

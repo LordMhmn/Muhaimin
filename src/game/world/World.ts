@@ -113,6 +113,9 @@ export class World {
     this.sun.target.updateMatrixWorld();
   }
 
+  /** Show what the ball cam can see instead of what the player can; null puts it back. */
+  bush(x: number, z: number): boolean { return this.course?.bush(x, z) ?? false; }
+  drone(cam: THREE.PerspectiveCamera | null): void { this.course?.drone(cam); }
   update(t: number, cam: THREE.PerspectiveCamera): void {
     this.time.value = t; this.course?.update(cam);
     waveFlags(this.props.flags, t);

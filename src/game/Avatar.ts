@@ -162,11 +162,14 @@ export class Avatar extends THREE.Group {
   }
 
   /** How much of the player's own body is drawn. Its shadow always is. */
+  shown: 'shadow' | 'feet' | 'all' = 'all';
   show(what: 'shadow' | 'feet' | 'all'): void {
+    this.shown = what;
     if (!this.ghost) return;
     const feet = new Set<THREE.Object3D>([...this.shoe, ...this.shin, ...this.thigh]);
     for (const [m, real] of this.real) m.material = what === 'all' || (what === 'feet' && feet.has(m)) ? real : this.ghost;
   }
+  /** The name over their head. */ tag(on: boolean): void { this.label.visible = on && !this.ghost; }
   setHand(h: 'left' | 'right') { this.rig.scale.x = h === 'right' ? 1 : -1; this.label.position.set(h === 'right' ? -0.8 : 0.8, 2.12, 0); }
   setClub(c: ClubId) { this.club.set(c); }
   setAim(deg: number) { this.rotation.y = -deg * DEG; }

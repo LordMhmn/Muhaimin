@@ -31,6 +31,7 @@ export function SettingsSheet({ game, close }: { game: Game; close: () => void }
           <small>Over the ball the view is always straight down.</small>
         </div>
         <label className="switch"><input type="checkbox" checked={s.ballCam} onChange={(e) => set({ ballCam: e.target.checked })} /><span>Zoom in while watching the ball</span></label>
+        <label className="switch"><input type="checkbox" checked={s.clip} onChange={(e) => set({ clip: e.target.checked })} /><span>Ball cam window on every shot</span></label>
         <label className="switch"><input type="checkbox" checked={s.sound} onChange={(e) => set({ sound: e.target.checked })} /><span>Sound</span></label>
         <div className="field"><span>Graphics</span>
           <div className="seg" role="radiogroup">
@@ -40,10 +41,11 @@ export function SettingsSheet({ game, close }: { game: Game; close: () => void }
         </div>
         <dl className="keys">
           <dt>Walking</dt><dd>Mouse look, W A S D move, Shift run, Space jump, F put a ball down or play your shot, C get in or out of a cart, V first or third person</dd>
-          <dt>Driving</dt><dd>W S go and reverse, A D steer, Space brake</dd>
+          <dt>Driving</dt><dd>W S go and reverse, A D steer, Space brake. Sand, streams and lakes slow the cart but do not stop it</dd>
           <dt>Over the ball</dt><dd>Drag to swing, hold Space to look at the target and move it, X shot shape, P practice swing, ← → fine aim, F step away, N next ball</dd>
-          <dt>Any time</dt><dd>Mouse wheel or Q E change club, Y yardage book, R rangefinder (click to measure)</dd>
-          <dt>On the course</dt><dd>G go straight to your ball or the next tee, T scorecard</dd>
+          <dt>Any time</dt><dd>Mouse wheel or Q E change club, Y yardage book, R rangefinder (click to measure, scroll or Q E to zoom)</dd>
+          <dt>On the course</dt><dd>G go straight to your ball or the next tee, T scorecard, K take a putt that is given</dd>
+          <dt>Ball cam</dt><dd>B save the clip, Z close it</dd>
           <dt>Pointer</dt><dd>Tab frees it while walking, Esc hands it back to the computer</dd>
         </dl>
       </div>

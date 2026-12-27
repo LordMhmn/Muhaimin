@@ -9,7 +9,11 @@ import { greenYardage, type GreenYardage } from '../../shared/yardage';
 export const PAGE_W = 1024, PAGE_H = 1420;
 export interface OwnDistance { average: number; shots: number }
 /** `from` is where the distances are measured from: the ball, or the player's feet. */
-export interface BookData { venue: VenueId; /** The hole being played, 0 to 8. */ hole: number | null; from: { x: number; z: number }; atBall: boolean; own: Partial<Record<ClubId, OwnDistance>> }
+export interface BookData { venue: VenueId; /** The hole being played, 0 to 8. */ hole: number | null; from: { x: number; z: number }; atBall: boolean; own: Partial<Record<ClubId, OwnDistance>>; /** The spot tapped on a map. */ mark?: Spot | null }
+type Spot = { x: number; z: number };
+/** A map on the page, so a tap on the paper can be turned into a place on the ground. */
+export interface PageMap { x: number; y: number; w: number; h: number; /** Page pixels in a metre. */ k: number; at(px: number, py: number): Spot; /** Where its distances start, and the flag it is about. */ from: Spot; tee: boolean; pin: Spot | null }
+let maps: PageMap[] = [];
 export const pageCount = (v: VenueId) => (v === 'course' ? CARDS.length : TARGETS.length) + 2;
 
 type G = CanvasRenderingContext2D;
@@ -20,8 +24,8 @@ export const flagName = (color: string) => FLAG_NAME[color] ?? 'Flag';
 const m = (v: number) => String(Math.round(v));
 
 /** Pages: 0 is the whole range, then one for each green, then the player's own club distances. */
-export function drawPage(g: G, page: number, data: BookData): void {
-  g.save();
+export function drawPage(g: G, page: number, data: BookData): PageMap[] {
+  maps = []; g.save();
   g.fillStyle = PAPER; g.fillRect(0, 0, PAGE_W, PAGE_H);
   // Paper tooth and slight ageing at the edges.
   for (let i = 0; i < 1400; i++) { g.fillStyle = i % 2 ? 'rgba(120,96,50,.045)' : 'rgba(255,255,255,.09)'; g.fillRect((i * 7919) % PAGE_W, (i * 104729) % PAGE_H, 3, 2); }
@@ -31,7 +35,20 @@ export function drawPage(g: G, page: number, data: BookData): void {
   const PAGE_COUNT = pageCount(data.venue);
   if (page === PAGE_COUNT - 1) clubs(g, data); else if (data.venue === 'course') { if (page === 0) nine(g, data); else hole(g, page - 1, data); } else if (page === 0) overview(g, data); else green(g, TARGETS[page - 1].distance, data);
   g.textAlign = 'right'; g.fillStyle = FAINT; g.font = SANS(24, 500); g.fillText(`${page + 1} / ${PAGE_COUNT}`, PAGE_W - 44, PAGE_H - 34);
-  g.restore();
+  g.restore(); return maps;
+}
+
+/** The tapped spot in red pencil: how far it is, and what that leaves. */
+function drawMark(g: G, data: BookData, to: (x: number, d: number) => [number, number], from: Spot | null, pin: Spot | null): void {
+  const p = data.mark; if (!p) return; const [x, y] = to(p.x, -p.z), ink = '#b3261e';
+  const leg = (o: Spot, dash: number[]) => {
+    const [ox, oy] = to(o.x, -o.z), l = Math.hypot(ox - x, oy - y); if (l < 26) return;
+    g.setLineDash(dash); g.lineCap = 'round'; g.strokeStyle = PAPER; g.lineWidth = 9; g.beginPath(); g.moveTo(ox, oy); g.lineTo(x, y); g.stroke(); g.strokeStyle = ink; g.lineWidth = 4.5; g.stroke(); g.setLineDash([]); g.lineCap = 'butt';
+    if (l < 90) return; const s = m(Math.hypot(o.x - p.x, o.z - p.z)), mx = (ox + x) / 2, my = (oy + y) / 2; g.font = SANS(34, 700); const tw = g.measureText(s).width + 18;
+    g.fillStyle = PAPER; g.beginPath(); g.roundRect(mx - tw / 2, my - 21, tw, 42, 8); g.fill(); g.strokeStyle = ink; g.lineWidth = 2; g.stroke(); text(g, s, mx, my + 12, SANS(34, 700), ink, 'center');
+  };
+  if (from) leg(from, []); if (pin && Math.hypot(pin.x - p.x, pin.z - p.z) > 1) leg(pin, [2, 11]);
+  g.lineWidth = 9; g.strokeStyle = PAPER; g.beginPath(); g.arc(x, y, 15, 0, 7); g.stroke(); g.lineWidth = 5; g.strokeStyle = ink; g.stroke(); g.fillStyle = ink; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill();
 }
 
 function text(g: G, s: string, x: number, y: number, font: string, color = INK, align: CanvasTextAlign = 'left'): void {
@@ -84,6 +101,8 @@ function plan(g: G, box: [number, number, number, number], far: number, mid: num
     g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(tx, ty); g.lineTo(tx, ty - 32); g.stroke();
     g.fillStyle = t.color; g.beginPath(); g.moveTo(tx, ty - 34); g.lineTo(tx + 24, ty - 25); g.lineTo(tx, ty - 15); g.closePath(); g.fill(); g.lineWidth = 1.6; g.stroke();
   }
+  const aim = only === null ? null : TARGETS.find((t) => t.distance === only)!, pin = aim && { x: aim.x, z: -aim.d };
+  maps.push({ x: x0, y: y0, w, h, k, at: (px, py) => ({ x: mid + (px - cx) / k, z: -((y0 + h - py) / k - 7) }), from: data.from, tee: false, pin }); drawMark(g, data, to, data.from, pin);
   g.fillStyle = INK; g.fillRect(bx - 11, by - 7, 22, 14); g.strokeStyle = PAPER; g.lineWidth = 2.5; g.beginPath(); g.moveTo(bx - 5, by - 4); g.lineTo(bx + 5, by + 4); g.moveTo(bx + 5, by - 4); g.lineTo(bx - 5, by + 4); g.stroke();
   g.restore();
   g.strokeStyle = 'rgba(35,35,29,.7)'; g.lineWidth = 2; g.strokeRect(x0, y0, w, h);
@@ -118,7 +137,7 @@ const LAND = {
   course: { sands: SANDS as Ellipse[], greenSdf: courseGreen, sandSdf: courseSand, normal: courseNormal, wobble: 0.09, green: (t: Ellipse) => GREENS[PINS.indexOf(t as (typeof PINS)[number])] },
 };
 /** Bird's-eye view of the green with the way the ground falls. */
-function greenDetail(g: G, box: [number, number, number, number], q: GreenYardage, land: typeof LAND.range = LAND.range): void {
+function greenDetail(g: G, box: [number, number, number, number], q: GreenYardage, data: BookData, from: Spot, tee: boolean, land: typeof LAND.range = LAND.range): void {
   const t = q.target, [x0, y0, w, h] = box, span = Math.max(t.rx, t.rd) * 1.22, k = Math.min(w - 90, h - 90) / 2 / span;
   const cx = x0 + (w - 34) / 2, cy = y0 + 38 + (h - 74) / 2, to = (x: number, d: number): [number, number] => [cx + (x - t.x) * k, cy - (d - t.d) * k];
   g.save(); g.beginPath(); g.rect(x0, y0, w, h); g.clip();
@@ -134,6 +153,7 @@ function greenDetail(g: G, box: [number, number, number, number], q: GreenYardag
     arrow(g, px - (ux * l) / 2, py - (uy * l) / 2, ux, uy, l, slopeColor(slope));
   }
   const [fx, fy] = to(t.x, t.d); g.fillStyle = RED; g.beginPath(); g.arc(fx, fy, 8, 0, 7); g.fill(); g.strokeStyle = PAPER; g.lineWidth = 2; g.stroke();
+  const pin = { x: t.x, z: -t.d }; maps.push({ x: x0, y: y0, w, h, k, at: (px, py) => ({ x: t.x + (px - cx) / k, z: -(t.d - (py - cy) / k) }), from, tee, pin }); drawMark(g, data, to, null, pin);
   g.restore();
   g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(x0, y0, w, h);
   text(g, 'GREEN', x0 + 14, y0 + 32, SANS(23, 600));
@@ -164,7 +184,7 @@ export function suggestClub(plays: number, data: BookData): { id: ClubId; distan
 function green(g: G, distance: number, data: BookData): void {
   const q = greenYardage(RANGE, TARGETS.find((t) => t.distance === distance)!, data.from), t = q.target;
   plan(g, [44, 86, 440, 1130], t.d + Math.max(16, t.rd * 1.4), (t.x + clamp(data.from.x, -30, 30)) / 2, data, distance);
-  greenDetail(g, [516, 86, 464, 470], q);
+  greenDetail(g, [516, 86, 464, 470], q, data, data.from, false);
   const rows: [number, string][] = [[q.back, 'back'], [q.flag, 'flag'], [q.front, 'front']];
   rows.forEach(([v, s], i) => { const y = 646 + i * 76; text(g, m(v), 520, y, SANS(i === 1 ? 72 : 60, 600), i === 1 ? RED : INK); text(g, s, 660, y, SANS(31, 500), FAINT); });
   text(g, data.atBall ? 'metres from your ball' : 'metres from here', 520, 842, SANS(26, 500), FAINT);
@@ -221,6 +241,8 @@ function nine(g: G, data: BookData): void {
   g.drawImage(chart('nine', w, h, (px, py) => [x0 - 35 + px / k, d0 - 35 + (h - py) / k]), ox, oy); g.strokeStyle = 'rgba(35,35,29,.7)'; g.lineWidth = 2; g.strokeRect(ox, oy, w, h);
   const [cx, cy] = to(CLUBHOUSE.x, CLUBHOUSE.d); g.fillStyle = RED; g.fillRect(cx - 9, cy - 5, 18, 10); text(g, 'Clubhouse', cx + 14, cy + 8, SANS(20, 600), INK);
   CARDS.forEach((c, i) => { const p = onHole(i, c.length * 0.48, 0), [a, b] = to(p.x, p.d), [fx, fy] = to(PINS[i].x, PINS[i].d); g.fillStyle = PAPER; g.beginPath(); g.arc(a, b, 17, 0, 7); g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); text(g, String(c.n), a, b + 9, SANS(26, 700), INK, 'center'); flag(g, fx, fy, 0.5); });
+  const pin = data.hole === null ? null : { x: PINS[data.hole].x, z: -PINS[data.hole].d };
+  maps.push({ x: ox, y: oy, w, h, k, at: (px, py) => ({ x: x0 - 35 + (px - ox) / k, z: -(d0 - 35 + (oy + h - py) / k) }), from: data.from, tee: false, pin }); drawMark(g, data, to, data.from, pin);
   youAreHere(g, ...to(data.from.x, -data.from.z));
   const L = 640; text(g, 'Mountain Nine', L, 142, SERIF(52)); let y = 212; text(g, 'Hole', L, y, SANS(24, 500), FAINT); text(g, 'Par', L + 128, y, SANS(24, 500), FAINT, 'right'); text(g, 'Metres', L + 250, y, SANS(24, 500), FAINT, 'right'); text(g, 'Index', L + 340, y, SANS(24, 500), FAINT, 'right');
   for (const c of CARDS) { y += 74; g.fillStyle = 'rgba(35,35,29,.22)'; g.fillRect(L, y - 52, 340, 2); const now = data.hole === c.n - 1; text(g, String(c.n), L, y, SANS(44, 600), now ? RED : INK); text(g, String(c.par), L + 128, y, SANS(40, 500), INK, 'right'); text(g, String(c.length), L + 250, y, SANS(40, 600), INK, 'right'); text(g, String(c.index), L + 340, y, SANS(34, 500), FAINT, 'right'); }
@@ -246,6 +268,8 @@ function hole(g: G, i: number, data: BookData): void {
   // Distances to the flag, down the middle.
   for (let left = 50; left < c.length - 60; left += 50) { const p = onHole(i, c.length - left, 0), l = onHole(i, c.length - left, -26), r = onHole(i, c.length - left, 26); g.setLineDash([3, 8]); g.strokeStyle = 'rgba(35,35,29,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(...to(l.x, l.d)); g.lineTo(...to(r.x, r.d)); g.stroke(); g.setLineDash([]); const [x, y] = to(p.x, p.d); if (left % 100 === 0 || left === 150 || left === 50) text(g, String(left), x, y - 6, SANS(22), INK, 'center'); }
   g.setLineDash([10, 9]); g.strokeStyle = RED; g.lineWidth = 2.5; g.beginPath(); g.moveTo(bx, by); if (q.flag > 230) { const at = placeOn(i, from.x, from.z); for (let l = at.a + 60; l < c.length - 40; l += 20) { const p = onHole(i, l, 0); g.lineTo(...to(p.x, p.d)); } } g.lineTo(fx, fy); g.stroke(); g.setLineDash([]);
+  const flagAt = { x: pin.x, z: -pin.d };
+  maps.push({ x: X, y: Y, w: W, h: H, k, at: (px, py) => { const u = mid + (px - X - W / 2) / k, v = low + (Y + H - py) / k; return { x: a.x + u * ct + v * st, z: -(a.d - u * st + v * ct) }; }, from, tee: !playing, pin: flagAt }); drawMark(g, data, to, from, flagAt);
   flag(g, fx, fy); youAreHere(g, bx, by); g.restore(); g.strokeStyle = 'rgba(35,35,29,.7)'; g.lineWidth = 2; g.strokeRect(X, Y, W, H);
 
   // The climb, along the middle of the hole.
@@ -254,7 +278,7 @@ function hole(g: G, i: number, data: BookData): void {
   g.fillStyle = '#e7dfc0'; g.fillRect(PX, PY, PW, PH); g.beginPath(); g.moveTo(PX, PY + PH); hs.forEach((h, n) => g.lineTo(PX + (n / (hs.length - 1)) * PW, py(h))); g.lineTo(PX + PW, PY + PH); g.closePath(); g.fillStyle = '#b9c495'; g.fill(); g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke(); g.lineWidth = 2; g.strokeRect(PX, PY, PW, PH);
   text(g, 'Tee', PX + 10, PY + 26, SANS(21, 600)); text(g, 'Green', PX + PW - 10, PY + 26, SANS(21, 600), INK, 'right'); const net = Math.round(hs[hs.length - 1] - hs[0]); text(g, net ? `${Math.abs(net)} m ${net > 0 ? 'up' : 'down'}` : 'level', PX + PW / 2, PY + 26, SANS(21, 600), RED, 'center');
 
-  greenDetail(g, [544, 86, 436, 440], q, LAND.course);
+  greenDetail(g, [544, 86, 436, 440], q, data, from, !playing, LAND.course);
   const rows: [number, string][] = [[q.back, 'back'], [q.flag, 'flag'], [q.front, 'front']];
   rows.forEach(([v, s], n) => { const y = 612 + n * 74; text(g, m(v), 548, y, SANS(n === 1 ? 70 : 56, 600), n === 1 ? RED : INK); text(g, s, 700, y, SANS(30, 500), FAINT); });
   text(g, playing ? 'metres from your ball' : 'metres from the tee', 548, 804, SANS(26, 500), FAINT);

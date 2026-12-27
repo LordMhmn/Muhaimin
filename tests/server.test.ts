@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { PROTOCOL, type ClientMessage, type ServerMessage } from '../shared/protocol';
 import { pureSwing } from '../shared/swing';
+import { nearestTee, onHole } from '../shared/course';
 
 const PORT = 18787;
 let server: ChildProcess;
@@ -19,7 +20,7 @@ class Client {
   constructor() { this.ws.on('message', (raw) => { const m = JSON.parse(String(raw)) as ServerMessage; if (m.t === 'beat') { if (this.answers) this.send({ t: 'beat' }); return; } this.log.push(m); this.wake.forEach((w) => w()); }); }
   async join(name: string, mode: 'quick' | 'create' | 'code', code?: string, token?: string, venue: 'range' | 'course' = 'range') {
     if (this.ws.readyState !== WebSocket.OPEN) await new Promise((r) => this.ws.once('open', r));
-    this.send({ t: 'join', v: PROTOCOL, mode, venue, code, token, profile: { name, hand: 'right', outfit: { shirt: '#112233', trousers: '#112233', cap: '#112233', skin: '#112233', hair: '#112233', figure: 'female' } } });
+    this.send({ t: 'join', v: PROTOCOL, mode, venue, code, token, profile: { name, hand: 'right', outfit: { shirt: '#112233', trousers: '#112233', cap: '#112233', skin: '#112233', hair: '#112233', figure: 'female' }, handicap: 18, cartColour: 'navy' } });
     return this;
   }
   send(m: ClientMessage) { this.ws.send(JSON.stringify(m)); }
@@ -147,11 +148,22 @@ describe('multiplayer server', () => {
     const a = await new Client().join('Player', 'create', undefined, undefined, 'course'), w = await a.next('welcome'), r = w.players[0].round!;
     expect(r).toMatchObject({ hole: 0, strokes: 0 });
     a.send({ t: 'round', do: 'go' }); const at = await a.next('moved');
-    a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: { x: r.lie.x + 1, z: r.lie.z } }); a.send(shot(1)); await expect(a.next('shot', 300)).rejects.toThrow(); // a better lie is not on offer
+    a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: { x: r.lie.x, z: r.lie.z - 12 } }); a.send(shot(1)); await expect(a.next('shot', 300)).rejects.toThrow(); // a better lie is not on offer
     a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: r.lie }); a.send(shot(2)); const s = (await a.next('shot')).shot; expect(s.round!.strokes).toBeGreaterThan(0); expect(s.round!.lie).not.toEqual(r.lie);
+    a.send({ t: 'round', do: 'concede' }); await expect(a.next('round', 250)).rejects.toThrow(); // miles away: not given
     a.send({ t: 'round', do: 'pickup' }); const p = (await a.next('round')).round!; expect(p.scores[0]).toBe(10); expect(p.hole).toBe(1);
     a.close();
   });
+
+  it('tees the ball anywhere behind the markers until the first stroke, and shares handicaps', async () => {
+    const a = await new Client().join('Player', 'create', undefined, undefined, 'course'), w = await a.next('welcome'), b = await new Client().join('Two', 'code', w.room), wb = await b.next('welcome');
+    expect(wb.players[0]).toMatchObject({ handicap: 18, cartColour: 'navy' }); a.send({ t: 'set', handicap: 99 }); expect((await b.next('player')).handicap).toBe(54);
+    a.send({ t: 'round', do: 'go' }); const at = await a.next('moved'), l = w.players[0].round!.lie, spot = nearestTee(0, l.x + 1.2, l.z + 0.8); expect(spot).not.toEqual(l);
+    const ahead = onHole(0, 5, 0); a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: { x: ahead.x, z: -ahead.d } }); a.send(shot(1)); await expect(a.next('shot', 300)).rejects.toThrow(); // in front of the markers
+    a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: spot }); a.send(shot(2)); const s = (await a.next('shot')).shot; expect(s.from).toMatchObject(spot); const on = s.round!.lie;
+    a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: spot }); await wait(1600); a.send(shot(3)); await expect(a.next('shot', 300)).rejects.toThrow(); expect(on).not.toEqual(spot); // once away, it is played where it lies
+    a.close(); b.close();
+  }, 10000);
 
   it('gives ten players ten bays and turns the eleventh away', async () => {
     const host = await new Client().join('P0', 'create'), w = await host.next('welcome');

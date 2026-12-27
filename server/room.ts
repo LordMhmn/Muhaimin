@@ -8,8 +8,9 @@ import {
   wrapAim, type Place, type PlayerState, type Profile, type ServerMessage, type ShotEvent,
 } from '../shared/protocol';
 import { BAY_COUNT } from '../shared/range';
-import { CART_REACH, CART_SPEED, cartGround, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
-import { afterShot, besideLie, newRound, pickUp } from '../shared/round';
+import { CART_REACH, CART_SPEED, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
+import { MAX_HANDICAP, afterShot, besideLie, canConcede, concede, newRound, pickUp } from '../shared/round';
+import { teeOk } from '../shared/course';
 import type { Venue, VenueId } from '../shared/venue';
 import { VENUES } from '../shared/venues';
 import { PLACE_REACH, RUN_SPEED, canStand, onGrid, placeProblem } from '../shared/walk';
@@ -28,6 +29,7 @@ export interface Member {
 }
 /** Steps saved up while messages are delayed. */
 const STRIDE_MAX = 14;
+export const cleanHandicap = (v: unknown): number | null => (num(v) ? Math.round(clamp(v, 0, MAX_HANDICAP) * 10) / 10 : null);
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 export const send = (ws: WebSocket | null, msg: ServerMessage) => {
@@ -82,7 +84,7 @@ export class Room {
     member.stride = 1000; // they kept walking while the line was down
     member.state.connected = true;
     member.state.hand = profile.hand;
-    member.state.outfit = profile.outfit;
+    member.state.outfit = profile.outfit; member.state.handicap = profile.handicap; member.state.cartColour = profile.cartColour;
     if (profile.name !== member.state.name) member.state.name = this.uniqueName(profile.name, member);
     this.broadcast({ t: 'joined', player: member.state }, member); // "joined" is an upsert on the client
     this.welcome(member);
@@ -107,15 +109,16 @@ export class Room {
   }
 
   remove(m: Member): void {
-    for (const o of this.members.values()) if (o !== m && o.state.seat === m.state.id) this.seat(o, null); // nobody is left sitting in a cart that has gone
+    for (const o of this.members.values()) if (o !== m && o.state.seat === m.state.id) this.seat(o, null, true); // nobody is left sitting in a cart that has gone
     if (m.dropTimer) clearTimeout(m.dropTimer);
     if (!this.members.delete(m.state.id)) return;
     this.broadcast({ t: 'left', id: m.state.id });
     if (this.members.size === 0) this.onEmpty(this);
   }
 
-  update(m: Member, club: unknown, aim: unknown, hand: unknown): void {
-    const change: { club?: ClubId; aim?: number; hand?: Hand } = {};
+  update(m: Member, club: unknown, aim: unknown, hand: unknown, handicap?: unknown): void {
+    const change: { club?: ClubId; aim?: number; hand?: Hand; handicap?: number } = {}, given = cleanHandicap(handicap);
+    if (given !== null) change.handicap = m.state.handicap = given;
     if (isClubId(club)) change.club = m.state.club = club;
     if (typeof aim === 'number' && Number.isFinite(aim)) change.aim = m.state.aim = wrapAim(aim);
     if (hand === 'left' || hand === 'right') change.hand = m.state.hand = hand;
@@ -134,10 +137,15 @@ export class Room {
     let spot: PlayerState['ball'] = null;
     if (ball) {
       if (!ok(ball.x) || !ok(ball.z)) return;
-      spot = { x: onGrid(ball.x), z: onGrid(ball.z) };
+      spot = st.round ? { x: ball.x, z: ball.z } : { x: onGrid(ball.x), z: onGrid(ball.z) };
       const same = st.ball && st.ball.x === spot.x && st.ball.z === spot.z;
       // On the course a ball is played from where it lies, and friends may stand close on the tee.
-      if (st.round) { const l = st.round.lie; if (st.round.done || Math.hypot(l.x - spot.x, l.z - spot.z) > 0.02 || Math.hypot(l.x - x, l.z - z) > PLACE_REACH + 1.5) { st.ball = null; return refuse('Not your ball'); } }
+      if (st.round) { const l = st.round.lie; const s = spot;
+        // Before the first stroke the ball may be teed anywhere behind the markers.
+        const legal = !st.round.done && (Math.hypot(l.x - s.x, l.z - s.z) <= 1e-3 || (st.round.strokes === 0 && teeOk(st.round.hole, s.x, s.z)));
+        if (!legal || Math.hypot(s.x - x, s.z - z) > PLACE_REACH + 1.5) { st.ball = null; return refuse('Not your ball'); }
+        if (st.round.strokes === 0) st.round = { ...st.round, lie: s };
+      }
       const others = [...this.members.values()].flatMap((o) => (o !== m && o.state.ball ? [o.state.ball] : []));
       const why = same || st.round ? null : Math.hypot(spot.x - x, spot.z - z) > PLACE_REACH + 0.3 ? 'Too far away' : placeProblem(v, spot.x, spot.z, others);
       if (why) { st.ball = null; return refuse(why); }
@@ -148,12 +156,14 @@ export class Room {
   }
 
   /** Into a cart with a free seat within reach, or out of the one they are in. */
-  seat(m: Member, cart: unknown): void {
+  seat(m: Member, cart: unknown, must = false): void {
     const st = m.state, was = st.seat, tell = () => this.broadcast({ t: 'seat', id: st.id, cart: st.seat });
     if (cart === null) {
       if (!was) return;
       const o = this.members.get(was)?.state; st.seat = null;
-      if (o) { Object.assign(st, stepOut(o.cart, was !== st.id, (x, z) => canStand(this.venue, x, z))); if (was === st.id) o.cart.v = o.cart.steer = 0; }
+      if (o) {
+        const at = stepOut(o.cart, was !== st.id, (x, z) => canStand(this.venue, x, z), must); if (!at) { st.seat = was; tell(); return; } // nowhere dry to stand
+        Object.assign(st, at); if (was === st.id) o.cart.v = o.cart.steer = 0; }
       m.stride = STRIDE_MAX; tell(); return;
     }
     const owner = typeof cart === 'string' ? this.members.get(cart)?.state : undefined, own = owner?.id === st.id;
@@ -165,7 +175,7 @@ export class Room {
     const { x, z, yaw, v, steer } = p, st = m.state, c = st.cart; if (st.seat !== st.id || !num(x) || !num(z) || !num(yaw) || !num(v) || !num(steer)) return;
     const now = Date.now(), far = Math.hypot(x - c.x, z - c.z);
     m.stride = Math.min(STRIDE_MAX * 2, m.stride + ((now - m.strideAt) / 1000) * CART_SPEED * 1.25); m.strideAt = now;
-    if (far > m.stride || !cartGround(this.venue, x, z, 0.6)) { send(m.socket, { t: 'drive', id: st.id, ...c }); return; }
+    if (far > m.stride || !cartRoom(this.venue, x, z)) { send(m.socket, { t: 'drive', id: st.id, ...c }); return; }
     m.stride -= far; st.cart = { x, z, yaw: clamp(yaw, -7, 7), v: clamp(v, -CART_SPEED, CART_SPEED * 1.2), steer: clamp(steer, -1, 1) };
     for (const o of this.members.values()) if (o.state.seat === st.id) Object.assign(o.state, seatAt(st.cart, o !== m), { lift: 0, yaw: wrapAim((yaw * 180) / Math.PI) });
     this.broadcast({ t: 'drive', id: st.id, ...st.cart }, m);
@@ -174,10 +184,11 @@ export class Room {
     const st = m.state; if (!st.round) return;
     if (what === 'again') st.round = newRound(st.bay);
     else if (what === 'pickup') { if (st.round.done) return; st.round = pickUp(st.round, st.bay); st.ball = null; }
+    else if (what === 'concede') { if (!canConcede(st.round)) return; st.round = concede(st.round, st.bay); st.ball = null; }
     else if (what !== 'go' || st.round.done) return;
-    if (what === 'pickup') { this.broadcast({ t: 'round', id: st.id, round: st.round }); return; }
+    if (what === 'pickup' || what === 'concede') { this.broadcast({ t: 'round', id: st.id, round: st.round }); return; }
     // Taken to the next shot, cart and all. Anyone riding along is let out where they are.
-    for (const o of this.members.values()) if (o.state.seat === st.id && o !== m) this.seat(o, null);
+    for (const o of this.members.values()) if (o.state.seat === st.id && o !== m) this.seat(o, null, true);
     st.seat = null; st.ball = null; m.stride = STRIDE_MAX;
     const at = besideLie(st.round, (x, z) => canStand(this.venue, x, z)); Object.assign(st, at, { lift: 0 });
     st.cart = parkNear(this.venue, st.round.lie, (at.yaw * Math.PI) / 180) ?? st.cart;

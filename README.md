@@ -44,9 +44,11 @@ You are either **walking** or **standing over a ball**. Each has its own control
 | Any time | Computer | Phone |
 |---|---|---|
 | Change club | Mouse wheel, `Q` longer, `E` shorter, or click the club card for the whole bag | Tap the club card (over the ball) |
-| Yardage book | `Y`; turn pages with the wheel, `Q` `E` or a click | The notebook button; tap to turn |
-| Rangefinder | `R`; click to measure what is in the ring | The crosshair button; tap anything to measure it |
-| Scorecard (on the course) | `T`, or click the hole at the top | Tap the hole at the top |
+| Yardage book | `Y`; click a map to measure a shot, "Aim here" to play it; turn pages with the wheel, `Q` `E` or a click off the maps | The notebook button; tap a map to measure, off it to turn |
+| Rangefinder | `R`; click to measure what is in the ring, scroll to zoom | The crosshair button; tap anything to measure it, pinch to zoom |
+| Scorecard (on the course) | `T`, or click your score at the top left | Tap your score at the top left |
+| Take a short putt as given | `K` | "Putt given" |
+| Keep or close the ball cam clip | `B` saves, `Z` closes | "Save" or "Close" |
 | Watch another player | The eye beside their name | Same |
 
 **The pointer** belongs to the game while you play: a dot in the middle while you look around, an arrow over the ball. Tab frees the arrow while walking. Esc hands the mouse back to the computer; click the view to carry on. Its speed is in the settings.
@@ -62,13 +64,19 @@ Right-handers pull back to the right and swing left; left-handers are mirrored. 
 - **Line** sets direction. Level goes straight; rising or falling pushes or pulls it. A bent swipe curves the ball.
 - **Rhythm:** an unhurried pull-back, about three times as long as the swing through, gives the purest strike.
 
-**Distances are carry**, how far the ball flies before it lands, on the club card, in the book and after a shot. Roll is listed separately, for the driver and woods only. Putts show their roll.
+**Distances are carry**, how far the ball flies before it lands, on the club card, in the book and after a shot. When a shot finishes, its total pops up for a moment with the carry underneath. Putts show their roll.
 
 ## The Mountain Nine
 
 Nine holes modelled on the Mountain Nine at Damai Golf & Country Club, Sarawak. Par, length from the blue tees (3,194 m, par 36) and stroke index are the club's. Bends, water and bunkers follow its hole diagrams. No survey of the land is published, so **the heights, the greens' slopes and how the holes sit beside each other are this game's own design**, as are the hole names.
 
-Every player plays their own ball at their own pace, from where it lies. Water and out of bounds cost a stroke. "Pick up" on the scorecard takes double par and moves on.
+Every player plays their own ball at their own pace, from where it lies. Water and out of bounds cost a stroke. "Pick up" on the scorecard takes double par and moves on. A ball on the green within 0.9 m of the hole can be picked up for one more stroke. On a tee you can put the ball anywhere behind the markers.
+
+**Lies:** rough, rainforest and sand take a share of the carry that depends on the club: a driver-length swing from the rough loses about a third, a sand wedge about a twentieth (`LIE_LOSS` in `shared/swing.ts`). The club card already shows the reduced number.
+
+**Scorecard:** gross and nett, from the handicap in your profile. The rating (36.1) and slope (126) are halved or carried over from the published 18-hole blue-tee figures, because there is no official nine-hole rating.
+
+**Carts** go through sand, streams, lakes, greens and bushes. Only trees, walls, signs and the edge of the course stop them.
 
 ## Put it online
 
@@ -86,7 +94,7 @@ Rooms live in memory: restarting the server ends them, and players on public ran
 
 **Yardage book:** distances to every flag from your ball (or from where you stand), front and back of each green, which way it slopes, and what the shot plays like after the drop. The last page pencils in your average for each club from your good full swings, saved on your device.
 
-**Rangefinder:** 6x zoom. It measures what you click, a flag or anything else, and leaves a marker there until the next one.
+**Rangefinder:** starts at 6x and zooms in and out. It measures what you click, a flag or anything else, and leaves a marker there until the next one.
 
 ## For developers
 

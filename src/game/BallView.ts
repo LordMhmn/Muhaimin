@@ -139,6 +139,18 @@ export class Flight {
       this.quat.setFromAxisAngle(new THREE.Vector3(s.spin.x / w, s.spin.y / w, s.spin.z / w), Math.min(w, 40) * dt);
       this.ball.quaternion.premultiply(this.quat);
     }
+    this.seenBy(camera, res);
+    if (s.done) {
+      if (!this.finished) { this.finished = true; this.onRest?.(); }
+      this.fade += dt;
+      this.tracer.uniforms.uFade.value = Math.max(0, 1 - Math.max(0, this.fade - 1.2) / 1.6);
+      return this.fade < 3;
+    }
+    return true;
+  }
+  /** Size the ball and its trail for whoever is looking. */
+  seenBy(camera: THREE.PerspectiveCamera, res: THREE.Vector2): void {
+    const s = this.sim, p = this.position;
     // Never let the ball shrink below a couple of pixels.
     const dist = camera.position.distanceTo(p), px = (dist * Math.tan((camera.fov * DEG) / 2) * 2) / res.y;
     const size = Math.max(1, (px * 1.9) / BALL_RADIUS);
@@ -148,13 +160,6 @@ export class Flight {
     if (s.phase !== 'water') this.ball.position.y = Math.max(p.y, floor);
     this.ball.visible = s.phase !== 'water' && s.phase !== 'holed';
     this.tracer.uniforms.uRes.value.copy(res);
-    if (s.done) {
-      if (!this.finished) { this.finished = true; this.onRest?.(); }
-      this.fade += dt;
-      this.tracer.uniforms.uFade.value = Math.max(0, 1 - Math.max(0, this.fade - 1.2) / 1.6);
-      return this.fade < 3;
-    }
-    return true;
   }
   dispose(): void { this.scene.remove(this.ball, this.tracer.mesh); this.tracer.dispose(); }
 }

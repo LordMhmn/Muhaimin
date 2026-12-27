@@ -49,14 +49,14 @@ export class Divots {
   get scarTotal() { return Math.min(this.scarCount, SCARS); }
   get flying() { return this.strips.filter((s) => s.state === 'air').length; }
 
-  /** `at` is the ball; the club meets the ground just after it. Returns the scar so the grass there can be cut away. */
+  /** `at` is the ball and `dir` the line the clubhead travels, not the aim, so the scar shows the swing path. The club meets the ground just after it. Returns the scar so the grass there can be cut away. */
   take(at: Vec3, dir: [number, number], size: number, power: number): { x: number; z: number; length: number; width: number } {
-    const [dx, dz] = dir, L = 0.17 * size, W = 0.056 * (0.75 + 0.25 * size);
+    const [dx, dz] = dir, L = 0.23 * size, W = 0.056 * (0.75 + 0.25 * size);
     // Practice swings never take exactly the same turf twice.
-    const off = (Math.random() - 0.5) * 0.05, on = 0.055 + Math.random() * 0.035;
+    const off = (Math.random() - 0.5) * 0.02, on = 0.075 + Math.random() * 0.035;
     const x = at.x + dx * on - dz * off, z = at.z + dz * on + dx * off, y = groundHeight(x, z), yaw = Math.atan2(-dx, -dz);
     const { o } = this;
-    o.position.set(x, y + 0.0035 + (this.scarCount % 7) * 0.0002, z); o.rotation.set(0, yaw + (Math.random() - 0.5) * 0.14, 0); o.scale.set(W * 1.5, 1, L * 1.25); o.updateMatrix();
+    o.position.set(x, y + 0.0035 + (this.scarCount % 7) * 0.0002, z); o.rotation.set(0, yaw, 0); o.scale.set(W * 1.5, 1, L * 1.25); o.updateMatrix();
     this.scars.setMatrixAt(this.scarCount++ % SCARS, o.matrix); this.scars.count = this.scarTotal; this.scars.instanceMatrix.needsUpdate = true;
 
     if (size > 0.4) {
