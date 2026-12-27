@@ -4,10 +4,10 @@ import { make, type SoundName } from './synth';
 
 export interface At { x: number; z: number }
 interface Play { gain?: number; at?: At | null; rate?: number; delay?: number; /** How much of the open air comes back. */ air?: number; /** Distance at which it has halved. */ carry?: number }
-const TAKES: Partial<Record<SoundName, number>> = { iron: 4, driver: 3, wedge: 3, clap: 7, stepGrass: 6, stepHard: 5, stepSand: 4, stepWater: 3, thud: 4, leaves: 3, bush: 4, bulbul: 5, robin: 5, cheer: 4, aww: 2, grunt: 4, slam: 3, wings: 3, rake: 3, snip: 3, putter: 3, frog: 3, rattle: 3, turf: 3 };
+const TAKES: Partial<Record<SoundName, number>> = { blast: 3, cup: 3, wood: 3, iron: 4, driver: 3, wedge: 3, clap: 7, stepGrass: 6, stepHard: 5, stepSand: 4, stepWater: 3, thud: 4, leaves: 3, bush: 4, bulbul: 5, robin: 5, cheer: 4, aww: 2, grunt: 4, slam: 3, wings: 3, rake: 3, snip: 3, putter: 3, frog: 3, rattle: 3, turf: 3 };
 /** Which sounds are ready the moment play starts; the rest are made the first time they are heard, or in spare moments. */
 const FIRST: SoundName[] = ['iron', 'driver', 'wood', 'wedge', 'putter', 'whoosh', 'thud', 'firm', 'turf', 'stepGrass', 'clap'];
-const LATER: SoundName[] = ['dull', 'sand', 'bush', 'leaves', 'trunk', 'splash', 'cup', 'stepHard', 'stepSand', 'hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'cicada', 'frog', 'gibbon', 'cheer', 'aww', 'slam', 'grunt'];
+const LATER: SoundName[] = ['dull', 'sand', 'blast', 'bush', 'leaves', 'trunk', 'splash', 'cup', 'stepHard', 'stepSand', 'hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'cicada', 'frog', 'gibbon', 'cheer', 'aww', 'slam', 'grunt'];
 /** What there is to hear round the player. */
 export interface Around { /** Metres to fresh water and to the sea. */ water: number; sea: number; /** Wind in m/s. */ wind: number; /** 0 in the open, 1 deep in the trees. */ trees: number }
 
@@ -66,10 +66,10 @@ export class GameAudio {
   /** The club coming through the air. */
   whoosh(power: number): void { this.play('whoosh', { gain: 0.25 + 0.65 * power, rate: 0.75 + power * 0.45, air: 0.1 }); }
   /** `clean` runs from a mishit at 0 to the middle of the face at 1. */
-  strike(kind: ClubKind, power: number, at: At | null = null, clean = 1): void {
-    const v = 0.3 + 0.7 * power, o = { at, rate: 0.96 + power * 0.07, air: 0.7, carry: 22 }; if (kind === 'putter') { this.play('putter', { at, gain: 0.35 + 0.6 * power, air: 0.15 }); return; }
+  strike(kind: ClubKind, power: number, at: At | null = null, clean = 1, sand = false): void {
+    const v = 0.3 + 0.7 * power, o = { at, rate: 0.96 + power * 0.07, air: 0.7, carry: 22 }; if (kind === 'putter') { this.play('putter', { at, gain: 0.35 + 0.6 * power, air: 0.15 }); return; } if (sand) { this.play('blast', { ...o, gain: v }); return; }
     const body: SoundName = kind === 'driver' ? 'driver' : kind === 'wood' ? 'wood' : kind === 'wedge' ? 'wedge' : 'iron', off = Math.max(0, Math.min(1, (0.75 - clean) * 2));
-    this.play(body, { ...o, gain: v * (1 - 0.65 * off) }); if (off > 0.05) this.play('dull', { ...o, gain: v * off * 0.9 }); if (body === 'iron' || body === 'wedge') this.play('turf', { ...o, gain: v * 0.3, delay: 0.006 });
+    this.play(body, { ...o, gain: v * (1 - 0.65 * off) }); if (off > 0.05) this.play('dull', { ...o, gain: v * off * 0.9 }); if (body === 'iron' || body === 'wedge') this.play('turf', { ...o, gain: v * (body === 'iron' ? 0.12 : 0.07), delay: 0.006 });
   }
   ball(e: BallEvent): void {
     const v = Math.min(1, e.speed / 16), at = e.pos;

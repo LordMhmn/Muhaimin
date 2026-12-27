@@ -550,9 +550,10 @@ export class Game {
     };
   }
 
+  private sandy(p: Spot): boolean { const on = here.venue.surface(p.x, p.z); return on === 'sand' || on === 'beach'; }
   private impact(shot: MyShot, grade: SwingGrade, swing: SwingInput): void {
     const kind = getClub(shot.card.club).kind;
-    this.audio.strike(kind, grade.power, null, grade.quality); this.applause(shot.card, shot.origin, () => this.me);
+    this.audio.strike(kind, grade.power, null, grade.quality, this.sandy(shot.origin)); this.applause(shot.card, shot.origin, () => this.me);
     this.turf(shot.card.club, shot.origin, shot.aim + swing.path * this.rig.side, grade.power);
     this.ball.visible = this.tee.visible = this.contact.visible = false;
     const f = this.launch(shot.launch, shot.origin, '#ffd873', 2.6, shot.wind);
@@ -565,7 +566,7 @@ export class Game {
   private turf(club: ClubId, at: MyShot['origin'], path: number, power: number): void {
     const { kind, tee } = getClub(club), a = path * DEG, dir: [number, number] = [Math.sin(a), -Math.cos(a)];
     if (kind === 'putter') return;
-    const on = here.venue.surface(at.x, at.z); this.effects.strike({ ...at, y: at.y - tee }, dir, tee > 0.03, power, on === 'sand' || on === 'beach'); if (on === 'sand' || on === 'beach') this.audio.play('sand', { at, gain: 0.8 * power });
+    const on = here.venue.surface(at.x, at.z); this.effects.strike({ ...at, y: at.y - tee }, dir, tee > 0.03, power, on === 'sand' || on === 'beach'); 
     const size = divotSize(kind, tee, power);
     if (!size || on === 'sand' || on === 'beach' || on === 'path') return;
     const cut = this.divots.take(at, dir, size, power);
@@ -715,7 +716,7 @@ export class Game {
     };
     if (s.elapsed > 400) { go(s.elapsed / 1000); return; }
     r.avatar.anim.swing(s.grade.power, ARC[getClub(s.club).kind], () => {
-      this.audio.strike(getClub(s.club).kind, s.grade.power, r.avatar.position, s.grade.quality); this.applause({ quality: s.grade.quality, club: s.club }, s.from, () => r.at);
+      this.audio.strike(getClub(s.club).kind, s.grade.power, r.avatar.position, s.grade.quality, this.sandy(s.from)); this.applause({ quality: s.grade.quality, club: s.club }, s.from, () => r.at);
       this.turf(s.club, origin, s.aim + pathOf(s.grade.launch.azimuthDeg - s.aim), s.grade.power);
       go(0);
     });

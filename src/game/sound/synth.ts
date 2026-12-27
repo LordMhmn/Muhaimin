@@ -5,7 +5,7 @@
  */
 import { rng } from '../../../shared/math';
 
-export type SoundName = 'driver' | 'wood' | 'iron' | 'wedge' | 'putter' | 'dull' | 'turf' | 'whoosh' | 'thud' | 'firm' | 'sand' | 'hardcourt' | 'trunk' | 'leaves' | 'bush' | 'splash' | 'cup' | 'stepGrass' | 'stepHard' | 'stepSand' | 'stepWater'
+export type SoundName = 'driver' | 'wood' | 'iron' | 'wedge' | 'putter' | 'dull' | 'turf' | 'whoosh' | 'thud' | 'firm' | 'sand' | 'blast' | 'hardcourt' | 'trunk' | 'leaves' | 'bush' | 'splash' | 'cup' | 'stepGrass' | 'stepHard' | 'stepSand' | 'stepWater'
   | 'clap' | 'cheer' | 'aww' | 'grunt' | 'slam' | 'rake' | 'snip' | 'page' | 'pencil' | 'beep' | 'bump' | 'rattle'
   | 'hornbill' | 'wings' | 'bulbul' | 'barbet' | 'robin' | 'dove' | 'gibbon' | 'cicada' | 'frog' | 'egret';
 
@@ -65,15 +65,20 @@ export function make(name: SoundName, sr: number, take = 0): Float32Array {
   const m = (list: Mode[]): Mode[] => list.map(([f, s, g]) => [f * j, s, g]);
   /** Club on ball: a click, bright modes, knocking lower ones, then a faint tail `far` as loud. */
   const crack = (sec: number, click: number, high: Mode[], low: Mode[], far: number) => T(sec).air(0, 0.0045, 7000, 5600, 0.7, click).ring(0, m(high), 1, 0.00008).ring(0, m(low), 1, 0.0002).air(0.004, sec - 0.01, 3000, 1300, 0.35, far, { rough: 0.25, shape: 1.3 });
+  const hollow = (p: number, song: number) => { const at = (l: Mode[]) => m(l.map(([hz, sec, g]) => [hz * p, sec, g] as Mode));
+    return T(0.42).air(0, 0.019, 11500, 9500, 0.3, 2.1, { shape: 0.12 }).ring(0, at([[5696, 0.06, 0.46], [5896, 0.06, 0.42], [4976, 0.042, 0.4], [7800, 0.045, 0.3], [4464, 0.028, 0.24], [9229, 0.028, 0.22], [2819, 0.03, 0.26], [11280, 0.03, 0.2]])).ring(0, at([[820, 0.018, 0.4], [1250, 0.018, 0.3], [590, 0.02, 0.18], [200, 0.03, 0.07]]))
+      .ring(0.03, at([[5668, 0.34, 0.1], [5873, 0.32, 0.09], [6190, 0.3, 0.08], [5135, 0.2, 0.09], [6780, 0.16, 0.08], [8440, 0.18, 0.08], [2819, 0.2, 0.05], [780, 0.18, 0.05], [400, 0.16, 0.02]]), song, 0.01).air(0.018, 0.3, 8000, 5400, 0.4, 0.34 * song, { shape: 2 }).done(0.95, 1.1); };
   switch (name) {
     // Measured from real strikes: nearly everything is over in ten milliseconds, brightest around 5 to 7 kHz, with hardly any bass. Then only the faint air of the place.
-    // A titanium head adds a short high ring, near 4.5 kHz.
-    case 'driver': return crack(0.34, 1.2, [[4710, 0.03, 0.5], [5480, 0.024, 0.42], [6880, 0.018, 0.55], [7450, 0.014, 0.3], [3420, 0.026, 0.26]], [[590, 0.016, 0.42], [800, 0.02, 0.46], [1060, 0.016, 0.4], [1440, 0.013, 0.3], [2150, 0.01, 0.12]], 0.2).ring(0.0006, m([[4420, 0.15, 0.075], [3390, 0.12, 0.05], [5230, 0.1, 0.04]])).glide(0.001, 0.05, 210, 120, 0.06, { fall: 0.045 }).done(0.95, 1.15);
-    case 'wood': return crack(0.32, 1.05, [[4300, 0.024, 0.42], [5250, 0.02, 0.42], [6500, 0.015, 0.45], [3150, 0.02, 0.24]], [[520, 0.017, 0.46], [740, 0.02, 0.46], [980, 0.016, 0.4], [1380, 0.012, 0.26]], 0.2).ring(0.0006, m([[3850, 0.085, 0.05], [3050, 0.07, 0.035]])).glide(0.001, 0.055, 190, 105, 0.08, { fall: 0.05 }).done(0.88, 1.15);
+    // Hollow heads hold for about sixteen milliseconds, bright to the very top, then sing on near 5.7 kHz. A fairway wood is close kin to the driver.
+    case 'driver': return hollow(1, 1);
+    case 'wood': return hollow(0.965, 0.8);
     // Solid steel: no ring at all, a tighter and higher click, and the turf only just behind it.
-    case 'iron': return crack(0.3, 1.35, [[6930, 0.017, 0.8], [7220, 0.013, 0.42], [5390, 0.014, 0.3], [4640, 0.013, 0.24], [7780, 0.01, 0.24]], [[505, 0.02, 0.42], [822, 0.022, 0.42], [1050, 0.02, 0.42], [1445, 0.02, 0.4], [3300, 0.014, 0.2]], 0.26).air(0.005, 0.1, 2200, 900, 0.6, 0.18, { rough: 0.4, shape: 1.6 }).done(0.9, 1.15);
-    case 'wedge': return crack(0.32, 0.95, [[6300, 0.015, 0.55], [5150, 0.014, 0.32], [4200, 0.012, 0.22]], [[440, 0.014, 0.34], [720, 0.015, 0.36], [960, 0.014, 0.32], [1330, 0.012, 0.26]], 0.24).air(0.004, 0.16, 1900, 700, 0.6, 0.13, { rough: 0.45, shape: 1.6 }).glide(0.003, 0.06, 170, 95, 0.07, { fall: 0.05 }).done(0.78, 1.15);
-    case 'putter': return T(0.14).air(0, 0.003, 5600, 4200, 0.9, 0.4).ring(0, m([[413, 0.03, 0.42], [886, 0.024, 0.4], [1171, 0.022, 0.34], [2060, 0.014, 0.2], [3100, 0.01, 0.16], [5900, 0.008, 0.16]])).done(0.45, 1);
+    case 'iron': return crack(0.3, 1.35, [[6930, 0.017, 0.8], [7220, 0.013, 0.42], [5390, 0.014, 0.3], [4640, 0.013, 0.24], [7780, 0.01, 0.24]], [[505, 0.022, 0.24], [822, 0.024, 0.25], [1050, 0.022, 0.26], [1445, 0.024, 0.28], [3300, 0.018, 0.26]], 0.18).air(0.005, 0.1, 2200, 900, 0.6, 0.18, { rough: 0.4, shape: 1.6 }).done(0.9, 1.15);
+    // A wedge digs in: a solid knock that is gone in eight milliseconds, and a low thump from the ground after it.
+    case 'wedge': return T(0.24).air(0, 0.004, 4600, 3400, 0.6, 0.9).ring(0, m([[451, 0.018, 0.5], [3473, 0.012, 0.9], [1104, 0.013, 0.72], [790, 0.013, 0.36], [1620, 0.01, 0.4], [2700, 0.008, 0.26], [4700, 0.009, 0.62], [3880, 0.01, 0.4], [238, 0.018, 0.12]])).ring(0, m([[160, 0.12, 0.055], [345, 0.06, 0.06], [570, 0.09, 0.012]]), 1, 0.008).air(0.004, 0.09, 1300, 500, 0.5, 0.05, { rough: 0.3 }).done(0.85, 1.1);
+    // A putt is a click with a soft body, over in three milliseconds.
+    case 'putter': return T(0.09).air(0, 0.002, 2600, 1800, 0.8, 0.4).ring(0, m([[806, 0.0075, 0.6], [1260, 0.0065, 0.42], [622, 0.008, 0.36], [490, 0.009, 0.26], [1960, 0.005, 0.22], [2571, 0.005, 0.14], [3900, 0.004, 0.1], [130, 0.012, 0.08]])).ring(0, m([[7360, 0.05, 0.008], [425, 0.05, 0.006], [157, 0.06, 0.006], [777, 0.04, 0.005]])).done(0.45, 1);
     // Off the toe or thin: no ring, a flat clack that stings.
     case 'dull': return crack(0.26, 0.6, [[3100, 0.014, 0.24], [4300, 0.01, 0.16]], [[380, 0.022, 0.5], [640, 0.022, 0.6], [1180, 0.014, 0.4], [1900, 0.02, 0.26]], 0.06).done(0.8, 1.2);
     case 'turf': return T(0.24).glide(0, 0.06, 150, 80, 0.4, { fall: 0.05 }).air(0, 0.17, 2100, 700, 0.6, 1, { rough: 0.5, shape: 1.7 }).done(0.4, 1.1);
@@ -82,12 +87,15 @@ export function make(name: SoundName, sr: number, take = 0): Float32Array {
     case 'thud': return T(0.2).glide(0, 0.1, 165, 70, 1, { rise: 0.002, fall: 0.09 }).air(0, 0.05, 900, 300, 0.7, 0.6).air(0.004, 0.08, 3200, 1800, 0.8, 0.14, { rough: 0.5 }).done(0.75, 1.3);
     case 'firm': return T(0.14).glide(0, 0.07, 230, 105, 1, { rise: 0.001, fall: 0.06 }).ring(0, m([[520, 0.02, 0.4]])).air(0, 0.02, 1600, 700, 0.8, 0.4).done(0.6, 1.2);
     case 'sand': return T(0.34).glide(0, 0.07, 140, 60, 0.6).air(0, 0.3, 2400, 900, 0.5, 1, { rise: 0.004, rough: 0.35, shape: 2.2 }).air(0.05, 0.26, 5200, 3600, 0.7, 0.25, { rough: 0.6 }).done(0.75);
+    // A bunker shot: the club never touches the ball, so there is no crack, only a dull thump and sand thrown forward.
+    case 'blast': return T(0.42).air(0, 0.02, 1700, 700, 0.5, 1, { shape: 0.8 }).ring(0, m([[339, 0.04, 0.55], [717, 0.025, 0.3], [1094, 0.02, 0.24], [1507, 0.016, 0.14]])).glide(0, 0.05, 210, 130, 0.14, { fall: 0.045 }).air(0, 0.012, 6800, 5200, 0.6, 0.3).air(0.006, 0.38, 1500, 700, 0.4, 0.5, { rise: 0.012, rough: 0.35, shape: 1.8 }).done(0.85, 1.15);
     case 'hardcourt': return T(0.14).air(0, 0.003, 5200, 4000, 1, 1).ring(0, m([[2350, 0.03, 0.9], [3890, 0.02, 0.4], [1240, 0.03, 0.55]])).done(0.85, 1.4);
     case 'trunk': return T(0.26).air(0, 0.006, 2400, 1500, 0.9, 1.1).ring(0, m([[392, 0.09, 0.9], [905, 0.055, 0.7], [1630, 0.035, 0.45], [2480, 0.02, 0.2], [190, 0.09, 0.4]])).done(0.95, 1.6);
     case 'leaves': return T(0.6).air(0, 0.56, 4200, 2600, 0.6, 1, { rise: 0.008, rough: 0.55, shape: 1.5 }).air(0.02, 0.4, 1500, 900, 0.7, 0.45, { rough: 0.6 }).ring(0.03, [[1900, 0.012, 0.3]]).ring(0.11, [[2300, 0.01, 0.22]]).done(0.6);
     case 'bush': return T(0.5).air(0, 0.12, 1300, 600, 0.6, 0.9, { rough: 0.2 }).air(0, 0.46, 3400, 1900, 0.55, 1, { rise: 0.004, rough: 0.5, shape: 1.7 }).ring(0.015, [[1500, 0.014, 0.4], [820, 0.02, 0.35]]).ring(0.06, [[2100, 0.01, 0.3]]).done(0.75, 1.2);
     case 'splash': { const t = T(1.1).glide(0, 0.09, 210, 90, 0.8).air(0.004, 0.45, 1500, 700, 0.5, 0.9, { rise: 0.012, shape: 2 }).air(0.05, 0.8, 4200, 2600, 0.6, 0.35, { rise: 0.05, rough: 0.35 }).glide(0.09, 0.13, 330, 980, 0.6, { fall: 0.05 }); for (let i = 0; i < 9; i++) { const f = t.rand(700, 1900); t.glide(t.rand(0.25, 0.95), t.rand(0.02, 0.05), f, f * 1.5, t.rand(0.04, 0.12)); } return t.done(0.85, 1.2); }
-    case 'cup': { const t = T(0.55); for (const [d, v] of [[0, 1], [0.075, 0.62], [0.135, 0.42], [0.18, 0.26], [0.215, 0.15]]) t.air(d, 0.004, 3000, 2000, 1, 0.6 * v).ring(d, m([[t.rand(690, 760), 0.06, 0.7], [1480, 0.045, 0.45], [2650, 0.025, 0.25], [310, 0.06, 0.4]]), v); return t.done(0.7, 1.2); }
+    // The ball drops on to the plastic liner, then rattles: gaps of 45, 70 and 90 milliseconds, each knock hollower than a tap on wood.
+    case 'cup': { const t = T(0.6); for (const [d, v] of [[0, 0.85], [0.045, 1], [0.115, 0.45], [0.203, 0.24], [0.27, 0.12]]) t.air(d, 0.003, 8000, 6500, 0.4, 1.5 * v).ring(d, m([[424, 0.05, 0.62], [626, 0.026, 0.34], [t.rand(800, 825), 0.024, 0.4], [990, 0.022, 0.4], [1450, 0.02, 0.36], [2350, 0.012, 0.2], [3530, 0.014, 0.85], [6100, 0.005, 0.5], [8900, 0.005, 0.5]]), v); return t.done(0.7, 1.1); }
     case 'stepGrass': return T(0.2).glide(0, 0.05, 110, 60, 0.35).air(0, 0.17, 1500, 2700, 0.5, 0.6, { rise: 0.03, rough: 0.4, shape: 1.2 }).done(0.32);
     case 'stepHard': return T(0.13).glide(0, 0.04, 170, 90, 0.7).air(0, 0.02, 2200, 1200, 0.8, 0.7).air(0.035, 0.07, 3200, 2400, 0.7, 0.22, { rise: 0.01, rough: 0.5 }).done(0.36);
     case 'stepSand': return T(0.24).air(0, 0.22, 1900, 1100, 0.5, 0.8, { rise: 0.03, rough: 0.35, shape: 1.3 }).done(0.36);
