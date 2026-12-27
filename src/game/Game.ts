@@ -956,7 +956,7 @@ export class Game {
       return on && s.seat !== seat && clearance(box(c.x, c.z, 0.62, 1.2, 1, -c.yaw), eye.x, eye.z).gap < 0.3 && eye.y - groundHeight(c.x, c.z) < 2.2;
     };
     this.cartModel.fader.toward(hide(this.cartModel.at, 'me') ? 0 : 1, dt);
-    const plate = cartTitle(here.venue.id, this.round?.route ?? getState().route); this.cartModel.label(plate);
+    const plate = cartTitle(here.venue.id); this.cartModel.label(plate);
     for (const r of this.remotes.values()) { r.cart.label(plate); const to = r.state.gone || hide(r.cart.at, r.state.id) ? 0 : 1; r.cart.fader.toward(to, dt, r.state.gone ? 1.8 : 0.35); }
     for (const r of this.remotes.values()) { const c = r.state.seat && (r.state.seat === this.meId ? this.cartModel : this.remotes.get(r.state.seat)?.cart); r.avatar.fader.toward(r.state.gone ? 0 : c ? c.fader.value : 1, dt, r.state.gone ? 1.8 : 0.35); }
   }

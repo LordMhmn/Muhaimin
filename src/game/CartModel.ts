@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { cartFloor, type CartPose } from '../../shared/cart';
-import type { Route } from '../../shared/course';
 import type { CartColour } from '../../shared/protocol';
 import type { VenueId } from '../../shared/venue';
 import { Fader } from './fade';
@@ -100,9 +99,9 @@ function bodyOf(color: string): THREE.BufferGeometry {
   const g = s.geometry(); bodies.set(color, g); return g;
 }
 /** The plate on the nose. The game's own name in the manner of the real thing: no real maker's badge is copied. */
-const TITLES: Record<VenueId, Record<Route, string>> = { course: { full: 'PALMERA', front: 'MOUNTAIN NINE', back: 'OCEAN NINE' }, range: { full: 'DRIVING RANGE', front: 'DRIVING RANGE', back: 'DRIVING RANGE' } };
-/** What the plate on the front reads: the course being played. */
-export const cartTitle = (venue: VenueId, route: Route): string => TITLES[venue][route];
+/** What the plate on the front reads: the name of the place, whichever nine is being played. */
+const TITLES: Record<VenueId, string> = { course: 'PALMERA', range: 'DRIVING RANGE' };
+export const cartTitle = (venue: VenueId): string => TITLES[venue];
 const plates = new Map<string, THREE.MeshStandardMaterial>(); let plateShape: THREE.PlaneGeometry | null = null;
 function lettered(text: string): THREE.MeshStandardMaterial {
   const had = plates.get(text); if (had) return had; const c = document.createElement('canvas'); c.width = 512; c.height = 168; const g = c.getContext('2d')!;
