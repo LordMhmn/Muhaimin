@@ -11,11 +11,14 @@ const LATER: SoundName[] = ['dull', 'sand', 'bush', 'leaves', 'trunk', 'splash',
 /** What there is to hear round the player. */
 export interface Around { /** Metres to fresh water and to the sea. */ water: number; sea: number; /** Wind in m/s. */ wind: number; /** 0 in the open, 1 deep in the trees. */ trees: number }
 
+/** Sounds of the place rather than of the game. */
+const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret']);
 /** Plays the sounds, each from where it happens: quieter, duller and later with distance, and from the right side. */
 export class GameAudio {
   private ctx: AudioContext | null = null; private out!: GainNode; private hall!: GainNode;
   private made = new Map<string, AudioBuffer>(); private queue: [SoundName, number][] = [];
   private ear = { x: 0, z: 0, yaw: 0 }; private around: Around = { water: 1e3, sea: 1e3, wind: 2, trees: 0.5 };
+  /** Birds, insects, breeze, water and surf go through here, so they can be turned down together. */ private nature!: GainNode; private ambience = 0.5;
   private beds: { breeze: GainNode; canopy: GainNode; stream: GainNode; surf: GainNode } | null = null;
   private wait = { bird: 1.5, insect: 6, frog: 5, far: 40 };
   muted = false;
@@ -30,15 +33,18 @@ export class GameAudio {
     const n = Math.floor(c.sampleRate * 1.5), ir = c.createBuffer(2, n, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { const t = i / c.sampleRate; lp += ((Math.random() * 2 - 1) * Math.exp(-t * 4.2) * Math.min(1, t / 0.05) - lp) * Math.max(0.08, 0.5 - t * 0.4); d[i] = lp * 0.5; } for (const [s, g] of [[0.063 + ch * 0.009, 0.5], [0.118 - ch * 0.013, 0.34], [0.21 + ch * 0.02, 0.24]]) d[Math.floor(s * c.sampleRate)] += g; }
     const conv = c.createConvolver(); conv.normalize = false; conv.buffer = ir; this.hall = c.createGain(); this.hall.gain.value = 0.2; const dark = c.createBiquadFilter(); dark.type = 'lowpass'; dark.frequency.value = 3800; this.hall.connect(conv).connect(dark).connect(this.out);
+    this.nature = c.createGain(); this.nature.gain.value = this.ambience; this.nature.connect(this.out);
     // Beds that never stop: breeze, leaves in it, running water, surf.
     const len = c.sampleRate * 4, noise = c.createBuffer(1, len, c.sampleRate), d = noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     const bed = (type: BiquadFilterType, hz: number, q: number, rate: number, depth: number) => {
       const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), swell = c.createGain(), lfo = c.createOscillator(), amount = c.createGain(); s.buffer = noise; s.loop = true; s.loopStart = Math.random(); f.type = type; f.frequency.value = hz; f.Q.value = q; g.gain.value = 0; swell.gain.value = 1; lfo.frequency.value = rate; amount.gain.value = depth;
-      lfo.connect(amount).connect(swell.gain); lfo.start(); s.connect(f).connect(swell).connect(g).connect(this.out); s.start(0, Math.random() * 3); return g;
+      lfo.connect(amount).connect(swell.gain); lfo.start(); s.connect(f).connect(swell).connect(g).connect(this.nature); s.start(0, Math.random() * 3); return g;
     };
     this.beds = { breeze: bed('lowpass', 330, 0.5, 0.11, 0.45), canopy: bed('bandpass', 3600, 0.5, 0.17, 0.6), stream: bed('bandpass', 1050, 0.6, 0.9, 0.12), surf: bed('lowpass', 520, 0.4, 0.1, 0.75) };
     for (const s of FIRST) this.buffer(s, 0); for (const s of [...FIRST, ...LATER]) for (let i = 0; i < (TAKES[s] ?? 1); i++) this.queue.push([s, i]);
   }
+  /** How loud the surroundings are: 0.5 is normal, 1 is full. */
+  setAmbience(v: number): void { this.ambience = Math.min(1, Math.max(0, v)); if (this.ctx) this.nature.gain.setTargetAtTime(this.ambience, this.ctx.currentTime, 0.05); }
   setMuted(m: boolean): void { this.muted = m; if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.85, this.ctx.currentTime, 0.05); }
   /** Where the listener stands and which way they face (radians, 0 down-range). */
   listen(x: number, z: number, yaw: number, around: Around): void { this.ear = { x, z, yaw }; this.around = around; }
@@ -48,7 +54,7 @@ export class GameAudio {
   }
   play(name: SoundName, o: Play = {}): void {
     const c = this.ctx; if (!c || c.state !== 'running') return;
-    const dx = o.at ? o.at.x - this.ear.x : 0, dz = o.at ? o.at.z - this.ear.z : 0, dist = Math.hypot(dx, dz), carry = o.carry ?? 14, gain = (o.gain ?? 1) / (1 + dist / carry + (dist / (carry * 5)) ** 2); if (gain < 0.004) return;
+    const dx = o.at ? o.at.x - this.ear.x : 0, dz = o.at ? o.at.z - this.ear.z : 0, dist = Math.hypot(dx, dz), carry = o.carry ?? 14, gain = (o.gain ?? 1) * (NATURE.has(name) ? this.ambience : 1) / (1 + dist / carry + (dist / (carry * 5)) ** 2); if (gain < 0.004) return;
     const s = c.createBufferSource(), g = c.createGain(), t = c.currentTime + (o.delay ?? 0) + Math.min(1.2, dist / 343); let last: AudioNode = s;
     s.buffer = this.buffer(name, Math.floor(Math.random() * (TAKES[name] ?? 1))); s.playbackRate.value = (o.rate ?? 1) * (0.97 + Math.random() * 0.06); g.gain.value = gain;
     // Air takes the top off anything far away.
@@ -61,9 +67,9 @@ export class GameAudio {
   whoosh(power: number): void { this.play('whoosh', { gain: 0.25 + 0.65 * power, rate: 0.75 + power * 0.45, air: 0.1 }); }
   /** `clean` runs from a mishit at 0 to the middle of the face at 1. */
   strike(kind: ClubKind, power: number, at: At | null = null, clean = 1): void {
-    const v = 0.3 + 0.7 * power, o = { at, rate: 0.96 + power * 0.07, air: 1, carry: 22 }; if (kind === 'putter') { this.play('putter', { at, gain: 0.35 + 0.6 * power, air: 0.15 }); return; }
+    const v = 0.3 + 0.7 * power, o = { at, rate: 0.96 + power * 0.07, air: 0.7, carry: 22 }; if (kind === 'putter') { this.play('putter', { at, gain: 0.35 + 0.6 * power, air: 0.15 }); return; }
     const body: SoundName = kind === 'driver' ? 'driver' : kind === 'wood' ? 'wood' : kind === 'wedge' ? 'wedge' : 'iron', off = Math.max(0, Math.min(1, (0.75 - clean) * 2));
-    this.play(body, { ...o, gain: v * (1 - 0.65 * off) }); if (off > 0.05) this.play('dull', { ...o, gain: v * off * 0.9 }); if (body === 'iron' || body === 'wedge') this.play('turf', { ...o, gain: v * 0.45, delay: 0.008 });
+    this.play(body, { ...o, gain: v * (1 - 0.65 * off) }); if (off > 0.05) this.play('dull', { ...o, gain: v * off * 0.9 }); if (body === 'iron' || body === 'wedge') this.play('turf', { ...o, gain: v * 0.3, delay: 0.006 });
   }
   ball(e: BallEvent): void {
     const v = Math.min(1, e.speed / 16), at = e.pos;

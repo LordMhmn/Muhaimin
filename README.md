@@ -87,7 +87,7 @@ Every player plays their own ball at their own pace, from where it lies. Water a
 
 **Bushes** slow and turn a ball by how thick they are, the same for every player. **Wind** is one wind for the whole course, changing slowly; the range is calm.
 
-**Around the course** thirteen staff rake, mow, trim and water, look up when you come near and clap a good shot. Hornbills, egrets, swiftlets and butterflies move about, over birdsong, cicadas and frogs. They are scenery on each player's own screen, not shared.
+**Around the course** thirteen staff rake, mow, trim and water, turn to face you and wave when you come near, and clap whoever hit a good shot. Hornbills, egrets, swiftlets and butterflies move about, over birdsong, cicadas and frogs. They are scenery on each player's own screen, not shared.
 
 **Carts** go through sand, streams, lakes, greens and bushes. Only trees, walls, signs and the edge of the course stop them.
 
@@ -150,6 +150,6 @@ Decisions worth knowing:
 - **Shot shapes come from the swing.** Choosing one tilts the guide line and shows the curve; the ball only curves if the swing follows it.
 - **Book and rangefinder share `shared/yardage.ts`**, so they always agree. "Plays" adds or removes a metre per metre of height change, the usual golfer's rule, not a simulated shot.
 - **Divots are for looks only.** Irons and wedges take turf, a teed driver and the putter do not. The ground heals in the physics, so every ball gets a clean lie.
-- **Every sound is made in code** (`src/game/sound/synth.ts`); there are no recordings. The sky is painted in code too.
+- **Every sound is made in code** (`src/game/sound/synth.ts`); there are no recordings. Club strikes are shaped to measurements of real-sounding ones; birds, wind and water have their own volume in Settings, half by default. The sky is painted in code too.
 - **Clips are filmed again, not recorded.** The game replays the shot at 1920 x 1080 when you save it, so quality does not depend on how smoothly it ran.
 - **Tree shadows are baked once** into a mask; only things near the tee use live shadows. Resolution adapts to hold frame rate.

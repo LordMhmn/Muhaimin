@@ -261,8 +261,8 @@ export class Game {
     if (sand) this.effects.strike(at, [d.x, d.z], false, 0.7, true); else if (!hard) { this.effects.slam(at); this.divots.dent(at, [d.x, d.z]); }
   }
   /** People working nearby enjoy a good one. */
-  private applause(card: { quality: number; club: ClubId }, from: Spot): void { if (card.quality > 0.83 && card.club !== 'PT') this.claps.push({ at: this.clock + 1.1, x: from.x, z: from.z }); }
-  private claps: { at: number; x: number; z: number }[] = [];
+  private applause(card: { quality: number; club: ClubId }, from: Spot, who: () => Spot): void { if (card.quality > 0.83 && card.club !== 'PT') this.claps.push({ at: this.clock + 1.1, x: from.x, z: from.z, who }); }
+  private claps: { at: number; x: number; z: number; who: () => Spot }[] = [];
   /** What the player hears depends on where they are. */
   private around: Around = { water: 1e3, sea: 1e3, wind: 0, trees: 0.5 }; private aroundNext = 0;
   private listen(): void {
@@ -343,7 +343,7 @@ export class Game {
   applySettings(s: Settings): void {
     persist('palmera.settings', s);
     setState({ settings: s }); keep({ settings: s });
-    this.audio.setMuted(!s.sound);
+    this.audio.setMuted(!s.sound); this.audio.setAmbience(s.ambience);
     this.pointer.sensitivity = s.mouse; this.rig.zoom = s.ballCam; this.rig.third = s.third; this.rig.height = s.height;
     this.view.setEye(this.rig.layout(this.cam.aspect));
   }
@@ -552,7 +552,7 @@ export class Game {
 
   private impact(shot: MyShot, grade: SwingGrade, swing: SwingInput): void {
     const kind = getClub(shot.card.club).kind;
-    this.audio.strike(kind, grade.power, null, grade.quality); this.applause(shot.card, shot.origin);
+    this.audio.strike(kind, grade.power, null, grade.quality); this.applause(shot.card, shot.origin, () => this.me);
     this.turf(shot.card.club, shot.origin, shot.aim + swing.path * this.rig.side, grade.power);
     this.ball.visible = this.tee.visible = this.contact.visible = false;
     const f = this.launch(shot.launch, shot.origin, '#ffd873', 2.6, shot.wind);
@@ -597,7 +597,7 @@ export class Game {
       finished: { id: card.id, club, total: r.total, carry: r.carry, ...resting(r, next?.outcome ?? null, before, card.note) },
     }));
     if (this.mine === shot) { if (next?.outcome === 'holed') this.audio.cup(r.rest); this.audio.chime(next?.outcome === 'holed' || (card.quality > 0.83 && next?.outcome !== 'water' && next?.outcome !== 'out')); }
-    if (next?.outcome === 'holed' || (r.surface === 'green' && club !== 'PT')) this.staff.admire(r.rest.x, r.rest.z, 45);
+    if (next?.outcome === 'holed' || (r.surface === 'green' && club !== 'PT')) this.staff.admire(r.rest.x, r.rest.z, () => this.me, 45);
     this.refreshRoster();
   }
 
@@ -715,7 +715,7 @@ export class Game {
     };
     if (s.elapsed > 400) { go(s.elapsed / 1000); return; }
     r.avatar.anim.swing(s.grade.power, ARC[getClub(s.club).kind], () => {
-      this.audio.strike(getClub(s.club).kind, s.grade.power, r.avatar.position, s.grade.quality); this.applause({ quality: s.grade.quality, club: s.club }, s.from);
+      this.audio.strike(getClub(s.club).kind, s.grade.power, r.avatar.position, s.grade.quality); this.applause({ quality: s.grade.quality, club: s.club }, s.from, () => r.at);
       this.turf(s.club, origin, s.aim + pathOf(s.grade.launch.azimuthDeg - s.aim), s.grade.power);
       go(0);
     });
@@ -1116,7 +1116,7 @@ export class Game {
     this.standAt(aim);
     this.rig.show = !!this.body?.doing;
     for (const r of this.remotes.values()) if (r.avatar.doing && r.gait.speed > 0.6) r.avatar.perform(null);
-    this.claps = this.claps.filter((c) => c.at > this.clock || (this.staff.admire(c.x, c.z), false));
+    this.claps = this.claps.filter((c) => c.at > this.clock || (this.staff.admire(c.x, c.z, c.who), false));
     { this.staff.update(dt, this.cam, screen === 'playing' ? this.me : { x: 1e6, z: 1e6 }, [...this.remotes.values()].map((r) => r.at)); this.wild.update(dt, this.cam, this.cam.position); this.listen(); }
     this.view.update(dt, aim, this.rig.down);
     this.divots.update(dt); this.part();

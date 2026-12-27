@@ -83,6 +83,9 @@ export class Avatar extends THREE.Group {
   /** Called as a club comes down in temper, and on each stroke of a job. */ onBeat: ((act: Act) => void) | null = null;
   /** Something other than a club in the hands: its top at the origin, hanging down -Y. */ private tool: THREE.Object3D | null = null;
   /** Turn of the head and shoulders toward something, in radians, and how far down the eyes are. */ glance = 0;
+  /** How far whatever stands on its own is left behind when they turn away from it, in radians. */ parted = 0; /** Hands on the handles, 0 to 1. */ private grip = 1;
+  /** Small steps on the spot, 0 to 1, for turning round. */ shuffle = 0;
+  private ease: { act: Act; t: number; from: number[]; last: number[] } | null = null;
   hold(tool: THREE.Object3D | null, stands = false): void { this.stands = stands; if (this.tool) this.rig.remove(this.tool); this.tool = tool; if (tool) this.rig.add(tool); }
   /** The tool stands on the ground by itself, as a mower does. */ private stands = false;
   /** How much higher or lower the ground is where their tool touches it. */ ahead = 0;
@@ -214,6 +217,7 @@ export class Avatar extends THREE.Group {
       const every = d.act === 'rake' ? 2.1 : d.act === 'sweep' ? 1.5 : d.act === 'trim' ? 0.7 : 0; if (every && Math.floor(was / every) !== Math.floor(d.t / every)) this.onBeat?.(d.act);
       if (d.t > (ACT_SECONDS[d.act as Emote] ?? Infinity) || (this.riding && d.act !== 'idle')) this.doing = null;
     }
+    if (this.stands && this.tool) { this.grip += ((this.doing?.act === 'mow' ? 1 : 0) - this.grip) * (1 - Math.exp(-dt * 9)); this.tool.rotation.y = this.parted; } if (this.ease) this.ease.t += dt;
     this.pose(this.anim.s, this.anim.open);
     if (this.self) return;
     // Constant on-screen size, faded in from arm's length.
@@ -377,8 +381,8 @@ export class Avatar extends THREE.Group {
       const swing = (i ? c : -c) * (0.42 + 0.35 * run) * go * (i ? 0.6 : 1), bend = 0.03 + 0.3 * run * (i ? 0.5 : 1) + 0.12 * air;
       return sh[i].clone().add(v3(Math.sin(swing) * len + bend * 0.5, -Math.cos(swing) * len * (1 - bend * 0.55), (i ? 1 : -1) * (0.075 + 0.08 * air)));
     });
-    const push = this.doing?.act === 'mow'; if (push) wrists.forEach((w, i) => w.set(0.43, 0.99, (i ? 1 : -1) * 0.19));
-    const outs = [-1, 1].map((k) => (push ? v3(-0.6, -1, k * 0.6) : v3(-1, -0.2, k * 0.35)));
+    const push = this.stands ? this.grip : 0; if (push) wrists.forEach((w, i) => w.lerp(v3(0.43, 0.99, (i ? 1 : -1) * 0.19), push));
+    const outs = [-1, 1].map((k) => v3(-1, -0.2, k * 0.35).lerp(v3(-0.6, -1, k * 0.6), push));
     this.arms(sh, wrists, outs, f);
     for (let i = 0; i < 2; i++) {
       const along = this.fore[i].quaternion;
@@ -413,7 +417,7 @@ export class Avatar extends THREE.Group {
       const a = lerp(-0.92, 1.95, up); from = 'ground'; const C = v3(Math.sin(lean) * b.chest, b.stand - sink + Math.cos(lean) * b.chest, 0), h = C.clone().add(v3(Math.cos(a) * 0.47, Math.sin(a) * 0.47, 0)), low = -Math.asin(clamp((h.y - 0.05) / (L - 0.09), -1, 0.98)), d = lerp(low, 2.75, Math.pow(up, 0.8)), D = v3(Math.cos(d), Math.sin(d), 0);
       stick = [h.clone().addScaledVector(D, -0.09), D]; out = [v3(-0.3, -0.8, -1), v3(-0.3, -0.8, 1)];
     } else if (act === 'wave') {
-      const k = bump(t, 0, ACT_SECONDS.wave); trail.lerp(v3(0.16, 0.24, 0.2 + 0.1 * wave(9)), k); out = [out[0], v3(-0.3, -1, 0.7)]; nod = 0.1 * Math.max(0, wave(5)); if (long) { lead.set(0.24, -0.3, -0.04); stick = [v3(0.27, len + 0.01, -b.shoulder - 0.04), v3(0, -1, 0)]; } else if (this.stands) lead.set(0.42, -0.43, -0.03); else if (this.tool) stick = [v3(0.06, 0.8, -b.shoulder - 0.1), v3(0.2, -1, 0)];
+      const k = bump(t, 0, ACT_SECONDS.wave); trail.lerp(v3(0.16, 0.24, 0.2 + 0.1 * wave(9)), k); out = [out[0], v3(-0.3, -1, 0.7)]; nod = 0.1 * Math.max(0, wave(5)); if (long) { lead.set(0.24, -0.3, -0.04); stick = [v3(0.27, len + 0.01, -b.shoulder - 0.04), v3(0, -1, 0)]; } else if (this.stands) lead.lerp(v3(0.42, -0.43, -0.03), this.grip); else if (this.tool) stick = [v3(0.06, 0.8, -b.shoulder - 0.1), v3(0.2, -1, 0)];
     } else if (act === 'rake') {
       const s = wave(3), pull = 0.5 + 0.5 * s; from = 'ground'; lean = 0.3 + 0.13 * (1 - pull); sink = 0.05; nod = 0.42; stagger = 0.14; turn += 0.2 - 0.12 * pull; lead.set(0.62 - 0.22 * pull, 0.93 - 0.02 * pull, -0.06); trail.set(0.3 - 0.25 * pull, 1.12 + 0.03 * pull, 0.12); // The head drags over whatever slope the sand has there; the hands follow the handle.
       const down = -clamp((trail.y - this.ahead) / Math.max(0.5, len - 0.22), 0.3, 0.98), side = Math.atan2(lead.z - trail.z, lead.x - trail.x), flat = Math.sqrt(1 - down * down), D = v3(Math.cos(side) * flat, down, Math.sin(side) * flat); lead.copy(trail).addScaledVector(D, 0.4); stick = [trail.clone().addScaledVector(D, -0.22), D];
@@ -427,17 +431,22 @@ export class Avatar extends THREE.Group {
     if (act === 'clap' && this.tool) stick = long ? [v3(0.16, len + 0.01, -b.shoulder - 0.1), v3(0, -1, 0)] : [v3(-0.02, 0.98, -b.shoulder - 0.03), v3(0.1, -1, 0)];
     if (act !== 'crash' && (!this.tool || this.stands)) stick = null;
 
+    // Someone at work eases from one thing to the next instead of jumping there.
+    const blend = this.tool && !this.stands ? (this.ease?.act === act ? this.ease : (this.ease = { act, t: this.ease ? 0 : 1, from: this.ease?.last ?? [], last: [] })) : null, k = blend ? smoothstep(0, 0.45, blend.t) : 1, now: number[] = [];
+    const eased = (v: number) => { if (!blend) return v; const was = blend.from[now.length], x = k < 1 && was !== undefined ? lerp(was, v, k) : v; now.push(x); return x; }, easedAt = (p: THREE.Vector3) => p.set(eased(p.x), eased(p.y), eased(p.z));
+    lean = eased(lean); sink = eased(sink); nod = eased(nod); look = eased(look); turn = eased(turn); stagger = eased(stagger);
     const P = v3(-0.02 - Math.sin(lean) * 0.12, b.stand - 0.004 - sink + hop + breath * 0.0015, 0), spine = v3(Math.sin(lean), Math.cos(lean), tilt).normalize(), hipF = v3(Math.cos(turn * 0.35), 0, Math.sin(turn * 0.35)), chestF = v3(Math.cos(turn), 0, Math.sin(turn));
     this.pelvis.position.copy(P); orient(this.pelvis, v3(Math.sin(lean) * 0.5, 1, 0), hipF); if (this.skirt) { this.skirt.position.copy(P); orient(this.skirt, v3(0.02, 1, 0), hipF); this.skirt.scale.set(1.06 + hop, 1, 1.03 + hop * 0.5); }
     this.torso.position.copy(P); orient(this.torso, spine, chestF);
     const C = P.clone().addScaledVector(spine, b.chest + breath * 0.002), right = v3(0, 0, 1).applyQuaternion(this.torso.quaternion), fwd = v3(1, 0, 0).applyQuaternion(this.torso.quaternion);
     const eyes = v3(Math.cos(turn + look), 0, Math.sin(turn + look)), crown = v3(0, 1, 0).addScaledVector(eyes, Math.tan(clamp(nod, -0.6, 0.8))); this.head.position.copy(C).addScaledVector(spine, b.chest * 0.445).add(v3(0.012, 0.045, 0)); orient(this.head, crown, eyes);
-    for (let i = 0; i < 2; i++) { const side = i ? 1 : -1, x = (i ? -1 : 1) * stagger, up = hop > 0.01 ? 0.45 : 0; this.leg(i, P.clone().addScaledVector(v3(0, 0, 1).applyQuaternion(this.pelvis.quaternion), side * b.hip).add(v3(0, -0.06, 0)), v3(x - 0.03, 0.097 + hop * 0.9, side * spread), v3(1, 0, side * 0.16).normalize(), up, v3(1, 0.05, side * 0.12)); }
+    for (let i = 0; i < 2; i++) { const side = i ? 1 : -1, x = (i ? -1 : 1) * stagger, step = this.shuffle * Math.max(0, Math.sin(this.time * 9 + i * Math.PI)) * 0.05, up = hop > 0.01 ? 0.45 : step * 2.5; this.leg(i, P.clone().addScaledVector(v3(0, 0, 1).applyQuaternion(this.pelvis.quaternion), side * b.hip).add(v3(0, -0.06, 0)), v3(x - 0.03, 0.097 + hop * 0.9 + step, side * spread), v3(1, 0, side * 0.16).normalize(), up, v3(1, 0.05, side * 0.12)); }
     const sh = [-1, 1].map((k) => C.clone().addScaledVector(right, k * b.shoulder).add(v3(0, shrug, 0)));
     let wrists: THREE.Vector3[];
     if (handsShut && stick) { this.placeClub(stick[0], stick[1], v3(0.1, -1, 0.05)); wrists = [LEAD_WRIST, TRAIL_WRIST].map((p) => p.clone().applyQuaternion(this.club.quaternion).add(this.club.position)); }
     else { wrists = [lead, trail].map((w, i) => (from === 'ground' ? w.clone().add(v3(0, hop, 0)) : sh[i].clone().addScaledVector(fwd, w.x).addScaledVector(v3(0, 1, 0), w.y).addScaledVector(right, w.z)));
       if (from === 'ground') wrists.forEach((w, i) => { const y = b.stand / 0.952; w.y *= y; w.add(v3(0, 0.035, (i ? 1 : -1) * 0.02)); }); }
+    if (blend) { wrists.forEach(easedAt); if (stick) { easedAt(stick[0]); easedAt(stick[1]).normalize(); } blend.last = now; }
     this.arms(sh, wrists, out, fwd);
     for (let i = 0; i < 2; i++) { this.palms[i].position.copy(wrists[i]); this.palms[i].quaternion.copy(this.fore[i].quaternion); this.palms[i].scale.set(1, 1, i ? -1 : 1); }
     if (this.tool) { if (stick) place(this.tool, stick[0], stick[1], v3(0.2, 1, 0)); }

@@ -21,7 +21,7 @@ export interface ShotCard {
 /** What a practice swing would have done. `trace` is the club's path into the ball, in fractions of a full swing. */
 export interface Rehearsal { id: number; club: ClubId; power: number; metres: number; offline: number; path: number; bend: number; tempo: string; shape: Shape; grade: string; trace: [number, number][] }
 export interface RosterEntry { id: string; name: string; you: boolean; bay: number; shots: number; best: number; connected: boolean; color: string; last: string | null; round: Round | null; handicap: number | null }
-export interface Settings { sound: boolean; /** The small window that follows each shot, and the clip it makes. */ clip: boolean; ballCam: boolean; /** Seen from behind while walking and watching the ball. */ third: boolean; height: number; /** How far the view and the pointer move for the same hand movement. */ mouse: number; quality: 'auto' | 'low' | 'medium' | 'high' }
+export interface Settings { sound: boolean; /** Birds, wind and water, 0 to 1. */ ambience: number; /** The small window that follows each shot, and the clip it makes. */ clip: boolean; ballCam: boolean; /** Seen from behind while walking and watching the ball. */ third: boolean; height: number; /** How far the view and the pointer move for the same hand movement. */ mouse: number; quality: 'auto' | 'low' | 'medium' | 'high' }
 
 export interface UiState {
   screen: 'loading' | 'menu' | 'playing';
@@ -74,7 +74,7 @@ export const persist = (k: string, v: unknown) => { try { localStorage.setItem(k
 let state: UiState = {
   screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null, upright: false,
   profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomOutfit(), cartColour: 'white' }),
-  settings: read<Settings>('palmera.settings', { sound: true, clip: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto' }),
+  settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, clip: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto' }),
   account: null, lasting: true, mail: false, written: CARDS.map(() => null),
   net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
   club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', venue: 'range', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null,

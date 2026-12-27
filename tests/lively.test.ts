@@ -46,4 +46,11 @@ describe('sounds', () => {
     for (const n of all) { const d = make(n, 22050); let peak = 0, sum = 0, sq = 0; for (const x of d) { peak = Math.max(peak, Math.abs(x)); sum += x; sq += x * x; }
       expect(Number.isFinite(sq), n).toBe(true); expect(peak, n).toBeGreaterThan(0.1); expect(peak, n).toBeLessThanOrEqual(1.001); expect(Math.abs(sum / d.length), n).toBeLessThan(0.02); expect(Math.abs(d[d.length - 1]), n).toBeLessThan(0.05); }
   });
+  // Compared with real recordings: a strike is a crack that is over at once, bright rather than boomy.
+  it('make club on ball a short bright crack', () => {
+    const sr = 48000, level = (d: Float32Array, a: number, b: number) => { let q = 0; for (let i = Math.floor(a * sr); i < b * sr; i++) q += d[i] * d[i]; return 10 * Math.log10(q / ((b - a) * sr) + 1e-12); };
+    const tone = (d: Float32Array, hz: number) => { let re = 0, im = 0; for (let i = 0; i < 720; i++) { re += d[i] * Math.cos((2 * Math.PI * hz * i) / sr); im += d[i] * Math.sin((2 * Math.PI * hz * i) / sr); } return Math.hypot(re, im); };
+    const band = (d: Float32Array, a: number, b: number) => { let q = 0; for (let hz = a; hz < b; hz += 50) q += tone(d, hz) ** 2; return q; };
+    for (const n of ['driver', 'wood', 'iron', 'wedge'] as SoundName[]) for (const take of [0, 1]) { const d = make(n, sr, take); expect(level(d, 0, 0.01) - level(d, 0.02, 0.04), n).toBeGreaterThan(12); expect(band(d, 3500, 8000), n).toBeGreaterThan(band(d, 50, 300) * 2); }
+  });
 });
