@@ -191,7 +191,12 @@ export interface Palm {
   x: number; z: number; y: number; height: number; leanX: number; leanZ: number; spin: number; near: boolean;
   /** Trunk radius, if not a palm's. */ r?: number;
   /** Radius of a leafy crown that catches the ball. */ crown?: number;
+  /** 0 spreading, 1 round, 2 in tiers. */ form?: number;
 }
+/** `s` is how wide it reaches from its middle, `h` how high; `thick` how much of the ball's speed each metre of it takes. */
+export interface Bush { x: number; z: number; y: number; s: number; h: number; kind: 0 | 1 | 2 | 3 | 4 | 5; turn: number; tint: number }
+/** Leafy, broad leaves, red flowers, orange flowers, fern, long grass. */
+export const THICKNESS = [1.5, 0.6, 1.5, 1.5, 0.75, 0.4];
 export const TRUNK_RADIUS = 0.2;
 
 function plantPalms(): Palm[] {

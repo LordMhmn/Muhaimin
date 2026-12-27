@@ -8,7 +8,7 @@
  */
 import { DEG, type Vec3 } from './math';
 import {
-  PALMS, TRUNK_RADIUS, groundHeight, groundNormal, surfaceAt, trunkCurve, waterLevelAt, type Palm, type Surface,
+  PALMS, TRUNK_RADIUS, groundHeight, groundNormal, surfaceAt, trunkCurve, waterLevelAt, type Bush, type Palm, type Surface, THICKNESS,
 } from './range';
 
 export const BALL_RADIUS = 0.02135;
@@ -32,6 +32,7 @@ export interface Ground {
   trunks: Palm[];
   /** Trees close enough to touch from here. */
   trunksNear(x: number, z: number): Palm[];
+  bushesNear?(x: number, z: number): Bush[];
   /** Holes the ball can drop into. */
   cupNear?(x: number, z: number): { x: number; z: number } | null;
 }
@@ -65,7 +66,7 @@ const SURFACES: Record<Surface, SurfaceProps> = {
 };
 
 export type BallPhase = 'fly' | 'roll' | 'rest' | 'water' | 'holed';
-export interface BallEvent { type: 'bounce' | 'splash' | 'trunk' | 'leaves' | 'rest' | 'cup'; surface: Surface; speed: number; pos: Vec3 }
+export interface BallEvent { type: 'bounce' | 'splash' | 'trunk' | 'leaves' | 'bush' | 'rest' | 'cup'; surface: Surface; speed: number; pos: Vec3 }
 
 const rpm = (Math.PI * 2) / 60;
 /** A cup is 54 mm in radius; a ball drops if enough of it is over the edge and it is not racing past. */
@@ -147,7 +148,7 @@ export class BallSim {
     const decay = 1 - 0.045 * STEP;
     this.spin.x *= decay; this.spin.y *= decay; this.spin.z *= decay;
 
-    this.hitTrunks();
+    this.hitTrunks(); this.hitBushes();
     const level = this.ground.waterLevel(p.x, p.z);
     if (Math.round(this.t / STEP) % 6 === 0 && this.ground.surface(p.x, p.z) !== 'water') this.dry = { x: p.x, z: p.z };
     if (p.y <= level && this.checkWater()) return;
@@ -260,7 +261,7 @@ export class BallSim {
     if (free > ground + 0.012 && s > 2) { p.y = free; this.phase = 'fly'; return; }
     v.y = (ground - before) / STEP;
     p.y = ground;
-    this.hitTrunks();
+    this.hitTrunks(); this.hitBushes();
   }
 
   /** Into the hole? Checked along the whole step, so a quick putt cannot jump over it. */
@@ -288,8 +289,12 @@ export class BallSim {
       if (palm.crown) {
         const u = (p.x - palm.x - palm.leanX) / palm.crown, h = (p.y - palm.y - palm.height) / (palm.crown * 0.8), n = (p.z - palm.z - palm.leanZ) / palm.crown;
         if (u * u + h * h + n * n < 1) { // branches and leaves soak up speed
-          const k = Math.exp(-STEP * 5.5); v.x *= k; v.y *= k; v.z *= k; this.spin.x *= k; this.spin.y *= k; this.spin.z *= k;
-          if (this.t - this.inLeaves > 0.25 && this.speed > 4) this.emit('leaves', 'jungle', this.speed);
+          const fresh = this.t - this.inLeaves > 0.25; this.brush(0.1);
+          if (fresh && this.speed > 3) {
+            this.emit('leaves', 'jungle', this.speed);
+            // One time in three there is a branch behind the leaves.
+            const luck = this.chance(palm.x, palm.z); if (luck < 0.35) this.knock(0.35 + luck, (this.chance(palm.z, palm.x) - 0.5) * 1.7);
+          }
           this.inLeaves = this.t;
         }
       }
@@ -309,6 +314,26 @@ export class BallSim {
         this.emit('trunk', 'rough', -vn);
       }
     }
+  }
+
+  /** Leaves and twigs take speed by the metre: a fast ball loses most, a trickling one just slows. */
+  private brush(thick: number): void { const k = Math.exp(-thick * this.speed * STEP), v = this.vel, w = this.spin; v.x *= k; v.y *= k; v.z *= k; w.x *= k; w.y *= k; w.z *= k; }
+  /** Knocked off line by `turn` radians, keeping a part of its speed. */
+  private knock(keep: number, turn: number): void { const v = this.vel, c = Math.cos(turn) * keep, s = Math.sin(turn) * keep, x = v.x; v.x = x * c - v.z * s; v.z = x * s + v.z * c; v.y *= keep * 0.6; }
+  /** Luck that comes out the same in the browser and on the server: 0 to 1, from where the plant grows and how many the ball has met. */
+  private chance(a: number, b: number): number { let h = Math.imul(Math.round(a * 100), 374761393) ^ Math.imul(Math.round(b * 100), 668265263) ^ Math.imul(++this.met, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+  private met = 0; private through: Bush | null = null;
+
+  /** Pushing through undergrowth. */
+  private hitBushes(): void {
+    const p = this.pos, near = this.ground.bushesNear?.(p.x, p.z); let inside: Bush | null = null;
+    if (near) for (const b of near) { const u = (p.x - b.x) / (b.s * 0.95), n = (p.z - b.z) / (b.s * 0.95), h = (p.y - b.y) / b.h; if (h < 1 && u * u + n * n + h * h < 1) { inside = b; break; } }
+    if (inside) {
+      const thick = THICKNESS[inside.kind];
+      if (inside !== this.through) { if (this.speed > 1.2) this.emit('bush', 'rough', this.speed); if (this.speed > 3) this.knock(1 - 0.1 * thick, (this.chance(inside.x, inside.z) - 0.5) * 0.7 * thick); }
+      this.brush(thick);
+    }
+    this.through = inside;
   }
 
   private emit(type: BallEvent['type'], surface: Surface, speed: number) {

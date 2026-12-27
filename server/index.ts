@@ -143,6 +143,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
       case 'set': room.update(member, msg.club, msg.aim, msg.hand); break;
       case 'move': room.move(member, msg); break;
       case 'pose': room.pose(member, msg.s); break;
+      case 'emote': room.emote(member, msg.e); break;
       case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing, msg.at); break;
       case 'seat': room.seat(member, msg.cart); break;
       case 'drive': room.drive(member, msg); break;

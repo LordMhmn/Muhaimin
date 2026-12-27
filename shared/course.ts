@@ -9,14 +9,14 @@
  * to the right of it. World axes are as on the range: +x right (east), +y up, and d = -z (north).
  */
 import { DEG, clamp, fbm2, lerp, noise2, rng, smoothstep, type Vec3 } from './math';
-import { ellipseSdf, type Ellipse, type Palm, type Spot2, type Surface, type Target } from './range';
+import { ellipseSdf, type Bush, type Ellipse, type Palm, type Spot2, type Surface, type Target } from './range';
 import { Cells, box, clearance, post, type Solid, type Stand, type Venue } from './venue';
 
 export interface HoleCard { n: number; par: number; index: number; length: number; name: string; note: string }
 interface Bunker { a: number; s: number; rx: number; rd: number; rot?: number }
 /** A lake or creek as a chain of discs: along, side, radius. */
 interface Water { kind: 'lake' | 'creek'; pts: [number, number, number][]; drop?: number }
-interface HoleSpec extends HoleCard {
+export interface HoleSpec extends HoleCard {
   start: [number, number]; heading: number;
   /** Lengths and how much each turns, positive to the right. They add up to the length of the hole. */
   bends: [number, number][];
@@ -32,16 +32,16 @@ interface HoleSpec extends HoleCard {
   /** Forward tees, metres to the green. */ tees: [number, number];
 }
 
-const HOLES: HoleSpec[] = [
+export const HOLES: HoleSpec[] = [
   { n: 1, par: 5, index: 7, length: 516, name: 'The Long Bend', note: 'Lake all along the left. The second shot swings right and climbs.',
     start: [0, 0], heading: -13, bends: [[110, 2], [210, 34], [196, -14]], climb: [[0, 24], [70, 14], [250, 13], [380, 17], [450, 21], [516, 27]], tilt: [[0, 0], [150, -3], [300, 2], [420, 4], [516, 1]],
     fairway: [112, 18], green: { rx: 11, rd: 10, rot: 0.2, lift: 0.9, slope: [2.6, 0.6], pin: [2.5, 2] }, path: 1, tees: [490, 452],
-    bunkers: [{ a: 348, s: -21, rx: 6, rd: 9 }, { a: 388, s: -23, rx: 5, rd: 8 }, { a: 372, s: 22, rx: 5, rd: 8 }, { a: 470, s: -17, rx: 5, rd: 7 }, { a: 500, s: -10, rx: 3.6, rd: 3 }],
+    bunkers: [{ a: 348, s: -21, rx: 6, rd: 9 }, { a: 388, s: -23, rx: 5, rd: 8 }, { a: 372, s: 22, rx: 5, rd: 8 }, { a: 470, s: -17, rx: 5, rd: 7 }, { a: 500, s: -10, rx: 3.6, rd: 3 }, { a: 268, s: 20.5, rx: 4.6, rd: 8 }],
     water: [{ kind: 'creek', pts: [[88, 60, 3], [86, 40, 2.2], [84, 0, 1.9], [92, -30, 2.4], [112, -42, 4]] }, { kind: 'lake', pts: [[125, -44, 13], [180, -42, 17], [245, -42, 18], [302, -44, 13]] }] },
   { n: 2, par: 4, index: 3, length: 384, name: 'Lakeside Climb', note: 'Uphill all the way home. Water left of the landing area.',
     start: [96, 566], heading: 96, bends: [[180, -6], [204, -7]], climb: [[0, 33], [60, 28], [200, 32], [300, 39], [384, 48]], tilt: [[0, 0], [120, -2], [240, -3], [330, 2], [384, 0]],
     fairway: [74, 16], green: { rx: 10, rd: 11, rot: 0.5, lift: 1, slope: [3, -0.8], pin: [-2, 3] }, path: 1, tees: [329, 287],
-    bunkers: [{ a: 318, s: -16, rx: 5, rd: 7 }, { a: 358, s: -14, rx: 5, rd: 7, rot: 0.4 }],
+    bunkers: [{ a: 318, s: -16, rx: 5, rd: 7 }, { a: 358, s: -14, rx: 5, rd: 7, rot: 0.4 }, { a: 214, s: 18.5, rx: 4.6, rd: 8 }],
     water: [{ kind: 'lake', pts: [[158, -41, 11], [198, -40, 15], [240, -41, 12]] }, { kind: 'lake', pts: [[190, 46, 7], [203, 47, 8]] }] },
   { n: 3, par: 3, index: 17, length: 134, name: 'Santubong Steps', note: 'A small raised green. Deep sand short left, a stream all down the right.',
     start: [512, 540], heading: 166, bends: [[134, 0]], climb: [[0, 53], [45, 45], [95, 47], [134, 55]], tilt: [[0, 0], [60, 3], [134, 1]],
@@ -55,7 +55,7 @@ const HOLES: HoleSpec[] = [
   { n: 5, par: 4, index: 1, length: 391, name: 'The Mountain', note: 'The hardest hole. Over the stream, then up toward Santubong.',
     start: [92, 232], heading: 88, bends: [[391, 6]], climb: [[0, 42], [55, 33], [95, 31], [180, 36], [300, 47], [391, 57]], tilt: [[0, 0], [130, 3], [250, 5], [340, 2], [391, 0]],
     fairway: [116, 16], green: { rx: 10.5, rd: 10, rot: 0.3, lift: 1.2, slope: [3, 0.5], pin: [2, 2.5] }, path: -1, tees: [370, 331],
-    bunkers: [{ a: 209, s: -20, rx: 5.5, rd: 10 }, { a: 370, s: -12, rx: 4.4, rd: 6 }, { a: 382, s: -16.5, rx: 4, rd: 6.4 }, { a: 362, s: 9, rx: 3.4, rd: 3.4 }, { a: 370, s: 14, rx: 3.4, rd: 3.6 }, { a: 380, s: 17, rx: 3.2, rd: 4 }],
+    bunkers: [{ a: 209, s: -20, rx: 5.5, rd: 10 }, { a: 370, s: -12, rx: 4.4, rd: 6 }, { a: 382, s: -16.5, rx: 4, rd: 6.4 }, { a: 362, s: 9, rx: 3.4, rd: 3.4 }, { a: 370, s: 14, rx: 3.4, rd: 3.6 }, { a: 380, s: 17, rx: 3.2, rd: 4 }, { a: 246, s: 19, rx: 4.6, rd: 8 }],
     water: [{ kind: 'creek', pts: [[88, 58, 2.6], [94, 30, 2.3], [97, 0, 2.1], [92, -30, 2.4], [90, -58, 2.6]], drop: 1.2 }] },
   { n: 6, par: 3, index: 11, length: 200, name: 'Sand and Sky', note: 'A long drop shot. The great bunker eats anything short and left.',
     start: [548, 186], heading: 184, bends: [[200, 3]], climb: [[0, 66], [50, 53], [130, 47], [200, 48]], tilt: [[0, 0], [100, 3], [200, 0]],
@@ -70,12 +70,12 @@ const HOLES: HoleSpec[] = [
   { n: 8, par: 5, index: 9, length: 503, name: 'Around the Lake', note: 'Left off the tee, then right around the water. Out of bounds right.',
     start: [142, -84], heading: 166, bends: [[170, -8], [160, 26], [173, 24]], climb: [[0, 36], [60, 27], [200, 21], [330, 16], [430, 13], [503, 15]], tilt: [[0, 0], [150, -3], [300, 3], [420, 2], [503, 0]],
     fairway: [82, 17], green: { rx: 10.5, rd: 10, rot: 0.5, lift: 0.9, slope: [2.6, -0.8], pin: [2, -1] }, path: -1, tees: [484, 429],
-    bunkers: [{ a: 434, s: -21, rx: 5, rd: 8 }, { a: 478, s: -13, rx: 4.6, rd: 6.5 }, { a: 508, s: -14, rx: 4.6, rd: 5 }, { a: 471, s: 8, rx: 5, rd: 3.6 }],
+    bunkers: [{ a: 434, s: -21, rx: 5, rd: 8 }, { a: 478, s: -13, rx: 4.6, rd: 6.5 }, { a: 508, s: -14, rx: 4.6, rd: 5 }, { a: 471, s: 8, rx: 5, rd: 3.6 }, { a: 218, s: -20.5, rx: 4.8, rd: 8.5 }],
     water: [{ kind: 'lake', pts: [[340, 42, 12], [385, 44, 18], [430, 42, 18], [474, 35, 13]] }] },
   { n: 9, par: 4, index: 5, length: 375, name: 'Home by the Water', note: 'Sweeps left around the lake and climbs to the clubhouse.',
     start: [50, -500], heading: 12, bends: [[130, -6], [140, -22], [105, -10]], climb: [[0, 21], [55, 13], [240, 13], [320, 18], [375, 24]], tilt: [[0, 0], [120, -2], [240, -4], [330, 0], [375, 0]],
     fairway: [70, 17], green: { rx: 11, rd: 10, rot: -0.4, lift: 1, slope: [2.8, 0.6], pin: [-2.5, 2] }, path: -1, pathAt: 24, tees: [351, 312],
-    bunkers: [{ a: 226, s: 21, rx: 5, rd: 8 }, { a: 257, s: 22, rx: 5, rd: 8 }, { a: 373, s: -15.5, rx: 4, rd: 7 }, { a: 389, s: -5, rx: 6, rd: 3.6 }],
+    bunkers: [{ a: 226, s: 21, rx: 5, rd: 8 }, { a: 257, s: 22, rx: 5, rd: 8 }, { a: 373, s: -15.5, rx: 4, rd: 7 }, { a: 389, s: -5, rx: 6, rd: 3.6 }, { a: 322, s: 17, rx: 4.2, rd: 6.5 }],
     water: [{ kind: 'lake', pts: [[78, -46, 11], [140, -49, 17], [210, -50, 18], [275, -48, 15], [318, -45, 10]] }, { kind: 'lake', pts: [[338, 37, 9], [368, 33, 11], [398, 30, 10]] }] },
 ];
 
@@ -401,35 +401,74 @@ const onBridge = (b: Bridge, x: number, d: number): number | null => {
 // ---------------------------------------------------------------- the forest
 export type Tree = Palm;
 export const TREES: Tree[] = [];
+export const BUSHES: Bush[] = [];
+const bushCells = new Cells<Bush>(6);
+/** Trees that ask a question: [hole, along, side]. They stand at the corners of the doglegs and beside the way in. */
+const GUARDS: [number, number, number][] = [
+  [0, 226, 25], [0, 238, 29], [0, 247, 25.5], [0, 436, -21], [1, 262, 21.5], [1, 296, 22], [2, 92, 15.5], [3, 122, -20.5], [3, 214, 20], [3, 222, 24], [4, 204, 22.5], [4, 292, -21], [4, 330, 19],
+  [5, 148, 19], [6, 176, -23], [6, 266, 18.5], [7, 226, 24], [7, 236, 28], [7, 246, 24.5], [7, 404, -23], [8, 176, -25], [8, 184, -29], [8, 292, 23],
+];
 {
-  const r = rng(90417), taken = new Cells<Tree>(8);
-  const plant = (x: number, d: number, palm: boolean, small: boolean) => {
-    if (greenSdf(x, d) < 6 || teeSdf(x, d) < 4.5 || bunkerSdf(x, d) < 2.5 || pathSdf(x, d) < 2.7 || fairwaySdf(x, d) < 4 || Math.hypot(x - CLUBHOUSE.x, d - CLUBHOUSE.d) < 27) return;
-    const w = poolAt(x, d); if (w && w.sdf < 1.5) return;
-    const y = groundHeight(x, -d); if (y < SEA + 2) return;
-    if (taken.at(x, d).some((p) => (p.x - x) ** 2 + (p.z + d) ** 2 < (palm ? 5 : 14))) return;
-    const a = r() * Math.PI * 2, lean = palm ? 0.4 + r() * 1.6 : r() * 0.7, crown = small ? 2 + r() * 0.8 : 3 + r() * 2;
-    const t: Tree = palm ? { x, z: -d, y, height: 7 + r() * 6, leanX: Math.cos(a) * lean, leanZ: Math.sin(a) * lean, spin: r() * 6.28, near: false, crown: 1.7 }
-      : { x, z: -d, y, height: (small ? 4 : 8) + r() * (small ? 3 : 8), leanX: Math.cos(a) * lean, leanZ: Math.sin(a) * lean, spin: r() * 6.28, near: false, r: 0.17 + crown * 0.045, crown };
-    TREES.push(t); taken.add(t, x, d, 4);
+  const r = rng(61207), taken = new Cells<Tree>(12);
+  const bays = Array.from({ length: 10 }, (_, i) => onHole(0, -20 + i * 3.2, 11));
+  type Kind = 'rain' | 'round' | 'tier' | 'palm';
+  const open = (x: number, d: number, reach: number) => {
+    for (let i = 0; i < 10; i++) if (Math.abs(x - bays[i].x) < 3 && Math.abs(d - bays[i].d) < 3.5) return false;
+    if (greenSdf(x, d) < 5 + reach || teeSdf(x, d) < 4.5 + reach * 0.4 || bunkerSdf(x, d) < 2.5 || pathSdf(x, d) < 2.2 || fairwaySdf(x, d) < 3.2 + reach * 0.5 || Math.hypot(x - CLUBHOUSE.x, d - CLUBHOUSE.d) < 27) return false;
+    const w = poolAt(x, d); return (!w || w.sdf >= 1.5) && groundHeight(x, -d) >= SEA + 2;
   };
+  /** `close` lets the woods knit together; in the open every tree gets room for its crown. */
+  const plant = (x: number, d: number, k: Kind, size = 1, close = 1, lean?: [number, number]): boolean => {
+    const palm = k === 'palm', crown = palm ? 1.7 : (k === 'rain' ? 4.6 + r() * 1.7 : k === 'round' ? 3.2 + r() * 1.3 : 2.9 + r() * 1.1) * size;
+    if (!open(x, d, palm ? 0 : crown * 0.5)) return false;
+    if (taken.at(x, d).some((p) => (p.x - x) ** 2 + (p.z + d) ** 2 < ((palm && !p.r ? 2.3 : ((palm ? 1.4 : crown) + (p.r ? p.crown! : 1.4)) * 0.72) * close) ** 2)) return false;
+    const a = r() * Math.PI * 2, l = palm ? 0.4 + r() * 1.6 : r() * 0.6, [leanX, leanZ] = lean ?? [Math.cos(a) * l, Math.sin(a) * l];
+    const t: Tree = { x, z: -d, y: groundHeight(x, -d), height: palm ? 7.5 + r() * 6 : (k === 'rain' ? 8.5 + r() * 3.5 : k === 'round' ? 8 + r() * 5 : 11 + r() * 6) * (0.4 + 0.6 * size), leanX, leanZ, spin: r() * 6.28, near: false, crown, ...(palm ? {} : { r: 0.14 + crown * 0.036, form: k === 'rain' ? 0 : k === 'round' ? 1 : 2 }) };
+    TREES.push(t); taken.add(t, x, d, 9); return true;
+  };
+  const shrubbery = (x: number, d: number, kind: Bush['kind'], s: number, gap = 0) => {
+    if (bays.some((b) => Math.hypot(b.x - x, b.d - d) < 2.2 + s) || greenSdf(x, d) < 4 || teeSdf(x, d) < 2.4 || bunkerSdf(x, d) < 1.6 || pathSdf(x, d) < 1.1 + s * 0.6 || fairwaySdf(x, d) < 3.5 || Math.hypot(x - CLUBHOUSE.x, d - CLUBHOUSE.d) < 23) return;
+    const w = poolAt(x, d); if ((w && w.sdf < 0.8) || edgeOf(x, d) > 14 || groundHeight(x, -d) < SEA + 2) return;
+    if (gap && bushCells.at(x, d).some((b) => (b.x - x) ** 2 + (b.z + d) ** 2 < (gap * (b.s + s)) ** 2)) return;
+    const b: Bush = { x, z: -d, y: groundHeight(x, -d) - 0.03, s, h: s * (kind === 1 ? 1.55 : 0.92 + r() * 0.28), kind, turn: r() * 6.28, tint: r() }; BUSHES.push(b); bushCells.add(b, x, d, s + 0.3);
+  };
+  /** A bed of one kind, thick in the middle, as a gardener would plant it. */
+  const bed = (x: number, d: number, kind: Bush['kind'], n: number, wide: number, s: number) => { for (let i = 0; i < n; i++) { const a = i * 2.4 + r() * 0.6, o = wide * Math.sqrt((i + 0.3) / n); shrubbery(x + Math.cos(a) * o, d + Math.sin(a) * o, kind, s * (1.12 - 0.35 * (o / wide)) * (0.9 + r() * 0.25), 0.42); } };
+
+  // First the trees that matter to the shot, then everything that frames them.
+  for (const [i, a, s] of GUARDS) { const p = onHole(i, a, s); plant(p.x, p.d, r() < 0.7 ? 'rain' : 'round', 0.92); }
   HOLES.forEach((h, i) => {
-    for (let a = -24; a < h.length + 26; a += 5.5) for (const side of [-1, 1]) {
-      const edge = (h.fairway ? h.fairway[1] : 13) + 9 + noise2(a * 0.045, i * 3 + side) * 4, n = 2 + Math.floor(r() * 2);
-      for (let k = 0; k < n; k++) {
-        // Palms and small trees along the edge, tall rainforest behind.
-        const depth = Math.pow(r(), 0.8) * 30, p = onHole(i, a + (r() - 0.5) * 6, side * (edge + depth));
-        plant(p.x, p.d, r() < (depth < 9 ? 0.4 : 0.14), depth < 7);
-      }
+    const L = h.length, half = h.fairway ? h.fairway[1] : 13;
+    for (const side of [-1, 1]) for (let a = -20 + r() * 8; a < L + 16;) {
+      // A stand of one or two kinds, then a gap to see through, sometimes with one fine tree in it.
+      const long = 24 + r() * 26, gap = 9 + r() * 15, main: Kind = r() < 0.3 ? 'palm' : r() < 0.45 ? 'rain' : r() < 0.55 ? 'round' : 'tier', other: Kind = main === 'palm' ? 'rain' : r() < 0.4 ? 'palm' : 'round', edge = half + 8 + r() * 4.5;
+      for (let k = 0, n = long * (main === 'palm' ? 0.42 : 0.34); k < n; k++) { const u = r(), belly = Math.sin(Math.PI * u), p = onHole(i, a + u * long, side * (edge + (1 - belly) * 3.5 + Math.pow(r(), 0.8) * 15)); plant(p.x, p.d, r() < 0.76 ? main : other, 0.8 + r() * 0.35); }
+      // Planting at the foot of it, facing the play.
+      for (let k = 0; k < 2 + long / 16; k++) { const u = (k + 0.3 + r() * 0.5) / (2 + long / 16), p = onHole(i, a + u * long, side * (edge + 1.5 + r() * 4)), t = r(); bed(p.x, p.d, t < 0.34 ? 0 : t < 0.46 ? 2 : t < 0.56 ? 3 : t < 0.8 ? 4 : t < 0.9 ? 1 : 5, 4 + Math.floor(r() * 5), 1.6 + r() * 1.2, 0.62 + r() * 0.35); }
+      a += long; if (r() < 0.5) { const p = onHole(i, a + gap / 2, side * (edge + 7 + r() * 5)); plant(p.x, p.d, 'rain', 1.12); } a += gap;
     }
-    // Behind the tee and the green.
-    for (let k = 0; k < 16; k++) { const p = onHole(i, h.length + 17 + r() * 12, (r() - 0.5) * 56); plant(p.x, p.d, r() < 0.4, false); const q = onHole(i, -12 - r() * 16, (r() - 0.5) * 52); plant(q.x, q.d, r() < 0.4, false); }
+    // The rainforest closes in behind, thick enough to lose a ball in.
+    for (let a = -26; a < L + 28; a += 3.4) for (const side of [-1, 1]) {
+      const p = onHole(i, a + r() * 3, side * (half + 22 + Math.pow(r(), 0.7) * 18)); plant(p.x, p.d, r() < 0.16 ? 'palm' : r() < 0.5 ? 'tier' : r() < 0.6 ? 'round' : 'rain', 0.82 + r() * 0.3, 0.74);
+      for (let k = 0; k < 2; k++) { if (r() < 0.3) continue; const q = onHole(i, a + r() * 3.4, side * (half + 21 + r() * 16)), t = r(); shrubbery(q.x, q.d, t < 0.34 ? 0 : t < 0.52 ? 1 : 4, 0.8 + r() * 0.9, 0.4); }
+    }
+    // A backdrop to every green: a half circle of trees with colour in front, and shade behind every tee.
+    for (let k = 0; k < 13; k++) { const t = ((k + r() * 0.6) / 13 - 0.5) * 2.7, o = 20 + r() * 9, p = onHole(i, L + Math.cos(t) * o, Math.sin(t) * o * 1.15); plant(p.x, p.d, k % 3 === 0 ? 'palm' : r() < 0.5 ? 'tier' : 'round', 0.95); }
+    for (const t of [-0.75, 0.05, 0.85]) { const p = onHole(i, L + Math.cos(t) * 17.5, Math.sin(t) * 19); bed(p.x, p.d, (2 + ((i + (t > 0 ? 1 : 0)) % 2)) as 2 | 3, 9, 2.6, 0.62); }
+    for (let k = 0; k < 9; k++) { const p = onHole(i, -13 - r() * 13, (r() - 0.5) * 46); plant(p.x, p.d, r() < 0.45 ? 'palm' : 'rain', 0.9); }
+    for (const s of [-1, 1]) { const p = onHole(i, -6.5, s * (TEE_WIDTH + 3.6)); bed(p.x, p.d, s > 0 ? 2 : 0, 7, 1.7, 0.5); }
+    // Reeds in patches along the water, and palms leaning out over the lakes.
+    for (const w of POOLS.filter((o) => o.hole === i)) for (const q of w.pts) for (let k = 0, n = w.kind === 'lake' ? 5 : 1; k < n; k++) {
+      const t = r() * 6.28; let o = q.r * 0.6; while (o < q.r + 8 && (poolAt(q.x + Math.cos(t) * o, q.d + Math.sin(t) * o)?.sdf ?? 9) < 1.2) o += 0.4; const x = q.x + Math.cos(t) * o, d = q.d + Math.sin(t) * o; bed(x, d, 5, 6, 1.9, 0.55 + r() * 0.2);
+      if (w.kind === 'lake' && k < 2) for (let m = 0; m < 3; m++) { const u = t + (r() - 0.5) * 0.35, v = o + 1 + r() * 3.5; plant(q.x + Math.cos(u) * v, q.d + Math.sin(u) * v, 'palm', 1, 1, [-Math.cos(u) * (1.2 + r() * 1.6), Math.sin(u) * (1.2 + r() * 1.6)]); }
+    }
   });
-  // Shade along the walks between holes, and royal palms at the clubhouse.
-  for (const l of links) for (let k = 0; k < l.x.length; k++) for (const side of [-1, 1]) if (r() < 0.75) { const h = l.h[k] * DEG, s = side * (5 + r() * 12); plant(l.x[k] + Math.cos(h) * s, l.d[k] - Math.sin(h) * s, r() < 0.35, r() < 0.4); }
-  for (let k = 0; k < 14; k++) { const a = (k / 14) * 6.283; plant(CLUBHOUSE.x + Math.cos(a) * 30, CLUBHOUSE.d + Math.sin(a) * 30, true, false); }
+  // An avenue along the walks between holes, and royal palms with flowers at the clubhouse.
+  for (const l of links) for (let k = 0; k < l.x.length; k++) for (const side of [-1, 1]) { const h = l.h[k] * DEG, s = side * (5.5 + r() * 3 + (k % 2) * 6); plant(l.x[k] + Math.cos(h) * s, l.d[k] - Math.sin(h) * s, k % 3 === 0 ? 'palm' : r() < 0.5 ? 'rain' : 'tier', 0.85, 0.85); if (r() < 0.4) bed(l.x[k] + Math.cos(h) * side * 4, l.d[k] - Math.sin(h) * side * 4, r() < 0.5 ? 4 : 0, 4, 1.3, 0.6); }
+  for (let k = 0; k < 16; k++) { const a = (k / 16) * 6.283; plant(CLUBHOUSE.x + Math.cos(a) * 30, CLUBHOUSE.d + Math.sin(a) * 30, 'palm'); if (k % 2) bed(CLUBHOUSE.x + Math.cos(a) * 28, CLUBHOUSE.d + Math.sin(a) * 28, k % 4 === 1 ? 2 : 3, 6, 1.6, 0.55); }
   for (const t of TREES) near.trunk.add(t, t.x + t.leanX / 2, t.z + t.leanZ / 2, (t.crown ?? 1) + Math.hypot(t.leanX, t.leanZ) / 2 + 0.6);
 }
+const inBush = (b: Bush, x: number, z: number) => Math.hypot(b.x - x, b.z - z) < b.s * 0.85;
 
 // ---------------------------------------------------------------- solid things
 const solid = (s: Solid) => near.solid.add(s, s.x, s.z, s.hx + s.hz + s.r + 2.6);
@@ -496,7 +535,8 @@ export function fairLie(hole: number, x: number, z: number, drop = false): { x: 
 
 export const COURSE: Venue = {
   id: 'course', wade: (x, z) => { const w = poolAt(x, -z); return !!w && w.sdf < 0.5; }, height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: waterLevelAt,
-  trunks: TREES, trunksNear: (x, z) => near.trunk.at(x, z),
+  trunks: TREES, trunksNear: (x, z) => near.trunk.at(x, z), bushesNear: (x, z) => bushCells.at(x, -z),
+  bush: (x, z) => bushCells.at(x, -z).some((b) => inBush(b, x, z)),
   cupNear: (x, z) => { for (const p of PINS) if (Math.abs(p.x - x) < 1 && Math.abs(-p.d - z) < 1) return { x: p.x, z: -p.d }; return null; },
   targets: PINS, greenSdf, bunkerSdf,
   inBounds: (x, z) => edgeOf(x, -z) < 0,

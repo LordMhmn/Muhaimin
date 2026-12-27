@@ -4,14 +4,14 @@ import { CARDS } from '../../shared/course';
 import { parText, played, strokesTotal, toPar } from '../../shared/round';
 import { BALL_RADIUS, simulateShot } from '../../shared/physics';
 import { CLUB_DISTANCE, LEVEL_GREEN, LIE_LOSS, measured } from '../../shared/swing';
-import type { Game } from '../game/Game';
+import { EMOTE_NAMES, type Game } from '../game/Game';
 import type { CamState } from '../game/BallCam';
 import { isTurned, setState, toast, useStore, type ShotCard } from '../store';
-import { wrapAim } from '../../shared/protocol';
+import { EMOTES, wrapAim, type Emote } from '../../shared/protocol';
 import { Scorecard } from './Scorecard';
 import { SettingsSheet } from './SettingsSheet';
 import { SwingGuide } from './SwingGuide';
-import { Ball, Book, Cart, Check, Close, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Jump, Left, Link, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
+import { Ball, Book, Cart, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Jump, Left, Link, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
 
 export function Hud({ game }: { game: Game }) {
   const online = useStore((s) => s.net !== 'solo' && !s.privately); // alone on the course the tracker already says it all
@@ -88,6 +88,17 @@ function Roster({ game }: { game: Game }) {
   );
 }
 
+const FACES: Record<Emote, () => React.ReactNode> = { clap: Clap, cheer: Cheer, sad: Sad, crash: Crash };
+/** Clap, cheer, sulk or lose it: a small row that opens from one button. */
+function Emotes({ game }: { game: Game }) {
+  const [open, setOpen] = useState(false), seat = useStore((s) => s.seat), [touch] = useState(() => matchMedia('(pointer: coarse)').matches); if (seat) return null;
+  return (
+    <div className="emotes">
+      {open && <div className="emote-row panel" role="group" aria-label="Emotes">{EMOTES.map((e, i) => { const Icon = FACES[e]; return <button key={e} aria-label={EMOTE_NAMES[e]} onClick={() => { game.emote(e); setOpen(false); }}><Icon /><span>{EMOTE_NAMES[e]}</span>{!touch && <kbd>{i + 1}</kbd>}</button>; })}</div>}
+      <button className="tool" aria-expanded={open} aria-label="Emotes" title="Emotes (1 to 4)" onClick={() => setOpen(!open)}>{open ? <Close /> : <Smile />}<span>Emotes</span></button>
+    </div>
+  );
+}
 function Tools({ game }: { game: Game }) {
   const tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), third = useStore((s) => s.settings.third);
   const btn = (id: 'book' | 'scope', label: string, key: string, icon: React.ReactNode) => (
@@ -97,6 +108,7 @@ function Tools({ game }: { game: Game }) {
     <>
       {phase !== 'swinging' && <div className="tools">{btn('book', 'Yardage book', 'Y', <Book />)}{btn('scope', 'Rangefinder', 'R', <Scope />)}
         <button className="tool" aria-pressed={third} aria-label={third ? 'First person view' : 'Third person view'} title="First or third person (V)" onClick={() => game.toggleView()}><Person /><span>{third ? 'Third person' : 'First person'}</span></button>
+        {tool === 'none' && <Emotes game={game} />}
       </div>}
       {tool === 'book' && (
         <div className="pager panel">

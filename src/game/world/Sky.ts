@@ -26,7 +26,7 @@ float puff(vec2 p){
       if(k>0.) top=max(top,sqrt(k)/s*(o==0?1.05:1.25));
     }
   }
-  if(top>0.) top+=(fbm(w*6.)-.52)*.5*smoothstep(0.,.3,top)+(fbm(w*17.)-.5)*.07;
+  if(top>0.) top+=(fbm(w*6.)-.52)*.5*smoothstep(0.,.3,top)+(fbm(w*13.)-.5)*.05;
   return top;
 }
 void main(){
@@ -36,7 +36,9 @@ void main(){
   vec3 col=mix(mid,zenith,smoothstep(.04,.6,h));
   col=mix(uHaze,col,1.-exp(-h*11.));
   float sd=max(dot(d,uSun),0.);
-  col+=vec3(1.,.82,.55)*(pow(sd,8.)*.16+pow(sd,120.)*.5);
+  // High range: the sun itself is many times brighter than the sky, so it dazzles and glints as it should.
+  vec3 sunny=vec3(1.,.82,.55)*(pow(sd,7.)*.15+pow(sd,90.)*.55+pow(sd,900.)*2.2)+vec3(1.,.93,.8)*smoothstep(.99985,.99993,sd)*26.;
+  col+=sunny*vec3(1.); float cirrus=smoothstep(.48,.78,fbm(d.xz/(d.y+.16)*vec2(.55,2.1)*mat2(.8,.6,-.6,.8)+4.))*fbm(d.xz/(d.y+.16)*7.)*.5*smoothstep(.06,.3,h); col=mix(col,vec3(1.02,1.01,1.),cirrus*.7);
   if(d.y>0.004){
     vec2 ray=d.xz/(d.y+.11), sunStep=uSun.xz*.22;
     float wisps=smoothstep(.45,.9,fbm(ray*vec2(.5,1.7)+11.))*.16*smoothstep(.1,.5,h);
@@ -44,19 +46,20 @@ void main(){
     // Climb through the cloud layer from its base: flat grey undersides, bright billowing flanks.
     float grain=hash(d.xy*917.+d.z*311.);
     float through=1.; vec3 sum=vec3(0.);
-    for(int i=0;i<20;i++){
-      float t=(float(i)+grain)/20., up=t*.72;
+    for(int i=0;i<30;i++){
+      float t=(float(i)+.25+.5*grain)/30., up=t*.72;
       vec2 p=ray*(1.+up*.5)*1.9+vec2(5.3,1.9);
-      float top=puff(p), a=smoothstep(0.,.12,top-up);
+      float top=puff(p), a=smoothstep(0.,.2,top-up);
       if(a>.01){
         float facing=clamp(.5+(top-puff(p+normalize(uSun.xz)*.12))*3.4,0.,1.);
         float light=clamp(-.06+t*1.25+facing*(.30+.5*t),0.,1.);
-        vec3 c=mix(vec3(.40,.47,.58),vec3(1.20,1.13,1.02),light*light*(3.-2.*light));
-        a*=.5; sum+=through*a*c; through*=1.-a;
+        vec3 c=mix(vec3(.40,.47,.58),vec3(1.34,1.26,1.13),light*light*(3.-2.*light));
+        a*=.4; sum+=through*a*c; through*=1.-a;
         if(through<.03) break;
       }
     }
     vec3 cc=sum/max(1.-through,.001);
+    cc+=vec3(1.,.8,.5)*pow(sd,10.)*.7*through+vec3(1.,.8,.5)*pow(sd,14.)*.35; // silver linings
     cc=mix(cc,uHaze*1.06,exp(-h*9.)*.55);
     col=mix(col,cc,(1.-through)*smoothstep(.004,.05,h));
   }

@@ -21,6 +21,8 @@ export interface Venue extends Ground {
   /** Decks and bridges to stand on; null where there is only ground. */
   deck(x: number, z: number): number | null;
   solidsNear(x: number, z: number): Solid[];
+  /** Whether this is in the middle of a bush. */
+  bush?(x: number, z: number): boolean;
   /** Whether a peg may be used here. */
   peg(x: number, z: number): boolean;
   /** Where player `i` starts, and where their cart is parked. */

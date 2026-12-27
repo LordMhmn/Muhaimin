@@ -3,7 +3,7 @@ import type { WebSocket } from 'ws';
 import { isClubId, type ClubId } from '../shared/clubs';
 import { clamp } from '../shared/math';
 import { FLIGHT_PACE, simulateShot } from '../shared/physics';
-import {
+import { EMOTES, EMOTE_GAP_MS, type Emote,
   MIN_SHOT_GAP_MS, RECONNECT_GRACE_MS,
   wrapAim, type Place, type PlayerState, type Profile, type ServerMessage, type ShotEvent,
 } from '../shared/protocol';
@@ -213,6 +213,12 @@ export class Room {
   rename(account: string, name: string): void { for (const m of this.members.values()) if (m.account === account && m.state.name !== name) { m.state.name = this.uniqueName(name, m); this.broadcast({ t: 'player', id: m.state.id, name: m.state.name }); } }
   pose(m: Member, s: unknown): void {
     if (typeof s === 'number' && Number.isFinite(s)) this.broadcast({ t: 'pose', id: m.state.id, s: clamp(s, -1, 0) }, m);
+  }
+
+  private felt = new WeakMap<Member, number>();
+  emote(m: Member, e: unknown): void {
+    const now = Date.now(); if (!EMOTES.includes(e as Emote) || m.state.seat || now - (this.felt.get(m) ?? 0) < EMOTE_GAP_MS - 200) return;
+    this.felt.set(m, now); this.broadcast({ t: 'emote', id: m.state.id, e: e as Emote }, m);
   }
 
   /** The server, not the client, decides what the swing produced. */

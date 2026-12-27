@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rng } from '../../../shared/math';
-import { BRIDGES, BRIDGE_HALF_WIDTH, CARDS, CLUBHOUSE, HOUSE, PINS, SEA, SIGNS, TEES, TREES, bunkerSdf, edgeOf, fairwaySdf, greenSdf, groundHeight, onHole, pathSdf, poolAt, surfaceAt, teeSdf } from '../../../shared/course';
+import { BUSHES, BRIDGES, BRIDGE_HALF_WIDTH, CARDS, HOUSE, PINS, SEA, SIGNS, TEES, TREES, edgeOf, groundHeight, onHole, surfaceAt } from '../../../shared/course';
 import { SEA_LEVEL } from '../../../shared/range';
 import type { Quality } from '../quality';
 import { AREA, Land, buildPools, courseMaps } from './CourseLand';
@@ -8,11 +8,11 @@ import { STONE, Solids, WOOD, WOOD_DARK, box, cyl, islands, type Props } from '.
 import { Scatter, type Plant, type PlantKind } from './Scatter';
 import { turf, type TreeShadow } from './Terrain';
 import { canvas } from './textures';
-import { FORMS, WOODS, bakeTreeShadow, broadleaf, foliageMaterial, paddlePlant, palmCrown, shrub as bushShape, solid, treeMaterial } from './Vegetation';
+import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddlePlant, palmCrown, shrub as bushShape, solid, treeMaterial } from './Vegetation';
 import { buildSea } from './Water';
 
 type V = [number, number, number];
-export interface CourseScene extends Props { update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number): void; /** Whether a bush grows here. */ bush(x: number, z: number): boolean; settle(cam: THREE.PerspectiveCamera): void }
+export interface CourseScene extends Props { update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number): void; settle(cam: THREE.PerspectiveCamera): void; /** Put away the water and show only light plants, for a reflection; null puts all back. */ mirrored(cam: THREE.PerspectiveCamera | null): void }
 
 /** A trunk one metre high and one metre across the base; instances stretch and lean it. */
 function trunk(sides: number, rings: number, palm: boolean): THREE.BufferGeometry {
@@ -22,20 +22,18 @@ function trunk(sides: number, rings: number, palm: boolean): THREE.BufferGeometr
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
 }
 
-function plants(q: Quality, time: { value: number }, beds: Map<string, [number, number, number][]>): Scatter {
+function plants(q: Quality, time: { value: number }): Scatter {
   const low = q.level === 'low', r = rng(7341), palmMat = foliageMaterial(time, 1.6), bushMat = treeMaterial(time, 0.5, true), treeMat = treeMaterial(time), bark = new THREE.MeshLambertMaterial({ vertexColors: true });
   const tint = (t: number): V => [0.82 + t * 0.42, 0.88 + t * 0.24, 0.8 + t * 0.3];
   const lists: Plant[][] = Array.from({ length: 15 }, () => []), one: V = [1, 1, 1];
   for (const [i, t] of TREES.entries()) {
     const rad = t.r ?? 0.2; lists[t.r ? 0 : 1].push({ x: t.x, y: t.y - 0.3, z: t.z, sx: rad, sy: t.height + 0.3, sz: rad, turn: 0, tint: one, lean: [t.leanX, t.leanZ] });
     const s = t.r ? t.crown! : 0.86 + ((t.spin * 10) % 1) * 0.4, y = t.y + t.height - (t.r ? s * 0.42 : 0.05);
-    lists[t.r ? 2 + (i % 3) : 5 + (i % 2)].push({ x: t.x + t.leanX, y, z: t.z + t.leanZ, sx: s, sy: t.r ? s * 0.84 : s, sz: s, turn: t.spin, tint: tint(r()) });
+    lists[t.r ? 2 + (t.form ?? 0) : 5 + (i % 2)].push({ x: t.x + t.leanX, y, z: t.z + t.leanZ, sx: s, sy: t.r ? s * 0.84 : s, sz: s, turn: t.spin, tint: tint(r()) });
   }
-  // Undergrowth along the edge of the mown ground, thinning into the trees.
-  const clear = (x: number, d: number) => greenSdf(x, d) > 6 && teeSdf(x, d) > 3.4 && bunkerSdf(x, d) > 2 && pathSdf(x, d) > 1.3 && fairwaySdf(x, d) > 5 && (poolAt(x, d)?.sdf ?? 9) > 1 && Math.hypot(x - CLUBHOUSE.x, d - CLUBHOUSE.d) > 26 && groundHeight(x, -d) > SEA + 2;
-  const bush = (x: number, d: number, s: number) => { if (!clear(x, d)) return; const k = r(), n = k < 0.3 ? 0 : k < 0.42 ? 1 : k < 0.56 ? 2 : k < 0.68 ? 3 : k < 0.86 ? 6 : 7, tall = n === 1 ? 1.5 : 0.9 + r() * 0.3; lists[7 + n].push({ x, y: groundHeight(x, -d) - 0.03, z: -d, sx: s, sy: s * tall, sz: s, turn: r() * 6.28, tint: tint(r()) }); };
-  CARDS.forEach((h, i) => { for (let a = -26; a < h.length + 30; a += 2.1 / q.shrubs) for (const side of [-1, 1]) { const p = onHole(i, a, side * (30 + r() * 15)); bush(p.x, p.d, 0.6 + r() * 1.3); } });
-  for (const t of TREES) if (r() < 0.75 * q.shrubs) { const a = r() * 6.28, o = 0.8 + r() * 2; bush(t.x + Math.cos(a) * o, -t.z + Math.sin(a) * o, 0.5 + r() * 0.9); }
+  // The bushes the ball can meet: where they stand is part of the course, not of the picture.
+  const slot = [7, 8, 9, 10, 13, 14];
+  for (const b of BUSHES) lists[slot[b.kind]].push({ x: b.x, y: b.y, z: b.z, sx: b.s, sy: b.h, sz: b.s, turn: b.turn, tint: tint(b.tint) });
   // Rainforest closing in beyond the holes: only its roof can ever be seen.
   const want = 5200 * q.canopy;
   for (let i = 0, n = 0; n < want && i < want * 6; i++) {
@@ -43,20 +41,19 @@ function plants(q: Quality, time: { value: number }, beds: Map<string, [number, 
     const y = groundHeight(x, -d); if (y < SEA + 3) continue; const s = 3.4 + r() * 3.4; n++;
     lists[11 + (n % 2)].push({ x, y: y + Math.min(6, 1 + e * 0.12) - s * 0.1, z: -d, sx: s, sy: s * (0.85 + r() * 0.5), sz: s, turn: r() * 6.28, tint: tint(r()) });
   }
-  for (const l of [...lists.slice(7, 11), ...lists.slice(13)]) for (const p of l) { const k = `${Math.floor(p.x / 4)},${Math.floor(p.z / 4)}`, b = beds.get(k); if (b) b.push([p.x, p.z, p.sx]); else beds.set(k, [[p.x, p.z, p.sx]]); }
   const deep: V = [0.062, 0.135, 0.026], lime: V = [0.15, 0.255, 0.05];
   const near = { low: 26, medium: 38, high: 55 }[q.level];
-  const crown = (i: number): PlantKind => ({ near: broadleaf(21 + i, FORMS[i], low ? 190 : 340, low ? 0.34 : 0.28, ...WOODS[i]), far: broadleaf(21 + i, FORMS[i], low ? 40 : 64, 0.56, ...WOODS[i], true), material: treeMat, plants: lists[2 + i], detail: near, reach: 1500 });
-  const shrub = (i: number, a: THREE.BufferGeometry, b: THREE.BufferGeometry): PlantKind => ({ near: a, far: b, material: bushMat, plants: lists[7 + i], detail: near * 0.7, reach: { low: 110, medium: 170, high: 260 }[q.level], shades: false });
+  const crown = (i: number): PlantKind => ({ near: broadleaf(21 + i, FORMS[i], low ? 190 : 340, low ? 0.34 : 0.28, ...WOODS[i]), far: broadleaf(21 + i, FORMS[i], low ? 40 : 64, 0.56, ...WOODS[i], true), material: treeMat, plants: lists[2 + i], detail: near, reach: 1500, last: { shape: blobs(31 + i, FORMS[i], WOODS[i][0], WOODS[i][1]), beyond: { low: 55, medium: 130, high: 340 }[q.level] } });
+  const shrub = (i: number, a: THREE.BufferGeometry, b: THREE.BufferGeometry, c?: [V, V]): PlantKind => ({ near: a, far: b, material: bushMat, plants: lists[7 + i], detail: near * 0.7, reach: { low: 95, medium: 170, high: 260 }[q.level], shades: false, last: c && { shape: blobs(61 + i, 'bush', c[0], c[1]), beyond: { low: 15, medium: 40, high: 120 }[q.level] } });
   const mound = (seed: number, flower?: V): [THREE.BufferGeometry, THREE.BufferGeometry] => [bushShape(seed, flower ? 'flower' : 'dome', low ? 56 : 110, low ? 0.5 : 0.42, deep, lime, flower), bushShape(seed, flower ? 'flower' : 'dome', 24, 0.74, deep, lime, flower)];
-  const canopy = (i: number): PlantKind => { const g = broadleaf(41 + i, i ? 'round' : 'spreading', low ? 26 : 44, 0.62, ...WOODS[i * 2], true); return { near: g, far: g, material: treeMat, plants: lists[11 + i], detail: 0, reach: 1800 }; };
+  const canopy = (i: number): PlantKind => { const g = broadleaf(41 + i, i ? 'round' : 'spreading', low ? 26 : 44, 0.62, ...WOODS[i * 2], true); return { near: g, far: g, material: treeMat, plants: lists[11 + i], detail: 0, reach: 1800, last: { shape: blobs(41 + i, i ? 'round' : 'spreading', WOODS[i * 2][0], WOODS[i * 2][1]), beyond: { low: 60, medium: 140, high: 340 }[q.level] } }; };
   return new Scatter([
     { near: trunk(8, 6, false), far: trunk(5, 1, false), material: bark, plants: lists[0], detail: near, reach: 700 },
     { near: trunk(8, 14, true), far: trunk(5, 1, true), material: bark, plants: lists[1], detail: near, reach: 700 },
     crown(0), crown(1), crown(2),
     ...[0, 1].map((i): PlantKind => ({ near: low ? palmCrown(20 + i, 15, 11, false) : palmCrown(10 + i, 17, 18, true), far: palmCrown(20 + i, 12, 8, false), material: palmMat, plants: lists[5 + i], detail: near, reach: 1500 })),
-    shrub(0, ...mound(3)), shrub(1, solid(paddlePlant(9)), solid(paddlePlant(9))), shrub(2, ...mound(4, [0.72, 0.075, 0.13])), shrub(3, ...mound(5, [0.86, 0.36, 0.05])),
-    shrub(6, bushShape(6, 'fern', low ? 14 : 20, 1, [0.07, 0.165, 0.035], [0.17, 0.3, 0.065]), bushShape(6, 'fern', 8, 1.5, [0.07, 0.165, 0.035], [0.17, 0.3, 0.065])),
+    shrub(0, ...mound(3), [deep, lime]), shrub(1, solid(paddlePlant(9)), solid(paddlePlant(9))), shrub(2, ...mound(4, [0.72, 0.075, 0.13]), [deep, [0.3, 0.17, 0.07]]), shrub(3, ...mound(5, [0.86, 0.36, 0.05]), [deep, [0.34, 0.24, 0.05]]),
+    shrub(6, bushShape(6, 'fern', low ? 14 : 20, 1, [0.07, 0.165, 0.035], [0.17, 0.3, 0.065]), bushShape(6, 'fern', 8, 1.5, [0.07, 0.165, 0.035], [0.17, 0.3, 0.065]), [[0.05, 0.12, 0.026], [0.15, 0.27, 0.055]]),
     shrub(7, bushShape(7, 'grass', low ? 7 : 11, 1, [0.1, 0.18, 0.04], [0.27, 0.34, 0.1]), bushShape(7, 'grass', 4, 1.2, [0.1, 0.18, 0.04], [0.27, 0.34, 0.1])),
     canopy(0), canopy(1),
   ]);
@@ -129,16 +126,16 @@ export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit
   const maps = await courseMaps(q.level === 'low' ? 1.8 : 1.25, async (f) => { progress(0.25 + f * 0.4, 'Mowing nine fairways'); await pause(); });
   const land = new Land(q, turf(kit.grass, kit.noise, shadow, maps)); group.add(land.group);
   progress(0.68, 'Growing the rainforest'); await pause();
-  const beds = new Map<string, [number, number, number][]>(), forest = plants(q, time, beds); group.add(forest.group);
+  const forest = plants(q, time); group.add(forest.group);
   progress(0.8, 'Letting the sun through'); await pause();
   const all = forest.everything(); bakeTreeShadow(renderer, all, q.treeShadow * 2, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); });
   progress(0.88, 'Filling the lakes'); await pause();
-  const p = props(); group.add(p.group, buildPools(kit.noise, kit.sky.cube, time), buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(-x - 250, -z - 960, z - 800) / 420));
+  const p = props(), wet = [buildPools(kit.noise, kit.sky.cube, time), buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(-x - 250, -z - 960, z - 800) / 420)]; group.add(p.group, ...wet);
   return {
     group, flags: p.flags,
     update(cam) { land.update(cam, 4); forest.update(cam); },
     drone(cam, budget) { if (cam) land.update(cam, budget); forest.second(cam); },
-    bush(x, z) { const i = Math.floor(x / 4), j = Math.floor(z / 4); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (beds.get(`${i + a},${j + b}`)?.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2] * 0.8 + 0.4)) return true; return false; },
+    mirrored(cam) { forest.second(cam, 'mirror', 0); for (const w of wet) w.visible = !cam; },
     settle(cam) { for (let i = 0; i < 12; i++) { land.update(cam, 400); if (!land.waiting) break; } forest.update(cam, true); },
   };
 }

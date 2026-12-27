@@ -51,6 +51,7 @@ export class Divots {
 
   /** `at` is the ball and `dir` the line the clubhead travels, not the aim, so the scar shows the swing path. The club meets the ground just after it. Returns the scar so the grass there can be cut away. */
   take(at: Vec3, dir: [number, number], size: number, power: number): { x: number; z: number; length: number; width: number } {
+    this.marks = this.marks.filter((k) => k.i !== this.scarCount % SCARS);
     const [dx, dz] = dir, L = 0.23 * size, W = 0.056 * (0.75 + 0.25 * size);
     // Practice swings never take exactly the same turf twice.
     const off = (Math.random() - 0.5) * 0.02, on = 0.075 + Math.random() * 0.035;
@@ -79,8 +80,15 @@ export class Divots {
     return { x, z, length: L, width: W };
   }
 
+  private marks: { i: number; m: THREE.Matrix4; left: number }[] = [];
+  /** A dent beaten into the grass, which grows out again after a while. */
+  dent(at: Vec3, dir: [number, number]): void { const i = this.scarCount % SCARS; this.take({ x: at.x - dir[0] * 0.09, y: at.y, z: at.z - dir[1] * 0.09 }, dir, 0.36, 0.3); const m = new THREE.Matrix4(); this.scars.getMatrixAt(i, m); this.marks = this.marks.filter((k) => k.i !== i); this.marks.push({ i, m, left: 40 }); }
+  private mend(dt: number): void {
+    if (!this.marks.length) return; const k = new THREE.Matrix4();
+    for (const d of this.marks) { d.left -= dt; if (d.left > 5) continue; const s = Math.max(0, d.left / 5); this.scars.setMatrixAt(d.i, k.copy(d.m).scale(new THREE.Vector3(s, 1, s))); this.scars.instanceMatrix.needsUpdate = true; } this.marks = this.marks.filter((d) => d.left > 0);
+  }
   update(dt: number): void {
-    if (!this.busy) return;
+    this.mend(dt); if (!this.busy) return;
     this.busy = false;
     const step = Math.min(dt, 0.05), slow = Math.exp(-0.55 * step);
     for (const s of this.strips) {

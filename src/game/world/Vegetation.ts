@@ -5,6 +5,7 @@ import {
   PALMS, SEA_LEVEL, TEE_HALF_WIDTH, bunkerSdf, fairwayHalfWidth, fairwaySdf, greenSdf, groundHeight, pondSdf, teeSdf, trunkCurve,
 } from '../../../shared/range';
 import type { Quality } from '../quality';
+import { through } from './looks';
 import { SUN } from './Sky';
 
 type V = [number, number, number];
@@ -255,6 +256,17 @@ export function solid(g: THREE.BufferGeometry): THREE.BufferGeometry { g.setAttr
 export const WOODS: [V, V][] = [[[0.05, 0.112, 0.024], [0.125, 0.225, 0.045]], [[0.062, 0.118, 0.03], [0.165, 0.235, 0.05]], [[0.042, 0.1, 0.026], [0.095, 0.19, 0.042]]];
 export const FORMS: TreeForm[] = ['spreading', 'round', 'tiered'];
 
+/** A crown or bush seen from so far off that only its lumps and its light show: a few faceted clouds, no leaves at all. */
+export function blobs(seed: number, form: TreeForm | 'bush', base: V, tipC: V): THREE.BufferGeometry {
+  const r = rng(seed), pos: number[] = [], nor: number[] = [], col: number[] = [], bush = form === 'bush';
+  const list: [V, number, number][] = bush ? [[[0, 0.36, 0], 0.72, 0.62], [[0.42, 0.24, 0.2], 0.5, 0.42], [[-0.34, 0.24, -0.3], 0.52, 0.42]] : form === 'spreading' ? [[[0, 0.86, 0], 0.62, 0.26], [[0.56, 0.55, 0.2], 0.5, 0.22], [[-0.42, 0.56, 0.45], 0.5, 0.22], [[-0.2, 0.55, -0.6], 0.52, 0.22]] : form === 'round' ? [[[0, 0.92, 0], 0.62, 0.42], [[0.45, 0.42, 0.15], 0.55, 0.4], [[-0.35, 0.45, 0.4], 0.55, 0.4], [[-0.15, 0.42, -0.5], 0.55, 0.4]] : [[[0, 1.12, 0], 0.32, 0.2], [[0, 0.66, 0], 0.62, 0.16], [[0.3, 0.2, 0.1], 0.66, 0.16], [[-0.32, 0.2, -0.08], 0.66, 0.16]];
+  for (const [c, w, h] of list) {
+    const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, wob = new Map<string, number>(), hue = r() * 0.4;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), key = [x, y, z].map((v) => v.toFixed(2)).join(), k = wob.get(key) ?? 0.86 + r() * 0.34; wob.set(key, k); const Y = Math.max(bush ? 0 : -9, c[1] + y * h * k); pos.push(c[0] + x * w * k, Y, c[2] + z * w * k); nor.push(...norm(x * 0.7, y * 0.6 + 0.55, z * 0.7)); const lit = 0.3 + 0.42 * Math.max(0, Math.min(1, (y + 0.5) / 1.4)) + (r() - 0.5) * 0.16; col.push(...mul(mix(base, tipC, hue * 0.7 + Math.max(0, y) * 0.25), lit)); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return solid(g);
+}
+
 /** Upright paddle leaves – banana / bird-of-paradise silhouette. Unit height. */
 export function paddlePlant(seed: number): THREE.BufferGeometry {
   const r = rng(seed), L = new Leaves();
@@ -293,7 +305,7 @@ export function foliageMaterial(time: { value: number }, sway: number): THREE.Me
           transformed.x += gust * reach * ${(0.022 * sway).toFixed(4)};
         #endif`);
     s.fragmentShader = s.fragmentShader.replace(
-      '#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+      '#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;').replace('#include <opaque_fragment>', through(1));
   };
   return m;
 }

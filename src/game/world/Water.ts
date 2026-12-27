@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { POND, POND_LEVEL, SEA_LEVEL, pondSdf } from '../../../shared/range';
+import { MIRROR } from './Mirror';
 import { HAZE, SUN } from './Sky';
 
 const vert = /* glsl */ `
@@ -8,7 +9,7 @@ void main(){ vShore = shore; vec4 w = modelMatrix * vec4(position,1.); vW = w.xy
 const frag = /* glsl */ `
 varying float vShore; varying vec3 vW;
 uniform sampler2D uNoise; uniform samplerCube uSky; uniform float uTime, uScale, uFade;
-uniform vec3 uSun, uHaze, uDeep, uShallow;
+uniform vec3 uSun, uHaze, uDeep, uShallow; uniform sampler2D uMirror; uniform mat4 uMirrorM; uniform float uLevel;
 void main(){
   vec3 V = normalize(cameraPosition - vW);
   float dist = distance(cameraPosition, vW);
@@ -21,13 +22,14 @@ void main(){
   f = min(f, .82);
   vec3 R = reflect(-V, N); R.y = abs(R.y);
   vec3 sky = textureCube(uSky, vec3(-R.x, R.y, R.z)).rgb;
+  if (abs(vW.y - uLevel) < .06) { vec4 m = uMirrorM * vec4(vW, 1.); vec2 uv = m.xy / m.w * .5 + .5 + r * vec2(.22, .5) * mix(1., .35, smoothstep(10., 160., dist)) * vec2(1., -.6); sky = texture2D(uMirror, clamp(uv, .002, .998)).rgb; }
   vec3 body = mix(uShallow, uDeep, smoothstep(0., 1., vShore));
   body *= .85 + .3 * a.x;
   vec3 c = mix(body, sky, f);
   c += vec3(1., .93, .8) * pow(max(dot(R, uSun), 0.), 240.) * 2.2;
   float foam = smoothstep(.09, .0, vShore) * smoothstep(.45, .62, a.x + .25 * sin(uTime * .7 + vShore * 60.));
   c = mix(c, vec3(.92), foam * .7);
-  c = mix(c, uHaze, 1. - exp(-pow(dist * uFade, 2.)));
+  c = mix(c, mix(uHaze, vec3(1.05, .88, .64), pow(max(dot(-V, uSun), 0.), 5.) * .6), 1. - exp(-pow(dist * uFade, 2.)));
   gl_FragColor = vec4(c, 1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -38,7 +40,7 @@ export function waterMaterial(noise: THREE.Texture, sky: THREE.CubeTexture, time
     vertexShader: vert, fragmentShader: frag,
     uniforms: {
       uNoise: { value: noise }, uSky: { value: sky }, uTime: time, uScale: { value: scale }, uFade: { value: 0.00042 },
-      uSun: { value: SUN }, uHaze: { value: HAZE }, uDeep: { value: deep }, uShallow: { value: shallow },
+      uSun: { value: SUN }, uHaze: { value: HAZE }, uMirror: MIRROR.map, uMirrorM: MIRROR.matrix, uLevel: MIRROR.level, uDeep: { value: deep }, uShallow: { value: shallow },
     },
   });
 }

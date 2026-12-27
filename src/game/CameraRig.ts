@@ -25,6 +25,7 @@ export class CameraRig {
   home: 'walk' | 'address' = 'walk';
   readonly eye = new THREE.Vector3();
   zoom = true; third = false; aiming = false;
+  /** Step back to see yourself for a moment, whatever the usual view. */ show = false;
   /** 0 = head up at the ball, 1 = looking straight down on it. */
   down = 0;
   /** 0 = through the golfer's eyes, 1 = fully behind them. */
@@ -99,7 +100,7 @@ export class CameraRig {
     this.atBall = damp(this.atBall, this.home === 'address' ? 1 : 0, 8, dt); if (Math.abs(this.atBall - (this.home === 'address' ? 1 : 0)) < 0.002) this.atBall = this.home === 'address' ? 1 : 0;
     const wantDown = this.mode === 'address' && !this.aiming;
     const dn = this.down = damp(this.down, wantDown ? 1 : 0, wantDown ? 9 : this.aiming ? 8 : 4.5, dt);
-    this.out = damp(this.out, this.third && (this.mode === 'walk' || this.mode === 'follow') ? 1 : 0, 6, dt); if (this.out < 0.002) this.out = 0;
+    this.out = damp(this.out, (this.third || this.show) && (this.mode === 'walk' || this.mode === 'follow') ? 1 : 0, 6, dt); if (this.out < 0.002) this.out = 0;
 
     this.onFoot(this.pos).y += this.bob * (1 - this.out);
     if (this.atBall > 0) this.pos.lerp(this.atTheBall(new THREE.Vector3(), dn, swing), this.atBall);

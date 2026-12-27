@@ -235,6 +235,7 @@ const LIE_SPIN: Record<Lie, number> = { rough: 0.68, jungle: 0.5, sand: 0.75 };
 /** The poor lie at a spot, if it is one, and what this club loses there. */
 export function lieAt(v: Venue, x: number, z: number, clubId: ClubId): { lie: Lie; name: string; loss: number } | null {
   if (v.id === 'range' || clubId === 'PT') return null; const on = v.surface(x, z), lie = on === 'beach' ? 'sand' : on;
+  if ((lie === 'rough' || lie === 'jungle') && v.bush?.(x, z)) return { lie: 'jungle', name: 'In a bush', loss: LIE_LOSS.jungle[clubId] };
   return lie === 'rough' || lie === 'jungle' || lie === 'sand' ? { lie, name: lie === 'jungle' ? 'Deep rough' : on === 'beach' ? 'Beach' : lie === 'sand' ? 'Bunker' : 'Rough', loss: LIE_LOSS[lie][clubId] } : null;
 }
 /** Ball speed that gets through, worked out so the carry really is short by the share in the table. */

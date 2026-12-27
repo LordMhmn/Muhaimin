@@ -3,6 +3,7 @@ import {
   SEA_LEVEL, POND_LEVEL, bunkerSdf, fairwaySdf, greenSdf, groundHeight, teeSdf,
 } from '../../../shared/range';
 import type { Quality } from '../quality';
+import { through } from './looks';
 
 export const SDF = { x0: -64, x1: 64, d0: -16, d1: 344, w: 256, h: 720, range: 4 };
 
@@ -88,6 +89,10 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           float macro = n2.r * .7 + n1.r * .3;
           vec3 rough = mix(vec3(.036,.086,.018), vec3(.068,.128,.028), macro) * mix(vec3(1.), detail, .9);
           rough *= .72 + n1.g * .75;
+          // Tufts, each with a lit crown and a dark foot, melting into plain colour far off.
+          { float tuft = texture2D(uNoise, p * .052).a * .6 + texture2D(uNoise, p.yx * .137 + .2).a * .4; rough *= 1. + (.5 - tuft) * .62 * (1. - smoothstep(25., 130., dist)); }
+          // The first cut: a tidy step between the fairway and the long grass.
+          rough = mix(mix(vec3(.052,.112,.022), vec3(.066,.134,.029), macro) * detail, rough, smoothstep(1.5 - w, 1.7 + w, s.b));
           // Jungle floor on the hills and berms.
           ${course ? `vec4 x = texture2D(uExtra, mapAt(p)); float wild = x.g, path = (x.r * 2. - 1.) * 4.; vec2 way = vec2((x.b - .5) * 100., 0.);` : 'float wild = smoothstep(16., 40., abs(p.x) - 44.); vec2 way = vec2(p.x, d);'}
           rough = mix(rough, vec3(.035,.075,.018) * (.6 + n1.r), wild * ${course ? '.9' : '.7'});
@@ -186,7 +191,7 @@ export function buildLieGrass(count: number): THREE.InstancedMesh {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, envMapIntensity: 0.55 });
-  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;').replace('#include <opaque_fragment>', through(0.7)); };
   const mesh = new THREE.InstancedMesh(g, m, count);
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;

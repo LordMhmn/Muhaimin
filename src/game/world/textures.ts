@@ -46,34 +46,28 @@ export function grassTexture(size: number, anisotropy: number): { map: THREE.Tex
   return { map, mean };
 }
 
-/** Tileable grey noise used for macro variation, sand grain and water ripples. */
+/**
+ * Tileable noise for everything natural: R broad drifting patches, G fine clumped detail, B grain, A soft cells like tufts.
+ * Gradient noise pushed around by more of itself, so patches flow and tear instead of showing a grid of squares.
+ */
 export function noiseTexture(size: number): THREE.Texture {
-  const r = rng(99);
-  const layers = [4, 8, 16, 32, 64].map((n) => ({ n, v: Float32Array.from({ length: n * n }, () => r()) }));
-  const data = new Uint8Array(size * size * 4);
-  const sample = (l: { n: number; v: Float32Array }, u: number, v: number) => {
-    const x = u * l.n, y = v * l.n, ix = Math.floor(x), iy = Math.floor(y);
-    let fx = x - ix, fy = y - iy;
-    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-    const at = (a: number, b: number) => l.v[(b % l.n) * l.n + (a % l.n)];
-    return (at(ix, iy) * (1 - fx) + at(ix + 1, iy) * fx) * (1 - fy) + (at(ix, iy + 1) * (1 - fx) + at(ix + 1, iy + 1) * fx) * fy;
+  const r = rng(99), field = (n: number) => { const g = Float32Array.from({ length: n * n * 2 }, () => 0); for (let i = 0; i < n * n; i++) { const a = r() * 6.2832; g[i * 2] = Math.cos(a); g[i * 2 + 1] = Math.sin(a); } return { n, g }; };
+  type Field = ReturnType<typeof field>; const wrap = (a: number, n: number) => ((a % n) + n) % n;
+  const at = ({ n, g }: Field, u: number, v: number) => {
+    const x = u * n, y = v * n, ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, sx = fx * fx * fx * (fx * (fx * 6 - 15) + 10), sy = fy * fy * fy * (fy * (fy * 6 - 15) + 10), dot = (a: number, b: number) => { const i = (wrap(iy + b, n) * n + wrap(ix + a, n)) * 2; return g[i] * (fx - a) + g[i + 1] * (fy - b); };
+    return (dot(0, 0) * (1 - sx) + dot(1, 0) * sx) * (1 - sy) + (dot(0, 1) * (1 - sx) + dot(1, 1) * sx) * sy;
   };
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = x / size, v = y / size;
-      let low = 0, high = 0, a = 0.5;
-      for (let i = 0; i < layers.length; i++) {
-        const s = sample(layers[i], u, v);
-        low += s * a; high += s * (i > 1 ? 0.33 : 0); a *= 0.5;
-      }
-      const i = (y * size + x) * 4;
-      data[i] = (low / 0.97) * 255; data[i + 1] = high * 255; data[i + 2] = r() * 255; data[i + 3] = 255;
-    }
+  const warp = [field(3), field(3), field(7), field(7)], low = [4, 8, 16, 32, 64].map(field), high = [14, 29, 58, 116].map(field), cells = 26, seeds = Float32Array.from({ length: cells * cells * 2 }, () => r());
+  const R = new Float32Array(size * size), G = new Float32Array(size * size), A = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u0 = x / size, v0 = y / size, u = u0 + at(warp[0], u0, v0) * 0.09 + at(warp[2], u0, v0) * 0.035, v = v0 + at(warp[1], u0, v0) * 0.09 + at(warp[3], u0, v0) * 0.035; let l = 0, h = 0, a = 1;
+    for (const f of low) { l += at(f, u, v) * a; a *= 0.52; } a = 1; for (const f of high) { h += at(f, u, v) * a; a *= 0.62; }
+    const cx = u * cells, cy = v * cells, ix = Math.floor(cx), iy = Math.floor(cy); let near = 9; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const k = (wrap(iy + j, cells) * cells + wrap(ix + i, cells)) * 2; near = Math.min(near, (ix + i + seeds[k] - cx) ** 2 + (iy + j + seeds[k + 1] - cy) ** 2); }
+    const i = y * size + x; R[i] = l; G[i] = h; A[i] = Math.sqrt(near);
   }
-  const t = new THREE.DataTexture(data, size, size);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = true; t.anisotropy = 4;
-  t.needsUpdate = true;
-  return t;
+  // The same brightness and spread as each other, whatever the pattern, so the colours painted with them stay put.
+  const level = (d: Float32Array, mean: number, spread: number) => { let m = 0, q = 0; for (const v of d) m += v; m /= d.length; for (const v of d) q += (v - m) ** 2; const k = spread / Math.sqrt(q / d.length); for (let i = 0; i < d.length; i++) d[i] = Math.max(0, Math.min(1, mean + (d[i] - m) * k)); };
+  level(R, 0.5, 0.155); level(G, 0.29, 0.085); level(A, 0.5, 0.2);
+  const data = new Uint8Array(size * size * 4); for (let i = 0; i < size * size; i++) { data[i * 4] = R[i] * 255; data[i * 4 + 1] = G[i] * 255; data[i * 4 + 2] = r() * 255; data[i * 4 + 3] = A[i] * 255; }
+  const t = new THREE.DataTexture(data, size, size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }

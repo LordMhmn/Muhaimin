@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import { rate } from '../src/game/quality';
+
+describe('starting graphics level', () => {
+  const pc = (g: string, cores = 8, mem = 8) => rate(g, false, cores, mem), phone = (g: string, cores = 8, mem = 8) => rate(g, true, cores, mem);
+  it('gives strong computers everything', () => {
+    for (const g of ['ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)', 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1660 Ti (0x2182) Direct3D11)', 'NVIDIA GeForce GTX 980, or similar', 'ANGLE (AMD, AMD Radeon RX 6700 XT Direct3D11)', 'ANGLE (AMD, Radeon RX 580 Series Direct3D11)', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', 'Apple GPU', 'ANGLE (Intel, Intel(R) Arc(TM) A770 Graphics Direct3D11)']) expect(pc(g), g).toBe('high');
+  });
+  it('starts ordinary laptops in the middle, however many cores they have', () => {
+    for (const g of ['ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11)', 'ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11)', 'ANGLE (NVIDIA, NVIDIA GeForce MX450 Direct3D11)', 'ANGLE (Intel, Intel(R) UHD Graphics 770 Direct3D11)', '']) expect(pc(g, 16), g).toBe('medium');
+  });
+  it('starts weak machines on the lightest', () => {
+    for (const g of ['ANGLE (Intel, Intel(R) HD Graphics 520 Direct3D11)', 'ANGLE (Intel, Intel(R) UHD Graphics 600 Direct3D11)', 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device), SwiftShader driver)', 'ANGLE (NVIDIA, NVIDIA GeForce GT 610 Direct3D11)', '']) expect(pc(g, 4, 4), g).toBe('low');
+  });
+  it('sorts phones', () => {
+    for (const g of ['Adreno (TM) 740', 'Adreno (TM) 830', 'Apple GPU', 'Mali-G78', 'Mali-G715']) expect(phone(g), g).toBe('medium');
+    for (const g of ['Adreno (TM) 610', 'Mali-G57', 'Mali-G52 MC2', 'PowerVR Rogue GE8320']) expect(phone(g), g).toBe('low');
+  });
+});

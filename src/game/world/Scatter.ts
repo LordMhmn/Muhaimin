@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 
 export interface Plant { x: number; y: number; z: number; sx: number; sy: number; sz: number; turn: number; tint: [number, number, number]; /** Lean of a trunk, metres at its top. */ lean?: [number, number] }
-export interface PlantKind { near: THREE.BufferGeometry; far: THREE.BufferGeometry; material: THREE.Material; plants: Plant[]; /** Metres within which the detailed shape is used, and beyond which none is drawn. */ detail: number; reach: number; shades?: boolean }
+export interface PlantKind { near: THREE.BufferGeometry; far: THREE.BufferGeometry; material: THREE.Material; plants: Plant[]; /** Metres within which the detailed shape is used, and beyond which none is drawn. */ detail: number; reach: number; shades?: boolean; /** The lightest shape of all, for beyond so many metres. */ last?: { shape: THREE.BufferGeometry; beyond: number } }
 interface Patch { x: number; y: number; z: number; r: number; from: number; count: number }
 interface Layer { kind: PlantKind; matrices: Float32Array; colors: Float32Array; patches: Patch[] }
 /** One pair of eyes on the plants: its own copy of what is in sight. */
-interface View { group: THREE.Group; meshes: [THREE.InstancedMesh, THREE.InstancedMesh][]; at: THREE.Vector3; facing: THREE.Quaternion; fov: number; aspect: number }
+interface View { group: THREE.Group; meshes: THREE.InstancedMesh[][]; at: THREE.Vector3; facing: THREE.Quaternion; fov: number; aspect: number }
 
 /**
  * Thousands of plants in a handful of draw calls. Plants are kept in patches; whenever the view has moved enough, only the
@@ -14,7 +14,7 @@ interface View { group: THREE.Group; meshes: [THREE.InstancedMesh, THREE.Instanc
 export class Scatter {
   readonly group = new THREE.Group();
   private layers: Layer[];
-  private main: View; private other: View | null = null;
+  private main: View; private others = new Map<string, View>();
 
   constructor(kinds: PlantKind[], patch = 40) {
     this.layers = kinds.filter((k) => k.plants.length).map((kind) => {
@@ -38,16 +38,16 @@ export class Scatter {
   }
   private view(): View {
     const group = new THREE.Group(); this.group.add(group);
-    const meshes = this.layers.map(({ kind }) => [kind.near, kind.far].map((g) => {
+    const meshes = this.layers.map(({ kind }) => [kind.near, kind.far, ...(kind.last ? [kind.last.shape] : [])].map((g) => {
       const n = kind.plants.length, m = new THREE.InstancedMesh(g, kind.material, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; group.add(m); return m;
-    }) as [THREE.InstancedMesh, THREE.InstancedMesh]);
+    }));
     return { group, meshes, at: new THREE.Vector3(1e9, 0, 0), facing: new THREE.Quaternion(), fov: 0, aspect: 0 };
   }
   /** Look through a second camera, with lighter shapes, until called with null. */
-  second(cam: THREE.PerspectiveCamera | null): void {
-    if (cam) { this.other ??= this.view(); this.look(this.other, cam, false, 0.45); }
-    if (this.other) this.other.group.visible = !!cam; this.main.group.visible = !cam;
+  second(cam: THREE.PerspectiveCamera | null, name = 'drone', quality = 0.45): void {
+    if (cam) { let e = this.others.get(name); if (!e) this.others.set(name, e = this.view()); this.look(e, cam, false, quality); }
+    for (const [k, e] of this.others) e.group.visible = !!cam && k === name; this.main.group.visible = !cam;
   }
 
   /** Every plant at once in its light form, for the shadow photograph. */
@@ -66,11 +66,11 @@ export class Scatter {
     FRUSTUM.setFromProjectionMatrix(M.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
     const zoom = Math.tan(0.558) / Math.tan((cam.fov * Math.PI) / 360);
     for (const [i, l] of this.layers.entries()) {
-      const n = [0, 0], meshes = e.meshes[i], near = l.kind.detail * Math.min(zoom, 4) * quality, reach = l.kind.reach * Math.max(1, zoom);
+      const n = [0, 0, 0], meshes = e.meshes[i], near = l.kind.detail * Math.min(zoom, 4) * quality, last = (l.kind.last?.beyond ?? Infinity) * Math.min(zoom, 5) * (quality || 0.25), reach = quality ? l.kind.reach * Math.max(1, zoom) : l.kind.reach < 300 ? 0 : Math.min(600, l.kind.reach);
       for (const p of l.patches) {
         SPHERE.center.set(p.x, p.y, p.z); SPHERE.radius = p.r + 5;
         const d = SPHERE.center.distanceTo(cam.position) - p.r; if (d > reach || !FRUSTUM.intersectsSphere(SPHERE)) continue;
-        const k = d < near ? 0 : 1, m = meshes[k];
+        const k = d < near ? 0 : d < last ? 1 : 2, m = meshes[k];
         m.instanceMatrix.array.set(l.matrices.subarray(p.from * 16, (p.from + p.count) * 16), n[k] * 16); m.instanceColor!.array.set(l.colors.subarray(p.from * 3, (p.from + p.count) * 3), n[k] * 3); n[k] += p.count;
       }
       meshes.forEach((m, k) => {

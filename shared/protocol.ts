@@ -7,7 +7,11 @@ import type { Round } from './round';
 import type { VenueId } from './venue';
 import type { Wind } from './wind';
 
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
+export const EMOTES = ['clap', 'cheer', 'sad', 'crash'] as const;
+export type Emote = (typeof EMOTES)[number];
+/** Soonest one emote may follow another. */
+export const EMOTE_GAP_MS = 1500;
 /** Any direction, kept within -180..180 so that 0 is always straight down the range. */
 export const wrapAim = (deg: number) => { const a = ((deg % 360) + 540) % 360 - 180; return a === -180 ? 180 : a; };
 /** Quickest a player may hit two balls. */
@@ -82,6 +86,7 @@ export type ClientMessage =
   | ({ t: 'drive' } & CartPose)
   /** On the course: be taken to the next shot, pick up and take the score, or start the nine again. */
   | { t: 'round'; do: 'go' | 'pickup' | 'concede' | 'again' }
+  | { t: 'emote'; e: Emote }
   | { t: 'leave' }
   /** The page is closing or reloading: free the line now, keep the bay for a while. */
   | { t: 'away' }
@@ -101,6 +106,7 @@ export type ServerMessage =
   /** Taken to the next shot, with their cart. */
   | { t: 'moved'; id: string; x: number; z: number; yaw: number; cart: CartPose; round: Round }
   | { t: 'pose'; id: string; s: number }
+  | { t: 'emote'; id: string; e: Emote }
   | { t: 'shot'; shot: ShotEvent }
   | { t: 'rejected'; n: number; reason: string }
   | { t: 'error'; code: 'full' | 'not-found' | 'version' | 'bad-request' | 'replaced' | 'busy'; message: string }

@@ -9,6 +9,11 @@ import { bakeTreeShadow, buildVegetation } from './Vegetation';
 import { buildProps, waveFlags, type Props } from './Props';
 import { buildWater } from './Water';
 import { buildCourse, type CourseScene } from './CourseScene';
+import { Mirror, type Sheet } from './Mirror';
+import { Motes } from './Motes';
+import { softShadows } from './looks';
+import { POOLS } from '../../../shared/course';
+import { POND, POND_LEVEL } from '../../../shared/range';
 import { grassTexture, noiseTexture } from './textures';
 
 /** Sky and textures shared by every venue: painted once. */
@@ -23,17 +28,17 @@ export class World {
   private props!: Props;
   private lie!: THREE.InstancedMesh;
   private grown!: Float32Array;
-  private course: CourseScene | null = null;
+  private course: CourseScene | null = null; private wet: THREE.Object3D | null = null; private mirror: Mirror | null = null; private motes!: Motes;
 
   constructor(private renderer: THREE.WebGLRenderer, private q: Quality, readonly venue: Venue, private kit: Partial<Kit>) {
-    this.scene.fog = new THREE.FogExp2(HAZE, 0.00034);
+    this.scene.fog = new THREE.FogExp2(HAZE, 0.00042);
     this.sun = new THREE.DirectionalLight(new THREE.Color(1, 0.89, 0.7), 5.0);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     const c = this.sun.shadow.camera;
     c.left = -13; c.right = 13; c.top = 9; c.bottom = -9; c.near = 1; c.far = 70;
     this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.018;
+    this.sun.shadow.normalBias = 0.018; this.sun.shadow.radius = 2.6; softShadows(q.softShadow);
     this.scene.add(this.sun, this.sun.target);
     this.scene.add(new THREE.HemisphereLight(new THREE.Color(0.62, 0.78, 1), new THREE.Color(0.30, 0.34, 0.16), 0.55));
   }
@@ -66,8 +71,13 @@ export class World {
       progress(0.8, 'Setting out the bays'); await pause();
       this.props = buildProps();
       scene.add(this.props.group);
-      scene.add(buildWater(noise, sky.cube, this.time));
+      this.wet = buildWater(noise, sky.cube, this.time); scene.add(this.wet);
     }
+    if (q.mirror) {
+      const sheets: Sheet[] = this.venue.id === 'course' ? POOLS.filter((p) => p.kind === 'lake').flatMap((p) => p.pts.map((k) => ({ x: k.x, z: -k.d, r: k.r + 6, y: k.y }))) : [{ x: POND.x, z: -POND.d, r: Math.max(POND.rx, POND.rd), y: POND_LEVEL }];
+      this.mirror = new Mirror(renderer, sheets, q.mirror.every, q.mirror.scale);
+    }
+    this.motes = new Motes(q.motes, this.time); scene.add(this.motes.points);
     this.lie = buildLieGrass(q.grassBlades);
     this.grown = this.lie.instanceMatrix.array.slice() as Float32Array;
     scene.add(this.lie);
@@ -83,7 +93,7 @@ export class World {
       const m = o as THREE.Mesh; if (!m.geometry) return; m.geometry.dispose(); if (m instanceof THREE.InstancedMesh) m.dispose();
       for (const t of [m.material].flat()) { const map = (t as THREE.MeshStandardMaterial).map; if (map && !kept.has(map)) map.dispose(); t.dispose(); }
     });
-    this.sun.dispose();
+    this.sun.dispose(); this.mirror?.dispose();
   }
 
   /** Shave the 3D blades inside a fresh divot. */
@@ -117,14 +127,21 @@ export class World {
   }
 
   /** Show what the ball cam can see instead of what the player can; null puts it back. */
-  bush(x: number, z: number): boolean { return this.course?.bush(x, z) ?? false; }
+  bush(x: number, z: number): boolean { return this.venue.bush?.(x, z) ?? false; }
   drone(cam: THREE.PerspectiveCamera | null, land = 2): void { this.course?.drone(cam, land); }
   /** Where the crisp shadows are; given back later to put them there again. */
   shine(to?: [THREE.Vector3, THREE.Vector3]): [THREE.Vector3, THREE.Vector3] {
     if (to) { this.sun.position.copy(to[0]); this.sun.target.position.copy(to[1]); this.sun.target.updateMatrixWorld(); } return [this.sun.position.clone(), this.sun.target.position.clone()];
   }
-  update(t: number, cam: THREE.PerspectiveCamera): void {
-    this.time.value = t; this.course?.update(cam);
+  /** Redraws the reflection in the nearest lake. `away` are things only the player's own eyes see. */
+  reflect(cam: THREE.PerspectiveCamera, w: number, h: number, away: THREE.Object3D[]): void {
+    this.mirror?.update(cam, w, h, (m) => {
+      const shown = [...away, this.lie, this.motes.points].map((o) => [o, o.visible] as const); for (const [o] of shown) o.visible = false; this.course?.mirrored(m); if (this.wet) this.wet.visible = false;
+      this.renderer.render(this.scene, m); this.course?.mirrored(null); if (this.wet) this.wet.visible = true; for (const [o, on] of shown) o.visible = on;
+    });
+  }
+  update(t: number, cam: THREE.PerspectiveCamera, px = 600): void {
+    this.time.value = t; this.course?.update(cam); this.motes.update(cam, this.venue.height(cam.position.x, cam.position.z), t, this.wind, px);
     waveFlags(this.props.flags, t, this.wind.to * DEG, Math.min(1, 0.2 + this.wind.speed / 6));
   }
 }

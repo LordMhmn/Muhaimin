@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { getClub, type ClubId } from '../../shared/clubs';
 import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
-import type { Figure, PlayerState } from '../../shared/protocol';
+import type { Emote, Figure, PlayerState } from '../../shared/protocol';
 import { ClubModel, lieAngle } from './ClubModel';
 import { LEAD_WRIST, TRAIL_WRIST, buildHands } from './hands';
 import { Sculpt, bone, clothMaterial, loft, orient, rgb, shade, smooth, solveJoint, type RGB, type Ring } from './body';
@@ -50,6 +50,13 @@ function keyed(keys: Key[], a: number, col: 1 | 2 | 3, first: THREE.Vector3): TH
   return p1.clone().multiplyScalar(2 * t3 - 3 * tt + 1).addScaledVector(m1, (t3 - 2 * tt + t) * h).addScaledVector(p2, 3 * tt - 2 * t3).addScaledVector(m2, (t3 - tt) * h);
 }
 
+/** Feelings shown off, and the jobs the course staff do. */
+export type Act = Emote | 'rake' | 'sweep' | 'trim' | 'water' | 'mow' | 'idle' | 'wave';
+export const ACT_SECONDS: Record<Emote | 'wave', number> = { clap: 2.8, cheer: 2.8, sad: 3.4, crash: 3.5, wave: 1.9 };
+/** When the club lands during a crash-out, in seconds. */
+const SLAMS = [0.62, 1.3, 1.95];
+const bump = (t: number, a: number, b: number) => smoothstep(a, a + 0.28, t) * (1 - smoothstep(b - 0.35, b, t));
+
 /** How a walking golfer looks this instant. */
 export interface Gait { speed: number; stride: number; lift: number }
 
@@ -72,6 +79,13 @@ export class Avatar extends THREE.Group {
   private ghost: THREE.Material | null = null;
   private real = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private phase = Math.random() * 10;
+  /** What they are up to, and for how long already. */ doing: { act: Act; t: number } | null = null;
+  /** Called as a club comes down in temper, and on each stroke of a job. */ onBeat: ((act: Act) => void) | null = null;
+  /** Something other than a club in the hands: its top at the origin, hanging down -Y. */ private tool: THREE.Object3D | null = null;
+  /** Turn of the head and shoulders toward something, in radians, and how far down the eyes are. */ glance = 0;
+  hold(tool: THREE.Object3D | null, stands = false): void { this.stands = stands; if (this.tool) this.rig.remove(this.tool); this.tool = tool; if (tool) this.rig.add(tool); }
+  /** The tool stands on the ground by itself, as a mower does. */ private stands = false;
+  perform(act: Act | null): void { this.doing = act && { act, t: 0 }; }
   private time = 0;
   private flick = 0;
 
@@ -170,6 +184,7 @@ export class Avatar extends THREE.Group {
     for (const [m, real] of this.real) m.material = what === 'all' || (what === 'feet' && feet.has(m)) ? real : this.ghost;
   }
   rename(name: string): void { const m = nameTag(name, this.shirt).material, old = this.label.material; m.opacity = old.opacity; this.label.material = m; old.map?.dispose(); old.dispose(); }
+  nameless = false;
   /** The name over their head. */ tag(on: boolean): void { this.label.visible = on && !this.ghost; }
   setHand(h: 'left' | 'right') { this.rig.scale.x = h === 'right' ? 1 : -1; this.label.position.set(h === 'right' ? -0.8 : 0.8, 2.12, 0); }
   setClub(c: ClubId) { this.club.set(c); }
@@ -193,19 +208,24 @@ export class Avatar extends THREE.Group {
   update(dt: number, camera: THREE.PerspectiveCamera): void {
     this.time += dt;
     if (!this.self) this.anim.update(dt); // the player's own body copies the first-person swing
+    const d = this.doing; if (d) {
+      const was = d.t; d.t += dt; if (d.act === 'crash') for (const b of SLAMS) if (was < b && d.t >= b) this.onBeat?.('crash');
+      const every = d.act === 'rake' ? 2.1 : d.act === 'sweep' ? 1.5 : d.act === 'trim' ? 0.7 : 0; if (every && Math.floor(was / every) !== Math.floor(d.t / every)) this.onBeat?.(d.act);
+      if (d.t > (ACT_SECONDS[d.act as Emote] ?? Infinity) || (this.riding && d.act !== 'idle')) this.doing = null;
+    }
     this.pose(this.anim.s, this.anim.open);
     if (this.self) return;
     // Constant on-screen size, faded in from arm's length.
     const dist = camera.position.distanceTo(this.position);
     const k = Math.max(0.34, dist * Math.tan((camera.fov * DEG) / 2) * 0.07);
-    this.label.scale.set(k * 4, k, 1); this.label.visible = dist > 1.9;
+    this.label.scale.set(k * 4, k, 1); this.label.visible = dist > 1.9 && !this.nameless;
   }
 
   private pose(s: number, w = 0): void {
-    const walking = this.gait !== null;
-    this.hands.visible = !walking && !this.riding; this.club.visible = !this.riding;
-    for (const p of this.palms) p.visible = walking || !!this.riding;
-    if (this.riding) this.poseSit(this.riding.steer); else if (this.gait) this.poseWalk(this.gait); else this.poseSwing(s, w);
+    const act = this.riding ? null : this.doing, walking = this.gait !== null || !!act; this.rig.position.x = act && !this.gait ? -0.85 * this.rig.scale.x : 0;
+    this.hands.visible = (!walking && !this.riding) || act?.act === 'crash'; this.club.visible = !this.riding && !this.tool;
+    for (const p of this.palms) p.visible = (walking || !!this.riding) && act?.act !== 'crash';
+    if (this.riding) this.poseSit(this.riding.steer); else if (act && !(this.stands && (act.act === 'mow' || act.act === 'idle'))) this.poseAct(act.act, act.t); else if (this.gait) this.poseWalk(this.gait); else this.poseSwing(s, w);
     if (this.tail) {
       // The ponytail hangs from the back of the head and trails whatever the head just did.
       const root = v3(-0.098, 0.05, 0).applyQuaternion(this.head.quaternion).add(this.head.position);
@@ -338,7 +358,7 @@ export class Avatar extends THREE.Group {
     this.torso.position.copy(P); orient(this.torso, spine, chestF);
     const C = P.clone().addScaledVector(spine, b.chest + breath * 0.002), right = v3(0, 0, 1).applyQuaternion(this.torso.quaternion);
     this.head.position.copy(C).addScaledVector(spine, b.chest * 0.445).add(v3(0.012, 0.045, 0));
-    orient(this.head, v3(0.02, 1, 0), f);
+    orient(this.head, v3(0.02, 1, 0), this.glance ? v3(Math.cos(this.glance), 0, Math.sin(this.glance)) : f);
 
     // Legs: the foot is planted for half the cycle and swings through for the other half.
     const reach = strideLength(g.speed) * go;
@@ -356,7 +376,8 @@ export class Avatar extends THREE.Group {
       const swing = (i ? c : -c) * (0.42 + 0.35 * run) * go * (i ? 0.6 : 1), bend = 0.03 + 0.3 * run * (i ? 0.5 : 1) + 0.12 * air;
       return sh[i].clone().add(v3(Math.sin(swing) * len + bend * 0.5, -Math.cos(swing) * len * (1 - bend * 0.55), (i ? 1 : -1) * (0.075 + 0.08 * air)));
     });
-    const outs = [-1, 1].map((k) => v3(-1, -0.2, k * 0.35));
+    const push = this.doing?.act === 'mow'; if (push) wrists.forEach((w, i) => w.set(0.43, 0.99, (i ? 1 : -1) * 0.19));
+    const outs = [-1, 1].map((k) => (push ? v3(-0.6, -1, k * 0.6) : v3(-1, -0.2, k * 0.35)));
     this.arms(sh, wrists, outs, f);
     for (let i = 0; i < 2; i++) {
       const along = this.fore[i].quaternion;
@@ -366,18 +387,74 @@ export class Avatar extends THREE.Group {
     this.placeClub(hand.addScaledVector(D, -Math.min(0.36, this.club.length * 0.36)), D, v3(0.3, 1, 0));
   }
 
-  /** Butt of the grip, direction of the shaft, and which way the toe points. */
-  private placeClub(butt: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3): void {
-    const y = dir.clone().negate(), x = toe.clone();
-    x.addScaledVector(y, -x.dot(y)).normalize();
-    this.club.position.copy(butt);
-    this.club.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
+  /** Where the club head meets the ground when it is slammed. */
+  slamSpot(out: THREE.Vector3): THREE.Vector3 { this.updateMatrixWorld(); return this.rig.localToWorld(out.set(1.12, 0, 0.02)); }
+  /** Standing in one place doing something with the upper body. Feet under the origin, facing +X. */
+  private poseAct(act: Act, t: number): void {
+    const b = this.b, breath = Math.sin(this.time * 1.5 + this.phase), wave = (f: number, o = 0) => Math.sin(t * f + o), L = this.club.length;
+    let lean = 0.03, sink = 0, turn = this.glance * 0.45, nod = 0.02, look = this.glance * 0.65, hop = 0, spread = 0.1, stagger = 0.02, shrug = 0, tilt = 0, handsShut = false; const len: number = this.tool?.userData.length ?? 0, long = len > 1, lead = v3(), trail = v3(); let out = [v3(-1, -0.35, -0.5), v3(-1, -0.35, 0.5)], stick: [THREE.Vector3, THREE.Vector3] | null = null;
+    const hang = (i: number) => v3(0.05, -(b.upper + b.fore) * 0.985, (i ? 1 : -1) * 0.075);
+    // First as offsets from each shoulder; later measured from the ground when the hands hold something.
+    let from: 'shoulder' | 'ground' = 'shoulder'; lead.copy(hang(0)); trail.copy(hang(1));
+    if (act === 'clap') {
+      const k = bump(t, 0, ACT_SECONDS.clap), open = 0.03 + 0.11 * Math.pow(Math.abs(wave(14.5)), 0.7); lean = 0.05 + 0.02 * wave(7); nod = 0.05 + 0.05 * wave(7.2);
+      lead.lerp(v3(0.33, -0.17, b.shoulder - open), k); trail.lerp(v3(0.35, -0.14, -b.shoulder + open), k); out = [v3(-0.5, -1, -0.8), v3(-0.5, -1, 0.8)];
+    } else if (act === 'cheer') {
+      const k = bump(t, 0, ACT_SECONDS.cheer), beat = Math.max(0, wave(8.6)), crouch = smoothstep(0, 0.18, t) * (1 - smoothstep(0.18, 0.34, t)); hop = Math.max(0, Math.sin(clamp((t - 0.3) / 0.5, 0, 1) * Math.PI)) * 0.24; sink = crouch * 0.12; lean = -0.07 * k; nod = -0.28 * k; turn = 0.16 * wave(4.3) * k;
+      lead.lerp(v3(0.1, 0.4 + 0.12 * beat, -0.14), k); trail.lerp(v3(0.1, 0.42 + 0.1 * beat, 0.14), k); out = [v3(-0.2, -0.4, -1), v3(-0.2, -0.4, 1)]; spread = 0.14;
+    } else if (act === 'sad') {
+      const k = bump(t, 0, ACT_SECONDS.sad), sigh = smoothstep(0.5, 1.4, t) * (1 - smoothstep(2, 3, t)); lean = 0.03 + 0.34 * k; sink = 0.05 * k; nod = 0.62 * k; look = 0.3 * wave(3.4) * k * smoothstep(0.5, 1, t); shrug = 0.03 * sigh - 0.02 * k; tilt = 0.05 * k;
+      lead.lerp(v3(0.24, b.chest * 0.42 + 0.03, 0.02), k * smoothstep(0.35, 0.9, t)); trail.lerp(v3(0.16, -(b.upper + b.fore) * 0.93, 0.06), k); out = [v3(0.3, -1, -0.6), v3(-1, -0.2, 0.4)];
+    } else if (act === 'crash') {
+      // Up behind the head slowly, down hard, three times; then the shoulders heave.
+      let up = 0; for (const [i, at] of SLAMS.entries()) { const start = i ? SLAMS[i - 1] + 0.12 : 0.02; up = Math.max(up, smoothstep(start, at - 0.17, t) * (1 - Math.pow(clamp((t - (at - 0.15)) / 0.15, 0, 1), 1.7))); }
+      const spent = smoothstep(2.3, 2.7, t); lean = 0.34 - 0.46 * up + 0.05 * spent * wave(9); sink = 0.1 * (1 - up); nod = 0.35 - 0.3 * up + 0.15 * spent; look = spent * 0.2 * wave(6); stagger = 0.13; spread = 0.17; handsShut = true;
+      const a = lerp(-0.92, 1.95, up); from = 'ground'; const C = v3(Math.sin(lean) * b.chest, b.stand - sink + Math.cos(lean) * b.chest, 0), h = C.clone().add(v3(Math.cos(a) * 0.47, Math.sin(a) * 0.47, 0)), low = -Math.asin(clamp((h.y - 0.05) / (L - 0.09), -1, 0.98)), d = lerp(low, 2.75, Math.pow(up, 0.8)), D = v3(Math.cos(d), Math.sin(d), 0);
+      stick = [h.clone().addScaledVector(D, -0.09), D]; out = [v3(-0.3, -0.8, -1), v3(-0.3, -0.8, 1)];
+    } else if (act === 'wave') {
+      const k = bump(t, 0, ACT_SECONDS.wave); trail.lerp(v3(0.16, 0.24, 0.2 + 0.1 * wave(9)), k); out = [out[0], v3(-0.3, -1, 0.7)]; nod = 0.1 * Math.max(0, wave(5)); if (long) { lead.set(0.24, -0.3, -0.04); stick = [v3(0.27, len + 0.01, -b.shoulder - 0.04), v3(0, -1, 0)]; } else if (this.stands) lead.set(0.42, -0.43, -0.03); else if (this.tool) stick = [v3(0.06, 0.8, -b.shoulder - 0.1), v3(0.2, -1, 0)];
+    } else if (act === 'rake') {
+      const s = wave(3), pull = 0.5 + 0.5 * s; from = 'ground'; lean = 0.3 + 0.13 * (1 - pull); sink = 0.05; nod = 0.42; stagger = 0.14; turn += 0.2 - 0.12 * pull; lead.set(0.62 - 0.22 * pull, 0.93 - 0.02 * pull, -0.06); trail.set(0.3 - 0.25 * pull, 1.12 + 0.03 * pull, 0.12); const D = lead.clone().sub(trail).normalize(); stick = [trail.clone().addScaledVector(D, -0.22), D];
+    } else if (act === 'sweep') {
+      const s = wave(4.2); from = 'ground'; lean = 0.2; nod = 0.38; turn += 0.24 * s; lead.set(0.42, 0.86, -0.1 + 0.2 * s); trail.set(0.24, 1.2, 0.03 - 0.04 * s); const D = v3(0.5, 0.05 + 0.05 * Math.abs(s), 0.5 * s).sub(trail).normalize(); stick = [trail.clone().addScaledVector(D, -0.12), D];
+    } else if (act === 'trim') {
+      const s = Math.pow(Math.abs(wave(4.5)), 0.6), across = 0.18 * wave(0.7); from = 'ground'; lean = 0.32; sink = 0.09; nod = 0.42; turn += across; const y = 0.86 + 0.08 * wave(1.1); lead.set(0.5, y, across - 0.05 - 0.13 * s); trail.set(0.5, y, across + 0.05 + 0.13 * s); stick = [v3(0.46, y + 0.02, across), v3(0.94, -0.34, 0)];
+    } else if (act === 'water') {
+      const s = wave(0.8); from = 'ground'; lean = 0.08; nod = 0.26; turn += 0.32 * s; lead.set(0.3, 0.98, -0.02); trail.set(0.5, 1.0, 0.05 + 0.16 * s); stick = [v3(0.38, 1.0, 0.02 + 0.1 * s), v3(0.9, -0.22, 0.42 * s)];
+    } else if (long) { from = 'ground'; lead.set(0.32, 1.0, 0.03); trail.set(0.32, 1.13, 0.07); stick = [v3(0.35, len + 0.01, 0.05), v3(0, -1, 0)]; } else if (this.tool) stick = [v3(0.06, 0.8, -b.shoulder - 0.1), v3(0.2, -1, 0)];
+    if (act === 'clap' && this.tool) stick = long ? [v3(0.16, len + 0.01, -b.shoulder - 0.1), v3(0, -1, 0)] : [v3(-0.02, 0.98, -b.shoulder - 0.03), v3(0.1, -1, 0)];
+    if (act !== 'crash' && (!this.tool || this.stands)) stick = null;
+
+    const P = v3(-0.02 - Math.sin(lean) * 0.12, b.stand - 0.004 - sink + hop + breath * 0.0015, 0), spine = v3(Math.sin(lean), Math.cos(lean), tilt).normalize(), hipF = v3(Math.cos(turn * 0.35), 0, Math.sin(turn * 0.35)), chestF = v3(Math.cos(turn), 0, Math.sin(turn));
+    this.pelvis.position.copy(P); orient(this.pelvis, v3(Math.sin(lean) * 0.5, 1, 0), hipF); if (this.skirt) { this.skirt.position.copy(P); orient(this.skirt, v3(0.02, 1, 0), hipF); this.skirt.scale.set(1.06 + hop, 1, 1.03 + hop * 0.5); }
+    this.torso.position.copy(P); orient(this.torso, spine, chestF);
+    const C = P.clone().addScaledVector(spine, b.chest + breath * 0.002), right = v3(0, 0, 1).applyQuaternion(this.torso.quaternion), fwd = v3(1, 0, 0).applyQuaternion(this.torso.quaternion);
+    const eyes = v3(Math.cos(turn + look), 0, Math.sin(turn + look)), crown = v3(0, 1, 0).addScaledVector(eyes, Math.tan(clamp(nod, -0.6, 0.8))); this.head.position.copy(C).addScaledVector(spine, b.chest * 0.445).add(v3(0.012, 0.045, 0)); orient(this.head, crown, eyes);
+    for (let i = 0; i < 2; i++) { const side = i ? 1 : -1, x = (i ? -1 : 1) * stagger, up = hop > 0.01 ? 0.45 : 0; this.leg(i, P.clone().addScaledVector(v3(0, 0, 1).applyQuaternion(this.pelvis.quaternion), side * b.hip).add(v3(0, -0.06, 0)), v3(x - 0.03, 0.097 + hop * 0.9, side * spread), v3(1, 0, side * 0.16).normalize(), up, v3(1, 0.05, side * 0.12)); }
+    const sh = [-1, 1].map((k) => C.clone().addScaledVector(right, k * b.shoulder).add(v3(0, shrug, 0)));
+    let wrists: THREE.Vector3[];
+    if (handsShut && stick) { this.placeClub(stick[0], stick[1], v3(0.1, -1, 0.05)); wrists = [LEAD_WRIST, TRAIL_WRIST].map((p) => p.clone().applyQuaternion(this.club.quaternion).add(this.club.position)); }
+    else { wrists = [lead, trail].map((w, i) => (from === 'ground' ? w.clone().add(v3(0, hop, 0)) : sh[i].clone().addScaledVector(fwd, w.x).addScaledVector(v3(0, 1, 0), w.y).addScaledVector(right, w.z)));
+      if (from === 'ground') wrists.forEach((w, i) => { const y = b.stand / 0.952; w.y *= y; w.add(v3(0, 0.035, (i ? 1 : -1) * 0.02)); }); }
+    this.arms(sh, wrists, out, fwd);
+    for (let i = 0; i < 2; i++) { this.palms[i].position.copy(wrists[i]); this.palms[i].quaternion.copy(this.fore[i].quaternion); this.palms[i].scale.set(1, 1, i ? -1 : 1); }
+    if (this.tool) { if (stick) place(this.tool, stick[0], stick[1], v3(0.2, 1, 0)); }
+    else if (act === 'clap') this.placeClub(C.clone().add(v3(-0.16, -0.05, -b.shoulder - 0.05)), v3(0.72, -0.7, -0.06).normalize(), v3(0.3, 1, 0)); // tucked under the arm
+    else if (!handsShut) { const hand = v3(0.012, -0.075, -0.012).applyQuaternion(this.fore[1].quaternion).add(wrists[1]), D = (act === 'cheer' ? v3(-0.25, 1, 0.12) : v3(0.55, -0.85, 0.12)).normalize(); this.placeClub(hand.addScaledVector(D, act === 'cheer' ? -0.16 : -Math.min(0.2, L * 0.2)), D, v3(1, 0.2, 0)); }
   }
 
+  /** Butt of the grip, direction of the shaft, and which way the toe points. */
+  private placeClub(butt: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3): void { place(this.club, butt, dir, toe); }
+
   dispose(): void {
-    this.rig.traverse((o) => { if (o instanceof THREE.Mesh && o.material === this.mat) o.geometry.dispose(); });
+    this.hold(null); this.rig.traverse((o) => { if (o instanceof THREE.Mesh && o.material === this.mat) o.geometry.dispose(); });
     this.mat.dispose(); this.ghost?.dispose(); this.label.material.map?.dispose(); this.label.material.dispose();
   }
+}
+
+function place(o: THREE.Object3D, butt: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3): void {
+  const y = dir.clone().negate(), x = toe.clone(); x.addScaledVector(y, -x.dot(y)).normalize();
+  o.position.copy(butt); o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
 }
 
 /** Shared skull, ears, nose and mouth. `n` narrows it. */
