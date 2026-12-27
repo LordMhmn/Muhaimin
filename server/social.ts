@@ -49,7 +49,7 @@ export class Social {
   me(a: Account): Me {
     const small = (id: string) => { const b = this.accounts.byId.get(id); return b ? [{ username: b.username, name: b.name }] : []; };
     return {
-      username: a.username, name: a.name, since: a.since, index: a.index, nines: a.rounds.length, rounds: a.rounds.slice(-40).reverse(), stats: a.stats, look: a.look, settings: a.settings,
+      username: a.username, name: a.name, email: a.email ?? null, emailWaiting: this.accounts.waitingEmail(a), since: a.since, index: a.index, nines: a.rounds.length, rounds: a.rounds.slice(-40).reverse(), stats: a.stats, look: a.look, settings: a.settings,
       friends: a.friends.flatMap((id) => this.person(id, a.id)).sort((x, y) => Number(!!y.playing) - Number(!!x.playing) || Number(y.online) - Number(x.online) || x.name.localeCompare(y.name)),
       asking: a.asking.flatMap(small), asked: [...this.accounts.byId.values()].filter((b) => b.asking.includes(a.id)).map((b) => ({ username: b.username, name: b.name })),
       party: this.party(a), invites: [...this.parties.values()].filter((p) => p.invited.includes(a.id)).map((p) => ({ id: p.id, from: this.accounts.byId.get(p.leader)?.name ?? 'A friend' })), live: this.live(a),

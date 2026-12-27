@@ -1,7 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import type { Me } from '../shared/account';
@@ -11,10 +13,15 @@ import { PROTOCOL, type ClientMessage, type ServerMessage } from '../shared/prot
 import { pureSwing } from '../shared/swing';
 
 const PORT = 18788, HOST = `http://localhost:${PORT}`, FILE = join(mkdtempSync(join(tmpdir(), 'palmera-')), 'accounts.json');
+/** Runs the very script that goes into Gmail, with a stand-in for Google's side of it. */
+const letters: { to: string; subject: string; body: string }[] = [];
+const gmail: { doPost(e: unknown): string } = runInNewContext(`${readFileSync('docs/gmail-script.js', 'utf8')};({ doPost })`, { MailApp: { sendEmail: (m: never) => letters.push(m) }, ContentService: { MimeType: {}, createTextOutput: (t: string) => ({ setMimeType: () => t }) } });
+const google = createServer((req, res) => { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => { if (req.url === '/exec') { const r = gmail.doPost({ postData: { contents: b } }); google.last = r; res.writeHead(302, { location: '/echo' }).end(); } else res.end(google.last); }); }) as ReturnType<typeof createServer> & { last?: string };
+const letter = async (to: string, n = 1) => { for (let i = 0; i < 200; i++) { const l = letters.filter((x) => x.to === to); if (l.length >= n) return { ...l[l.length - 1], code: l[l.length - 1].body.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/)?.[0] ?? '' }; await new Promise((r) => setTimeout(r, 10)); } throw new Error(`no letter ${n} to ${to}`); };
 let server: ChildProcess;
-const start = async () => { server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...process.env, PORT: String(PORT), DATA_FILE: FILE, DATABASE_URL: process.env.TEST_DATABASE_URL ?? '' }, stdio: 'pipe' }); await new Promise<void>((ok, no) => { server.stdout!.on('data', (d) => String(d).includes('listening') && ok()); server.on('exit', () => no(new Error('server exited'))); }); };
+const start = async () => { server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...process.env, PORT: String(PORT), DATA_FILE: FILE, MAIL_URL: `http://localhost:${PORT + 100}/exec`, CATCH_UP_MS: '300', DATABASE_URL: process.env.TEST_DATABASE_URL ?? '' }, stdio: 'pipe' }); await new Promise<void>((ok, no) => { server.stdout!.on('data', (d) => String(d).includes('listening') && ok()); server.on('exit', () => no(new Error('server exited'))); }); };
 const stop = () => new Promise<void>((ok) => { server.removeAllListeners('exit'); server.on('exit', () => ok()); server.kill(); });
-beforeAll(start, 20000); afterAll(stop);
+beforeAll(async () => { await new Promise<void>((ok) => google.listen(PORT + 100, ok)); await start(); }, 20000); afterAll(async () => { await stop(); google.close(); });
 
 class Browser {
   cookie = '';
@@ -31,6 +38,34 @@ const play = async (b: Browser | null, mode: string, code?: string) => {
   const next = async <T extends ServerMessage['t']>(t: T) => { for (let i = 0; i < 300; i++) { const k = log.findIndex((m) => m.t === t); if (k >= 0) return log.splice(k, 1)[0] as Extract<ServerMessage, { t: T }>; await new Promise((r) => setTimeout(r, 10)); } throw new Error(`no ${t}`); };
   return { ws, send, next };
 };
+
+describe('email', () => {
+  const from = (n: number) => ({ 'x-forwarded-for': `10.1.0.${n}` });
+  it('is confirmed by a code, then brings back a forgotten password and signs other browsers out', async () => {
+    const a = new Browser(), up = await a.ask('signup', { username: 'ella', password: 'correct horse', name: 'Ella', email: ' Ella@Gmail.com ' }, from(1)); expect(up.said).toContain('ella@gmail.com'); expect(up.me).toMatchObject({ email: null, emailWaiting: 'ella@gmail.com' });
+    const first = await letter('ella@gmail.com'); expect(first.body).toContain('"ella"');
+    const b = new Browser(); expect((await b.ask('forgot', { who: 'ella' }, from(2))).status).toBe(200); await new Promise((r) => setTimeout(r, 150)); expect(letters).toHaveLength(1); // an address nobody has confirmed gets no way in
+    expect((await a.ask('email', { do: 'confirm', code: 'AAAA-AAAA' })).status).toBe(400); expect((await a.ask('email', { do: 'confirm', code: first.code.toLowerCase().replace('-', ' ') })).me).toMatchObject({ email: 'ella@gmail.com', emailWaiting: null });
+    const known = (await b.ask('forgot', { who: 'ELLA@gmail.com' }, from(2))).said; expect((await b.ask('forgot', { who: 'nobody@gmail.com' }, from(2))).said).toBe(known);
+    const { code, body } = await letter('ella@gmail.com', 2); expect(body).toContain('"ella"');
+    expect((await b.ask('reset', { who: 'ella', code, next: 'short' }, from(2))).status).toBe(400); expect((await b.ask('reset', { who: 'ella', code: 'BBBB-BBBB', next: 'battery staple' }, from(2))).status).toBe(400);
+    expect((await b.ask('reset', { who: 'ella@gmail.com', code, next: 'battery staple' }, from(2))).me).toMatchObject({ username: 'ella', email: 'ella@gmail.com' }); expect((await a.ask('me')).me).toBeNull();
+    expect((await new Browser().ask('reset', { who: 'ella', code, next: 'another one' }, from(3))).status).toBe(400); expect((await new Browser().ask('signin', { username: 'ella', password: 'correct horse' }, from(3))).status).toBe(401); expect((await new Browser().ask('signin', { username: 'ella', password: 'battery staple' }, from(3))).status).toBe(200);
+  }, 20000);
+  it('needs the password to change, tells the old address, and is never shown to others', async () => {
+    const a = await fresh('finn', 'Finn'), g = await fresh('gwen', 'Gwen'); expect((await a.ask('email', { do: 'set', email: 'finn@gmail.com', password: 'wrong wrong' })).status).toBe(401); expect((await a.ask('email', { do: 'set', email: 'not an email', password: 'correct horse' })).status).toBe(400);
+    await a.ask('email', { do: 'set', email: 'finn@gmail.com', password: 'correct horse' }, from(4)); await a.ask('email', { do: 'confirm', code: (await letter('finn@gmail.com')).code });
+    await g.ask('friends', { do: 'ask', username: 'finn' }); await a.ask('friends', { do: 'accept', username: 'gwen' }); expect(JSON.stringify(await g.ask('me'))).not.toContain('finn@gmail.com');
+    await a.ask('email', { do: 'set', email: 'finn2@gmail.com', password: 'correct horse' }, from(4)); expect((await a.ask('me')).me.email).toBe('finn@gmail.com'); await a.ask('email', { do: 'confirm', code: (await letter('finn2@gmail.com')).code });
+    expect((await letter('finn@gmail.com', 2)).subject).toContain('changed'); expect((await a.ask('email', { do: 'remove', password: 'correct horse' })).me.email).toBeNull();
+  }, 20000);
+  it('cannot be guessed or used to flood someone', async () => {
+    const a = await fresh('hugo', 'Hugo'); await a.ask('email', { do: 'set', email: 'hugo@gmail.com', password: 'correct horse' }, from(5)); await a.ask('email', { do: 'confirm', code: (await letter('hugo@gmail.com')).code });
+    for (let i = 0; i < 8; i++) await new Browser().ask('forgot', { who: 'hugo' }, from(20 + i)); await new Promise((r) => setTimeout(r, 300)); expect(letters.filter((l) => l.to === 'hugo@gmail.com')).toHaveLength(4); // one to confirm, three to reset
+    const { code } = await letter('hugo@gmail.com', 4); for (let i = 0; i < 7; i++) await new Browser().ask('reset', { who: 'hugo', code: 'CCCC-CCCC', next: 'battery staple' }, from(40 + i)); expect((await new Browser().ask('reset', { who: 'hugo', code, next: 'battery staple' }, from(60))).status).toBe(400);
+  }, 20000);
+  it('script only sends the game\'s own messages', () => { const n = letters.length, send = (m: object) => gmail.doPost({ postData: { contents: JSON.stringify(m) } }); for (const m of [{ kind: 'confirm', to: 'x@y.com', username: 'x y', code: 'AAAA-AAAA' }, { kind: 'reset', to: 'a@b.com,c@d.com', username: 'abc', code: 'AAAA-AAAA' }, { kind: 'toString', to: 'x@y.com', username: 'abc', code: 'AAAA-AAAA' }, { kind: 'reset', to: 'x@y.com', username: 'abc', code: 'Visit evil.example' }]) expect(send(m)).toContain('false'); expect(letters).toHaveLength(n); });
+});
 
 describe('handicaps', () => {
   it('need six nines, and then follow the best of them', () => {

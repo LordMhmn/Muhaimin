@@ -1,18 +1,25 @@
 /** Accounts: who someone is, what they have played, and who their friends are. */
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
-import { PASSWORD_MIN, USERNAME, cleanName, type Look } from '../shared/account';
+import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { EMAIL, PASSWORD_MIN, USERNAME, cleanName, type Look } from '../shared/account';
 import { differential, handicapFrom, type PlayedRound } from '../shared/handicap';
+import type { Post } from './mail';
 import type { Store } from './store';
 
 export interface Account {
   id: string; username: string; name: string; since: number;
   /** scrypt: salt and hash. The password itself is never kept. */ pass: string;
   /** Hashes of the tokens of browsers that are signed in, and when each lapses. */ sessions: Record<string, number>;
+  /** Confirmed by a code sent to it. Older accounts have none. */ email?: string | null;
   look: Look | null; settings: Record<string, unknown> | null;
   /** Newest last. */ rounds: PlayedRound[]; stats: { shots: number; longest: number; rounds: number }; index: number | null;
   friends: string[]; /** Ids of people who asked to be friends. */ asking: string[];
 }
 const SESSION_MS = 90 * 86_400_000, KEEP = 200;
+const CODE_MS = 30 * 60_000, LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+/** Eight letters and numbers that cannot be mistaken for each other. */
+const newCode = () => { const c = Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); return `${c.slice(0, 4)}-${c.slice(4)}`; };
+const plain = (code: unknown) => (typeof code === 'string' ? code.slice(0, 40).toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
+interface Code { hash: string; email: string; until: number; tries: number }
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 const stretch = (password: string, salt: string) => new Promise<Buffer>((ok, no) => scrypt(password.normalize('NFKC'), salt, 32, { N: 16384, r: 8, p: 1 }, (e, k) => (e ? no(e) : ok(k))));
 /** A mistake the player can put right, in words for them. */
@@ -29,9 +36,12 @@ class Tries {
 
 export class Accounts {
   readonly byId = new Map<string, Account>(); private byUser = new Map<string, Account>(); private byToken = new Map<string, Account>();
-  private wrong = new Tries(10); private fresh = new Tries(12);
-  constructor(readonly store: Store<Account>) {}
+  private wrong = new Tries(10); private fresh = new Tries(12); private asked = new Tries(3); private askedFrom = new Tries(10);
+  /** Codes sent out and not used yet, by account. Kept in memory only, and only as hashes. */ private confirms = new Map<string, Code>(); private resets = new Map<string, Code>();
+  constructor(readonly store: Store<Account>, readonly post: Post) {}
   async open() { for (const a of await this.store.load()) { this.byId.set(a.id, a); this.byUser.set(a.username, a); for (const t of Object.keys(a.sessions)) this.byToken.set(t, a); } }
+  /** While a new version of the server takes over, the old one still saves for a moment. Picks up what it wrote. */
+  async catchUp() { for (const n of await this.store.news()) { const a = this.byId.get(n.id); if (a) { for (const t of Object.keys(a.sessions)) this.byToken.delete(t); Object.assign(a, n); } const now = a ?? n; if (!a) { if (this.byUser.has(n.username)) continue; this.byId.set(n.id, n); this.byUser.set(n.username, n); } for (const t of Object.keys(now.sessions)) this.byToken.set(t, now); } }
   save(a: Account) { this.store.put(a); }
   find(username: unknown): Account | undefined { return typeof username === 'string' ? this.byUser.get(username.trim().toLowerCase().replace(/^@/, '')) : undefined; }
 
@@ -68,9 +78,52 @@ export class Accounts {
     const key = `user ${a.username}`; this.wrong.check(key); if (!(await this.matches(a, old))) { this.wrong.count(key); throw new Refusal('The old password is not right.', 401); }
     a.pass = await this.seal(this.check(next)); for (const t of Object.keys(a.sessions)) this.byToken.delete(t); a.sessions = {}; return this.start(a); // everyone else is signed out
   }
+
+  // ------------------------------------------------------------ email, and forgotten passwords
+  waitingEmail(a: Account): string | null { const c = this.confirms.get(a.id); return c && c.until > Date.now() ? c.email : null; }
+  private keep(book: Map<string, Code>, a: Account, email: string): string { const now = Date.now(); for (const [id, c] of book) if (c.until < now) book.delete(id); const code = newCode(); book.set(a.id, { hash: hash(plain(code)), email, until: now + CODE_MS, tries: 0 }); return code; }
+  private use(book: Map<string, Code>, a: Account, code: unknown): string | null {
+    const c = book.get(a.id); if (!c || c.until < Date.now()) return null; if (++c.tries > 6) { book.delete(a.id); return null; }
+    if (!timingSafeEqual(Buffer.from(hash(plain(code))), Buffer.from(c.hash))) return null; book.delete(a.id); return c.email;
+  }
+  /** Sends a code to a new address. The account keeps its old one until the code comes back. */
+  async setEmail(ip: string, a: Account, email: unknown, password: unknown): Promise<string> {
+    if (!this.post.works) throw new Refusal('This server cannot send email yet.', 503);
+    const to = typeof email === 'string' ? email.trim().toLowerCase() : ''; if (to.length > 200 || !EMAIL.test(to)) throw new Refusal('That does not look like an email address.');
+    const key = `user ${a.username}`; this.wrong.check(key); if (!(await this.matches(a, password))) { this.wrong.count(key); throw new Refusal('The password is not right.', 401); }
+    return this.sendConfirm(ip, a, to);
+  }
+  private async sendConfirm(ip: string, a: Account, to: string): Promise<string> {
+    const keys = [`mail ${a.id}`, `to ${to}`]; for (const k of keys) this.asked.check(k); this.askedFrom.check(ip); for (const k of keys) this.asked.count(k); this.askedFrom.count(ip);
+    if (!(await this.post.send({ kind: 'confirm', to, username: a.username, code: this.keep(this.confirms, a, to) }))) { this.confirms.delete(a.id); throw new Refusal('The email could not be sent. Please try again later.', 503); }
+    return `We sent a code to ${to}`;
+  }
+  /** At sign-up a mistake with the email must not lose the account that was just made. */
+  async welcome(ip: string, a: Account, email: unknown): Promise<string | null> { const to = typeof email === 'string' ? email.trim().toLowerCase() : ''; if (!to || !this.post.works) return null; if (to.length > 200 || !EMAIL.test(to)) return 'Your account is ready, but that email address does not look right. Add it again on the Account tab.'; return this.sendConfirm(ip, a, to).catch(() => 'Your account is ready, but the email could not be sent. Add it again on the Account tab.'); }
+  confirm(a: Account, code: unknown): string {
+    const to = this.use(this.confirms, a, code); if (!to) throw new Refusal('That code is not right, or it has run out. Check it, or send a new one.');
+    const was = a.email; a.email = to; this.resets.delete(a.id); this.save(a); if (was && was !== to) void this.post.send({ kind: 'changed', to: was, username: a.username }); return 'Your email is confirmed';
+  }
+  async dropEmail(a: Account, password: unknown) {
+    const key = `user ${a.username}`; this.wrong.check(key); if (!(await this.matches(a, password))) { this.wrong.count(key); throw new Refusal('The password is not right.', 401); }
+    const was = a.email; a.email = null; this.confirms.delete(a.id); this.resets.delete(a.id); this.save(a); if (was) void this.post.send({ kind: 'changed', to: was, username: a.username });
+  }
+  /** Accounts someone may mean by a username or an address. An address can serve a whole family. */
+  private meant(who: unknown): Account[] { const w = typeof who === 'string' ? who.trim().toLowerCase().slice(0, 200) : ''; if (!w) return []; if (w.includes('@') && !w.startsWith('@')) return [...this.byId.values()].filter((a) => a.email === w).slice(0, 5); const a = this.find(w); return a?.email ? [a] : []; }
+  /** Says the same whether or not there is such an account, and at once, so nobody can find out who plays here. */
+  forgot(ip: string, who: unknown): string {
+    if (!this.post.works) throw new Refusal('This server cannot send email yet.', 503); this.askedFrom.check(ip); this.askedFrom.count(ip);
+    for (const a of this.meant(who)) { const key = `reset ${a.id}`; try { this.asked.check(key); } catch { continue; } this.asked.count(key); void this.post.send({ kind: 'reset', to: a.email!, username: a.username, code: this.keep(this.resets, a, a.email!) }); }
+    return 'If that account has a confirmed email, a code is on its way. Look in spam too.';
+  }
+  async reset(ip: string, who: unknown, code: unknown, next: unknown): Promise<string> {
+    const key = `reset ${ip}`; this.wrong.check(key); const word = this.check(next), a = this.meant(who).find((x) => { const c = this.resets.get(x.id), good = !!c && c.hash === hash(plain(code)); return good ? this.use(this.resets, x, code) !== null : (c && this.use(this.resets, x, ''), false); });
+    if (!a) { this.wrong.count(key); throw new Refusal('That code is not right, or it has run out. Check it, or ask for a new one.'); }
+    a.pass = await this.seal(word); for (const t of Object.keys(a.sessions)) this.byToken.delete(t); a.sessions = {}; this.wrong.clear(`user ${a.username}`); return this.start(a);
+  }
   async remove(a: Account, password: unknown) {
     const key = `user ${a.username}`; this.wrong.check(key); if (!(await this.matches(a, password))) { this.wrong.count(key); throw new Refusal('The password is not right.', 401); }
-    for (const t of Object.keys(a.sessions)) this.byToken.delete(t); this.byId.delete(a.id); this.byUser.delete(a.username); this.store.remove(a.id);
+    for (const t of Object.keys(a.sessions)) this.byToken.delete(t); this.byId.delete(a.id); this.byUser.delete(a.username); this.confirms.delete(a.id); this.resets.delete(a.id); this.store.remove(a.id);
     for (const o of this.byId.values()) if (o.friends.includes(a.id) || o.asking.includes(a.id)) { o.friends = o.friends.filter((x) => x !== a.id); o.asking = o.asking.filter((x) => x !== a.id); this.save(o); }
   }
 

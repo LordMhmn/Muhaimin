@@ -26,12 +26,15 @@ export function api(accounts: Accounts, social: Social, renamed: (a: Account) =>
       if (what === 'GET /api/live') { out(res, 200, { live: social.games() }); return; }
       if (req.method === 'POST' && !String(req.headers['content-type']).startsWith('application/json')) throw new Refusal('Send JSON.', 415);
       const b = req.method === 'POST' ? await read(req) : {};
-      const enter = (t: string) => { const a = accounts.who(t)!; social.touch(a); out(res, 200, { me: social.me(a), lasting: accounts.store.lasting }, pass(t)); };
-      if (what === 'POST /api/signup') { enter(await accounts.signUp(ip, b.username, b.password, b.name)); return; }
+      const about = { lasting: accounts.store.lasting, mail: accounts.post.works };
+      const enter = (t: string, said: string | null = null) => { const a = accounts.who(t)!; social.touch(a); out(res, 200, { me: social.me(a), said, ...about }, pass(t)); };
+      if (what === 'POST /api/signup') { const t = await accounts.signUp(ip, b.username, b.password, b.name); enter(t, await accounts.welcome(ip, accounts.who(t)!, b.email)); return; }
       if (what === 'POST /api/signin') { enter(await accounts.signIn(ip, b.username, b.password)); return; }
+      if (what === 'POST /api/forgot') { out(res, 200, { said: accounts.forgot(ip, b.who) }); return; }
+      if (what === 'POST /api/reset') { enter(await accounts.reset(ip, b.who, b.code, b.next)); return; }
       if (what === 'POST /api/signout') { const a = accounts.who(token); if (a) social.forget(a); accounts.signOut(token); out(res, 200, { me: null }, pass('')); return; }
       const a = accounts.who(token);
-      if (what === 'GET /api/me') { if (a) social.touch(a); out(res, 200, { me: a && social.me(a), lasting: accounts.store.lasting }); return; }
+      if (what === 'GET /api/me') { if (a) social.touch(a); out(res, 200, { me: a && social.me(a), ...about }); return; }
       if (!a) throw new Refusal('Sign in first.', 401); social.touch(a); let said: string | null = null;
       const other = () => { const o = accounts.find(b.username); if (!o) throw new Refusal('Nobody has that username.', 404); return o; };
       switch (what) {
@@ -40,6 +43,9 @@ export function api(accounts: Accounts, social: Social, renamed: (a: Account) =>
           if (b.look !== undefined) a.look = cleanLook(b.look); if (b.settings !== undefined) a.settings = cleanSettings(b.settings); accounts.save(a); break;
         }
         case 'POST /api/password': enter(await accounts.changePassword(a, b.old, b.next)); return;
+        case 'POST /api/email': switch (b.do) {
+          case 'set': said = await accounts.setEmail(ip, a, b.email, b.password); break; case 'confirm': said = accounts.confirm(a, b.code); break; case 'remove': await accounts.dropEmail(a, b.password); break; default: throw new Refusal('Unknown request.');
+        } break;
         case 'POST /api/delete': await accounts.remove(a, b.password); social.forget(a); out(res, 200, { me: null }, pass('')); return;
         case 'POST /api/friends': switch (b.do) {
           case 'ask': said = accounts.befriend(a, b.username); break; case 'accept': accounts.accept(a, other().id); break; case 'decline': accounts.decline(a, other().id); break;

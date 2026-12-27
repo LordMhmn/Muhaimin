@@ -113,6 +113,15 @@ Rooms live in memory: restarting the server ends them, and players on public ran
 
 Players can sign up with a username and password; the display name is separate. Accounts keep rounds, handicap, friends and parties. They are stored in the Postgres database named by `DATABASE_URL`, or without one in a file (`DATA_FILE`). **On a host with no lasting disk, such as Render's free plan, that file is wiped at every update or restart**, so connect a database before players rely on their accounts.
 
+Two settings on the server make accounts last and passwords recoverable. Treat both as secrets.
+
+| Setting | What it is |
+|---|---|
+| `DATABASE_URL` | The address of a Postgres database. Neon's free plan does not expire. Render's free database does, after 30 days |
+| `MAIL_URL` | The link of the small script in `docs/gmail-script.js`, which sends the game's emails from a Gmail account. Steps are at the top of that file. Use a Gmail made for the game, because players see the address |
+
+A player links an email with a code sent to it, and only a confirmed email can reset a password. Codes last 30 minutes, work once, and stop after six wrong tries. Without `MAIL_URL` the email options stay hidden.
+
 ## For developers
 
 ```

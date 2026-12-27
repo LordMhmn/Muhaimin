@@ -5,23 +5,23 @@ import { NINES_NEEDED, indexText } from '../../shared/handicap';
 import { parText } from '../../shared/round';
 import type { Game } from '../game/Game';
 import { ask, wearAccount } from '../net/account';
-import { useStore } from '../store';
+import { toast, useStore } from '../store';
 import { useDialog } from './Hud';
 import { SettingsFields } from './SettingsSheet';
 import { Close } from './icons';
 
 const TABS = [['history', 'History'], ['friends', 'Friends'], ['party', 'Party'], ['live', 'Live now'], ['settings', 'Settings'], ['account', 'Account']] as const;
 type Tab = (typeof TABS)[number][0];
-interface Doing { busy: boolean; error: string | null; said: string | null; run: (path: string, body: unknown, after?: () => void) => void }
+interface Doing { busy: boolean; error: string | null; said: string | null; run: (path: string, body: unknown, after?: (r: { said?: string | null }) => void) => void; clear: () => void }
 function useAsk(): Doing {
   const [s, set] = useState<{ busy: boolean; error: string | null; said: string | null }>({ busy: false, error: null, said: null });
-  return { ...s, run: (path, body, after) => { set({ busy: true, error: null, said: null }); ask(path, body).then((r) => { set({ busy: false, error: null, said: r.said ?? null }); after?.(); }, (e: Error) => set({ busy: false, error: e.message, said: null })); } };
+  return { ...s, clear: () => set({ busy: false, error: null, said: null }), run: (path, body, after) => { set({ busy: true, error: null, said: null }); ask(path, body).then((r) => { set({ busy: false, error: null, said: r.said ?? null }); after?.(r); }, (e: Error) => set({ busy: false, error: e.message, said: null })); } };
 }
 const Note = ({ d }: { d: Doing }) => <>{d.error && <p className="error" role="alert">{d.error}</p>}{d.said && <p className="said" role="status">{d.said}</p>}</>;
 
 /** Everything that belongs to a player rather than to a game. */
 export function Clubhouse({ game, close, join }: { game: Game; close: () => void; join: (code: string) => void }) {
-  const me = useStore((s) => s.account), [tab, setTab] = useState<Tab>('history'), ref = useDialog(close, game);
+  const me = useStore((s) => s.account), [tab, setTab] = useState<Tab>(me?.emailWaiting ? 'account' : 'history'), ref = useDialog(close, game);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className="house panel" role="dialog" aria-label={me ? 'Clubhouse' : 'Sign in'} ref={ref} tabIndex={-1}>
@@ -32,26 +32,35 @@ export function Clubhouse({ game, close, join }: { game: Game; close: () => void
             {tab === 'history' && <History me={me} />}{tab === 'friends' && <Friends me={me} join={join} />}{tab === 'party' && <Party me={me} join={join} />}
             {tab === 'live' && <Live games={me.live} join={join} />}{tab === 'settings' && <SettingsFields game={game} />}{tab === 'account' && <Account me={me} close={close} />}
           </div>
-        </> : <div className="house-body"><SignIn game={game} /></div>}
+        </> : <div className="house-body"><SignIn game={game} toAccount={() => setTab('account')} /></div>}
       </div>
     </div>
   );
 }
 
-function SignIn({ game }: { game: Game }) {
-  const [fresh, setFresh] = useState(false), [user, setUser] = useState(''), [pass, setPass] = useState(''), name = useStore((s) => s.profile.name), [shown, setShown] = useState(name), lasting = useStore((s) => s.lasting), d = useAsk();
-  const go = (e: FormEvent) => { e.preventDefault(); d.run(fresh ? 'signup' : 'signin', { username: user, password: pass, name: shown }, () => wearAccount((p, s) => { game.preview(p); game.applySettings(s); })); };
+type Way = 'in' | 'new' | 'forgot';
+function SignIn({ game, toAccount }: { game: Game; toAccount: () => void }) {
+  const [way, setWay] = useState<Way>('in'), [user, setUser] = useState(''), [pass, setPass] = useState(''), [email, setEmail] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState(false), name = useStore((s) => s.profile.name), [shown, setShown] = useState(name), lasting = useStore((s) => s.lasting), mail = useStore((s) => s.mail), d = useAsk(), fresh = way === 'new';
+  const inside = () => wearAccount((p, s) => { game.preview(p); game.applySettings(s); }), turn = (w: Way) => { setWay(w); setSent(false); setCode(''); setPass(''); d.clear(); };
+  const send = () => d.run('forgot', { who: user }, () => setSent(true));
+  const go = (e: FormEvent) => { e.preventDefault(); if (way === 'forgot') { if (sent) d.run('reset', { who: user, code, next: pass }, () => { inside(); toast('Your new password is set'); }); else send(); } else d.run(way === 'new' ? 'signup' : 'signin', { username: user, password: pass, name: shown, ...(fresh ? { email } : {}) }, (r) => { inside(); if (r.said) { toast(r.said); toAccount(); } }); };
+  const secret = way !== 'in', warn = fresh && !lasting && <p className="warn">Test server: accounts are cleared whenever the game is updated or the server restarts.</p>;
   return (
     <form className="sign" onSubmit={go}>
-      <div className="seg" role="radiogroup" aria-label="Account">{[false, true].map((f) => <button type="button" key={String(f)} role="radio" aria-checked={fresh === f} onClick={() => setFresh(f)}>{f ? 'New account' : 'I have an account'}</button>)}</div>
-      <label className="field"><span>Username</span><input value={user} maxLength={20} autoComplete="username" autoCapitalize="none" spellCheck={false} required onChange={(e) => setUser(e.target.value)} /></label>
-      <label className="field"><span>Password</span><input type="password" value={pass} minLength={fresh ? 8 : undefined} autoComplete={fresh ? 'new-password' : 'current-password'} required onChange={(e) => setPass(e.target.value)} />{fresh && <small>At least 8 characters. There is no email on the account, so a forgotten password cannot be reset.</small>}</label>
+      {way === 'forgot' ? <h3>Choose a new password</h3> : <div className="seg" role="radiogroup" aria-label="Account">{[false, true].map((f) => <button type="button" key={String(f)} role="radio" aria-checked={fresh === f} onClick={() => turn(f ? 'new' : 'in')}>{f ? 'New account' : 'I have an account'}</button>)}</div>}
+      <label className="field"><span>{way === 'forgot' ? 'Username or email' : 'Username'}</span><input key={way === 'forgot' ? 'who' : 'user'} value={user} maxLength={way === 'forgot' ? 200 : 20} autoComplete="username" autoCapitalize="none" spellCheck={false} required readOnly={sent} onChange={(e) => setUser(e.target.value)} />{way === 'forgot' && !sent && <small>We send a code to the email you confirmed on your account.</small>}</label>
+      {sent && <CodeField code={code} set={setCode} />}
+      {(way !== 'forgot' || sent) && <label className="field"><span>{sent ? 'New password' : 'Password'}</span><input type="password" value={pass} minLength={secret ? 8 : undefined} autoComplete={secret ? 'new-password' : 'current-password'} required onChange={(e) => setPass(e.target.value)} />{secret && <small>At least 8 characters.{fresh && !mail ? ' This server cannot send email yet, so a forgotten password cannot be reset.' : ''}</small>}</label>}
+      {fresh && mail && <label className="field"><span>Email, for a forgotten password</span><input type="email" value={email} maxLength={200} placeholder="you@gmail.com" autoComplete="email" onChange={(e) => setEmail(e.target.value)} /><small>Gmail or any other. Other players never see it. You can add it later.</small></label>}
       {fresh && <label className="field"><span>Name in the game</span><input value={shown} maxLength={16} placeholder="Golfer" autoComplete="nickname" onChange={(e) => setShown(e.target.value)} /><small>What other players see. Your username stays between you and your friends.</small></label>}
-      {fresh && !lasting && <p className="warn">Test server: accounts are cleared whenever the game is updated or the server restarts.</p>}
-      <Note d={d} /><button className="btn primary big" disabled={d.busy}>{d.busy ? 'One moment…' : fresh ? 'Create account' : 'Sign in'}</button>
+      {warn}
+      <Note d={d} /><button className="btn primary big" disabled={d.busy}>{d.busy ? 'One moment…' : way === 'new' ? 'Create account' : way === 'in' ? 'Sign in' : sent ? 'Set new password' : 'Send me a code'}</button>
+      {way === 'in' && mail && <button type="button" className="textlink" onClick={() => turn('forgot')}>Forgot your password?</button>}
+      {way === 'forgot' && <div className="ends-row"><button type="button" className="textlink" onClick={() => turn('in')}>Back to sign in</button>{sent && <button type="button" className="textlink" disabled={d.busy} onClick={send}>Send another code</button>}</div>}
     </form>
   );
 }
+const CodeField = ({ code, set }: { code: string; set: (c: string) => void }) => <label className="field"><span>Code from the email</span><input value={code} maxLength={12} placeholder="ABCD-2345" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} required onChange={(e) => set(e.target.value.toUpperCase())} /></label>;
 
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 function History({ me }: { me: Me }) {
@@ -98,10 +107,20 @@ function Live({ games, join }: { games: LiveGame[]; join: (c: string) => void })
   return games.length ? <ul className="people games">{games.map((g, i) => <li key={g.room ?? i} className="on"><span><b>{venue(g.venue)}</b><small>{g.players.map((p) => `${p.name} (${p.status})`).join(', ')}</small></span><em>{g.players.length}/10</em>{g.room ? <button className="btn primary" onClick={() => join(g.room!)}>Join</button> : <span className="soft">{g.full ? 'Full' : 'Private'}</span>}</li>)}</ul>
     : <p className="soft">Nobody is playing right now. Start a public game and others can find it here.</p>;
 }
+/** The address that gets a code when the password is forgotten. */
+function Email({ me }: { me: Me }) {
+  const mail = useStore((s) => s.mail), [open, setOpen] = useState(false), [email, setEmail] = useState(''), [pass, setPass] = useState(''), [code, setCode] = useState(''), d = useAsk(), done = () => { setOpen(false); setEmail(''); setPass(''); setCode(''); };
+  if (!mail) return <p className="soft">This server cannot send email yet, so a forgotten password cannot be reset.</p>;
+  return <>
+    <p className={me.email ? 'soft' : 'warn'}>{me.email ? <>Email <b>{me.email}</b>. A code goes there if you forget your password.</> : 'No confirmed email yet. Add one, or a forgotten password cannot be reset.'} {!open && !me.emailWaiting && <button className="textlink" onClick={() => setOpen(true)}>{me.email ? 'Change it' : 'Add an email'}</button>}</p>
+    {me.emailWaiting && !open && <form className="ask" onSubmit={(e) => { e.preventDefault(); d.run('email', { do: 'confirm', code }, done); }}><CodeField code={code} set={setCode} /><button className="btn primary" disabled={d.busy || code.length < 8}>Confirm</button><button type="button" className="btn" onClick={() => setOpen(true)}>Send again</button><p className="soft">Sent to {me.emailWaiting}. Look in spam too.</p></form>}
+    {open && <form className="ask" onSubmit={(e) => { e.preventDefault(); d.run('email', { do: 'set', email, password: pass }, done); }}><input hidden readOnly autoComplete="username" value={me.username} /><label className="field"><span>Email, Gmail or any other</span><input type="email" value={email} maxLength={200} placeholder="you@gmail.com" autoComplete="email" required onChange={(e) => setEmail(e.target.value)} /></label><label className="field"><span>Your game password</span><input type="password" autoComplete="current-password" value={pass} required onChange={(e) => setPass(e.target.value)} /></label><button className="btn primary" disabled={d.busy || !email || !pass}>Send code</button>{me.email && <button type="button" className="btn" disabled={d.busy || !pass} onClick={() => d.run('email', { do: 'remove', password: pass }, done)}>Remove email</button>}<button type="button" className="btn" onClick={() => { done(); d.clear(); }}>Cancel</button></form>}<Note d={d} />
+  </>;
+}
 function Account({ me, close }: { me: Me; close: () => void }) {
   const [name, setName] = useState(me.name), [old, setOld] = useState(''), [next, setNext] = useState(''), [gone, setGone] = useState<string | null>(null), a = useAsk(), b = useAsk(), c = useAsk(), lasting = useStore((s) => s.lasting);
   return <>
-    <p className="soft">Username <b>{me.username}</b>, member since {day(me.since)}</p>{!lasting && <p className="warn">Test server: accounts are cleared whenever the game is updated or the server restarts.</p>}
+    <p className="soft">Username <b>{me.username}</b>, member since {day(me.since)}</p>{!lasting && <p className="warn">Test server: accounts are cleared whenever the game is updated or the server restarts.</p>}<Email me={me} />
     <form className="ask" onSubmit={(e) => { e.preventDefault(); a.run('me', { name }, () => wearAccount(() => undefined)); }}><label className="field"><span>Name in the game</span><input value={name} maxLength={16} onChange={(e) => setName(e.target.value)} /></label><button className="btn primary" disabled={a.busy || !name.trim() || name === me.name}>Save</button></form><Note d={a} />
     <form className="ask" onSubmit={(e) => { e.preventDefault(); b.run('password', { old, next }, () => { setOld(''); setNext(''); }); }}><input hidden readOnly autoComplete="username" value={me.username} /><label className="field"><span>Old password</span><input type="password" autoComplete="current-password" value={old} onChange={(e) => setOld(e.target.value)} /></label><label className="field"><span>New password</span><input type="password" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} /></label><button className="btn" disabled={b.busy || !old || next.length < 8}>Change</button></form><Note d={b} />
     <div className="ends-row"><button className="btn" onClick={() => c.run('signout', {}, close)}>Sign out</button>{gone === null ? <button className="textlink" onClick={() => setGone('')}>Delete my account</button>

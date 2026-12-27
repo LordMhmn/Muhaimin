@@ -30,7 +30,7 @@ export interface UiState {
   /** A phone held upright. The range is then drawn sideways, so it is always played horizontally. */
   upright: boolean;
   profile: Profile;
-  /** Who is signed in. */ account: Me | null; /** Whether accounts outlive a restart of the server. */ lasting: boolean; /** What the player has pencilled on their card. */ written: (number | null)[];
+  /** Who is signed in. */ account: Me | null; /** Whether accounts outlive a restart of the server. */ lasting: boolean; /** Whether the server can send email. */ mail: boolean; /** What the player has pencilled on their card. */ written: (number | null)[];
   settings: Settings;
   net: NetStatus; room: string | null; isPublic: boolean; /** On the server, but nobody else can come in. */ privately: boolean;
   joining: boolean; menuError: string | null;
@@ -75,7 +75,7 @@ let state: UiState = {
   screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null, upright: false,
   profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomOutfit(), cartColour: 'white' }),
   settings: read<Settings>('palmera.settings', { sound: true, clip: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto' }),
-  account: null, lasting: true, written: CARDS.map(() => null),
+  account: null, lasting: true, mail: false, written: CARDS.map(() => null),
   net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
   club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', venue: 'range', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null,
 };

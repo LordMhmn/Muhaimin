@@ -4,12 +4,12 @@ import type { Profile } from '../../shared/protocol';
 import { getState, persist, setState, toast, type Settings } from '../store';
 
 const SOLO = import.meta.env.VITE_SOLO === '1';
-interface Reply { me?: Me | null; said?: string | null; error?: string; lasting?: boolean }
+interface Reply { me?: Me | null; said?: string | null; error?: string; lasting?: boolean; mail?: boolean }
 export async function ask(path: string, body?: unknown): Promise<Reply> {
   let res: Response;
   try { res = await fetch(`/api/${path}`, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw new Error('The server could not be reached. Check your connection.'); }
   const r = await res.json().catch(() => ({ error: 'The server did not answer properly.' })) as Reply; if (!res.ok) throw new Error(r.error ?? 'Something went wrong.');
-  if ('me' in r) { const was = getState().account; setState({ account: r.me ?? null, ...(r.lasting === undefined ? {} : { lasting: r.lasting }) }); if (was && r.me) news(was, r.me); } return r;
+  if ('me' in r) { const was = getState().account; setState({ account: r.me ?? null, ...(r.lasting === undefined ? {} : { lasting: r.lasting }), ...(r.mail === undefined ? {} : { mail: r.mail }) }); if (was && r.me) news(was, r.me); } return r;
 }
 /** Says so when a friend or a party calls while playing. */
 function news(was: Me, now: Me): void {

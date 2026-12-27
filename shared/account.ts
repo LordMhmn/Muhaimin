@@ -11,7 +11,7 @@ export interface Friend extends Whereabouts { username: string; name: string; in
 export interface PartyView { id: string; leader: string; members: Friend[]; invited: string[] }
 export interface LiveGame { room: string | null; venue: VenueId; kind: 'public' | 'friends'; players: { name: string; status: string; friend: boolean }[]; full: boolean }
 export interface Me {
-  username: string; name: string; since: number; index: number | null; nines: number; rounds: PlayedRound[];
+  username: string; name: string; /** Confirmed address for a forgotten password, and one still waiting for its code. Only ever sent to its owner. */ email: string | null; emailWaiting: string | null; since: number; index: number | null; nines: number; rounds: PlayedRound[];
   stats: { shots: number; longest: number; rounds: number }; look: Look | null; settings: Record<string, unknown> | null;
   friends: Friend[]; asking: { username: string; name: string }[]; asked: { username: string; name: string }[];
   party: PartyView | null; invites: { id: string; from: string }[]; live: LiveGame[];
@@ -19,5 +19,6 @@ export interface Me {
 export const NAME_MAX = 16;
 export const USERNAME = /^[a-z0-9_.]{3,20}$/;
 export const PASSWORD_MIN = 8;
+export const EMAIL = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
 // eslint-disable-next-line no-control-regex
 export const cleanName = (v: unknown): string => (typeof v === 'string' ? [...v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e]/g, '').trim()].slice(0, NAME_MAX).join('') : '');

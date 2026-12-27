@@ -11,6 +11,7 @@ import { venueId } from '../shared/venues';
 import { Accounts, type Account } from './accounts';
 import { api, tokenOf } from './api';
 import { cleanProfile } from './clean';
+import { Post } from './mail';
 import { Room, send, type Member } from './room';
 import { Social } from './social';
 import { openStore } from './store';
@@ -40,8 +41,9 @@ function bestPublicRoom(venue: VenueId): Room | null {
 }
 
 // ---------------------------------------------------------------- accounts
-const accounts = new Accounts(openStore<Account>(process.env.DATABASE_URL, process.env.DATA_FILE ?? join(DIST, '..', 'data', 'accounts.json')));
+const accounts = new Accounts(openStore<Account>(process.env.DATABASE_URL, process.env.DATA_FILE ?? join(DIST, '..', 'data', 'accounts.json')), new Post(process.env.MAIL_URL));
 await accounts.open();
+{ let left = 12; const t = setInterval(() => { accounts.catchUp().catch(() => undefined); if (--left <= 0) clearInterval(t); }, Number(process.env.CATCH_UP_MS ?? 15_000)); t.unref(); }
 const social = new Social(accounts, rooms);
 const answer = api(accounts, social, (a) => { for (const r of rooms.values()) r.rename(a.id, a.name); });
 
