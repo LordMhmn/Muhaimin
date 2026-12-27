@@ -86,7 +86,7 @@ export class Staff {
       let glance = 0; if (face !== null) { const off = near(yaw, face); if (post.to || Math.abs(off) > 1.15) { yaw = face; if (post.job === 'mow') { yaw = w.yaw; glance = clamp(near(w.yaw, face), -1.3, 1.3); } } else glance = off; }
       a.glance += (glance - a.glance) * (1 - Math.exp(-dt * 5)); w.yaw += near(w.yaw, yaw) * (1 - Math.exp(-dt * (post.job === 'mow' ? 1.6 : 4)));
       w.gait.speed += (go - w.gait.speed) * (1 - Math.exp(-dt * 4)); if (w.gait.speed < 0.03) w.gait.speed = 0; w.gait.stride += (w.gait.speed * dt * Math.PI) / (2 * strideLength(w.gait.speed)); at.x += Math.sin(w.yaw) * w.gait.speed * dt; at.z -= Math.cos(w.yaw) * w.gait.speed * dt;
-      const y = this.v.height(at.x, at.z); a.position.set(at.x, Math.max(y, (y + this.v.height(at.x + Math.sin(w.yaw) * 0.3, at.z - Math.cos(w.yaw) * 0.3)) / 2), at.z); a.setGait(w.gait, w.yaw); a.update(Math.min(dt, 0.1), cam);
+      const y = this.v.height(at.x, at.z); a.position.set(at.x, Math.max(y, (y + this.v.height(at.x + Math.sin(w.yaw) * 0.3, at.z - Math.cos(w.yaw) * 0.3)) / 2), at.z); if (w.post.job === 'rake') a.ahead = this.v.height(at.x + Math.sin(w.yaw) * 1.45, at.z - Math.cos(w.yaw) * 1.45) - a.position.y; a.setGait(w.gait, w.yaw); a.update(Math.min(dt, 0.1), cam);
       if (post.job === 'water' && w.mood === 'work') hose = w;
     }
     if (this.jet) { this.jet.visible = !!hose; if (hose) { const s = Math.sin((hose.a.doing?.t ?? 0) * 0.8); this.jet.position.set(hose.at.x + Math.sin(hose.yaw) * 0.6, hose.a.position.y + 0.98, hose.at.z - Math.cos(hose.yaw) * 0.6); this.jet.rotation.y = Math.PI / 2 - hose.yaw - 0.42 * s; } }

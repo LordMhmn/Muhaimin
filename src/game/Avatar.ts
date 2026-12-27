@@ -85,6 +85,7 @@ export class Avatar extends THREE.Group {
   /** Turn of the head and shoulders toward something, in radians, and how far down the eyes are. */ glance = 0;
   hold(tool: THREE.Object3D | null, stands = false): void { this.stands = stands; if (this.tool) this.rig.remove(this.tool); this.tool = tool; if (tool) this.rig.add(tool); }
   /** The tool stands on the ground by itself, as a mower does. */ private stands = false;
+  /** How much higher or lower the ground is where their tool touches it. */ ahead = 0;
   perform(act: Act | null): void { this.doing = act && { act, t: 0 }; }
   private time = 0;
   private flick = 0;
@@ -414,7 +415,8 @@ export class Avatar extends THREE.Group {
     } else if (act === 'wave') {
       const k = bump(t, 0, ACT_SECONDS.wave); trail.lerp(v3(0.16, 0.24, 0.2 + 0.1 * wave(9)), k); out = [out[0], v3(-0.3, -1, 0.7)]; nod = 0.1 * Math.max(0, wave(5)); if (long) { lead.set(0.24, -0.3, -0.04); stick = [v3(0.27, len + 0.01, -b.shoulder - 0.04), v3(0, -1, 0)]; } else if (this.stands) lead.set(0.42, -0.43, -0.03); else if (this.tool) stick = [v3(0.06, 0.8, -b.shoulder - 0.1), v3(0.2, -1, 0)];
     } else if (act === 'rake') {
-      const s = wave(3), pull = 0.5 + 0.5 * s; from = 'ground'; lean = 0.3 + 0.13 * (1 - pull); sink = 0.05; nod = 0.42; stagger = 0.14; turn += 0.2 - 0.12 * pull; lead.set(0.62 - 0.22 * pull, 0.93 - 0.02 * pull, -0.06); trail.set(0.3 - 0.25 * pull, 1.12 + 0.03 * pull, 0.12); const D = lead.clone().sub(trail).normalize(); stick = [trail.clone().addScaledVector(D, -0.22), D];
+      const s = wave(3), pull = 0.5 + 0.5 * s; from = 'ground'; lean = 0.3 + 0.13 * (1 - pull); sink = 0.05; nod = 0.42; stagger = 0.14; turn += 0.2 - 0.12 * pull; lead.set(0.62 - 0.22 * pull, 0.93 - 0.02 * pull, -0.06); trail.set(0.3 - 0.25 * pull, 1.12 + 0.03 * pull, 0.12); // The head drags over whatever slope the sand has there; the hands follow the handle.
+      const down = -clamp((trail.y - this.ahead) / Math.max(0.5, len - 0.22), 0.3, 0.98), side = Math.atan2(lead.z - trail.z, lead.x - trail.x), flat = Math.sqrt(1 - down * down), D = v3(Math.cos(side) * flat, down, Math.sin(side) * flat); lead.copy(trail).addScaledVector(D, 0.4); stick = [trail.clone().addScaledVector(D, -0.22), D];
     } else if (act === 'sweep') {
       const s = wave(4.2); from = 'ground'; lean = 0.2; nod = 0.38; turn += 0.24 * s; lead.set(0.42, 0.86, -0.1 + 0.2 * s); trail.set(0.24, 1.2, 0.03 - 0.04 * s); const D = v3(0.5, 0.05 + 0.05 * Math.abs(s), 0.5 * s).sub(trail).normalize(); stick = [trail.clone().addScaledVector(D, -0.12), D];
     } else if (act === 'trim') {

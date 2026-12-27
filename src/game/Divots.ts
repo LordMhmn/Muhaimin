@@ -82,7 +82,7 @@ export class Divots {
 
   private marks: { i: number; m: THREE.Matrix4; left: number }[] = [];
   /** A dent beaten into the grass, which grows out again after a while. */
-  dent(at: Vec3, dir: [number, number]): void { const i = this.scarCount % SCARS; this.take({ x: at.x - dir[0] * 0.09, y: at.y, z: at.z - dir[1] * 0.09 }, dir, 0.36, 0.3); const m = new THREE.Matrix4(); this.scars.getMatrixAt(i, m); this.marks = this.marks.filter((k) => k.i !== i); this.marks.push({ i, m, left: 40 }); }
+  dent(at: Vec3, dir: [number, number]): void { const i = this.scarCount % SCARS, on = (Math.random() - 0.5) * 0.24 - 0.09, off = (Math.random() - 0.5) * 0.3; this.take({ x: at.x + dir[0] * on - dir[1] * off, y: at.y, z: at.z + dir[1] * on + dir[0] * off }, dir, 0.36, 0.3); const m = new THREE.Matrix4(); this.scars.getMatrixAt(i, m); m.scale(new THREE.Vector3(1.7, 1, 1.9)); this.scars.setMatrixAt(i, m); this.marks = this.marks.filter((k) => k.i !== i); this.marks.push({ i, m, left: 40 }); }
   private mend(dt: number): void {
     if (!this.marks.length) return; const k = new THREE.Matrix4();
     for (const d of this.marks) { d.left -= dt; if (d.left > 5) continue; const s = Math.max(0, d.left / 5); this.scars.setMatrixAt(d.i, k.copy(d.m).scale(new THREE.Vector3(s, 1, s))); this.scars.instanceMatrix.needsUpdate = true; } this.marks = this.marks.filter((d) => d.left > 0);

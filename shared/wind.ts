@@ -25,5 +25,5 @@ export const weather = (w: Wind): Environment => ({ airDensity: 1.19, wind: bree
 export function against(w: Wind, aim: number): { along: number; across: number; words: string } {
   const a = (w.to - aim) * DEG, along = Math.cos(a) * w.speed, across = Math.sin(a) * w.speed;
   const side = across > 0 ? 'from the left' : 'from the right', c = Math.cos(a);
-  return { along, across, words: w.speed < 0.6 ? 'Hardly a breath' : c > 0.92 ? 'Helping' : c < -0.92 ? 'Into you' : c > 0.38 ? `Helping, ${side}` : c < -0.38 ? `Into, ${side}` : side[0].toUpperCase() + side.slice(1) };
+  return { along, across, words: w.speed < 0.6 ? 'Hardly a breath' : c > 0.92 ? 'Helping' : c < -0.92 ? 'Into you' : c > 0.38 ? `Helping, ${side.replace("the ", "")}` : c < -0.38 ? `Into, ${side}` : side[0].toUpperCase() + side.slice(1) };
 }

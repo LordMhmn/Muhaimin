@@ -52,7 +52,7 @@ export class Tracks {
     }
     if (!many) return;
     for (const [a, k] of [[this.geo.attributes.position, 12], [this.geo.attributes.mark, 8]] as const) {
-      const b = a as THREE.BufferAttribute; b.clearUpdateRanges(); if (first + many <= CAP) b.addUpdateRange(first * k, many * k); b.needsUpdate = true;
+      const b = a as THREE.BufferAttribute; if (first + many <= CAP) b.addUpdateRange(first * k, many * k); else { b.clearUpdateRanges(); b.addUpdateRange(0, CAP * k); } b.needsUpdate = true;
     }
     this.geo.setDrawRange(0, Math.min(this.n, CAP) * 6);
   }

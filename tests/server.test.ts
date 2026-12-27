@@ -157,6 +157,12 @@ describe('multiplayer server', () => {
     a.close();
   });
 
+  it('passes emotes on to everyone else, but not a flood of them or made-up ones', async () => {
+    const a = await new Client().join('Ann', 'create'), wa = await a.next('welcome'), b = await new Client().join('Ben', 'code', wa.room), wb = await b.next('welcome');
+    b.send({ t: 'emote', e: 'clap' }); expect(await a.next('emote')).toEqual({ t: 'emote', id: wb.you, e: 'clap' });
+    b.send({ t: 'emote', e: 'cheer' }); await wait(1500); b.send({ t: 'emote', e: 'nonsense' as never }); b.send({ t: 'emote', e: 'crash' }); expect((await a.next('emote')).e).toBe('crash');
+    await wait(100); expect(a.log.some((m) => m.t === 'emote') || b.log.some((m) => m.t === 'emote')).toBe(false); a.close(); b.close();
+  });
   it('tees the ball anywhere behind the markers until the first stroke, and takes nobody at their word about a handicap', async () => {
     const a = await new Client().join('Player', 'create', undefined, undefined, 'course'), w = await a.next('welcome'), b = await new Client().join('Two', 'code', w.room), wb = await b.next('welcome');
     expect(wb.players[0]).toMatchObject({ handicap: null, cartColour: 'navy' }); a.send({ t: 'set', club: 'PW', handicap: 3 } as ClientMessage); expect((await b.next('player')).handicap).toBeUndefined();

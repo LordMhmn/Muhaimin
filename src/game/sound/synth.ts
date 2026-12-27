@@ -22,9 +22,9 @@ class Tape {
   }
   /** Noise through a band that may slide, with its own rise and fall. `rough` makes it break up into grains. */
   air(at: number, sec: number, f0: number, f1: number, q: number, gain: number, o: { rise?: number; rough?: number; shape?: number } = {}): this {
-    const { d, sr } = this, s = Math.floor(at * sr), n = Math.floor(sec * sr), rise = Math.max(1, (o.rise ?? 0.001) * sr); let lo = 0, bp = 0, soft = 0, grain = 1, hold = 0;
+    const { d, sr } = this, s = Math.floor(at * sr), n = Math.floor(sec * sr), rise = Math.max(1, (o.rise ?? 0.001) * sr); const most = 0.8 * (Math.sqrt(4 + 1 / (q * q)) - 1 / q); /* past this the filter runs away */ let lo = 0, bp = 0, soft = 0, grain = 1, hold = 0;
     for (let i = 0; i < n && s + i < d.length; i++) {
-      const t = i / n, f = f0 * Math.pow(f1 / f0, t), c = 2 * Math.sin(Math.PI * Math.min(0.16, f / sr)), hp = this.r() * 2 - 1 - lo - bp / q; bp += c * hp; lo += c * bp; soft += (bp - soft) * Math.min(1, (2 * Math.PI * 1.9 * f) / sr); // real rustle and hiss fall away at the top
+      const t = i / n, f = f0 * Math.pow(f1 / f0, t), c = Math.min(most, 2 * Math.sin(Math.PI * Math.min(0.16, f / sr))), hp = this.r() * 2 - 1 - lo - bp / q; bp += c * hp; lo += c * bp; soft += (bp - soft) * Math.min(1, (2 * Math.PI * 1.9 * f) / sr); // real rustle and hiss fall away at the top
       if (o.rough && --hold <= 0) { hold = sr * this.rand(0.002, 0.014); grain = this.r() < o.rough ? this.rand(0, 0.15) : this.rand(0.5, 1.5); }
       d[s + i] += soft * gain * grain * Math.min(1, i / rise) * Math.pow(1 - t, o.shape ?? 2) * 0.8;
     }
