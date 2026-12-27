@@ -38,7 +38,7 @@ You are either **walking** or **standing over a ball**. Each has its own control
 | Fine aim | `←` `→` (with Shift for finer), or the arrows at the top | The arrows at the top |
 | Shot shape: hook, draw, straight, fade, slice | `X`, then swing along the tilted line | The shape button |
 | Practice swing | `P` | "Practice" |
-| Next ball | `N` or click | Tap |
+| Next ball; when playing alone, also skips to where the ball stops | `N` or click | Tap |
 | Step away | `F` | "Step away" |
 
 | Any time | Computer | Phone |
@@ -49,6 +49,7 @@ You are either **walking** or **standing over a ball**. Each has its own control
 | Scorecard (on the course) | `T`, or click your score at the top left | Tap your score at the top left |
 | Take a short putt as given | `K` | "Putt given" |
 | Keep or close the ball cam clip | `B` saves, `Z` closes | "Save" or "Close" |
+| Emotes: clap, cheer, sad, crash out (on foot or at the ball) | `1` `2` `3` `4`, or the Emotes button | The smile button |
 | Watch another player | The eye beside their name | Same |
 
 **The pointer** belongs to the game while you play: a dot in the middle while you look around, an arrow over the ball. Tab frees the arrow while walking. Esc hands the mouse back to the computer; click the view to carry on. Its speed is in the settings.
@@ -66,6 +67,14 @@ Right-handers pull back to the right and swing left; left-handers are mirrored. 
 
 **Distances are carry**, how far the ball flies before it lands, on the club card, in the book and after a shot. When a shot finishes, its total pops up for a moment with the carry underneath. Putts show their roll.
 
+**Graphics** start at a level picked from the name of the device's graphics chip: high on real graphics cards and Apple computers, medium on ordinary laptops and good phones, low on weak ones. If play stays slow, the next visit starts one level lower. You can set the level yourself in the settings. Savings are made per level, so high never loses detail for the sake of the others:
+
+| | Low | Medium | High |
+|---|---|---|---|
+| Corner shade and sun shafts | No | Lighter | Full |
+| Lakes that mirror the scene | No | Every third frame | Every frame |
+| Trees keep their leaves out to | about 55 m | 130 m | 340 m |
+
 ## The Mountain Nine
 
 Nine holes modelled on the Mountain Nine at Damai Golf & Country Club, Sarawak. Par, length from the blue tees (3,194 m, par 36) and stroke index are the club's. Bends, water and bunkers follow its hole diagrams. No survey of the land is published, so **the heights, the greens' slopes and how the holes sit beside each other are this game's own design**, as are the hole names.
@@ -74,7 +83,11 @@ Every player plays their own ball at their own pace, from where it lies. Water a
 
 **Lies:** rough, rainforest and sand take a share of the carry that depends on the club: a driver-length swing from the rough loses about a third, a sand wedge about a twentieth (`LIE_LOSS` in `shared/swing.ts`). The club card already shows the reduced number.
 
-**Scorecard:** gross and nett, from the handicap in your profile. The rating (36.1) and slope (126) are halved or carried over from the published 18-hole blue-tee figures, because there is no official nine-hole rating.
+**Scorecard:** gross and nett, from the handicap the game works out once an account has finished six nines (or three eighteens). The rating (36.1) and slope (126) are halved or carried over from the published 18-hole blue-tee figures, because there is no official nine-hole rating.
+
+**Bushes** slow and turn a ball by how thick they are, the same for every player. **Wind** is one wind for the whole course, changing slowly; the range is calm.
+
+**Around the course** thirteen staff rake, mow, trim and water, look up when you come near and clap a good shot. Hornbills, egrets, swiftlets and butterflies move about, over birdsong, cicadas and frogs. They are scenery on each player's own screen, not shared.
 
 **Carts** go through sand, streams, lakes, greens and bushes. Only trees, walls, signs and the edge of the course stop them.
 
@@ -95,6 +108,10 @@ Rooms live in memory: restarting the server ends them, and players on public ran
 **Yardage book:** distances to every flag from your ball (or from where you stand), front and back of each green, which way it slopes, and what the shot plays like after the drop. The last page pencils in your average for each club from your good full swings, saved on your device.
 
 **Rangefinder:** starts at 6x and zooms in and out. It measures what you click, a flag or anything else, and leaves a marker there until the next one.
+
+### Accounts
+
+Players can sign up with a username and password; the display name is separate. Accounts keep rounds, handicap, friends and parties. They are stored in the Postgres database named by `DATABASE_URL`, or without one in a file (`DATA_FILE`). **On a host with no lasting disk, such as Render's free plan, that file is wiped at every update or restart**, so connect a database before players rely on their accounts.
 
 ## For developers
 
@@ -124,4 +141,6 @@ Decisions worth knowing:
 - **Shot shapes come from the swing.** Choosing one tilts the guide line and shows the curve; the ball only curves if the swing follows it.
 - **Book and rangefinder share `shared/yardage.ts`**, so they always agree. "Plays" adds or removes a metre per metre of height change, the usual golfer's rule, not a simulated shot.
 - **Divots are for looks only.** Irons and wedges take turf, a teed driver and the putter do not. The ground heals in the physics, so every ball gets a clean lie.
+- **Every sound is made in code** (`src/game/sound/synth.ts`); there are no recordings. The sky is painted in code too.
+- **Clips are filmed again, not recorded.** The game replays the shot at 1920 x 1080 when you save it, so quality does not depend on how smoothly it ran.
 - **Tree shadows are baked once** into a mask; only things near the tee use live shadows. Resolution adapts to hold frame rate.
