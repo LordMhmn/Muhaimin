@@ -300,9 +300,9 @@ function Tracker({ open }: { open: () => void }) {
 function WindRose() {
   const w = useStore((s) => s.wind); if (!w) return null;
   return (
-    <span className="wind" aria-label={`Wind ${w.kmh} kilometres an hour, ${w.words}`}>
+    <span className="wind" aria-label={`Wind ${w.mph} miles an hour, ${w.words}`}>
       <svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="11" /><path style={{ transform: `rotate(${w.turn}deg)` }} d="M0-8 5 2H1.600V8h-3.200V2H-5Z" /></svg>
-      <span><strong>{w.kmh} km/h</strong><small>{w.words}</small></span>
+      <span><strong>{w.mph} mph</strong><small>{w.words}</small></span>
     </span>
   );
 }
@@ -436,6 +436,7 @@ function Finished() {
       {f.club !== 'PT' && <p className="carry">Carry {Math.round(f.carry)} m</p>}
       <p className="rest" data-place={f.place}>{f.place}</p>
       {f.note && <p className="skip">{f.note}</p>}
+      {f.gust && <p className="skip">{f.gust}</p>}
     </div>
   );
 }

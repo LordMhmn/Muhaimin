@@ -86,7 +86,7 @@ export class BallSim {
   /** Last spot the ball was over dry land: where it is dropped after finding water. */
   dry: { x: number; z: number };
   private inLeaves = 0;
-  /** Height of the ground under the ball: the wind is lighter near it. */
+  /** Height of the ground under the ball: the wind is lighter near it, and stronger where a high ball flies. */
   private floor: number;
   onEvent?: (e: BallEvent) => void;
 
@@ -119,7 +119,7 @@ export class BallSim {
 
   private accel(v: Vec3): Vec3 {
     const { wind, airDensity } = this.env;
-    const gust = 0.35 + 0.65 * Math.max(0, Math.min(1, (this.pos.y - this.floor) / 12));
+    const up = Math.max(0, this.pos.y - this.floor), gust = up < 10 ? 0.45 + 0.055 * up : Math.min(1.35, 1 + (up - 10) * 0.0175);
     const x = v.x - wind.x * gust, y = v.y - wind.y * gust, z = v.z - wind.z * gust;
     const s = Math.sqrt(x * x + y * y + z * z);
     if (s < 0.01) return { x: 0, y: -G, z: 0 };
@@ -367,4 +367,12 @@ export function simulateShot(launch: Launch, origin: Vec3, aimDeg: number, groun
   const sim = new BallSim(launch, origin, ground, env);
   while (!sim.done) sim.step();
   return finishResult(sim, aimDeg);
+}
+
+const LEVEL: Ground = { height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'fairway', waterLevel: () => -99, trunks: [], trunksNear: () => [] };
+/** What the wind alone did to a shot in the air, in metres: along the line of play, and across it (right is positive). */
+export function windPush(launch: Launch, aimDeg: number, env: Environment): { along: number; across: number } {
+  const land = (e: Environment) => { const s = new BallSim(launch, { x: 0, y: 0.05, z: 0 }, LEVEL, e); while (!s.done && s.carry === null) s.step(); return s.pos; };
+  const a = land(env), b = land({ ...env, wind: CALM.wind }), x = a.x - b.x, z = a.z - b.z, t = aimDeg * DEG;
+  return { along: x * Math.sin(t) - z * Math.cos(t), across: x * Math.cos(t) + z * Math.sin(t) };
 }

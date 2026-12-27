@@ -12,9 +12,9 @@ const LATER: SoundName[] = ['dull', 'sand', 'blast', 'bush', 'leaves', 'trunk', 
 export interface Around { /** Metres to fresh water and to the sea. */ water: number; sea: number; /** Wind in m/s. */ wind: number; /** 0 in the open, 1 deep in the trees. */ trees: number }
 
 /** Slider to volume: quiet in the middle, with room to turn it up. */
-export const loudness = (v: number) => 0.6 * Math.min(1, Math.max(0, v)) ** 2;
-/** Sounds of the place rather than of the game. */
-const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret']);
+export const loudness = (v: number) => 0.5 * Math.min(1, Math.max(0, v)) ** 3;
+/** Sounds of the place rather than of the game, the people working in it included. */
+const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret', 'rake', 'snip']);
 /** Plays the sounds, each from where it happens: quieter, duller and later with distance, and from the right side. */
 export class GameAudio {
   private ctx: AudioContext | null = null; private out!: GainNode; private hall!: GainNode;

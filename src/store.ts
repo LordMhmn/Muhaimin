@@ -47,7 +47,7 @@ export interface UiState {
   /** On the course. */ round: Round | null;
   /** Whose cart they sit in: 'me', another player's id, or null. */ seat: string | null; /** A cart close enough to get into, and whose. */ cartNear: { id: string; name: string } | null;
   /** Metres from the player to where their next shot is, on the course. */ toBall: number; /** From there to the flag, and how much higher it is. */ pin: { m: number; rise: number } | null;
-  /** On the course: how strong it blows, which way from where the player faces (0 is straight away from them), and that in words. */ wind: { kmh: number; turn: number; words: string } | null;
+  /** On the course: how strong it blows, which way from where the player faces (0 is straight away from them), and that in words. */ wind: { mph: number; turn: number; words: string } | null;
   /** The browser has handed the mouse to the game. */ captured: boolean; /** Tab pressed: the pointer is loose while walking. */ loose: boolean;
   plan: { size: number; metres: number; offline: number; /** Metres the landing spot is above the ball. */ rise: number } | null;
   /** Why a ball cannot go where the player is looking. */
@@ -60,7 +60,7 @@ export interface UiState {
   tool: 'none' | 'book' | 'scope';
   /** The spot marked in the yardage book, and what it takes to hit it there. `mine` when it is measured from the player's own ball or feet. */
   note: { metres: number; plays: number; rise: number; club: ClubId; size: number; short: number; left: number | null; surface: string; mine: boolean } | null;
-  /** The shot that has just finished, shown for a moment. */ finished: { id: number; club: ClubId; total: number; carry: number; /** What it came to rest on. */ place: Resting; note: string } | null;
+  /** The shot that has just finished, shown for a moment. */ finished: { id: number; club: ClubId; total: number; carry: number; /** What it came to rest on. */ place: Resting; note: string; /** What the wind did to it. */ gust: string | null } | null;
   /** Stepped back from the ball: swings are measured but nothing is hit. */
   practice: boolean; rehearsal: Rehearsal | null;
   toast: { id: number; text: string } | null;

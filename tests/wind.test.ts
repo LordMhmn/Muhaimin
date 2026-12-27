@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { against, weather, windAt } from '../shared/wind';
-import { simulateShot } from '../shared/physics';
+import { simulateShot, windPush } from '../shared/physics';
 import { evaluateSwing, pureSwing } from '../shared/swing';
 import { COURSE, TEES, PINS, teeSpot } from '../shared/course';
 import { parkNear } from '../shared/cart';
@@ -17,6 +17,7 @@ describe('wind', () => {
     const hit = (to: number) => simulateShot(l, { x: 0, y: 0.05, z: 0 }, 0, flat, weather({ to, speed: 5 })), calm = simulateShot(l, { x: 0, y: 0.05, z: 0 }, 0, flat);
     console.log('driver', calm.carry.toFixed(0), 'help', hit(0).carry.toFixed(0), 'into', hit(180).carry.toFixed(0), 'cross', hit(90).offline.toFixed(0));
     expect(hit(0).carry).toBeGreaterThan(calm.carry + 4); expect(hit(180).carry).toBeLessThan(calm.carry - 4); expect(hit(90).offline).toBeGreaterThan(calm.offline + 6); expect(hit(-90).offline).toBeLessThan(calm.offline - 6);
+    const push = windPush(l, 0, weather({ to: 90, speed: 5 })), turned = windPush({ ...l, azimuthDeg: l.azimuthDeg + 90 }, 90, weather({ to: 90, speed: 5 })); expect(push.across).toBeGreaterThan(8); expect(Math.abs(push.along)).toBeLessThan(2); expect(turned.along).toBeGreaterThan(4); expect(Math.abs(turned.across)).toBeLessThan(1);
     expect(against({ to: 90, speed: 5 }, 0).words).toBe('From the left'); expect(against({ to: 90, speed: 5 }, 90).words).toBe('Helping'); expect(against({ to: 90, speed: 5 }, -90).words).toBe('Into you');
   });
 });

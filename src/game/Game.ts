@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
 import { DEG, clamp } from '../../shared/math';
 import { POND, type Surface } from '../../shared/range';
-import { BALL_RADIUS, FLIGHT_PACE, finishResult, simulateShot, type Launch, type ShotResult } from '../../shared/physics';
+import { BALL_RADIUS, FLIGHT_PACE, finishResult, simulateShot, type Launch, type ShotResult, windPush } from '../../shared/physics';
 import { EMOTES, EMOTE_GAP_MS, MIN_SHOT_GAP_MS, type Emote, wrapAim, type JoinMode, type PlayerState, type Profile, type ServerMessage, type ShotEvent, type Spot } from '../../shared/protocol';
 import { ClipMaker, CLIP, deliver } from './ClipMaker';
 import { Replay } from './Replay';
@@ -72,6 +72,11 @@ function resting(r: ShotResult, outcome: Outcome | null, before: Round | null, n
   const place = r.holed ? 'Holed' : outcome === 'out' ? 'Out of bounds' : PLACES[r.surface];
   if (!before || outcome !== 'play') return { place, note: (note ?? '').replace(/^(In the water|Out of bounds)\. /, '') };
   const pin = PINS[before.hole], gap = Math.hypot(r.rest.x - pin.x, -r.rest.z - pin.d); return { place, note: `${gap < 10 ? gap.toFixed(1) : Math.round(gap)} m to the flag` };
+}
+/** The wind's share of a shot, in words. Nothing if it hardly mattered. */
+function gust(shot: { launch: Launch; aim: number; wind: Wind }): string | null {
+  const { along, across } = windPush(shot.launch, shot.aim, weather(shot.wind)), a = Math.round(Math.abs(along)), c = Math.round(Math.abs(across)), said = [c ? `${c} m ${across > 0 ? 'right' : 'left'}` : '', a ? `${a} m ${along > 0 ? 'longer' : 'shorter'}` : ''].filter(Boolean);
+  return said.length ? `Wind: ${said.join(', ')}` : null;
 }
 /** What a shot means to the round. */
 function verdict(before: Round, r: ShotResult, outcome: Outcome): string {
@@ -595,7 +600,7 @@ export class Game {
       best: wet || club === 'PT' ? s.best : Math.max(s.best, r.carry),
       current: this.mine === shot ? card : s.current,
       phase: this.mine === shot && s.phase === 'flight' ? 'result' : s.phase,
-      finished: { id: card.id, club, total: r.total, carry: r.carry, ...resting(r, next?.outcome ?? null, before, card.note) },
+      finished: { id: card.id, club, total: r.total, carry: r.carry, gust: club === 'PT' ? null : gust(shot), ...resting(r, next?.outcome ?? null, before, card.note) },
     }));
     if (this.mine === shot) { if (next?.outcome === 'holed') this.audio.cup(r.rest); this.audio.chime(next?.outcome === 'holed' || (card.quality > 0.83 && next?.outcome !== 'water' && next?.outcome !== 'out')); }
     if (next?.outcome === 'holed' || (r.surface === 'green' && club !== 'PT')) this.staff.admire(r.rest.x, r.rest.z, () => this.me, 45);
@@ -1228,8 +1233,8 @@ export class Game {
   private readWind(): void {
     if (this.clock < this.windAtNext) return; this.windAtNext = this.clock + 0.2;
     if (here.venue.id !== 'course') { if (getState().wind) setState({ wind: null }); return; }
-    const w = this.windNow(), s = getState(), facing = s.mode === 'ball' ? s.aim : this.rig.heading, kmh = Math.round(w.speed * 3.6), turn = Math.round(wrapAim(w.to - facing) / 3) * 3, { words } = against(w, facing);
-    this.world.wind = w; if (s.wind?.kmh !== kmh || s.wind.turn !== turn || s.wind.words !== words) setState({ wind: { kmh, turn, words } });
+    const w = this.windNow(), s = getState(), facing = s.mode === 'ball' ? s.aim : this.rig.heading, mph = Math.round(w.speed * 2.237), turn = Math.round(wrapAim(w.to - facing) / 3) * 3, { words } = against(w, facing);
+    this.world.wind = w; if (s.wind?.mph !== mph || s.wind.turn !== turn || s.wind.words !== words) setState({ wind: { mph, turn, words } });
   }
   /** Distance and climb to the flag from the ball being played, or from where the player is. */
   private toFlag(): void {

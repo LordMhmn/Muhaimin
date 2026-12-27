@@ -43,7 +43,7 @@ export function SettingsFields({ game }: { game: Game }) {
         <label className="switch"><input type="checkbox" checked={s.ballCam} onChange={(e) => set({ ballCam: e.target.checked })} /><span>Zoom in while watching the ball</span></label>
         <label className="switch"><input type="checkbox" checked={s.clip} onChange={(e) => set({ clip: e.target.checked })} /><span>Ball cam window on every shot</span></label>
         <label className="switch"><input type="checkbox" checked={s.sound} onChange={(e) => set({ sound: e.target.checked })} /><span>Sound</span></label>
-        {s.sound && slider('ambience', 'Nature sounds', 'Off', 'Loud', 0, 1)}
+        {s.sound && slider('ambience', 'Background sounds', 'Off', 'Loud', 0, 1)}
         <div className="field"><span>Graphics</span>
           <div className="seg" role="radiogroup">
             {(['auto', 'low', 'medium', 'high'] as const).map((q) => <button key={q} role="radio" aria-checked={s.quality === q} onClick={() => set({ quality: q })}>{q === 'auto' ? `Auto: ${detectQuality()}` : q[0].toUpperCase() + q.slice(1)}</button>)}

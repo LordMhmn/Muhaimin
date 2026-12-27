@@ -47,7 +47,7 @@ describe('sounds', () => {
     for (const n of all) { const d = make(n, 22050); let peak = 0, sum = 0, sq = 0; for (const x of d) { peak = Math.max(peak, Math.abs(x)); sum += x; sq += x * x; }
       expect(Number.isFinite(sq), n).toBe(true); expect(peak, n).toBeGreaterThan(0.1); expect(peak, n).toBeLessThanOrEqual(1.001); expect(Math.abs(sum / d.length), n).toBeLessThan(0.02); expect(Math.abs(d[d.length - 1]), n).toBeLessThan(0.05); }
   });
-  it('keep nature well in the background unless it is turned up', () => { expect(loudness(0.5)).toBeCloseTo(0.15); expect(loudness(0)).toBe(0); expect(loudness(1)).toBeCloseTo(0.6); });
+  it('keep nature well in the background unless it is turned up', () => { expect(loudness(0.5)).toBeCloseTo(0.0625); expect(loudness(0)).toBe(0); expect(loudness(1)).toBeCloseTo(0.5); });
   // Compared with real recordings: a strike is a bright crack, never a boom.
   it('make club on ball a short bright crack', () => {
     const sr = 48000, level = (d: Float32Array, a: number, b: number) => { let q = 0; for (let i = Math.floor(a * sr); i < b * sr; i++) q += d[i] * d[i]; return 10 * Math.log10(q / ((b - a) * sr) + 1e-12); };
