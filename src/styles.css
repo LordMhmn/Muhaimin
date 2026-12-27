@@ -401,3 +401,4 @@ kbd { font: 600 14px/1 var(--num); padding: 4px 6px; border-radius: 5px; border:
 .house header .purse, .goal-sheet header .purse { margin: 0 4px 0 auto; } .purse + .icon { margin-left: 0 !important; }
 @container app (max-height: 480px) and (max-width: 860px) { .act.rehearse .lbl { display: none; } .act.rehearse svg { display: block !important; } }
 @container app (max-height: 480px) and (max-width: 860px) { .act.rehearse[aria-pressed=true] .lbl { display: inline; } }
+@container app (max-height: 480px) and (max-width: 860px) { .act.angle svg { display: none; } }
