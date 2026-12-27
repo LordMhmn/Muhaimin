@@ -51,7 +51,7 @@ export interface UiState {
   /** Metres from the player to where their next shot is, on the course. */ toBall: number; /** From there to the flag, and how much higher it is. */ pin: { m: number; rise: number } | null;
   /** On the course: how strong it blows, which way from where the player faces (0 is straight away from them), and that in words. */ wind: { mph: number; turn: number; words: string } | null;
   /** The browser has handed the mouse to the game. */ captured: boolean; /** Tab pressed: the pointer is loose while walking. */ loose: boolean;
-  plan: { size: number; metres: number; offline: number; /** Metres the landing spot is above the ball. */ rise: number } | null;
+  plan: { size: number; /** A putt: metres it would stop beyond the hole on the flat, or short of it if below zero. */ past: number | null; metres: number; offline: number; /** Metres the landing spot is above the ball. */ rise: number } | null;
   /** Why a ball cannot go where the player is looking. */
   placeProblem: string | null;
   phase: 'address' | 'swinging' | 'flight' | 'result';

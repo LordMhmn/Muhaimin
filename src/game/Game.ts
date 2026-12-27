@@ -1052,9 +1052,12 @@ export class Game {
     const size = Math.round(this.size * 100) / 100, key = `${s.club}|${s.aim}|${size}|${this.spot.x}|${this.spot.z}|${s.shape}`;
     if (key === this.planKey) return;
     this.planKey = key;
-    const p = s.club === 'PT' ? this.guide.putt(this.origin, s.aim, puttRoll(size)) : this.guide.plan(this.clean(size), this.origin, s.aim);
-    this.rig.aimPoint.set(p.land.x, Math.max(p.land.y, groundHeight(p.land.x, p.land.z)), p.land.z);
-    setState({ plan: { size, metres: p.metres, offline: p.offline, rise: Math.round(groundHeight(p.land.x, p.land.z) - groundHeight(this.spot.x, this.spot.z)) } });
+    const roll = s.club === 'PT' ? puttRoll(size) : 0, pin = this.round && this.pinSpot(), past = roll && pin ? roll - Math.hypot(pin.x - this.spot.x, pin.z - this.spot.z) : null;
+    const p = roll ? this.guide.putt(this.origin, s.aim, roll, size, past) : this.guide.plan(this.clean(size), this.origin, s.aim);
+    // Over a putt the eyes stay on the hole's distance, so the mark can be seen to fall short of it or run past.
+    const eye = past === null ? p.land : { x: this.origin.x + Math.sin(s.aim * DEG) * (roll - past), y: -99, z: this.origin.z - Math.cos(s.aim * DEG) * (roll - past) };
+    this.rig.aimPoint.set(eye.x, Math.max(eye.y, groundHeight(eye.x, eye.z)), eye.z);
+    setState({ plan: { size, past, metres: p.metres, offline: p.offline, rise: Math.round(groundHeight(p.land.x, p.land.z) - groundHeight(this.spot.x, this.spot.z)) } });
   }
 
   private resize = (): void => {

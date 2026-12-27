@@ -15,6 +15,7 @@ import { Scorecard } from './Scorecard';
 import { SettingsSheet } from './SettingsSheet';
 import { SwingGuide } from './SwingGuide';
 import { Ball, Book, Cart, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Jump, Left, Link, Note, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
+import { shortOrPast } from '../game/AimGuide';
 
 export function Hud({ game }: { game: Game }) {
   const online = useStore((s) => (s.net !== 'solo' && !s.privately) || s.roster.length > 1); // alone on the course the tracker already says it all
@@ -184,7 +185,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
   }
   return (
     <>
-      {aiming && plan && club === 'PT' && <div className="plan" aria-live="off"><b>{plan.metres.toFixed(1)}<small> m</small></b><span>A {Math.round(plan.size * 100)}% stroke on a level green</span><small>The line shows where the putter faces. Read the slope and aim off for it.</small></div>}
+      {aiming && plan && club === 'PT' && <div className="plan" aria-live="off"><b>{plan.metres.toFixed(1)}<small> m</small></b><span>A {Math.round(plan.size * 100)}% stroke on a level green{plan.past === null ? '' : `, ${shortOrPast(plan.past)}`}</span></div>}
       {aiming && plan && club !== 'PT' && <div className="plan" aria-live="off"><b>{Math.round(plan.metres)}<small> m</small></b><span>Carries here with a {Math.round(plan.size * 100)}%{shape === 'Straight' ? '' : ` ${shape.toLowerCase()}`} swing{plan.rise ? `, ${Math.abs(plan.rise)} m ${plan.rise < 0 ? 'downhill' : 'uphill'}` : ''}</span><small>Left and right turns the shot. Up and down changes the swing.</small></div>}
       {phase === 'address' && !practice && waiting}
       <div className="actions">

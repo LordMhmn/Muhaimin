@@ -271,6 +271,16 @@ const scenarios = {
     await p.keyboard.press('r'); await until(p, (x) => x.tool === 'scope', 'scope'); const t0 = (await stats(p)).times; await p.keyboard.press('Equal'); await p.keyboard.press('Equal'); check((await stats(p)).times > t0, 'the rangefinder zooms in'); await p.click('[aria-label="Zoom out"]'); check((await stats(p)).times < t0 * 2, 'and out');
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
+  /** How far a putt will roll: the mark at the end of the line, and the distance during the stroke. */
+  async putt(b, port) {
+    const p = await open(b, port, { venue: 'course' }); await begin(p, 'Just me', 'Play alone'); await skipIntro(p);
+    await p.evaluate(() => { const g = window.__game, t = g.pinSpot(); g.setRound({ ...g.round, strokes: 2, lie: { x: t.x + 4.1, z: t.z + 3.4 } }); g.goToBall(); });
+    await sleep(300); await p.keyboard.press('f'); await until(p, (x) => x.mode === 'ball' && x.down > 0.98 && x.grid, 'on the green');
+    await gesture(p, [[320, 330, 0], [350, 330, 100], [385, 330, 200], [385, 330, 300]], false, async () => { await sleep(500); check(/rolls [\d.]+ m/.test(await p.textContent('.g-power')), 'the stroke itself says how far it rolls: ' + await p.textContent('.g-power')); await p.screenshot({ path: `${OUT}/putt-live.png` }); }); await sleep(600);
+    await p.keyboard.down('Space'); await until(p, (x) => x.aiming, 'aiming a putt'); await sleep(900); const end = () => p.evaluate(() => { const g = window.__game, m = g.guide.stop; return { on: m.visible && g.guide.tag.group.visible, d: Math.hypot(m.position.x - g.spot.x, m.position.z - g.spot.z) }; }), e1 = await end(), said = parseFloat(await p.textContent('.plan b')); check(e1.on && Math.abs(e1.d - said) < 0.1, `a mark stands where the putt runs out (${e1.d.toFixed(1)} m)`); await p.screenshot({ path: `${OUT}/putt-end.png` });
+    await p.evaluate(() => window.__game.aimBy(0, 60)); await sleep(500); const e2 = await end(); check(e2.d < e1.d - 0.3, `a softer stroke brings it nearer (${e2.d.toFixed(1)} m)`); const word = await p.textContent('.plan span'); check(/\d short$/.test(word.replace(' m ', ' ')), `and it says how that sits against the hole: ${word}`); await p.screenshot({ path: `${OUT}/putt-short.png` }); await p.evaluate(() => window.__game.aimBy(0, -60)); await p.keyboard.up('Space'); await until(p, (x) => !x.aiming, 'done aiming'); check(!(await end()).on, 'and it goes away with the line');
+    check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
   /** Two people on the course, one giving the other a lift. */
   async lift(b, port) {
     const a = await open(b, port, { name: 'Aisha', venue: 'course' }); await begin(a, 'Friends', 'Create private room'); await a.waitForSelector('.room', { timeout: 60000 }); const code = (await a.textContent('.room')).trim();
