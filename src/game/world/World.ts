@@ -6,7 +6,7 @@ import type { Quality } from '../quality';
 import { buildLieGrass, buildTerrain, type TreeShadow } from './Terrain';
 import { bakeSky, type Sky } from './Sky';
 import { Floods } from './Floods';
-import { FLOOD, HAZE, LIGHT, SUN, floodAt, setLight } from './Light';
+import { FLOOD, HAZE, LIGHT, SUN, setLight } from './Light';
 import type { Hour } from '../../../shared/hours';
 import { bakeTreeShadow, buildVegetation } from './Vegetation';
 import { buildProps, waveFlags, type Props } from './Props';
@@ -21,6 +21,8 @@ import { grassTexture, noiseTexture } from './textures';
 
 /** Sky and textures shared by every venue: painted once. */
 export interface Kit { sky: Sky; grass: ReturnType<typeof grassTexture>; noise: THREE.Texture }
+/** How far round the player crisp shadows reach, in metres. */
+const REACH = 15, RIGHT = new THREE.Vector3(), UP = new THREE.Vector3();
 
 /** The scene of one venue. */
 export class World {
@@ -40,7 +42,7 @@ export class World {
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     const c = this.sun.shadow.camera;
-    c.left = -13; c.right = 13; c.top = 9; c.bottom = -9; c.near = 1; c.far = 70;
+    c.left = -REACH; c.right = REACH; c.top = REACH; c.bottom = -REACH; c.near = 1; c.far = 84;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.018; this.sun.shadow.radius = 2.6; softShadows(q.softShadow);
     this.scene.add(this.sun, this.sun.target);
@@ -97,7 +99,7 @@ export class World {
   /** Another tee time, in the world as it stands. */
   setHour(hour: Hour): void {
     if (LIGHT.hour === hour) return; setLight(hour); this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.tint(); this.course?.shine(); this.reshade?.(); this.floods.shine();
-    const t = this.sun.target.position; const x = t.x, z = t.z + 1; t.set(1e6, 0, 0); this.light(x, z);
+    const { x, z } = this.lit; this.lit.set(1e6, 0, 0); this.light(x, z);
   }
   /** Everything this view needs, before it is shown. */
   settle(cam: THREE.PerspectiveCamera): void { this.course?.settle(cam); }
@@ -132,16 +134,18 @@ export class World {
     this.lie.visible = on !== 'sand' && on !== 'beach' && on !== 'water' && on !== 'path';
     this.light(x, z);
   }
-  /** Keep the crisp shadows around the player. Moves in steps so their edges do not crawl. */
+  /**
+   * Keep the crisp shadows around the player. The light always comes from the same side, floodlights included, and the shadow map
+   * only ever moves by whole pixels of itself, so shadows of things that stand still stand still too.
+   */
   light(x: number, z: number): void {
-    const t = this.sun.target.position, y = this.venue.height(x, z);
-    if (Math.hypot(t.x - x, t.z + 1 - z) < 1.5 && Math.abs(t.y - y) < 1) return;
-    t.set(x, y, z - 1);
-    // After dark the crisp shadows belong to the floodlights: they lean away from the brightest mast here.
-    const f = LIGHT.lamps.value.x > 0.9 ? floodAt(x, z) : null;
-    if (f && f.e > 0.04) this.sun.position.copy(t).addScaledVector(FROM.set(f.x, Math.max(0.42, 1 - Math.hypot(f.x, f.z)), f.z).normalize(), 32); else this.sun.position.copy(t).addScaledVector(SUN, 32);
-    this.sun.target.updateMatrixWorld();
+    const t = this.lit, y = this.venue.height(x, z); if (Math.hypot(t.x - x, t.z - z) < 0.75 && Math.abs(t.y - y) < 0.75) return; t.set(x, y, z);
+    const c = this.sun.shadow.camera, px = (c.right - c.left) / this.q.shadowMap, py = (c.top - c.bottom) / this.q.shadowMap, to = this.sun.target.position;
+    RIGHT.set(0, 1, 0).cross(SUN).normalize(); UP.copy(SUN).cross(RIGHT).normalize();
+    const r = Math.round(t.dot(RIGHT) / px) * px, u = Math.round(t.dot(UP) / py) * py; to.copy(SUN).multiplyScalar(t.dot(SUN)).addScaledVector(RIGHT, r).addScaledVector(UP, u);
+    this.sun.position.copy(to).addScaledVector(SUN, 42); this.sun.target.updateMatrixWorld();
   }
+  private lit = new THREE.Vector3(1e6, 0, 0);
 
   /** Show what the ball cam can see instead of what the player can; null puts it back. */
   bush(x: number, z: number): boolean { return this.venue.bush?.(x, z) ?? false; }
@@ -150,7 +154,7 @@ export class World {
   drone(cam: THREE.PerspectiveCamera | null, land = 2): void { this.course?.drone(cam, land); }
   /** Where the crisp shadows are; given back later to put them there again. */
   shine(to?: [THREE.Vector3, THREE.Vector3]): [THREE.Vector3, THREE.Vector3] {
-    if (to) { this.sun.position.copy(to[0]); this.sun.target.position.copy(to[1]); this.sun.target.updateMatrixWorld(); } return [this.sun.position.clone(), this.sun.target.position.clone()];
+    if (to) { this.sun.position.copy(to[0]); this.sun.target.position.copy(to[1]); this.sun.target.updateMatrixWorld(); this.lit.set(1e6, 0, 0); } return [this.sun.position.clone(), this.sun.target.position.clone()];
   }
   /** Redraws the reflection in the nearest lake. `away` are things only the player's own eyes see. */
   reflect(cam: THREE.PerspectiveCamera, w: number, h: number, away: THREE.Object3D[]): void {
@@ -161,7 +165,6 @@ export class World {
   }
   update(t: number, cam: THREE.PerspectiveCamera, px = 600): void {
     this.time.value = t; LIGHT.lamps.value.w = t; this.floods.update(px); this.course?.update(cam); this.motes.update(cam, this.venue.height(cam.position.x, cam.position.z), t, this.wind, px);
-    waveFlags(this.props.flags, t, this.wind.to * DEG, Math.min(1, 0.2 + this.wind.speed / 6));
+    waveFlags(this.props.flags, t, this.wind.to * DEG, Math.min(1, 0.2 + this.wind.speed / 6), cam.position);
   }
 }
-const FROM = new THREE.Vector3();

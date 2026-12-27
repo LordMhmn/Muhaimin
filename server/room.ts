@@ -17,9 +17,9 @@ import type { Hour } from '../shared/hours';
 import { PLACE_REACH, RUN_SPEED, canStand, onGrid, placeProblem } from '../shared/walk';
 import { PLAIN_RULES, PLAYERS_MAX, WATCHERS_MAX, cleanTune, type Rules } from '../shared/game';
 import type { ClientMessage, Outfit } from '../shared/protocol';
-import { Flight } from './flight';
+import { Flight, type SavedFlight } from './flight';
 import { PICKUPS_MAX, beats, nineIsDone, nineToPar, payFor, payForWin, shotDeed, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
-import { ballAt, evaluateSwing, fromLie, isHeight, measured, sanitiseSwing, type Hand } from '../shared/swing';
+import { ballAt, cleanLoft, evaluateSwing, fromLie, measured, sanitiseSwing, type Hand } from '../shared/swing';
 
 /** This runs on the server, and inside the browser for a game that needs no server. Nothing here may depend on Node. */
 export interface Socket { readonly readyState: number; readonly OPEN: number; send(text: string): void; close(code?: number, reason?: string): void }
@@ -45,6 +45,11 @@ export interface Member {
   /** The nines of this round already written into the record. */ logged?: Nine[]; earned?: { index: number | null };
   /** Holes picked up on each nine, and whether this round, and winning it, have been paid for. */ lifted?: [number, number]; paid?: boolean; won?: boolean;
 }
+/** A room put away while one server hands over to the next. A change to what is in here needs a new number: a game in an older form is let go rather than half understood. */
+export const SAVED = 1;
+export interface SavedRoom { v: number; code: string; isPublic: boolean; place: VenueId; alone: boolean; rules: Rules; hour: Hour; route: Route; seed: number; dawn: number; shots: number; live: { event: ShotEvent; at: number }[]; members: Omit<Member, 'socket' | 'dropTimer'>[]; flight: SavedFlight | null }
+/** After a change of server people have this long to come back before the others are told they have gone. */
+const SETTLE_MS = 9000;
 /** Steps saved up while messages are delayed. */
 const STRIDE_MAX = 14;
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -59,10 +64,26 @@ export class Room {
   private shotCounter = 0;
 
   readonly venue: Venue; /** The game being played, on the course. */ readonly flight: Flight | null;
-  private readonly seed = Math.floor(Math.random() * 1e6); private readonly dawn = Date.now();
+  private seed = Math.floor(Math.random() * 1e6); private dawn = Date.now();
   get second() { return Math.floor((Date.now() - this.dawn) / 1000); }
 
   constructor(readonly code: string, readonly isPublic: boolean, readonly place: VenueId, private onEmpty: (r: Room) => void, private ledger: Ledger, readonly alone = false, rules: Rules = PLAIN_RULES, readonly hour: Hour = 'day', readonly route: Route = 'front') { this.venue = VENUES[place]; this.flight = place === 'course' ? new Flight(this, rules) : null; }
+
+  /** Stops the game where it is and gives everything another server needs to carry on with it. */
+  pack(): SavedRoom {
+    const flight = this.flight?.pack() ?? null; this.flight?.close();
+    return { v: SAVED, code: this.code, isPublic: this.isPublic, place: this.place, alone: this.alone, rules: this.flight?.rules ?? PLAIN_RULES, hour: this.hour, route: this.route, seed: this.seed, dawn: this.dawn, shots: this.shotCounter, live: this.live, flight,
+      members: [...this.members.values()].map(({ socket: _s, dropTimer, ...m }) => { if (dropTimer) clearTimeout(dropTimer); return m; }) };
+  }
+  static unpack(s: SavedRoom, onEmpty: (r: Room) => void, ledger: Ledger): Room | null {
+    if (s.v !== SAVED) return null; const r = new Room(s.code, s.isPublic, s.place, onEmpty, ledger, s.alone, s.rules, s.hour, s.route); r.seed = s.seed; r.dawn = s.dawn; r.shotCounter = s.shots; r.live = s.live;
+    for (const m of s.members) {
+      const back: Member = { ...m, socket: null, dropTimer: null }; r.members.set(m.state.id, back); if (m.state.bot) continue;
+      // For the others nobody has left, unless they are still missing in a few seconds.
+      back.dropTimer = setTimeout(() => { back.state.connected = false; r.broadcast({ t: 'player', id: m.state.id, connected: false }); r.flight?.settle(); back.dropTimer = setTimeout(() => r.remove(back), RECONNECT_GRACE_MS); }, SETTLE_MS);
+    }
+    if (s.flight) r.flight?.unpack(s.flight); return r;
+  }
 
   get size() { return this.members.size; }
   get people() { return [...this.members.values()].filter((m) => !m.state.bot); }
@@ -109,23 +130,23 @@ export class Room {
       send(old, { t: 'error', code: 'replaced', message: 'You opened the range in another tab.' });
       old.close(4001, 'replaced');
     }
-    member.lastClientShot = 0;
+    const heard = member.lastClientShot; member.lastClientShot = 0;
     member.stride = 1000; // they kept walking while the line was down
     member.state.connected = true;
     member.state.hand = profile.hand;
     member.state.outfit = profile.outfit; member.account = who?.id ?? null; member.state.handicap = who?.index ?? null; member.state.cartColour = profile.cartColour;
     if (profile.name !== member.state.name) member.state.name = this.uniqueName(profile.name, member);
     this.broadcast({ t: 'joined', player: member.state }, member); // "joined" is an upsert on the client
-    this.flight?.settle(); this.welcome(member);
+    this.flight?.settle(); this.welcome(member, heard);
   }
 
-  private welcome(m: Member): void {
+  private welcome(m: Member, heard = 0): void {
     const now = Date.now();
     this.live = this.live.filter((l) => now - l.at < (l.event.result.duration / FLIGHT_PACE) * 1000 + 2000);
     send(m.socket, {
       t: 'welcome', you: m.state.id, token: m.token, room: this.code, venue: this.place, hour: this.hour, route: this.route, isPublic: this.isPublic, alone: this.alone, day: { seed: this.seed, at: (Date.now() - this.dawn) / 1000 },
       players: [...this.members.values()].map((x) => x.state),
-      live: this.live.map((l) => ({ ...l.event, elapsed: now - l.at })), game: this.flight?.state ?? null,
+      live: this.live.map((l) => ({ ...l.event, elapsed: now - l.at })), game: this.flight?.state ?? null, heard,
     });
   }
 
@@ -302,7 +323,7 @@ export class Room {
   }
 
   /** The server, not the client, decides what the swing produced. */
-  shot(m: Member, n: unknown, club: unknown, aim: unknown, rawSwing: unknown, at: unknown = 0, tall: unknown = 'Normal'): void {
+  shot(m: Member, n: unknown, club: unknown, aim: unknown, rawSwing: unknown, at: unknown = 0, tall: unknown = 1): void {
     const count = typeof n === 'number' && Number.isSafeInteger(n) ? n : -1;
     const reject = (reason: string) => send(m.socket, { t: 'rejected', n: count, reason });
     if (count <= m.lastClientShot) return reject('duplicate');
@@ -319,7 +340,7 @@ export class Room {
     const st = m.state;
     st.club = club;
     st.aim = wrapAim(aim);
-    const grade = evaluateSwing(swing, club, st.hand, st.aim, isHeight(tall) ? tall : 'Normal');
+    const grade = evaluateSwing(swing, club, st.hand, st.aim, cleanLoft(tall));
     grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club);
     // The browser says which second it swung in, so that both feel the same wind; a second or two of delay is all it may differ by.
     const second = this.second, wind = this.place === 'course' ? windAt(this.seed, num(at) ? clamp(at, second - 4, second + 2) : second) : STILL;

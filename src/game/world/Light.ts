@@ -64,8 +64,3 @@ export const FLOOD = {
   side: SIDE, field,
 };
 FLOOD.map.value.minFilter = FLOOD.map.value.magFilter = THREE.LinearFilter;
-/** The floodlight at a spot: how bright, and which way it comes from along the ground. */
-export function floodAt(x: number, z: number): { e: number; x: number; z: number } {
-  const b = FLOOD.box.value, i = Math.floor((x - b.x) * b.z * SIDE), j = Math.floor((z - b.y) * b.w * SIDE); if (i < 0 || j < 0 || i >= SIDE || j >= SIDE) return { e: 0, x: 0, z: 0 };
-  const k = (j * SIDE + i) * 4; return { e: field[k], x: field[k + 1], z: field[k + 2] };
-}

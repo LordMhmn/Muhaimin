@@ -52,11 +52,14 @@ export class Land {
   private ring: number[];
   private node(x: number, d: number, size: number): Node { return { x, d, size, mesh: null, kids: null, low: -20, high: 60, used: 0, empty: false }; }
 
-  private make(n: Node): void {
-    const step = n.size / N, row = N + 1, wide = N + 3, h = new Float32Array(wide * wide);
-    let low = Infinity, high = -Infinity;
-    for (let j = 0; j < wide; j++) for (let i = 0; i < wide; i++) { const y = groundHeight(n.x + (i - 1) * step, -(n.d + (j - 1) * step)); h[j * wide + i] = y; low = Math.min(low, y); high = Math.max(high, y); }
-    n.low = low; n.high = high; if (high < SEA - 4) { n.empty = true; return; }
+  /** The tile being worked on: heights so far, row by row. */
+  private job: { n: Node; h: Float32Array; j: number; low: number; high: number } | null = null;
+  /** Works on a tile until it is done or the time is up. One row of heights at a time, so no frame has to wait for a whole tile. */
+  private make(n: Node, until = Infinity): boolean {
+    const step = n.size / N, row = N + 1, wide = N + 3; let job = this.job; if (job?.n !== n) this.job = job = { n, h: new Float32Array(wide * wide), j: 0, low: Infinity, high: -Infinity }; const h = job.h;
+    for (; job.j < wide; job.j++) { if (performance.now() > until) return false; for (let i = 0; i < wide; i++) { const y = groundHeight(n.x + (i - 1) * step, -(n.d + (job.j - 1) * step)); h[job.j * wide + i] = y; job.low = Math.min(job.low, y); job.high = Math.max(job.high, y); } }
+    if (performance.now() > until) return false; const { low, high } = job; this.job = null;
+    n.low = low; n.high = high; if (high < SEA - 4) { n.empty = true; return true; }
     const total = row * row + this.ring.length, pos = new Float32Array(total * 3), nor = new Float32Array(total * 3);
     for (let j = 0; j < row; j++) for (let i = 0; i < row; i++) {
       const k = (j * row + i) * 3, c = (j + 1) * wide + i + 1, nx = h[c - 1] - h[c + 1], nz = h[c + wide] - h[c - wide], l = Math.hypot(nx, 2 * step, nz);
@@ -65,7 +68,7 @@ export class Land {
     this.ring.forEach((a, i) => { const k = (row * row + i) * 3; for (let e = 0; e < 3; e++) { pos[k + e] = pos[a * 3 + e]; nor[k + e] = nor[a * 3 + e]; } pos[k + 1] -= step * 0.7 + 0.1; });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(this.index);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(n.x + n.size / 2, (low + high) / 2, -(n.d + n.size / 2)), Math.hypot(n.size * 0.71, (high - low) / 2) + 1);
-    n.mesh = new THREE.Mesh(g, n.size <= 128 && PINS.some((p) => p.x > n.x - 1 && p.x < n.x + n.size + 1 && p.d > n.d - 1 && p.d < n.d + n.size + 1) ? this.cut : this.mat); n.mesh.matrixAutoUpdate = false; n.mesh.receiveShadow = n.size <= 64; n.mesh.visible = false; n.mesh.name = 'terrain'; this.group.add(n.mesh); this.made.push(n);
+    n.mesh = new THREE.Mesh(g, n.size <= 128 && PINS.some((p) => p.x > n.x - 1 && p.x < n.x + n.size + 1 && p.d > n.d - 1 && p.d < n.d + n.size + 1) ? this.cut : this.mat); n.mesh.matrixAutoUpdate = false; n.mesh.receiveShadow = n.size <= 64; n.mesh.visible = false; n.mesh.name = 'terrain'; this.group.add(n.mesh); this.made.push(n); return true;
   }
 
   /** Shows the right tiles for this view, spending at most `budget` milliseconds making new ones. */
@@ -88,8 +91,9 @@ export class Land {
       if (n.mesh) n.mesh.visible = true;
     };
     for (const r of this.roots) { if (!ready(r)) this.make(r); visit(r); }
-    wanted.sort((a, b) => a[0] - b[0]); let made = 0;
-    for (const [, n] of wanted) { if (made && performance.now() > until) break; this.make(n); made++; }
+    // The tile already begun goes first, so no work is thrown away.
+    const begun = this.job?.n; wanted.sort((a, b) => (a[1] === begun ? -1 : b[1] === begun ? 1 : a[0] - b[0])); let made = 0;
+    for (const [, n] of wanted) { if (!this.make(n, until)) break; made++; }
     this.waiting = wanted.length - made;
     // Let go of tiles not looked at for a while.
     if (this.made.length > 640) {

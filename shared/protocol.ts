@@ -1,7 +1,7 @@
 /** Messages exchanged over the WebSocket. JSON; shots are a few hundred bytes, idle traffic is near zero. */
 import type { ClubId } from './clubs';
 import type { ShotResult } from './physics';
-import type { Hand, Height, SwingGrade, SwingInput } from './swing';
+import type { Hand, SwingGrade, SwingInput } from './swing';
 import type { CartPose } from './cart';
 import type { Round } from './round';
 import type { GameState, Music, Rules, Tune } from './game';
@@ -88,7 +88,7 @@ export type ClientMessage =
   | ({ t: 'move' } & Place)
   /** Live backswing pose, -1..0, so others see you address and waggle. */
   | { t: 'pose'; s: number }
-  | { t: 'shot'; n: number; club: ClubId; aim: number; swing: SwingInput; /** Lower or higher than usual. */ height?: Height; /** The second of the room's day it was hit in, which fixes the wind. */ at: number }
+  | { t: 'shot'; n: number; club: ClubId; aim: number; swing: SwingInput; /** Hit lower or higher than usual: times the club's own launch angle. Pages from before this was a number send a word. */ height?: number | string; /** The second of the room's day it was hit in, which fixes the wind. */ at: number }
   /** Get into someone's cart, or out of whichever one they are in. */
   | { t: 'seat'; cart: string | null }
   | ({ t: 'drive' } & CartPose)
@@ -108,7 +108,7 @@ export type ClientMessage =
   | { t: 'ping'; c: number };
 
 export type ServerMessage =
-  | { t: 'welcome'; you: string; token: string; room: string; venue: VenueId; hour: Hour; route: Route; isPublic: boolean; /** Nobody else may join. */ alone: boolean; /** The day's wind, and how many seconds into the day it is. */ day: { seed: number; at: number }; players: PlayerState[]; live: ShotEvent[]; game: GameState | null }
+  | { t: 'welcome'; you: string; token: string; room: string; venue: VenueId; hour: Hour; route: Route; isPublic: boolean; /** Nobody else may join. */ alone: boolean; /** The day's wind, and how many seconds into the day it is. */ day: { seed: number; at: number }; players: PlayerState[]; live: ShotEvent[]; game: GameState | null; /** The last shot of theirs that reached the server before the line dropped. */ heard?: number }
   | { t: 'game'; game: GameState }
   | { t: 'music'; id: string; music: Music | null }
   /** Something everyone in the group should know. */

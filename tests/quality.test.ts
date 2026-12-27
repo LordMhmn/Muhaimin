@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { squares } from '../src/game/world/split';
 import { describe, expect, it } from 'vitest';
 import { rate } from '../src/game/quality';
 
@@ -15,5 +17,12 @@ describe('starting graphics level', () => {
   it('sorts phones', () => {
     for (const g of ['Adreno (TM) 740', 'Adreno (TM) 830', 'Apple GPU', 'Mali-G78', 'Mali-G715']) expect(phone(g), g).toBe('medium');
     for (const g of ['Adreno (TM) 610', 'Mali-G57', 'Mali-G52 MC2', 'PowerVR Rogue GE8320']) expect(phone(g), g).toBe('low');
+  });
+});
+describe('ground cut into squares', () => {
+  it('keeps every triangle where it was', () => {
+    const g = new THREE.PlaneGeometry(300, 200, 30, 20).rotateX(-Math.PI / 2), area = (q: THREE.BufferGeometry) => { const p = q.attributes.position, x = q.index!, v = [0, 1, 2].map(() => new THREE.Vector3()); let sum = 0; for (let i = 0; i < x.count; i += 3) { v.forEach((o, k) => o.fromBufferAttribute(p, x.getX(i + k))); sum += new THREE.Triangle(v[0], v[1], v[2]).getArea(); } return sum; };
+    const parts = squares(g.clone(), 60); expect(parts.length).toBeGreaterThan(15); expect(parts.reduce((s, q) => s + q.index!.count, 0)).toBe(g.index!.count); expect(parts.reduce((s, q) => s + area(q), 0)).toBeCloseTo(60000, 0);
+    for (const q of parts) { expect(q.boundingSphere!.radius).toBeLessThan(65); expect(Object.keys(q.attributes)).toEqual(Object.keys(g.attributes)); }
   });
 });

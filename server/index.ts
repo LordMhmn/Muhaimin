@@ -15,9 +15,9 @@ import { api, tokenOf } from './api';
 import { cleanProfile } from './clean';
 import { Post } from './mail';
 import { cleanRules, type Rules } from '../shared/game';
-import { Room, dispatch, send, type Member } from './room';
+import { Room, dispatch, send, type Ledger, type Member, type SavedRoom } from './room';
 import { Social } from './social';
-import { openStore } from './store';
+import { openShelf, openStore } from './store';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const MAX_ROOMS = Number(process.env.MAX_ROOMS ?? 500);
@@ -42,11 +42,14 @@ if (MOVED_TO) {
 const rooms = new Map<string, Room>();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no look-alikes
 
+const closed = (r: Room) => { rooms.delete(r.code); };
+const ledger: Ledger = { finished: (id, scores, others, nine) => accounts.finished(id, scores, others, nine), tally: (id, shots, longest) => accounts.tally(id, shots, longest), did: (id, deeds, pay, best) => accounts.did(id, deeds, pay, best) };
+
 function openRoom(isPublic: boolean, venue: VenueId, alone = false, rules?: Rules, hour: Hour = 'day', route: Route = 'front'): Room | null {
   if (rooms.size >= MAX_ROOMS) return null;
   let code: string;
   do code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(''); while (rooms.has(code));
-  const room = new Room(code, isPublic, venue, (r) => rooms.delete(r.code), { finished: (id, scores, others, nine) => accounts.finished(id, scores, others, nine), tally: (id, shots, longest) => accounts.tally(id, shots, longest), did: (id, deeds, pay, best) => accounts.did(id, deeds, pay, best) }, alone, rules, hour, route);
+  const room = new Room(code, isPublic, venue, closed, ledger, alone, rules, hour, route);
   rooms.set(code, room);
   return room;
 }
@@ -64,6 +67,27 @@ await accounts.open();
 { let left = 12; const t = setInterval(() => { accounts.catchUp().catch(() => undefined); if (--left <= 0) clearInterval(t); }, Number(process.env.CATCH_UP_MS ?? 15_000)); t.unref(); }
 const social = new Social(accounts, rooms);
 const answer = api(accounts, social, (a) => { for (const r of rooms.values()) r.rename(a.id, a.name); });
+
+// ---------------------------------------------------------------- changing over to a new version
+/**
+ * An update starts the new server beside the old one. The old one then puts every game away and closes the lines; the players'
+ * pages ring again by themselves, reach the new server, and it takes their game off the shelf. They miss a second or so.
+ */
+const shelf = openShelf<SavedRoom>(process.env.DATABASE_URL, process.env.GAMES_DIR ?? join(DIST, '..', 'data', 'games')), started = Date.now(), fetching = new Map<string, Promise<void>>(); let closing = false;
+/** For this long after starting, the server before this one may still be running games. */
+const OVERLAP_MS = Number(process.env.OVERLAP_MS ?? 150_000);
+const settlingIn = () => Date.now() - started < OVERLAP_MS;
+/** Looks for a game the last server left. Everybody in it asks at the same moment, and it is only there once. */
+function recover(code: string): Promise<void> {
+  if (rooms.has(code) || !/^[A-Z0-9]{4}$/.test(code)) return Promise.resolve();
+  let job = fetching.get(code); if (job) return job;
+  job = (async () => {
+    try {
+      const saved = await shelf.take(code); if (!saved || rooms.has(code)) return; await accounts.catchUp().catch(() => undefined); // scores written while this server was starting
+      const room = Room.unpack(saved, closed, ledger); if (room) rooms.set(code, room);
+    } catch (e) { console.error('Could not look for a saved game:', (e as Error).message); } finally { fetching.delete(code); }
+  })(); fetching.set(code, job); return job;
+}
 
 // ---------------------------------------------------------------- http
 const MIME: Record<string, string> = {
@@ -108,7 +132,8 @@ interface Session { room: Room; member: Member }
 wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
   // Another site may open a socket with the player's cookie, so the cookie only counts when the page is ours.
   const ours = !req.headers.origin || new URL(req.headers.origin).host === req.headers.host, account = ours ? accounts.who(tokenOf(req)) : null;
-  let session: Session | null = null;
+  let session: Session | null = null, joining = false, gone = false;
+  if (closing) { ws.close(1012, 'server restarting'); return; }
   let heard = Date.now();
   // Token bucket: generous for real play, stops floods.
   let tokens = 60, stamp = Date.now();
@@ -122,6 +147,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
   const fail = (code: Extract<ServerMessage, { t: 'error' }>['code'], message: string) => send(ws, { t: 'error', code, message });
 
   ws.on('message', (raw) => {
+    if (closing) return; // the game is already packed
     const now = heard = Date.now();
     tokens = Math.min(60, tokens + ((now - stamp) / 1000) * 30);
     stamp = now;
@@ -132,12 +158,19 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
 
     if (msg.t === 'ping') { send(ws, { t: 'pong', c: Number(msg.c) || 0 }); return; }
     if (msg.t === 'join') {
-      if (session) return;
+      if (session || joining) return;
       if (msg.v !== PROTOCOL) return fail('version', 'The game was updated. Please refresh the page.');
-      const who = account && accounts.byId.has(account.id) ? account : null, profile = cleanProfile(msg.profile, !!who); if (who) profile.name = who.name;
       const code = typeof msg.code === 'string' ? msg.code.trim().toUpperCase() : '';
-      const known = rooms.get(code);
       const token = typeof msg.token === 'string' ? msg.token : undefined;
+      if (code && !rooms.has(code)) { joining = true; void recover(code).finally(() => { joining = false; if (!gone) join(msg, code, token); }); return; }
+      join(msg, code, token); return;
+    }
+    act(msg);
+  });
+  const join = (msg: Extract<ClientMessage, { t: 'join' }>, code: string, token: string | undefined) => {
+      if (closing) { ws.close(1012, 'server restarting'); return; }
+      const who = account && accounts.byId.has(account.id) ? account : null, profile = cleanProfile(msg.profile, !!who); if (who) profile.name = who.name;
+      const known = rooms.get(code);
       const returning = known?.byToken(token);
       if (known && returning) {
         known.resume(returning, ws, profile, who);
@@ -149,14 +182,15 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
       else if (msg.mode === 'create' || msg.mode === 'alone') room = openRoom(false, venueId(msg.venue), msg.mode === 'alone', cleanRules(msg.rules), cleanHour(msg.hour), cleanRoute(msg.route));
       else if (msg.mode === 'code') {
         room = known;
+        if (!room && settlingIn()) { if (token) { ws.close(1013, 'not here yet'); return; } return fail('busy', 'The game is being updated. Try that code again in a minute or two.'); }
         if (!room) return fail('not-found', `No game is open with code ${code.slice(0, 8) || '(blank)'}.`);
         if (room.alone && !(who && [...room.members.values()].some((m) => m.account && social.together(m.account, who.id)))) return fail('not-found', 'That player is playing alone.');
         if (room.packed && (room.full || msg.watch)) return fail('full', room.place === 'course' ? 'That round is full, and so is the gallery.' : 'All ten places in that game are taken.');
       } else return fail('bad-request', 'Unknown join request.');
       if (!room) return fail('busy', 'The server is full right now. Please try again shortly.');
       session = { room, member: room.join(ws, profile, who, msg.mode === 'code' && msg.watch === true) };
-      return;
-    }
+  };
+  const act = (msg: Exclude<ClientMessage, { t: 'join' | 'ping' }>) => {
     if (!session) return;
     const { room, member } = session;
     switch (msg.t) {
@@ -164,11 +198,11 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
       case 'away': session = null; room.disconnected(member, ws); ws.close(); break;
       default: dispatch(room, member, msg);
     }
-  });
+  };
 
   ws.on('close', () => {
-    clearInterval(beat);
-    if (session && session.room.members.has(session.member.state.id)) session.room.disconnected(session.member, ws);
+    clearInterval(beat); gone = true;
+    if (!closing && session && session.room.members.has(session.member.state.id)) session.room.disconnected(session.member, ws);
   });
 });
 
@@ -176,8 +210,13 @@ http.listen(PORT, () => console.log(`Concede server listening on http://localhos
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, () => {
-    for (const c of wss.clients) c.close(1001, 'server restarting');
-    // Give unsaved scores a moment to reach the database.
-    void Promise.race([accounts.store.flush(), new Promise((r) => setTimeout(r, 8000))]).then(() => { http.close(() => process.exit(0)); setTimeout(() => process.exit(0), 1200).unref(); });
+    if (closing) return; closing = true;
+    // First the games are safe, and only then do the players look for the next server.
+    const games = [...rooms.values()].filter((r) => r.people.length).map((r): [string, SavedRoom] => [r.code, r.pack()]), wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+    const put = async () => { for (let i = 0; i < 4; i++) { try { await shelf.leave(games); return; } catch (e) { console.error('Could not put the games away:', (e as Error).message); await wait(300); } } };
+    void (async () => {
+      await Promise.race([put(), wait(9000)]); for (const c of wss.clients) c.close(1001, 'server restarting');
+      await Promise.race([accounts.store.flush(), wait(8000)]); await Promise.race([shelf.close(), wait(1000)]); http.close(() => process.exit(0)); setTimeout(() => process.exit(0), 1200).unref();
+    })();
   });
 }

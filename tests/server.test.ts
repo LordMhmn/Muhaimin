@@ -10,7 +10,7 @@ import { nearestTee, onHole } from '../shared/course';
 const PORT = 18787;
 let server: ChildProcess;
 beforeAll(async () => {
-  server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...process.env, PORT: String(PORT), BEAT_MS: '500', DATABASE_URL: '', DATA_FILE: join(tmpdir(), `palmera-rooms-${process.pid}.json`) }, stdio: 'pipe' });
+  server = spawn(process.execPath, ['--import', 'tsx', 'server/index.ts'], { env: { ...process.env, PORT: String(PORT), BEAT_MS: '500', OVERLAP_MS: '0', DATABASE_URL: '', DATA_FILE: join(tmpdir(), `palmera-rooms-${process.pid}.json`) }, stdio: 'pipe' });
   await new Promise<void>((ok, no) => { server.stdout!.on('data', (d) => String(d).includes('listening') && ok()); server.on('exit', () => no(new Error('server exited'))); });
 }, 20000);
 afterAll(() => { server.removeAllListeners('exit'); server.kill(); });

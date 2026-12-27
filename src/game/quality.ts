@@ -22,6 +22,10 @@ export const QUALITY: Record<QualityLevel, Quality> = {
   high: { level: 'high', maxPixelRatio: 2, terrainStep: 1, shadowMap: 2048, treeShadow: 4096, grassBlades: 12000, shrubs: 1, canopy: 1, skySize: 1024, avatarShadows: true, post: { samples: 4, taps: 14 }, mirror: { every: 1, scale: 0.5 }, softShadow: 14, motes: 380 },
 };
 
+/** The middle level as phones and tablets draw it: they heat up and slow down, so no second drawing of the scene in the lakes, and a lighter finish. */
+const POCKET: Quality = { ...QUALITY.medium, maxPixelRatio: 1.5, shadowMap: 1024, grassBlades: 4000, shrubs: 0.5, canopy: 0.4, post: { samples: 2, taps: 5 }, mirror: null, softShadow: 6, motes: 120 };
+export const qualityOf = (level: QualityLevel, touch = matchMedia('(pointer: coarse)').matches): Quality => (level === 'medium' && touch ? POCKET : QUALITY[level]);
+
 const LEARNED = 'palmera.tier.2';
 
 /**
@@ -71,18 +75,19 @@ export class AdaptiveResolution {
   private struggling = 0;
   /** `giveUp` fires once if even the lowest resolution stays under ~35 fps. */
   constructor(private apply: (scale: number) => void, private giveUp: () => void) {}
-  tick(dt: number): void {
+  /** `moving`: riding a cart. Changing the size of the picture costs a skipped frame, so then it only goes down, and rarely. */
+  tick(dt: number, moving = false): void {
     if (dt > 0.25) return; // tab switch, not a slow frame
     this.ema += (dt * 1000 - this.ema) * 0.05;
     this.cooldown -= dt;
     if (this.scale < 0.6 && this.ema > 28) { this.struggling += dt; if (this.struggling > 8) { this.struggling = -1e9; this.giveUp(); } }
     if (this.cooldown > 0) return;
-    if (this.ema > 21 && this.scale > 0.55) this.set(this.scale - 0.12);
-    else if (this.ema < 14 && this.scale < 1) this.set(this.scale + 0.06);
+    if (this.ema > 21 && this.scale > 0.55) this.set(this.scale - (moving ? 0.2 : 0.12), moving ? 5 : 1.5);
+    else if (!moving && this.ema < 14 && this.scale < 1) this.set(this.scale + 0.06);
   }
-  private set(s: number) {
+  private set(s: number, rest = 1.5) {
     this.scale = Math.min(1, Math.max(0.5, s));
-    this.cooldown = 1.5;
+    this.cooldown = rest;
     this.apply(this.scale);
   }
 }

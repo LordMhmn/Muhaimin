@@ -50,11 +50,15 @@ if ( uLamps.x + uLamps.y + uBeam.w > 0. ) {
 #endif
 ${C.aomap_fragment}`;
 
-/** Wider, smoother shadow edges: more samples in a turning spiral. */
+/**
+ * Wider, smoother shadow edges: more samples, always in the same places. Turning them from pixel to pixel hides the steps a little
+ * better but leaves a grain that crawls over the grass whenever the eye moves. Shadows fade out before the edge of the map, so
+ * nothing's shadow appears or vanishes at a line that travels with the player.
+ */
 export function softShadows(samples: number): void {
   C.shadowmap_pars_fragment = C.shadowmap_pars_fragment.replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5, phi \)[\s\S]*?\) \* 0\.2;/, `shadow = 0.;
-				for ( int i = 0; i < ${samples}; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, ${samples}, phi ) * radius, shadowCoord.z ) );
-				shadow /= ${samples}.;`);
+				for ( int i = 0; i < ${samples}; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, ${samples}, .7 ) * radius, shadowCoord.z ) );
+				vec2 rim = abs( shadowCoord.xy - .5 ); shadow = mix( shadow / ${samples}., 1., smoothstep( .4, .49, max( rim.x, rim.y ) ) );`);
 }
 
 /** Light coming through leaves and blades when they stand between the eye and the sun. Goes just before the colour is written. */

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inSquares } from './split';
 import { HOUSE } from '../../../shared/clubhouse';
 import { FLOOD_REACH, throwOf, type Flood } from '../../../shared/hours';
 import type { Venue } from '../../../shared/venue';
@@ -37,7 +38,7 @@ export class Floods {
       for (const u of LAMPS) { const [x, z] = across(u, 0.17); s.add(box(0.42, 0.34, 0.15).rotateX(0.62), HEAD, x, top + 0.05, z, 0, -a + Math.PI); const [gx, gz] = across(u, 0.25); g.add(box(0.36, 0.28, 0.03).rotateX(0.62), [1, 1, 1], gx, top + 0.0, gz, 0, -a + Math.PI); }
       const [x, z] = across(0, 0.4); at.push(x, top - 0.05, z); look.push(fx, fz);
     }
-    const steel = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3, envMapIntensity: 0.7 })); steel.castShadow = true; this.group.add(steel, new THREE.Mesh(g.geometry(), this.glass));
+    const steel = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.3, envMapIntensity: 0.7 })); steel.castShadow = true; this.group.add(inSquares(steel, 60), inSquares(new THREE.Mesh(g.geometry(), this.glass), 60));
     const p = new THREE.BufferGeometry(); p.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); p.setAttribute('look', new THREE.Float32BufferAttribute(look, 2));
     this.glow = new THREE.Points(p, new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,

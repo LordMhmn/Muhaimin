@@ -3,7 +3,7 @@ import { CLUBS, getClub } from '../../shared/clubs';
 import { CARDS, cardOf } from '../../shared/course';
 import { parText, played, strokesTotal, toPar } from '../../shared/round';
 import { BALL_RADIUS, simulateShot } from '../../shared/physics';
-import { CLUB_DISTANCE, LEVEL_GREEN, LIE_LOSS, carryAt, measured, type Height } from '../../shared/swing';
+import { CLUB_DISTANCE, LEVEL_GREEN, LIE_LOSS, LOFT_MAX, LOFT_MIN, carryAt, flightAt, launchAngle, measured } from '../../shared/swing';
 import { EMOTE_NAMES, type Game } from '../game/Game';
 import type { CamState } from '../game/BallCam';
 import { isTurned, setState, toast, useStore, type ShotCard } from '../store';
@@ -14,14 +14,16 @@ import { MusicSheet, Tube } from './Music';
 import { Scorecard } from './Scorecard';
 import { SettingsSheet } from './SettingsSheet';
 import { SwingGuide } from './SwingGuide';
-import { Ball, Book, Cart, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Jump, Goal, Left, Link, Loft, Note, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
+import { Ball, Book, Cart, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Leap, Goal, Left, Link, Loft, Note, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
 import { far, farText, farUnit, inYards, inchText, near, nearText, nearUnit, riseText, speedText } from '../units';
 import { EarnedCard, GoalSheet } from './Goals';
 import { shortOrPast } from '../game/AimGuide';
 
-export const HEIGHT_NAMES: Record<Height, string> = { Stinger: 'Stinger', Low: 'Low', Normal: 'Normal height', High: 'High', Flop: 'Flop' };
 const SOLO = import.meta.env.VITE_SOLO === '1';
-const HEIGHT_WORDS: Record<Height, string> = { Stinger: 'a stinger', Low: 'kept low', Normal: '', High: 'hit high', Flop: 'a flop' };
+/** An angle in whole degrees, or to the tenth where a club's own is not a whole one. */
+export const degrees = (d: number) => `${Math.abs(d - Math.round(d)) < 0.05 ? Math.round(d) : d.toFixed(1)}°`;
+/** What a golfer calls a shot hit that much lower or higher than the club is made for. */
+const loftWord = (k: number) => (k < 0.62 ? 'a stinger' : k < 0.97 ? 'kept low' : k <= 1.03 ? '' : k < 1.38 ? 'hit high' : 'a flop');
 export function Hud({ game }: { game: Game }) {
   useStore((s) => s.settings.units); // everything below shows distances, so all of it is drawn again when they change
   const online = useStore((s) => (s.net !== 'solo' && !s.privately) || s.roster.length > 1); // alone on the course the tracker already says it all
@@ -172,7 +174,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
   const watcher = useStore((s) => s.spectating);
   const why = useHold(), bots = useStore((s) => s.roster.every((p) => p.you || p.bot)), tunable = useStore((s) => s.tunable);
   const mode = useStore((s) => s.mode), tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), practice = useStore((s) => s.practice), aiming = useStore((s) => s.aiming), problem = useStore((s) => s.placeProblem), plan = useStore((s) => s.plan), club = useStore((s) => s.club);
-  const round = useStore((s) => s.round), toBall = useStore((s) => s.toBall), seat = useStore((s) => s.seat), beside = useStore((s) => s.cartNear), shape = useStore((s) => s.shape), height = useStore((s) => s.height);
+  const round = useStore((s) => s.round), toBall = useStore((s) => s.toBall), seat = useStore((s) => s.seat), beside = useStore((s) => s.cartNear), shape = useStore((s) => s.shape), loft = useStore((s) => s.loft), [tilting, setTilting] = useState(false);
   const given = useStore((s) => s.green?.given ?? false), alone = useStore((s) => s.roster.every((p) => p.you || p.bot));
   const last = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => () => game.setAimHeld(false), [game]);
@@ -202,8 +204,9 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
   return (
     <>
       {aiming && plan && club === 'PT' && <div className="plan" aria-live="off"><b>{near(plan.metres)}<small> {nearUnit()}</small></b><span>A {Math.round(plan.size * 100)}% stroke on a level green{plan.past === null ? '' : `, ${shortOrPast(plan.past)}`}</span></div>}
-      {aiming && plan && club !== 'PT' && <div className="plan" aria-live="off"><b>{Math.round(far(plan.metres))}<small> {farUnit()}</small></b><span>Lands here with a {Math.round(plan.size * 100)}%{shape === 'Straight' ? '' : ` ${shape.toLowerCase()}`} swing{height === 'Normal' ? '' : `, ${HEIGHT_WORDS[height]}`}{plan.rise ? `, ${riseText(plan.rise)} ${plan.rise < 0 ? 'downhill' : 'uphill'}` : ''}</span><small>Left and right turns the shot. Up and down changes the swing.</small></div>}
+      {aiming && plan && club !== 'PT' && <div className="plan" aria-live="off"><b>{Math.round(far(plan.metres))}<small> {farUnit()}</small></b><span>Lands here with a {Math.round(plan.size * 100)}%{shape === 'Straight' ? '' : ` ${shape.toLowerCase()}`} swing{loftWord(loft) && `, ${loftWord(loft)}`}{plan.rise ? `, ${riseText(plan.rise)} ${plan.rise < 0 ? 'downhill' : 'uphill'}` : ''}</span><small>Left and right turns the shot. Up and down changes the swing.</small></div>}
       {phase === 'address' && !practice && waiting}
+      {phase === 'address' && tilting && !aiming && club !== 'PT' && <Angle game={game} close={() => setTilting(false)} />}
       <div className="actions">
         {phase === 'address' && concede}
         {phase === 'address'
@@ -213,7 +216,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
               onPointerMove={(e) => { const p = at(e), l = last.current; if (!l) return; last.current = p; game.aimBy((p.x - l.x) * (touch ? 2 : 1), (p.y - l.y) * (touch ? 2 : 1)); }}
               onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} onContextMenu={(e) => e.preventDefault()}><Target />{aiming ? 'Drag to aim' : 'Hold to aim'}{key('Space')}</button>
             {club !== 'PT' && <button className="act shape" aria-label={`Shot shape: ${shape}`} aria-pressed={shape !== 'Straight'} onClick={() => game.cycleShape()}><Curve /><span className="lbl">{shape}</span>{key('X')}</button>}
-            {club !== 'PT' && <button className="act shape" aria-label={`Shot height: ${height}`} aria-pressed={height !== 'Normal'} onClick={() => game.cycleHeight()}><Loft /><span className="lbl">{HEIGHT_NAMES[height]}</span>{key('U J')}</button>}
+            {club !== 'PT' && <button className="act angle" aria-label={`Launch angle ${degrees(launchAngle(club, loft))}`} aria-expanded={tilting} aria-pressed={loft !== 1} onClick={() => setTilting(!tilting)}><Loft /><span>{degrees(launchAngle(club, loft))}</span>{key('U J')}</button>}
             {!concede && <button className="act rehearse" aria-pressed={practice} aria-label={practice ? 'Back to the ball' : 'Practice swing'} onClick={() => game.setPractice(!practice)}><Rehearse /><span className="lbl">{practice ? 'Back to the ball' : 'Practice'}</span>{key('P')}</button>}
           </>
           : (alone || phase === 'result') && <button className="act main" onClick={() => game.nextBall()}><Ball />{phase === 'flight' ? 'Skip to the end' : round ? 'Carry on' : 'Next ball'}{key('N')}</button>}
@@ -229,7 +232,7 @@ const hold = (e: React.PointerEvent) => { try { e.currentTarget.setPointerCaptur
 /** Faster for as long as it is held. */
 function Boost({ game }: { game: Game }) {
   useEffect(() => () => game.setBoost(false), [game]); const off = () => game.setBoost(false);
-  return <button className="jump" aria-label="Boost" onPointerDown={(e) => { hold(e); game.setBoost(true); }} onPointerUp={off} onPointerCancel={off} onLostPointerCapture={off}><Hurry /></button>;
+  return <button className="jump boost" aria-label="Boost" onPointerDown={(e) => { hold(e); game.setBoost(true); }} onPointerUp={off} onPointerCancel={off} onLostPointerCapture={off}><Hurry /><span>Boost</span></button>;
 }
 /** Thumb stick and jump for touch screens. Push the stick to its edge to run. */
 function Pad({ game }: { game: Game }) {
@@ -249,7 +252,7 @@ function Pad({ game }: { game: Game }) {
   return (
     <>
       <div className="stick" ref={base} role="application" aria-label="Walk" onPointerDown={(e) => { if (id.current !== null) return; id.current = e.pointerId; hold(e); move(e); }} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}><i ref={knob} /></div>
-      {!seat && <button className="jump" aria-label="Jump" onPointerDown={() => game.pressJump()} onClick={(e) => { if (e.detail === 0) game.pressJump(); }}><Jump /></button>}
+      {!seat && <button className="jump" aria-label="Jump" onPointerDown={() => game.pressJump()} onClick={(e) => { if (e.detail === 0) game.pressJump(); }}><Leap /><span>Jump</span></button>}
       {seat === 'me' && <Boost game={game} />}
     </>
   );
@@ -390,14 +393,37 @@ function Sight() {
   return <>{on && <i className="sight" aria-hidden="true" />}{mouse && (tip || loose) && <p className="take">{loose ? 'Tab to look around again' : 'Click the view to look around'}</p>}</>;
 }
 
+/** The launch angle, set by hand: drag along the scale, or a degree at a time. */
+function Angle({ game, close }: { game: Game; close: () => void }) {
+  const club = useStore((s) => s.club), loft = useStore((s) => s.loft), bar = useRef<HTMLButtonElement>(null), held = useRef(false);
+  const own = getClub(club).launchDeg, lo = own * LOFT_MIN, hi = own * LOFT_MAX, now = launchAngle(club, loft), f = flightAt(club, loft), part = (d: number) => ((d - lo) / (hi - lo)) * 100;
+  const go = (e: React.PointerEvent) => { const b = bar.current!.getBoundingClientRect(), side = isTurned(), k = Math.min(1, Math.max(0, ((side ? e.clientY - b.top : e.clientX - b.left) - 12) / ((side ? b.height : b.width) - 24))), d = Math.round((lo + (hi - lo) * k) * 2) / 2; game.setAngle(Math.abs(part(d) - part(own)) < 2.5 ? own : d); };
+  const drop = () => { held.current = false; };
+  return (
+    <div className="tilt panel" role="group" aria-label="Launch angle">
+      <svg viewBox="0 0 54 40" aria-hidden="true"><path d="M4 35h46" /><path className="own" d="M4 35h44" transform={`rotate(${-own} 4 35)`} /><path className="now" d="M4 35h44" transform={`rotate(${-now} 4 35)`} /><circle cx="4" cy="35" r="3" /></svg>
+      <div className="tilt-words"><b>{degrees(now)}</b><small aria-live="off">{farText(f.carry)} carry, {nearText(f.apex)} high</small></div>
+      <div className="tilt-scale">
+        <button className="icon" aria-label="One degree lower" onClick={() => game.tiltBy(-1)}><Minus /></button>
+        <button ref={bar} className="tilt-bar" role="slider" aria-label="Launch angle" aria-valuemin={Math.round(lo)} aria-valuemax={Math.round(hi)} aria-valuenow={Math.round(now)} aria-valuetext={degrees(now)}
+          onPointerDown={(e) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the game's own pointer needs none */ } held.current = true; go(e); }} onPointerMove={(e) => { if (held.current) go(e); }} onPointerUp={drop} onPointerCancel={drop}>
+          <i className="own" style={{ left: `calc(12px + (100% - 24px) * ${part(own) / 100})` }} /><i className="knob" style={{ left: `calc(12px + (100% - 24px) * ${part(now) / 100})` }} /></button>
+        <button className="icon" aria-label="One degree higher" onClick={() => game.tiltBy(1)}><Plus /></button>
+      </div>
+      <button className="tilt-reset" disabled={loft === 1} onClick={() => game.setLoft(1)}>Reset</button>
+      <button className="icon tilt-close" aria-label="Close" onClick={close}><Close /></button>
+    </div>
+  );
+}
+
 function ClubCard({ game, open }: { game: Game; open: () => void }) {
-  const height = useStore((s) => s.height), id = useStore((s) => s.club), c = getClub(id), bad = useStore((s) => s.badLie), loss = bad ? LIE_LOSS[bad.lie][id] : 0;
+  const loft = useStore((s) => s.loft), id = useStore((s) => s.club), c = getClub(id), bad = useStore((s) => s.badLie), loss = bad ? LIE_LOSS[bad.lie][id] : 0;
   return (
     <section className="club panel" aria-label="Selected club">
       <button className="icon" aria-label="Longer club" onClick={() => game.cycleClub(-1)}><Left /></button>
       <button className="club-main" onClick={open} aria-label={`${c.name}. Open bag`}>
         <span className="club-name">{c.name}</span>
-        <span className="club-dist">{Math.round(far(carryAt(id, height) * (1 - loss / 100)))}<small> {farUnit()} {c.kind === 'putter' ? 'roll' : 'carry'}</small></span>
+        <span className="club-dist">{Math.round(far(carryAt(id, loft) * (1 - loss / 100)))}<small> {farUnit()} {c.kind === 'putter' ? 'roll' : 'carry'}</small></span>
         {loss > 0 && <span className="club-lie">{bad!.name}, {loss}% shorter</span>}
       </button>
       <button className="icon" aria-label="Shorter club" onClick={() => game.cycleClub(1)}><Right /></button>

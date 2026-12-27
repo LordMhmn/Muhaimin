@@ -8,6 +8,8 @@ import { here } from './here';
 import { Sculpt, shade, type RGB } from './body';
 
 /** How far the steering wheel turns at full lock, in radians, and where it is as the driver sits. */
+/** The seat backs: how far they lean, how far forward they stand, and where the golfer's back meets them. */
+export const LEAN = 0.2; const BACK = -0.142;
 export const WHEEL_TURN = 1.2, WHEEL = { r: 0.165, lean: 0.62, ahead: 0.47, up: 0.8 };
 const paintMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.9 });
 const softMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, envMapIntensity: 0.6 });
@@ -55,11 +57,11 @@ function fixed() {
   // Two deep cushions and a two-lobed back.
   for (const x of [-0.262, 0.262]) {
     s.add(soft3(0.515, 0.15, 0.53, 0.06, 3), SEAT, [x, 0.695, 0.215], [0.06, 0, 0]).add(soft3(0.4, 0.03, 0.4, 0.014, 3), shade(SEAT, 1.09), [x, 0.766, 0.21], [0.06, 0, 0]);
-    s.add(soft3(0.505, 0.43, 0.125, 0.06, 4), SEAT, [x, 1.01, 0.575], [0.2, 0, 0]).add(soft3(0.38, 0.3, 0.03, 0.014, 3), shade(SEAT, 1.09), [x, 1.015, 0.512], [0.2, 0, 0]);
+    s.add(soft3(0.505, 0.43, 0.125, 0.06, 4), SEAT, [x, 1.01, 0.575 + BACK], [LEAN, 0, 0]).add(soft3(0.38, 0.3, 0.03, 0.014, 3), shade(SEAT, 1.09), [x, 1.015, 0.512 + BACK], [LEAN, 0, 0]);
   }
-  s.add(soft3(1.0, 0.34, 0.035, 0.015), BLACK, [0, 1.0, 0.65], [0.2, 0, 0]);
+  s.add(soft3(1.0, 0.34, 0.035, 0.015), BLACK, [0, 1.0, 0.65 + BACK], [LEAN, 0, 0]);
   for (const x of [-0.555, 0.555]) {
-    s.add(pipe([[x, 0.66, 0.04], [x, 0.86, 0.0], [x, 0.935, 0.09], [x, 0.94, 0.36], [x, 0.88, 0.55]], 0.021, 0.5, 26), BLACK);
+    s.add(pipe([[x, 0.66, 0.04], [x, 0.86, 0.0], [x, 0.935, 0.08], [x, 0.94, 0.27], [x, 0.89, 0.43]], 0.021, 0.5, 26), BLACK);
     s.add(pipe([[x * 0.965, 0.86, -0.78], [x * 0.965, 1.1, -0.695], [x * 0.95, 1.86, -0.5]], 0.0175, 0.5), BLACK).add(pipe([[x * 0.955, 0.62, 0.76], [x * 0.95, 1.86, 0.735]], 0.0175), BLACK);
   }
   s.add(pipe([[-0.53, 1.43, -0.613], [0.53, 1.43, -0.613]], 0.012), BLACK).add(pipe([[-0.53, 0.955, -0.748], [0.53, 0.955, -0.748]], 0.013), BLACK).add(soft3(1.08, 0.03, 1.36, 0.014), BLACK, [0, 1.862, 0.1]).add(pipe([[-0.53, 1.2, 0.75], [0.53, 1.2, 0.75]], 0.0135), BLACK);
@@ -174,5 +176,8 @@ function noteMaterial(i: number): THREE.SpriteMaterial {
   const p = new Path2D(); p.ellipse(33, 70, 15, 11, -0.35, 0, 7); p.roundRect(41, 16, 6, 54, 3); if (i % 2) { p.moveTo(47, 16); p.quadraticCurveTo(70, 26, 64, 48); p.quadraticCurveTo(62, 34, 47, 32); } else { p.ellipse(69, 64, 14, 10, -0.35, 0, 7); p.roundRect(76, 14, 6, 50, 3); p.rect(41, 14, 41, 11); } g.stroke(p); g.fill(p);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (noteMats[i] = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
 }
-const COLUMN = new Sculpt().add(pipe([[-0.28, 1.03, -0.278], [-0.28, 0.93, -0.46], [-0.28, 0.76, -0.74]], 0.022), BLACK).geometry();
+/** The steering column: a moulded sleeve from the hub straight down into a cowl on the dash. Anything thinner looks as if the wheel is floating. */
+const COLUMN = new Sculpt()
+  .add(new THREE.LatheGeometry([[0, 0.006], [0.036, 0.006], [0.043, 0.018], [0.045, 0.05], [0.049, 0.13], [0.056, 0.22], [0.066, 0.29], [0.08, 0.33], [0.086, 0.42]].map(([x, y]) => new THREE.Vector2(x, y)), 28).rotateX(-Math.PI / 2 - WHEEL.lean), [0.05, 0.052, 0.058], [-0.28, 0.24 + WHEEL.up, 0.2 - WHEEL.ahead])
+  .add(shell([[-0.7, 0.1, 0.72, 0.93, 0.09], [-0.6, 0.118, 0.73, 0.955, 0.1], [-0.53, 0.115, 0.75, 0.945, 0.1], [-0.495, 0.095, 0.78, 0.915, 0.08]], 3.6, 28).translate(-0.28, 0, 0), [0.036, 0.037, 0.042]).geometry();
 const Q = new THREE.Quaternion(), E = new THREE.Euler();

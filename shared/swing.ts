@@ -39,14 +39,26 @@ export type PlannedShape = 'Hook' | 'Draw' | 'Straight' | 'Fade' | 'Slice';
 export const SHAPES: PlannedShape[] = ['Hook', 'Draw', 'Straight', 'Fade', 'Slice'];
 export const SHAPE_PATH: Record<PlannedShape, number> = { Hook: 14, Draw: 6.5, Straight: 0, Fade: -6.5, Slice: -14 };
 
-/** How high the player means to hit it, from a stinger that runs under the wind to a flop that drops dead. Putts have no such choice. */
-export type Height = 'Stinger' | 'Low' | 'Normal' | 'High' | 'Flop';
-export const HEIGHTS: Height[] = ['Stinger', 'Low', 'Normal', 'High', 'Flop'];
-export const isHeight = (v: unknown): v is Height => HEIGHTS.includes(v as Height);
-/** The ball back in the stance and the hands ahead take loft and spin off; the ball forward and an open face add them. Either costs a little speed. */
-const HEIGHT: Record<Height, { launch: number; spin: number; speed: number }> = {
-  Stinger: { launch: 0.5, spin: 0.66, speed: 0.97 }, Low: { launch: 0.74, spin: 0.84, speed: 0.985 }, Normal: { launch: 1, spin: 1, speed: 1 }, High: { launch: 1.24, spin: 1.08, speed: 0.965 }, Flop: { launch: 1.52, spin: 1.14, speed: 0.935 },
-};
+/**
+ * How high the player means to hit it, as a share of the club's own launch angle: 1 is the club as it is made. Low is a stinger that runs
+ * under the wind, high a flop that drops dead. The ball back in the stance and the hands ahead take loft and spin off; the ball forward
+ * and an open face add them. Either costs a little speed. Putts have no such choice.
+ */
+export const LOFT_MIN = 0.5, LOFT_MAX = 1.52;
+/** [share of the launch angle, spin, speed] */
+const LOFTS: [number, number, number][] = [[LOFT_MIN, 0.66, 0.97], [0.74, 0.84, 0.985], [1, 1, 1], [1.24, 1.08, 0.965], [LOFT_MAX, 1.14, 0.935]];
+const lofted = (k: number): { spin: number; speed: number } => { let i = 0; while (i < LOFTS.length - 2 && k > LOFTS[i + 1][0]) i++; const [a, s0, v0] = LOFTS[i], [b, s1, v1] = LOFTS[i + 1], t = clamp((k - a) / (b - a), 0, 1); return { spin: lerp(s0, s1, t), speed: lerp(v0, v1, t) }; };
+const WORDS: Record<string, number> = { Stinger: 0.5, Low: 0.74, Normal: 1, High: 1.24, Flop: 1.52 };
+/** What a browser asked for, made safe. */
+export const cleanLoft = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, LOFT_MIN, LOFT_MAX) : typeof v === 'string' && Object.hasOwn(WORDS, v) ? WORDS[v] : 1);
+/** The angle a full swing leaves at, in degrees. */
+export const launchAngle = (id: ClubId, loft: number): number => getClub(id).launchDeg * loft;
+export const loftFor = (id: ClubId, deg: number): number => clamp(deg / getClub(id).launchDeg, LOFT_MIN, LOFT_MAX);
+/** One whole degree up or down, stopping at the club's own angle on the way past. */
+export function loftStep(id: ClubId, loft: number, step: number): number {
+  const own = getClub(id).launchDeg, now = own * loft; let to = step > 0 ? Math.floor(now + 1e-6) + step : Math.ceil(now - 1e-6) + step;
+  if ((now - own) * (to - own) < 0 && Math.abs(now - own) > 1e-6) to = own; const next = loftFor(id, to); return Math.abs(next - 1) < 1e-6 ? 1 : next;
+}
 
 export interface SwingGrade {
   power: number; quality: number;
@@ -169,11 +181,11 @@ const BEND: Record<ClubId, number> = { DR: 70, '3W': 64, '5W': 62, '4I': 60, '5I
 const soften = (deg: number, dead: number) => Math.sign(deg) * Math.max(0, Math.abs(deg) - dead);
 
 /** Pure function of its inputs: the client predicts with it, the server decides with it. */
-export function evaluateSwing(input: SwingInput, clubId: ClubId, hand: Hand, aimDeg: number, height: Height = 'Normal'): SwingGrade {
+export function evaluateSwing(input: SwingInput, clubId: ClubId, hand: Hand, aimDeg: number, loft = 1): SwingGrade {
   const club = getClub(clubId);
   const s = handSign(hand);
   const putt = club.kind === 'putter';
-  const miss = 1 - club.forgiveness * 0.75, tall = HEIGHT[putt ? 'Normal' : height];
+  const miss = 1 - club.forgiveness * 0.75, lift = putt ? 1 : loft, tall = lofted(lift);
 
   const length = Math.min(input.length, FULL_OVERSWING);
   // Longer swings naturally move faster, so the ideal speed scales with length.
@@ -210,7 +222,7 @@ export function evaluateSwing(input: SwingInput, clubId: ClubId, hand: Hand, aim
 
   const launch: Launch = {
     speed,
-    launchDeg: club.launchDeg * tall.launch * (1 - thin * 0.24) * lerp(0.86, 1, clamp(power, 0, 1)),
+    launchDeg: club.launchDeg * lift * (1 - thin * 0.24) * lerp(0.86, 1, clamp(power, 0, 1)),
     azimuthDeg: aimDeg + clamp(start, -40, 40) * s,
     backspin: club.backspin * tall.spin * lerp(0.5, 1, swingFraction) * (1 - thin * 0.3),
     sidespin: clamp(curve, -9000, 9000) * s,
@@ -292,12 +304,13 @@ const PLAIN: Ground = {
 const pure = (id: ClubId) => simulateShot(evaluateSwing(PURE, id, 'right', 0).launch, ballOrigin(4, id), 0, PLAIN);
 /** What a pure full swing with each club carries through the air, on the level. Roll is never counted, except for a putt, which is all roll. */
 export const CLUB_DISTANCE: Record<ClubId, number> = Object.fromEntries(CLUBS.map((c) => { const r = pure(c.id); return [c.id, c.kind === 'putter' ? r.total : r.carry]; })) as Record<ClubId, number>;
-const tall = new Map<string, number>();
-/** What a pure full swing carries when it is hit lower or higher than usual. */
-export function carryAt(id: ClubId, height: Height): number {
-  if (height === 'Normal' || id === 'PT') return CLUB_DISTANCE[id]; const key = id + height, had = tall.get(key); if (had !== undefined) return had;
-  const m = simulateShot(evaluateSwing(PURE, id, 'right', 0, height).launch, ballOrigin(4, id), 0, PLAIN).carry; tall.set(key, m); return m;
+const flown = new Map<string, { carry: number; apex: number }>();
+/** What a pure full swing does when it is hit lower or higher than usual: how far through the air, and how high. */
+export function flightAt(id: ClubId, loft: number): { carry: number; apex: number } {
+  const key = `${id}${loft.toFixed(3)}`; let had = flown.get(key); if (had) return had;
+  const r = simulateShot(evaluateSwing(PURE, id, 'right', 0, loft).launch, ballOrigin(4, id), 0, PLAIN); flown.set(key, (had = { carry: r.carry, apex: r.apex })); return had;
 }
+export const carryAt = (id: ClubId, loft: number): number => (loft === 1 || id === 'PT' ? CLUB_DISTANCE[id] : flightAt(id, loft).carry);
 /** The distance a shot is known by: carry, or the whole roll of a putt. */
 export const measured = (clubId: ClubId, r: { carry: number; total: number }): number => (clubId === 'PT' ? r.total : r.carry);
 export const pureSwing = (): SwingInput => ({ ...PURE });

@@ -1,6 +1,6 @@
 /** Where accounts are kept: a Postgres database when there is one, otherwise a file, which is only as lasting as the disk it is on. */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import postgres from 'postgres';
 
 export interface Store<T extends { id: string }> { readonly lasting: boolean; load(): Promise<T[]>; put(item: T): void; remove(id: string): void; /** What another copy of the server has written since the last look. */ news(): Promise<T[]>; /** Resolves once everything given to it is safe. */ flush(): Promise<void> }
@@ -47,3 +47,27 @@ class PostgresStore<T extends { id: string }> implements Store<T> {
   async flush() { await this.busy; }
 }
 export const openStore = <T extends { id: string }>(url: string | undefined, file: string): Store<T> => (url ? new PostgresStore<T>(url) : new FileStore<T>(file));
+
+/** Where one copy of the server leaves the games in progress for the copy that takes over from it. */
+export interface Shelf<G> { /** Puts them all away; resolves once they are safe. */ leave(games: [code: string, game: G][]): Promise<void>; /** Takes one, once: whoever asks next finds nothing. */ take(code: string): Promise<G | null>; close(): Promise<void> }
+/** A game nobody came back for is not kept longer than this. */
+const STALE_MS = 10 * 60_000;
+class FileShelf<G> implements Shelf<G> {
+  constructor(private dir: string) {}
+  private path = (code: string) => join(this.dir, `${code}.json`);
+  async leave(games: [string, G][]) { if (!games.length) return; mkdirSync(this.dir, { recursive: true }); for (const [code, game] of games) { const tmp = `${this.path(code)}.tmp`; writeFileSync(tmp, JSON.stringify({ at: Date.now(), game }), { mode: 0o600 }); renameSync(tmp, this.path(code)); } }
+  async take(code: string) { if (!existsSync(this.path(code))) return null; const { at, game } = JSON.parse(readFileSync(this.path(code), 'utf8')) as { at: number; game: G }; rmSync(this.path(code)); return Date.now() - at < STALE_MS ? game : null; }
+  async close() { /* nothing is held open */ }
+}
+class PostgresShelf<G> implements Shelf<G> {
+  private sql: ReturnType<typeof postgres>; private ready: Promise<unknown> | null = null;
+  constructor(url: string) { this.sql = postgres(tidy(url), { max: 2, prepare: false, idle_timeout: 20, connect_timeout: 10, onnotice: () => {} }); }
+  private table() { return (this.ready ??= this.sql`create table if not exists games (code text primary key, data jsonb not null, updated timestamptz not null default now())`.catch((e) => { this.ready = null; throw e; })); }
+  async leave(games: [string, G][]) {
+    if (!games.length) return; await this.table(); await this.sql`delete from games where updated < now() - interval '10 minutes'`;
+    await Promise.all(games.map(([code, game]) => this.sql`insert into games (code, data) values (${code}, ${this.sql.json(game as never)}) on conflict (code) do update set data = excluded.data, updated = now()`));
+  }
+  async take(code: string) { await this.table(); const rows = await this.sql<{ data: G }[]>`delete from games where code = ${code} and updated > now() - interval '10 minutes' returning data`; return rows[0]?.data ?? null; }
+  async close() { await this.sql.end({ timeout: 2 }); }
+}
+export const openShelf = <G>(url: string | undefined, dir: string): Shelf<G> => (url ? new PostgresShelf<G>(url) : new FileShelf<G>(dir));

@@ -142,7 +142,7 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           diffuseColor.rgb = c;
         }`)
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
-        { float ts = treeShade(); if (uLamps.z > 0.) { vec2 drift = vW.xz * .0026 + uLamps.w * vec2(.0021, .0013); ts *= 1. - uLamps.z * smoothstep(.46, .66, texture2D(uNoise, drift).r * .72 + texture2D(uNoise, drift * 2.7).g * .28); } // clouds passing over
+        { float ts = treeShade(); if (uLamps.z > 0.) { vec2 drift = vW.xz * .0026 + uLamps.w * vec2(.00025, .00016); ts *= 1. - uLamps.z * smoothstep(.46, .66, texture2D(uNoise, drift).r * .72 + texture2D(uNoise, drift * 2.7).g * .28); } // clouds passing over
           reflectedLight.directDiffuse *= ts; reflectedLight.directSpecular *= ts;
           reflectedLight.indirectDiffuse *= mix(.72, 1., ts); }`);
   };

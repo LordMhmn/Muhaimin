@@ -169,9 +169,10 @@ export function islands(): THREE.Mesh {
 }
 
 /** `to` is the way the wind blows, in radians clockwise from -z; `force` 0 for a limp flag to 1 for one standing straight out. */
-export function waveFlags(flags: THREE.Mesh[], t: number, to = 1.8, force = 0.55): void {
+export function waveFlags(flags: THREE.Mesh[], t: number, to = 1.8, force = 0.55, eye?: THREE.Vector3): void {
   const hang = 1 - force, beat = 3.5 + force * 5;
   for (const f of flags) {
+    if (eye && Math.hypot(eye.x - f.position.x, eye.z - f.position.z) > 220) continue; // a dot at most from here
     const p = (f.geometry as THREE.BufferGeometry).attributes.position as THREE.BufferAttribute, base = f.userData.base as Float32Array, w = f.userData.width as number;
     for (let i = 0; i < p.count; i++) {
       const x = base[i * 3], k = x / w;

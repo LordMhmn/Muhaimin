@@ -24,3 +24,10 @@ describe('the arms in a swing', () => {
     expect(low, 'club head').toBeGreaterThan(-0.01); expect(jump, 'hands').toBeLessThan(0.03);
   });
 });
+describe('riding in a cart', () => {
+  for (const figure of ['male', 'female'] as const) for (const hand of ['right', 'left'] as const) it(`${figure}, ${hand}-handed: both arms end at the hands, however far the wheel is turned`, () => {
+    const a = new Avatar({ id: 'x', name: 'x', club: '7I', hand, aim: 0, connected: true, outfit: plain(figure) } as never, false) as unknown as Inside & { palms: THREE.Object3D[]; poseSit(s: number | null): void; b: { fore: number } };
+    for (const steer of [null, -1, -0.6, -0.2, 0, 0.3, 0.7, 1]) { a.poseSit(steer); for (const i of [0, 1]) {
+      const f = a.fore[i], end = [1, -1].map((s) => axis(f).multiplyScalar(s * a.b.fore).add(f.position)), gap = Math.min(...end.map((e) => e.distanceTo(a.palms[i].position)), f.position.distanceTo(a.palms[i].position)); expect(gap, `steer ${steer}, arm ${i}`).toBeLessThan(0.015); } }
+  });
+});

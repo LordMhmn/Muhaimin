@@ -4,8 +4,13 @@ export interface Plant { x: number; y: number; z: number; sx: number; sy: number
 export interface PlantKind { near: THREE.BufferGeometry; far: THREE.BufferGeometry; material: THREE.Material; plants: Plant[]; /** Metres within which the detailed shape is used, and beyond which none is drawn. */ detail: number; reach: number; shades?: boolean; /** The lightest shape of all, for beyond so many metres. */ last?: { shape: THREE.BufferGeometry; beyond: number } }
 interface Patch { x: number; y: number; z: number; r: number; from: number; count: number }
 interface Layer { kind: PlantKind; matrices: Float32Array; colors: Float32Array; patches: Patch[] }
+/**
+ * One shape of one layer. Two meshes take turns: a new set of plants goes into the one that is not on screen, so the graphics card
+ * never has to wait for, or copy, something it is still drawing. Each is only as big as it has needed to be.
+ */
+interface Slot { pair: (THREE.InstancedMesh | null)[]; on: number; /** The patches in it now. */ holds: number[] }
 /** One pair of eyes on the plants: its own copy of what is in sight. */
-interface View { group: THREE.Group; meshes: THREE.InstancedMesh[][]; at: THREE.Vector3; facing: THREE.Quaternion; fov: number; aspect: number }
+interface View { group: THREE.Group; slots: Slot[][]; /** What each layer should hold, for those not brought up to date yet. */ due: Map<number, number[][]>; at: THREE.Vector3; facing: THREE.Quaternion; fov: number; aspect: number }
 
 /**
  * Thousands of plants in a handful of draw calls. Plants are kept in patches; whenever the view has moved enough, only the
@@ -38,11 +43,26 @@ export class Scatter {
   }
   private view(): View {
     const group = new THREE.Group(); this.group.add(group);
-    const meshes = this.layers.map(({ kind }) => [kind.near, kind.far, ...(kind.last ? [kind.last.shape] : [])].map((g) => {
-      const n = kind.plants.length, m = new THREE.InstancedMesh(g, kind.material, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.matrixAutoUpdate = false; m.count = 0; group.add(m); return m;
-    }));
-    return { group, meshes, at: new THREE.Vector3(1e9, 0, 0), facing: new THREE.Quaternion(), fov: 0, aspect: 0 };
+    const slots = this.layers.map(({ kind }) => [kind.near, kind.far, ...(kind.last ? [kind.last.shape] : [])].map((): Slot => ({ pair: [null, null], on: 0, holds: [] })));
+    return { group, slots, due: new Map(), at: new THREE.Vector3(1e9, 0, 0), facing: new THREE.Quaternion(), fov: 0, aspect: 0 };
+  }
+  /** Brings one layer of a view up to date. Returns how many bytes went to the graphics card. */
+  private fill(e: View, i: number, want: number[][]): number {
+    const l = this.layers[i], { kind } = l; let bytes = 0;
+    e.slots[i].forEach((slot, k) => {
+      const list = want[k]; if (list.length === slot.holds.length && list.every((p, j) => p === slot.holds[j])) return; slot.holds = list;
+      const n = list.reduce((sum, p) => sum + l.patches[p].count, 0), was = slot.pair[slot.on]; if (was) was.visible = false; if (!n) return;
+      slot.on = 1 - slot.on; let m = slot.pair[slot.on];
+      if (!m || m.instanceMatrix.count < n) {
+        if (m) { m.removeFromParent(); m.dispose(); }
+        const room = Math.min(kind.plants.length, Math.ceil(n * 1.4) + 8); m = slot.pair[slot.on] = new THREE.InstancedMesh([kind.near, kind.far, kind.last?.shape][k]!, kind.material, room); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.matrixAutoUpdate = false; e.group.add(m);
+      }
+      let at = 0; for (const p of list) { const { from, count } = l.patches[p]; m.instanceMatrix.array.set(l.matrices.subarray(from * 16, (from + count) * 16), at * 16); m.instanceColor!.array.set(l.colors.subarray(from * 3, (from + count) * 3), at * 3); at += count; }
+      m.count = n; m.visible = true; bytes += n * 76;
+      for (const [a, size] of [[m.instanceMatrix, 16], [m.instanceColor!, 3]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, n * size); a.needsUpdate = true; }
+    });
+    return bytes;
   }
   /** Look through a second camera, with lighter shapes, until called with null. */
   second(cam: THREE.PerspectiveCamera | null, name = 'drone', quality = 0.45): void {
@@ -59,25 +79,25 @@ export class Scatter {
 
   update(cam: THREE.PerspectiveCamera, force = false): void { this.look(this.main, cam, force, 1); }
   private look(e: View, cam: THREE.PerspectiveCamera, force: boolean, quality: number): void {
-    if (!force && e.at.distanceToSquared(cam.position) < 16 && e.facing.angleTo(cam.quaternion) < 0.1 && Math.abs(cam.fov - e.fov) < e.fov * 0.08 && cam.aspect === e.aspect) return;
+    const turned = e.facing.angleTo(cam.quaternion), all = force || turned > 0.2 || e.at.distanceToSquared(cam.position) > 400 || Math.abs(cam.fov - e.fov) > e.fov * 0.2 || cam.aspect !== e.aspect || e !== this.main;
+    if (!force && e.at.distanceToSquared(cam.position) < 16 && turned < 0.1 && Math.abs(cam.fov - e.fov) < e.fov * 0.08 && cam.aspect === e.aspect) { this.bring(e, false); return; }
     e.at.copy(cam.position); e.facing.copy(cam.quaternion); e.fov = cam.fov; e.aspect = cam.aspect;
     // Looks a little wider than the camera, so turning the head never outruns it.
     const wide = VIEW; wide.fov = Math.min(150, cam.fov * 1.12 + 14); wide.aspect = cam.aspect * 1.06; wide.near = 0.1; wide.far = 4000; wide.position.copy(cam.position); wide.quaternion.copy(cam.quaternion); wide.updateProjectionMatrix(); wide.updateMatrixWorld();
     FRUSTUM.setFromProjectionMatrix(M.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
     const zoom = Math.tan(0.558) / Math.tan((cam.fov * Math.PI) / 360);
     for (const [i, l] of this.layers.entries()) {
-      const n = [0, 0, 0], meshes = e.meshes[i], near = l.kind.detail * Math.min(zoom, 4) * quality, last = (l.kind.last?.beyond ?? Infinity) * Math.min(zoom, 5) * (quality || 0.25), reach = quality ? l.kind.reach * Math.max(1, zoom) : l.kind.reach < 300 ? 0 : Math.min(600, l.kind.reach);
-      for (const p of l.patches) {
+      const want: number[][] = e.slots[i].map(() => []), near = l.kind.detail * Math.min(zoom, 4) * quality, last = (l.kind.last?.beyond ?? Infinity) * Math.min(zoom, 5) * (quality || 0.25), reach = quality ? l.kind.reach * Math.max(1, zoom) : l.kind.reach < 300 ? 0 : Math.min(600, l.kind.reach);
+      for (const [q, p] of l.patches.entries()) {
         SPHERE.center.set(p.x, p.y, p.z); SPHERE.radius = p.r + 5;
         const d = SPHERE.center.distanceTo(cam.position) - p.r; if (d > reach || !FRUSTUM.intersectsSphere(SPHERE)) continue;
-        const k = d < near ? 0 : d < last ? 1 : 2, m = meshes[k];
-        m.instanceMatrix.array.set(l.matrices.subarray(p.from * 16, (p.from + p.count) * 16), n[k] * 16); m.instanceColor!.array.set(l.colors.subarray(p.from * 3, (p.from + p.count) * 3), n[k] * 3); n[k] += p.count;
+        want[d < near ? 0 : d < last ? 1 : 2].push(q);
       }
-      meshes.forEach((m, k) => {
-        m.count = n[k]; m.visible = n[k] > 0;
-        for (const [a, size] of [[m.instanceMatrix, 16], [m.instanceColor!, 3]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, n[k] * size); a.needsUpdate = true; }
-      });
+      e.due.set(i, want);
     }
+    this.bring(e, all);
   }
+  /** Brings waiting layers up to date: all of them after a jump or a quick turn, a few each frame while simply moving along. */
+  private bring(e: View, all: boolean): void { let sent = 0; for (const [i, want] of e.due) { if (!all && sent > 48e3) return; sent += this.fill(e, i, want); e.due.delete(i); } }
 }
 const VIEW = new THREE.PerspectiveCamera(), FRUSTUM = new THREE.Frustum(), M = new THREE.Matrix4(), SPHERE = new THREE.Sphere();

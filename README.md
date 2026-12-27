@@ -30,7 +30,7 @@ You are either **walking** or **standing over a ball**. Each has its own control
 | Get in or out of a cart, yours or a friend's | `C` beside it; `W` `S` drive, `A` `D` steer, Shift boosts, Space brakes | "Drive", then the thumb stick; hold the arrows to boost |
 | Go straight to your ball or the next tee | `G` | "Go to your ball" |
 | First or third person | `V` | The person button |
-| Shot height, from stinger to flop | `U` higher, `J` lower | The height button |
+| Launch angle, a degree at a time | `U` higher, `J` lower (tap or hold) | The angle button, then drag the bar |
 | Metres or yards | `L`, or Settings | Settings |
 
 | Over the ball | Computer | Phone |
@@ -131,7 +131,9 @@ Everything is one Node process on one port, so any host that supports WebSockets
 
 Settings: `PORT` (default 8787), `MAX_ROOMS` (default 500). If the page is hosted separately from the server, build with `VITE_SERVER_URL=wss://your-server/ws`.
 
-Rooms live in memory: restarting the server ends them, and players on public ranges rejoin a new one by themselves. Run a single instance until rooms are moved to shared storage.
+Rooms live in memory, on a single instance. **An update does not end the games being played:** on `SIGTERM` the server puts every room away (the `games` table, or `data/games` without a database), then closes the lines; the pages ring again within a second or so and the new server takes each game off the shelf the first time somebody asks for it (`Room.pack`, `Room.unpack`, `recover` in `server/index.ts`). Pages that were open keep running the old version of the game until they are back in the menu, so:
+- keep `PROTOCOL` as it is for changes that only add things, and make the server put up with what older pages send;
+- give `SAVED` in `server/room.ts` a new number when what is put away changes shape: games in the old shape are then let go.
 
 **Phones are played horizontally.** Hold the phone upright and the range is drawn sideways, so it works even with rotation lock on. Android also goes full screen where the browser allows it.
 

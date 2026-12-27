@@ -1,5 +1,5 @@
 import { buildShoe } from './shoes';
-import { WHEEL, WHEEL_TURN } from './CartModel';
+import { LEAN, WHEEL, WHEEL_TURN } from './CartModel';
 import * as THREE from 'three';
 import { getClub, type ClubId } from '../../shared/clubs';
 import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
@@ -132,7 +132,7 @@ export class Avatar extends THREE.Group {
 
     this.head = mesh(buildHead(o, uniform?.hat)); this.head.scale.set(1.08, 1.05, 1.22);
     const tail = uniform?.hat === 'field' ? null : tailOf(o); if (tail) this.tail = mesh(tail); this.tailAt = uniform || o.hat !== 'none' ? 0 : 0.05;
-    this.palms = pair((side) => openHand(side === 0 ? WHITE : skin, her ? 0.82 : 1.05));
+    this.palms = pair((side) => openHand(side === 0 ? WHITE : skin, her ? 0.82 : 1.05)); const size = her ? 0.82 : 1.05; this.handSize = [size, size]; this.flat = this.palms.map((p) => p.geometry); this.shut = [0, 1].map((side) => closedHand(side === 0 ? WHITE : skin, size).geometry());
     { const boot: RGB = [0.2, 0.105, 0.045]; this.shoe = pair(() => buildShoe({ shoes: uniform ? 'derby' : o.shoes, colour: uniform ? boot : rgb(o.shoeColour), trim: uniform ? shade(boot, 0.8) : rgb(o.shoeTrim), her })); }
     // Everything they wear below the neck: two pieces of cloth over one skeleton.
     const cloth = tailor(o, b, uniform), bones = [this.pelvis, this.torso, this.head, ...this.upper, ...this.fore, ...this.thigh, ...this.shin, ...this.shoe, ...this.cap] as THREE.Bone[], frame = new THREE.Skeleton(bones, restBones(b).map((m) => m.invert()));
@@ -178,9 +178,10 @@ export class Avatar extends THREE.Group {
   sit(at: THREE.Vector3, tilt: THREE.Quaternion, steer: number | null): void {
     this.riding = { steer }; this.gait = null; this.position.copy(at); this.quaternion.copy(tilt).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.rig.scale.x * (Math.PI / 2))); this.label.position.x = 0;
   }
+  private flat: THREE.BufferGeometry[]; private shut: THREE.BufferGeometry[]; private handSize: number[];
   private riding: { steer: number | null } | null = null;
   /** Back on their feet. */
-  stand(): void { if (!this.riding) return; this.riding = null; this.rotation.set(0, this.rotation.y, 0); }
+  stand(): void { if (!this.riding) return; this.riding = null; this.palms.forEach((p, i) => { p.geometry = this.flat[i]; }); this.rotation.set(0, this.rotation.y, 0); }
   setConnected(on: boolean) { this.label.material.opacity = on ? 1 : 0.4; }
   /** Point other players look at when they choose to watch this golfer. */
   focusPoint(out: THREE.Vector3) { return out.copy(this.position).add(v3(this.gait ? 0 : this.rig.scale.x * -0.6, 1.0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.rotation.y)); }
@@ -347,17 +348,32 @@ export class Avatar extends THREE.Group {
   }
 
   private poseSit(steer: number | null): void {
-    const b = this.b, P = v3(0, 0.6, 0), f = v3(1, 0, 0), spine = v3(steer === null ? -0.13 : 0.05, 1, 0).normalize(), breath = Math.sin(this.time * 1.5 + this.phase) * 0.002; // a driver sits up to the wheel
+    const b = this.b, P = v3(0, 0.6, 0), f = v3(1, 0, 0), spine = v3(-Math.tan(LEAN), 1, 0).normalize(), breath = Math.sin(this.time * 1.5 + this.phase) * 0.002; // both lie back against the seat
     this.pelvis.position.copy(P); orient(this.pelvis, v3(-0.3, 1, 0), f);
     this.torso.position.copy(P); orient(this.torso, spine, f);
     const C = P.clone().addScaledVector(spine, b.chest + breath), right = v3(0, 0, 1);
-    this.head.position.copy(C).addScaledVector(spine, b.chest * 0.445).add(v3(0.02, 0.045, 0)); orient(this.head, v3(0.02, 1, 0), v3(1, 0, (steer ?? 0) * 0.3 * this.rig.scale.x).normalize());
+    this.head.position.copy(C).addScaledVector(spine, b.chest * 0.445).add(v3(0.03, 0.045, 0)); orient(this.head, v3(0.02, 1, 0), v3(1, 0, (steer ?? 0) * 0.3 * this.rig.scale.x).normalize());
     for (let i = 0; i < 2; i++) { const side = i ? 1 : -1; this.leg(i, P.clone().addScaledVector(right, side * b.hip).add(v3(0.02, -0.02, 0)), v3(0.56 + (i ? 0.03 : 0), 0.19, side * 0.13), v3(1, 0, side * 0.12).normalize(), -0.12, v3(0.3, 1, side * 0.12)); }
     const sh = [-1, 1].map((k) => C.clone().addScaledVector(right, k * b.shoulder)), turn = -(steer ?? 0) * WHEEL_TURN * this.rig.scale.x, c = Math.cos(WHEEL.lean), n = Math.sin(WHEEL.lean);
-    // Hands stay on the rim and go round with it: clockwise, as the driver sees it, for a right turn.
-    const wrists = [-1, 1].map((k) => { if (steer === null) return v3(0.33, 0.73, k * 0.13); const a = turn + (k > 0 ? 0.15 : Math.PI - 0.15), y = Math.sin(a) * WHEEL.r; return v3(WHEEL.ahead + y * n - 0.055 * c, WHEEL.up + y * c + 0.055 * n, Math.cos(a) * WHEEL.r); });
+    // The driver's hands close round the rim and go with it: clockwise, as the driver sees it, for a right turn. A passenger's lie on the thighs.
+    const away = v3(c, -n, 0), wrists: THREE.Vector3[] = [];
+    [-1, 1].forEach((k, i) => {
+      const palm = this.palms[i]; palm.geometry = (steer === null ? this.flat : this.shut)[i];
+      if (steer === null) { palm.quaternion.setFromRotationMatrix(M4.makeBasis(v3(0, 0, -1), v3(-1, 0, 0), v3(0, 1, 0))); palm.scale.set(k, 1, 1); wrists.push(v3(0.25, 0.683, k * 0.125)); }
+      else {
+        // Where the arm runs out the hand lets the rim slide through it, after the shoulder has come forward a little.
+        const s = this.handSize[i], long = b.upper + b.fore - 0.012, w = v3();
+        for (let part = 1; ; part -= 0.05) {
+          const a = turn * part + (k > 0 ? 0.15 : Math.PI - 0.15), out = v3(Math.sin(a) * n, Math.sin(a) * c, Math.cos(a)), up = v3(Math.cos(a) * n, Math.cos(a) * c, -Math.sin(a)).multiplyScalar(k);
+          w.set(WHEEL.ahead, WHEEL.up, 0).addScaledVector(out, WHEEL.r + GRIP.z * s).addScaledVector(away, -GRIP.y * s); const over = w.distanceTo(sh[i]) - long; if (over > 0.05 && part > 0.05) continue;
+          if (over > 0) sh[i].addScaledVector(w.clone().sub(sh[i]).normalize(), over);
+          palm.quaternion.setFromRotationMatrix(M4.makeBasis(up, away.clone().negate(), up.clone().cross(away).negate())); palm.scale.set(1, 1, k); break;
+        }
+        wrists.push(w);
+      }
+      palm.position.copy(wrists[i]);
+    });
     this.arms(sh, wrists, [-1, 1].map((k) => v3(-0.4, -1, k * 0.8)), f);
-    for (let i = 0; i < 2; i++) { this.palms[i].position.copy(wrists[i]); this.palms[i].quaternion.copy(this.fore[i].quaternion); this.palms[i].scale.set(1, 1, i ? -1 : 1); }
   }
 
   private aloft = 0; private rising = 0; private wasLift = 0; private peak = 0; private landed = 9; private hard = 0; private leader = 0;
@@ -498,7 +514,7 @@ export class Avatar extends THREE.Group {
   private placeClub(butt: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3): void { place(this.club, butt, dir, toe); }
 
   dispose(): void {
-    this.fader.set(1); this.fader.dispose(); this.hold(null); this.rig.traverse((o) => { if (o instanceof THREE.Mesh && (o.material === this.mat || o === this.top || o === this.bottom)) o.geometry.dispose(); }); this.frame.dispose();
+    this.fader.set(1); this.fader.dispose(); this.hold(null); for (const g of [...this.flat, ...this.shut]) g.dispose(); this.rig.traverse((o) => { if (o instanceof THREE.Mesh && (o.material === this.mat || o === this.top || o === this.bottom)) o.geometry.dispose(); }); this.frame.dispose();
     this.mat.dispose(); this.ghost?.dispose(); this.label.material.map?.dispose(); this.label.material.dispose();
   }
 }
@@ -516,6 +532,16 @@ function openHand(c: RGB, a: number): Sculpt {
     s.add(new THREE.CapsuleGeometry(0.0078, l, 3, 8), shade(c, 0.97), [x * a, (-0.088 - l * 0.45) * a, 0.007], [0.28, 0, x * 1.4], [a, a, a]);
   }
   return s.add(new THREE.CapsuleGeometry(0.009, 0.045, 3, 8), c, [0.036 * a, -0.052 * a, 0.01], [0.2, 0, 0.45], [a, a, a]);
+}
+
+const M4 = new THREE.Matrix4();
+/** The same hand closed round something: a bar as thick as a steering wheel, running across the fingers `GRIP` from the wrist. */
+const GRIP = { y: 0.098, z: 0.027 };
+function closedHand(c: RGB, a: number): Sculpt {
+  const s = new Sculpt().add(smooth([[0.016, 0.0215, 0.0235], [0, 0.0246, 0.0245], [-0.024, 0.0305, 0.0205], [-0.06, 0.0345, 0.0185], [-0.088, 0.032, 0.015]], 14), c, [0, 0, 0], [0, 0, 0], [a, a, a]);
+  const bend = (pts: [number, number, number][], r: number) => s.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => v3(...p).multiplyScalar(a))), 12, r * a, 8), shade(c, 0.97)).add(new THREE.SphereGeometry(r * a, 8, 6), shade(c, 0.97), pts[pts.length - 1].map((q) => q * a) as [number, number, number]);
+  for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.0165, r = i === 0 || i === 3 ? 0.0082 : 0.0088; bend([[x, -0.082, 0.002], [x, -0.108, 0], [x, -0.125, -0.02], [x, -0.117, -0.044], [x, -0.096, -0.052], [x, -0.079, -0.046]], r); }
+  bend([[0.03, -0.034, 0], [0.041, -0.056, -0.009], [0.04, -0.072, -0.026], [0.03, -0.08, -0.043]], 0.0096); return s;
 }
 
 function nameTag(name: string, accent: string): THREE.Sprite {

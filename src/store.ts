@@ -7,7 +7,7 @@ import type { Profile } from '../shared/protocol';
 import type { Hand } from '../shared/swing';
 import type { Round } from '../shared/round';
 import type { VenueId } from '../shared/venue';
-import type { Height, PlannedShape, Shape } from '../shared/swing';
+import type { PlannedShape, Shape } from '../shared/swing';
 import type { GameState, Music } from '../shared/game';
 import type { Daily, Earned } from '../shared/rewards';
 import type { NetStatus } from './net/client';
@@ -43,7 +43,7 @@ export interface UiState {
   /** Head up at the target, moving the aim. */
   aiming: boolean;
   /** The shot being planned: size of swing and where it would come down. */
-  /** The curve the player means to put on it, and how high. */ shape: PlannedShape; height: Height;
+  /** The curve the player means to put on it, and the launch angle, as a share of the club's own. */ shape: PlannedShape; loft: number;
   /** The tee time, chosen in the menu and then the room's. */ hour: Hour; /** Which holes, the same way. */ route: Route; /** Which place to play, chosen in the menu and then where they are. */ venue: VenueId;
   /** The poor lie the next shot is played from. */ badLie: { name: string; lie: 'rough' | 'jungle' | 'sand' } | null;
   /** Putting: metres to the hole, how many centimetres higher it is, and whether the putt can be given. */ green: { m: number; rise: number; given: boolean } | null;
@@ -85,7 +85,7 @@ let state: UiState = {
   emoting: false, tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto', units: 'm' }),
   account: null, lasting: true, mail: false, written: CARDS.map(() => null),
   net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
-  club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', height: 'Normal', spectating: false, earned: null, daily: null, coins: 0, venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
+  club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', loft: 1, spectating: false, earned: null, daily: null, coins: 0, venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
 };
 try { state.route = cleanRoute(JSON.parse(localStorage.getItem('palmera.route') ?? '"front"')); } catch { /* private mode */ }
 try { state.hour = cleanHour(JSON.parse(localStorage.getItem('palmera.hour') ?? '"day"')); } catch { /* private mode */ }

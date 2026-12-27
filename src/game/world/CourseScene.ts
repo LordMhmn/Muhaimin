@@ -13,6 +13,7 @@ import { LIGHT, SUN } from './Light';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
 import { turf, type TreeShadow } from './Terrain';
 import { canvas } from './textures';
+import { inSquares } from './split';
 import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddlePlant, palmCrown, shrub as bushShape, solid, treeMaterial } from './Vegetation';
 import { buildSea } from './Water';
 
@@ -59,7 +60,7 @@ function plants(q: Quality, time: { value: number }): Scatter {
     { near: trunk(8, 6, false), far: trunk(5, 1, false), material: bark, plants: lists[0], detail: near, reach: 700 },
     { near: trunk(8, 14, true), far: trunk(5, 1, true), material: bark, plants: lists[1], detail: near, reach: 700 },
     crown(0), crown(1), crown(2),
-    ...[0, 1].map((i): PlantKind => ({ near: low ? palmCrown(20 + i, 15, 11, false) : palmCrown(10 + i, 17, 18, true), far: palmCrown(20 + i, 12, 8, false), material: palmMat, plants: lists[5 + i], detail: near, reach: 1500 })),
+    ...[0, 1].map((i): PlantKind => ({ near: low ? palmCrown(20 + i, 15, 11, false) : palmCrown(10 + i, 17, 18, true), far: palmCrown(20 + i, 12, 8, false), material: palmMat, plants: lists[5 + i], detail: near, reach: 1500, last: { shape: palmCrown(20 + i, 9, 4, false), beyond: { low: 60, medium: 110, high: 190 }[q.level] } })),
     shrub(0, ...mound(3), [deep, lime]), shrub(1, solid(paddlePlant(9)), solid(paddlePlant(9))), shrub(2, ...mound(4, [0.72, 0.075, 0.13]), [deep, [0.3, 0.17, 0.07]]), shrub(3, ...mound(5, [0.86, 0.36, 0.05]), [deep, [0.34, 0.24, 0.05]]),
     shrub(6, bushShape(6, 'fern', low ? 14 : 20, 1, [0.07, 0.165, 0.035], [0.17, 0.3, 0.065]), bushShape(6, 'fern', 8, 1.5, [0.07, 0.165, 0.035], [0.17, 0.3, 0.065]), [[0.05, 0.12, 0.026], [0.15, 0.27, 0.055]]),
     shrub(7, bushShape(7, 'grass', low ? 7 : 11, 1, [0.1, 0.18, 0.04], [0.27, 0.34, 0.1]), bushShape(7, 'grass', 4, 1.2, [0.1, 0.18, 0.04], [0.27, 0.34, 0.1])),
@@ -106,7 +107,7 @@ function props(): Props {
   }
   // White stakes mark out of bounds.
   CARDS.forEach((h, i) => { for (let a = 10; a < h.length; a += 24) for (const side of [-1, 1]) { const p = onHole(i, a, side * 41.6); if (Math.abs(edgeOf(p.x, p.d) + 0.4) < 0.3 && surfaceAt(p.x, -p.d) !== 'water') s.add(box(0.06, 1, 0.06), [0.86, 0.86, 0.84], p.x, groundHeight(p.x, -p.d) + 0.4, -p.d); } });
-  const solids = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMapIntensity: 0.55, side: THREE.DoubleSide })); solids.castShadow = solids.receiveShadow = true; group.add(solids);
+  const solids = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMapIntensity: 0.55, side: THREE.DoubleSide })); solids.castShadow = solids.receiveShadow = true; group.add(inSquares(solids, 60));
   const far = islands(); far.position.y = SEA - SEA_LEVEL; group.add(far);
   return { group, flags };
 }
@@ -139,14 +140,15 @@ export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit
   const forest = plants(q, time); group.add(forest.group);
   progress(0.8, 'Letting the sun through'); await pause();
   const house = buildClubhouse(q.level); group.add(house.group);
-  const holes = cups(); group.add(holes);
+  const holes = cups(), pits = inSquares(holes, 60); group.add(pits);
   const shine = () => { (holes.material as THREE.MeshBasicMaterial).color.setScalar(0.25 + 0.75 * LIGHT.day.value); house.shine(); const all = forest.everything(); all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 3, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
   progress(0.88, 'Filling the lakes'); await pause();
-  const p = props(), wet = [buildPools(kit.noise, kit.sky.cube, time), buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(x, -z) / 420)]; group.add(p.group, ...wet);
+  const p = props(), wet = [inSquares(buildPools(kit.noise, kit.sky.cube, time), 120), buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(x, -z) / 420)]; group.add(p.group, ...wet);
   const boats = buildBoats(q.level); group.add(boats.group); boats.update(0);
+  const spare = { low: 2, medium: 3, high: 4 }[q.level];
   return {
     group, shine() { shine(); boats.shine(); }, flags: [...p.flags, house.flag],
-    update(cam) { boats.update(time.value); look(cam); land.update(cam, 4); forest.update(cam); house.update(cam); },
+    update(cam) { boats.update(time.value); look(cam); land.update(cam, spare); forest.update(cam); house.update(cam); },
     drone(cam, budget) { if (cam) { look(cam); land.update(cam, budget); } forest.second(cam); if (cam) house.update(cam); },
     mirrored(cam) { forest.second(cam, 'mirror', 0); for (const w of wet) w.visible = !cam; },
     settle(cam) { for (let i = 0; i < 12; i++) { land.update(cam, 400); if (!land.waiting) break; } forest.update(cam, true); },

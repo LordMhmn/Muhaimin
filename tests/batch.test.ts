@@ -4,7 +4,7 @@ import { COURSE, capeSdf, groundHeight, SEA } from '../shared/course';
 import { PLAYERS_MAX, WATCHERS_MAX, cleanRules } from '../shared/game';
 import { cartGap, drive, parked } from '../shared/cart';
 import type { ServerMessage } from '../shared/protocol';
-import { HEIGHTS, carryAt } from '../shared/swing';
+import { carryAt, cleanLoft, flightAt, launchAngle, loftFor, loftStep } from '../shared/swing';
 import { randomGuest } from '../shared/wardrobe';
 import { Room } from '../server/room';
 import { MOORINGS } from '../src/game/world/Boats';
@@ -23,7 +23,15 @@ describe('metres and yards', () => {
 });
 
 it('low shots stay down, high ones gain nothing worth having', () => {
-  for (const c of CLUBS) { if (c.id === 'PT') continue; const d = HEIGHTS.map((h) => carryAt(c.id, h)); expect(d[0], c.id).toBeLessThan(d[2]); expect(d[3], c.id).toBeLessThan(d[2] * 1.015); expect(d[4], c.id).toBeLessThan(d[3] + 0.5); expect(Math.min(...d)).toBeGreaterThan(d[2] * 0.55); }
+  for (const c of CLUBS) { if (c.id === 'PT') continue; const d = [0.5, 0.74, 1, 1.24, 1.52].map((h) => carryAt(c.id, h)); expect(d[0], c.id).toBeLessThan(d[2]); expect(d[3], c.id).toBeLessThan(d[2] * 1.015); expect(d[4], c.id).toBeLessThan(d[3] + 0.5); expect(Math.min(...d)).toBeGreaterThan(d[2] * 0.55); }
+});
+it('the launch angle moves a degree at a time, stops at the club\'s own, and every degree counts', () => {
+  for (const c of CLUBS) {
+    if (c.id === 'PT') continue; let k = 1; const seen: number[] = []; for (let i = 0; i < 60; i++) { k = loftStep(c.id, k, -1); seen.push(k); } expect(k).toBe(0.5);
+    let own = false; for (let i = 0; i < 60; i++) { const was = k; k = loftStep(c.id, k, 1); expect(k).toBeGreaterThanOrEqual(was); expect(launchAngle(c.id, k) - launchAngle(c.id, was)).toBeLessThan(1.0001); own ||= k === 1; } expect(own, c.id).toBe(true); expect(k).toBe(1.52);
+  }
+  const high = [12, 14, 16, 18, 20, 22, 24, 26].map((d) => flightAt('7I', loftFor('7I', d)).apex); for (let i = 1; i < high.length; i++) expect(high[i]).toBeGreaterThan(high[i - 1] + 0.5);
+  expect([cleanLoft('Stinger'), cleanLoft('Normal'), cleanLoft(99), cleanLoft(NaN), cleanLoft({}), cleanLoft('constructor'), cleanLoft(1.1)]).toEqual([0.5, 1, 1.52, 1, 1, 1, 1.1]);
 });
 it('the plate on a cart names the course being played', () => { expect([cartTitle('course'), cartTitle('range')]).toEqual(['PALMERA', 'DRIVING RANGE']); });
 it('boats float in deep enough water, clear of the shore', () => { for (const m of MOORINGS) { expect(groundHeight(m.x, -m.d)).toBeLessThan(SEA - 1); expect(capeSdf(m.x, m.d)).toBeGreaterThan(40); } });

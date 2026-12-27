@@ -107,7 +107,8 @@ export function make(name: SoundName, sr: number, take = 0): Float32Array {
     // Off the toe or thin: no ring, a flat clack that stings.
     case 'dull': return crack(0.26, 0.6, [[3100, 0.014, 0.24], [4300, 0.01, 0.16]], [[380, 0.022, 0.5], [640, 0.022, 0.6], [1180, 0.014, 0.4], [1900, 0.02, 0.26]], 0.06).done(0.8, 1.2);
     case 'turf': return T(0.24).glide(0, 0.06, 150, 80, 0.4, { fall: 0.05 }).air(0, 0.17, 2100, 700, 0.6, 1, { rough: 0.5, shape: 1.7 }).done(0.4, 1.1);
-    case 'whoosh': return T(0.34).air(0, 0.32, 380, 1500, 1.6, 0.7, { rise: 0.17, shape: 0.9 }).air(0.05, 0.24, 900, 3100, 1.8, 0.35, { rise: 0.13, shape: 1.1 }).done(0.5);
+    // Only the air moving: wide and low, swelling and gone, with no whistle in it.
+    case 'whoosh': return T(0.36).air(0, 0.34, 170, 520, 0.45, 0.8, { rise: 0.2, shape: 1.6 }).air(0.04, 0.28, 420, 1100, 0.4, 0.22, { rise: 0.17, shape: 1.8 }).done(0.3);
     // The ball coming down: soft turf, a firm green, sand, the path, wood, water.
     case 'thud': return T(0.2).glide(0, 0.1, 165, 70, 1, { rise: 0.002, fall: 0.09 }).air(0, 0.05, 900, 300, 0.7, 0.6).air(0.004, 0.08, 3200, 1800, 0.8, 0.14, { rough: 0.5 }).done(0.75, 1.3);
     case 'firm': return T(0.14).glide(0, 0.07, 230, 105, 1, { rise: 0.001, fall: 0.06 }).ring(0, m([[520, 0.02, 0.4]])).air(0, 0.02, 1600, 700, 0.8, 0.4).done(0.6, 1.2);

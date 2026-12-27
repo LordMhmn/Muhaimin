@@ -28,6 +28,9 @@ interface Brain {
   /** Waiting on them since. */ held: number; /** The hole they last finished. */ was: number; leaving: number;
 }
 
+/** A game put away while the server changes over. */
+export interface SavedFlight { state: GameState; inAir: number; honours: string[]; slow: string[]; tries: [string, Try][]; bots: [string, Pick<Brain, 'skill' | 'was' | 'hitAt' | 'hitTo'>][] }
+
 export class Flight {
   state: GameState;
   private brains = new Map<Member, Brain>(); private tries = new Map<Member, Try>(); private slow = new Set<Member>(); private honours: Member[] = [];
@@ -55,6 +58,19 @@ export class Flight {
     if (!this.rules.bots.length || this.brains.size) return;
     for (const seed of this.rules.bots) { const p = botPerson(seed); if (this.room.full) break; const m = this.room.addBot(p.name, p.outfit, p.handicap); this.brains.set(m, { skill: p.handicap, next: Date.now() + 5000 + Math.random() * 2500, plan: null, still: 0, hitAt: -1e9, hitTo: 0, trip: null, walk: null, held: 0, was: this.first, leaving: 0 }); }
     this.clock = setInterval(() => this.tick(), TICK);
+  }
+  /** Everything the next server needs to carry on with this game. */
+  pack(): SavedFlight {
+    const id = (m: Member) => m.state.id;
+    return { state: this.state, inAir: this.inAir, honours: this.honours.map(id), slow: [...this.slow].map(id), tries: [...this.tries].map(([m, t]) => [id(m), t]), bots: [...this.brains].map(([m, b]) => [id(m), { skill: b.skill, was: b.was, hitAt: b.hitAt, hitTo: b.hitTo }]) };
+  }
+  unpack(s: SavedFlight): void {
+    const who = (id: string) => this.room.members.get(id), all = (ids: string[]) => ids.flatMap((id) => who(id) ?? []), now = Date.now();
+    this.state = s.state; this.last = JSON.stringify(s.state); this.honours = all(s.honours); this.slow = new Set(all(s.slow)); for (const [id, t] of s.tries) { const m = who(id); if (m) this.tries.set(m, t); }
+    // The computer golfers think again about whatever they were doing, once the people have had time to come back.
+    for (const [id, b] of s.bots) { const m = who(id); if (!m) continue; m.state.ball = null; m.state.cart.v = m.state.cart.steer = 0; this.brains.set(m, { ...b, next: now + 4000, plan: null, still: now + 2500, trip: null, walk: null, held: 0, leaving: 0 }); }
+    if (this.brains.size) this.clock = setInterval(() => this.tick(), TICK);
+    this.inAir = s.inAir; if (this.state.together) this.landing = setTimeout(() => { this.landing = null; this.settle(); }, Math.max(2500, s.inAir - now));
   }
   gone(m: Member): void { this.honours = this.honours.filter((o) => o !== m); this.tries.delete(m); this.slow.delete(m); if (this.state.sides) delete this.state.sides[m.state.id]; this.settle(); }
   close(): void { if (this.clock) clearInterval(this.clock); if (this.landing) clearTimeout(this.landing); if (this.patience) clearTimeout(this.patience); this.brains.clear(); }

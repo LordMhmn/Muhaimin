@@ -5,7 +5,7 @@ import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
 import { lerp, DEG, clamp } from '../../shared/math';
 import { POND, type Surface } from '../../shared/range';
 import { BALL_RADIUS, FLIGHT_PACE, finishResult, simulateShot, type Launch, type ShotResult, windPush } from '../../shared/physics';
-import { EMOTES, EMOTE_GAP_MS, MIN_SHOT_GAP_MS, type Emote, wrapAim, type JoinMode, type PlayerState, type Profile, type ServerMessage, type ShotEvent, type Spot } from '../../shared/protocol';
+import { type ClientMessage, EMOTES, EMOTE_GAP_MS, MIN_SHOT_GAP_MS, type Emote, wrapAim, type JoinMode, type PlayerState, type Profile, type ServerMessage, type ShotEvent, type Spot } from '../../shared/protocol';
 import { ClipMaker, CLIP, deliver } from './ClipMaker';
 import { Replay } from './Replay';
 import { STILL, against, weather, windAt, type Wind } from '../../shared/wind';
@@ -20,7 +20,7 @@ import { box, clearance, type VenueId } from '../../shared/venue';
 import { VENUES } from '../../shared/venues';
 import { range as laser, type Reading, playsLike } from '../../shared/yardage';
 import { BODY_RADIUS, PLACE_REACH, RUN_SPEED, canStand, floorAt, onGrid, placeProblem, standing, walk } from '../../shared/walk';
-import { CLUB_DISTANCE, SHAPES, SHAPE_PATH, ballAt, LEVEL_GREEN, evaluateSwing, fromLie, HEIGHTS, handSign, lieAt, measured, pegAt, pureSwing, puttRoll, puttSize, type Height, type PlannedShape, type Sample, type SwingGrade, type SwingInput } from '../../shared/swing';
+import { CLUB_DISTANCE, SHAPES, SHAPE_PATH, ballAt, LEVEL_GREEN, evaluateSwing, fromLie, handSign, lieAt, loftFor, loftStep, measured, pegAt, pureSwing, puttRoll, puttSize, type PlannedShape, type Sample, type SwingGrade, type SwingInput } from '../../shared/swing';
 import { NetClient } from '../net/client';
 import { getState, type Resting, isTurned, persist, setState, toast, type Settings, type ShotCard } from '../store';
 import { ask, flush, keep, lookOf } from '../net/account';
@@ -37,7 +37,7 @@ import { SwipeInput, type Gesture } from './SwipeInput';
 import { ViewModel } from './ViewModel';
 import { YardageBook } from './YardageBook';
 import type { BookData, OwnDistance } from './bookPages';
-import { AdaptiveResolution, QUALITY, detectQuality, learnLighter, type Quality } from './quality';
+import { AdaptiveResolution, qualityOf, detectQuality, learnLighter, type Quality } from './quality';
 import './world/looks';
 import { Staff } from './world/Staff';
 import { Wildlife } from './world/Wildlife';
@@ -51,8 +51,9 @@ import { farText, gapText, nearText } from '../units';
 import { Pointer } from './Pointer';
 import { here, floorOf as groundHeight } from './here';
 
-interface Remote { state: PlayerState; avatar: Avatar; ball: THREE.Mesh; tee: THREE.Mesh; shadow: THREE.Mesh; last: string | null; /** Their ball in the air, and whether the one at their feet has been hit away. */ flight: Flight | null; gone: boolean; cart: CartModel; /** Holds their finish until this moment, though the server says they have moved on. */ holdTill: number; released: boolean; /** Where they are drawn, easing toward where the server says. */ at: { x: number; z: number; lift: number; yaw: number; vx: number; vz: number; vy: number }; gait: Gait; }
-interface MyShot { n: number; card: ShotCard; flight: Flight | null; launch: Launch; aim: number; official: ShotResult | null; round: Round | null; settledAt: number | null; hitAt: number; origin: { x: number; y: number; z: number }; wind: Wind }
+interface Remote { state: PlayerState; avatar: Avatar; ball: THREE.Mesh; tee: THREE.Mesh; shadow: THREE.Mesh; last: string | null; /** Their ball in the air, and whether the one at their feet has been hit away. */ flight: Flight | null; gone: boolean; cart: CartModel; /** The last ball of theirs seen hit, whether it is still on its way, and where the one waiting for them is drawn. */ lastShot: string; hitting: boolean; lies: string; /** Their name over it. */ tag: Marker; /** Holds their finish until this moment, though the server says they have moved on. */ holdTill: number; released: boolean; /** Where they are drawn, easing toward where the server says. */ at: { x: number; z: number; lift: number; yaw: number; vx: number; vz: number; vy: number }; gait: Gait; }
+interface MyShot { n: number; card: ShotCard; flight: Flight | null; launch: Launch; aim: number; official: ShotResult | null; round: Round | null; settledAt: number | null; hitAt: number; origin: { x: number; y: number; z: number }; wind: Wind; /** What the server was told, to tell it again if the line dropped before it heard. */ sent: ShotSent; from: Spot }
+type ShotSent = Extract<ClientMessage, { t: 'shot' }>;
 
 const RESULT_HOLD = 2.1, SIZE = new THREE.Vector2();
 /** Mouse turn per pixel, in radians. */
@@ -170,7 +171,7 @@ export class Game {
   constructor(private canvas: HTMLCanvasElement) {
     Marker.sheet = canvas.nextElementSibling as HTMLElement;
     const s = getState().settings;
-    this.quality = QUALITY[s.quality === 'auto' ? detectQuality() : s.quality];
+    this.quality = qualityOf(s.quality === 'auto' ? detectQuality() : s.quality);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.quality.post, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.CustomToneMapping;
     setLight(getState().hour); this.renderer.toneMappingExposure = LIGHT.exposure;
@@ -212,7 +213,8 @@ export class Game {
     });
     this.net.onStatus = (net) => {
       setState({ net });
-      if (net === 'reconnecting') toast('Connection lost. Reconnecting…');
+      // An update of the game takes a second or so, which is not worth a word.
+      if (net === 'reconnecting') { const at = this.lostAt = performance.now(); setTimeout(() => { if (this.lostAt === at && this.net.status === 'reconnecting') toast('Connection lost. Reconnecting…'); }, 3500); }
       if (net === 'solo') this.clearRemotes();
     };
     this.net.onMessage = (m) => this.onServer(m);
@@ -323,7 +325,7 @@ export class Game {
     try { await this.openVenue(at); } catch (e) { console.error(e); setState({ fatal: 'The scenery could not be built. Reload the page to try again.' }); return; }
     if (this.disposed) return;
     this.lastFrame = performance.now(); this.resize();
-    setState({ venue: at, seat: null, shape: 'Straight', height: 'Normal', loose: false, joining: false, screen: 'playing', phase: 'address', mode: 'walk', aiming: false, current: null, history: [] });
+    setState({ venue: at, seat: null, shape: 'Straight', loft: 1, loose: false, joining: false, screen: 'playing', phase: 'address', mode: 'walk', aiming: false, current: null, history: [] });
     this.startAt(this.bay);
     this.refreshRoster();
     if (isTurned()) toast('Turn your phone sideways to play'); if (getState().spectating) this.goToBall();
@@ -335,7 +337,12 @@ export class Game {
     this.net.leave(); this.clearRemotes(); this.mine = this.up = null; this.closeClip(); this.setRound(null); this.ping.hide(); this.pinged = null; this.music = null; this.speaker.stop(); this.pending = null;
     setState({ screen: 'menu', spectating: false, earned: null, game: null, myId: 'me', tunable: null, privately: false, seat: null, cartNear: null, loose: false, room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none', practice: false, rehearsal: null, mode: 'walk', aiming: false });
     this.pointer.let(); this.letGo(); this.rig.riding = false; this.body?.stand(); this.rig.stepBack = 0; this.book.show(false); this.setAim(0); this.startAt(this.bay); this.showOff(true);
-    this.onLive?.(null);
+    this.onLive?.(null); void this.refresh();
+  }
+  /** An update never interrupts a game. Back at the menu, a page from before it starts afresh. */
+  private async refresh(): Promise<void> {
+    if (import.meta.env.VITE_SOLO === '1' || !import.meta.env.PROD) return; const mine = document.querySelector<HTMLScriptElement>('script[type=module][src]')?.src; if (!mine) return;
+    try { const now = /assets\/index-[\w-]+\.js/.exec(await (await fetch(location.pathname, { cache: 'no-store' })).text())?.[0]; if (now && !mine.endsWith(now) && getState().screen === 'menu' && !getState().joining) location.reload(); } catch { /* offline: next time */ }
   }
 
   // ------------------------------------------------------------ player options
@@ -356,10 +363,12 @@ export class Game {
   /** Plan a curve: the aim shows it, and the swing track tilts to the line that makes it. */
   setShape(shape: PlannedShape): void { if (getState().phase !== 'swinging') setState({ shape, rehearsal: null }); }
   cycleShape(step = 1): void { const n = SHAPES.length; this.setShape(SHAPES[(SHAPES.indexOf(getState().shape) + step + n) % n]); }
-  /** Lower for a stinger under the wind, higher for a shot that stops where it lands. */
-  setHeight(height: Height): void { if (getState().phase !== 'swinging' && height !== getState().height) { setState({ height, rehearsal: null }); this.planKey = ''; } }
-  /** One step up or down. Without a direction it goes round, for a single button. */
-  cycleHeight(step = 0): void { if (getState().club === 'PT') { toast('A putt stays on the ground'); return; } const i = HEIGHTS.indexOf(getState().height); this.setHeight(HEIGHTS[step ? clamp(i + step, 0, HEIGHTS.length - 1) : (i + 1) % HEIGHTS.length]); }
+  /** The angle the ball is sent off at, as a share of the club's own: lower for a stinger under the wind, higher for a shot that stops where it lands. */
+  setLoft(loft: number): void { if (getState().phase !== 'swinging' && loft !== getState().loft) { setState({ loft, rehearsal: null }); this.planKey = ''; } }
+  /** Set it in degrees. */
+  setAngle(deg: number): void { this.setLoft(loftFor(getState().club, deg)); }
+  /** A degree up or down. */
+  tiltBy(step: number): void { const { club, loft } = getState(); if (club === 'PT') { toast('A putt stays on the ground'); return; } this.setLoft(loftStep(club, loft, step)); }
   setAim(deg: number): void {
     const aim = wrapAim(Math.round(deg * 10) / 10);
     this.rig.aim = aim;
@@ -528,7 +537,7 @@ export class Game {
   }
   /** Expected distance of a clean swing of this size, for distance control. */
   estimate(size: number): number {
-    const { club, aim } = getState(), k = Math.round(clamp(size, 0.05, 1.05) * 50) / 50, key = `${club}${k}|${aim}|${this.spot.x}|${this.spot.z}|${getState().shape}|${getState().height}`;
+    const { club, aim } = getState(), k = Math.round(clamp(size, 0.05, 1.05) * 50) / 50, key = `${club}${k}|${aim}|${this.spot.x}|${this.spot.z}|${getState().shape}|${getState().loft}`;
     let m = this.estimates.get(key);
     if (m === undefined) {
       if (this.estimates.size > 400) this.estimates.clear();
@@ -538,12 +547,12 @@ export class Game {
   }
   /** The launch of a clean swing of this size from where the ball lies. */
   private clean(size: number): Launch {
-    const { club, aim, shape, height, profile } = getState();
-    return fromLie(here.venue, evaluateSwing({ ...pureSwing(), length: size, speed: 2.2 + 2.4 * Math.min(1, size), path: club === 'PT' ? 0 : SHAPE_PATH[shape] }, club, profile.hand, aim, height).launch, this.spot.x, this.spot.z, aim, club);
+    const { club, aim, shape, loft, profile } = getState();
+    return fromLie(here.venue, evaluateSwing({ ...pureSwing(), length: size, speed: 2.2 + 2.4 * Math.min(1, size), path: club === 'PT' ? 0 : SHAPE_PATH[shape] }, club, profile.hand, aim, loft).launch, this.spot.x, this.spot.z, aim, club);
   }
   private get origin() { return ballAt(here.venue, this.spot.x, this.spot.z, getState().club); }
   private rehearse(swing: SwingInput, trace: Sample[]): void {
-    const { club, aim, profile, height } = getState(), g = evaluateSwing(swing, club, profile.hand, aim, height), r = club === 'PT' ? simulateShot(g.launch, { x: 0, y: BALL_RADIUS, z: 0 }, aim, LEVEL_GREEN) : simulateShot(fromLie(here.venue, g.launch, this.spot.x, this.spot.z, aim, club), this.origin, aim, here.venue);
+    const { club, aim, profile, loft } = getState(), g = evaluateSwing(swing, club, profile.hand, aim, loft), r = club === 'PT' ? simulateShot(g.launch, { x: 0, y: BALL_RADIUS, z: 0 }, aim, LEVEL_GREEN) : simulateShot(fromLie(here.venue, g.launch, this.spot.x, this.spot.z, aim, club), this.origin, aim, here.venue);
     this.audio.brush(g.power); this.view.anim.pose = 1.3; this.view.anim.strike(g.power, ARC[getClub(club).kind]); this.sendPose(0);
     const o = trace[0], full = Math.max(1, Math.max(...trace.map((p) => Math.abs(p.x - o.x))) / Math.max(swing.length, 0.01)), step = Math.max(1, Math.floor(trace.length / 60));
     setState({ rehearsal: {
@@ -576,17 +585,17 @@ export class Game {
   }
 
   private takeShot(swing: SwingInput): void {
-    const { club, aim, profile, height } = getState();
+    const { club, aim, profile, loft } = getState();
     if (!this.canSwing()) { this.view.anim.lower(); return; }
     const n = ++this.counter;
     this.lastShotAt = performance.now(); this.poseValue = 0;
-    const grade = evaluateSwing(swing, club, profile.hand, aim, height);
+    const grade = evaluateSwing(swing, club, profile.hand, aim, loft);
     grade.launch = fromLie(here.venue, grade.launch, this.spot.x, this.spot.z, aim, club);
     this.sendMove(true); // the server must know about the ball before the shot
-    const at = this.second, wind = this.windNow(at), online = this.net.send({ t: 'shot', n, club, aim, swing, height, at });
+    const at = this.second, wind = this.windNow(at), sent: ShotSent = { t: 'shot', n, club, aim, swing, height: loft, at }, online = this.net.send(sent);
     const card = this.card(n, club, grade);
-    const shot: MyShot = this.mine = { n, card, flight: null, launch: grade.launch, aim, official: null, round: null, settledAt: null, hitAt: this.clock, origin: this.origin, wind };
-    setState({ watching: null });
+    const shot: MyShot = this.mine = { n, card, flight: null, launch: grade.launch, aim, official: null, round: null, settledAt: null, hitAt: this.clock, origin: this.origin, wind, sent, from: { ...this.spot } };
+    this.unheard = this.net.status === 'solo' ? null : shot; setState({ watching: null });
     if (!online) setState((s) => ({ shots: s.shots + 1 }));
     this.view.anim.pose = 60; // hold the finish until the next ball
     this.view.anim.strike(grade.power, ARC[getClub(club).kind]);
@@ -670,28 +679,33 @@ export class Game {
   }
 
   // ------------------------------------------------------------ multiplayer
+  /** When the line dropped. */ private lostAt = 0; /** A shot the server has not answered yet. */ private unheard: MyShot | null = null;
   private onServer(m: ServerMessage): void {
     switch (m.t) {
       case 'welcome': {
-        this.meId = m.you;
-        this.clearRemotes();
+        // Back after the line dropped, in the same game: everything already here carries on, so nobody and nothing jumps.
+        const again = getState().screen === 'playing' && this.meId === m.you && getState().room === m.room, was = getState().seat; this.meId = m.you;
+        if (again) { for (const id of [...this.remotes.keys()]) if (!m.players.some((p) => p.id === id)) this.removeRemote(id); } else this.clearRemotes();
         const me = m.players.find((p) => p.id === m.you)!; this.day = { seed: m.day.seed, dawn: performance.now() - m.day.at * 1000 };
-        this.bay = me.bay; this.moveKey = ''; here.venue = VENUES[m.venue]; this.cart = { ...me.cart }; setState({ seat: me.seat === m.you ? 'me' : me.seat });
-        this.pending = null; if (!this.up && (!this.mine || getState().phase === 'address')) this.setRound(me.round); else this.pending = me.round; setState({ spectating: !!me.watcher, earned: null });
+        this.bay = me.bay; this.moveKey = ''; here.venue = VENUES[m.venue]; const seat = me.seat === m.you ? 'me' : me.seat; if (!(again && was === 'me' && seat === 'me')) this.cart = { ...me.cart }; if (again) { if (was !== seat) this.sitIn(seat); } else setState({ seat });
+        const lost = again && this.unheard && this.clock - this.unheard.hitAt < 12 ? this.unheard : null, reached = !!lost && (m.heard ?? 0) >= lost.n;
+        this.pending = null; if (!lost || reached) { if (!this.up && (!this.mine || getState().phase === 'address')) this.setRound(me.round); else this.pending = me.round; } setState({ spectating: !!me.watcher, earned: again ? getState().earned : null });
         this.music = me.music; setState({ game: m.game, myId: m.you, route: m.route }); if (m.hour !== getState().hour) this.setHour(m.hour, false);
+        // A shot hit while nobody was listening is sent again, from where it was hit.
+        if (lost && !reached) { this.net.send({ t: 'move', x: this.me.x, z: this.me.z, yaw: wrapAim(this.bodyYaw / DEG), lift: 0, ball: lost.from }); this.net.send({ ...lost.sent, at: Math.max(lost.sent.at, this.second - 4) }); }
         if (getState().screen === 'playing') this.sendMove(true); else this.startAt(me.bay);
-        for (const p of m.players) if (p.id !== m.you) this.addRemote(p);
+        for (const p of m.players) if (p.id !== m.you) this.addRemote(p, again);
         setState((s) => ({ room: m.room, isPublic: m.isPublic, shots: Math.max(s.screen === 'playing' ? s.shots : 0, me.shots), best: Math.max(s.screen === 'playing' ? s.best : 0, me.best) }));
         if (!m.alone) history.replaceState(null, '', `${location.pathname}?room=${m.room}`); setState({ privately: m.alone });
-        for (const shot of m.live) if (shot.playerId !== m.you) this.remoteShot(shot);
+        for (const s of m.live) if (s.playerId !== m.you) { if (this.remotes.get(s.playerId)?.lastShot !== s.shotId) this.remoteShot(s); } else if (lost && s.clientShot === lost.n) this.confirm(s);
         const { club, aim, screen } = getState();
         this.net.send({ t: 'set', club, aim });
-        if (screen === 'playing') toast('Connected again');
+        if (screen === 'playing' && performance.now() - this.lostAt > 5000) toast('Connected again');
         break;
       }
       case 'joined':
         if (m.player.id === this.meId) { this.bay = m.player.bay; this.setRound(m.player.round); setState({ spectating: !!m.player.watcher }); break; }
-        this.addRemote(m.player); toast(m.player.watcher ? `${m.player.name} came to watch` : `${m.player.name} is here`); break;
+        { const known = this.remotes.get(m.player.id)?.state.connected; this.addRemote(m.player, true); if (known) break; } toast(m.player.watcher ? `${m.player.name} came to watch` : `${m.player.name} is here`); break;
       case 'left': { const r = this.remotes.get(m.id); if (r) { toast(`${r.state.name} left`); this.removeRemote(m.id); } break; }
       case 'player': {
         if (m.id === this.meId) { if (m.handicap !== undefined || m.name) void ask('me').catch(() => undefined); break; }
@@ -735,6 +749,7 @@ export class Game {
       case 'emote': { const r = this.remotes.get(m.id); if (r) { r.avatar.perform(m.e); this.sound(m.e, r.avatar.position); } return; }
       case 'shot': if (m.shot.playerId === this.meId) this.confirm(m.shot); else this.remoteShot(m.shot); break;
       case 'rejected':
+        if (this.unheard?.n === m.n) this.unheard = null;
         if (this.mine?.n === m.n) { this.mine.card.note = 'Not counted by the server'; this.mine.round = this.round; if (m.reason) toast(m.reason); }
         break;
       case 'error': if (getState().screen === 'playing') toast(m.message); return;
@@ -745,6 +760,7 @@ export class Game {
   /** The server's version of my own shot. Normally identical to the prediction. */
   private confirm(s: ShotEvent): void {
     setState((st) => ({ shots: Math.max(st.shots, s.shots) }));
+    if (this.unheard?.n === s.clientShot) this.unheard = null;
     const shot = this.mine ?? this.up;
     if (!shot || shot.n !== s.clientShot) return;
     shot.official = s.result; shot.round = s.round;
@@ -756,7 +772,7 @@ export class Game {
   }
 
   private remoteShot(s: ShotEvent): void {
-    const r = this.remotes.get(s.playerId); if (!r) return;
+    const r = this.remotes.get(s.playerId); if (!r) return; r.lastShot = s.shotId; r.hitting = true;
     r.state.shots = s.shots; r.state.best = s.best; r.state.round = s.round; r.holdTill = this.clock + (r.state.bot ? 2.3 : 2.8); r.state.club = s.club; r.state.aim = s.aim;
     r.avatar.setClub(s.club); r.avatar.setHand(s.hand); r.state.ball ??= s.from; this.poseRemote(r, 1);
     const origin = ballAt(here.venue, s.from.x, s.from.z, s.club);
@@ -765,7 +781,7 @@ export class Game {
       if (skip > 0) f.fastForward(skip * FLIGHT_PACE);
       r.flight = f; r.gone = true; this.placeRemoteBall(r);
       f.onRest = () => {
-        if (r.flight === f) r.flight = null; if (!this.round) { r.gone = false; this.placeRemoteBall(r); } // on the range there is always another ball
+        if (r.flight === f) { r.flight = null; r.hitting = false; } if (!this.round) { r.gone = false; this.placeRemoteBall(r); } // on the range there is always another ball
         if (s.result.surface !== 'water' && !this.round) this.landed.add(s.result.rest);
         r.last = `${getClub(s.club).short} ${s.club === 'PT' ? nearText(measured(s.club, s.result)) : farText(measured(s.club, s.result))}`;
         this.refreshRoster();
@@ -779,15 +795,27 @@ export class Game {
     });
   }
 
-  private addRemote(p: PlayerState): void {
+  /** `keep` leaves somebody who is here already as they are, and only brings what is known of them up to date. */
+  private addRemote(p: PlayerState, keep = false): void {
+    const had = keep ? this.remotes.get(p.id) : undefined;
+    if (had && JSON.stringify([had.state.outfit, had.state.cartColour, had.state.hand, had.state.name]) === JSON.stringify([p.outfit, p.cartColour, p.hand, p.name])) { Object.assign(had.state, p, { ball: p.ball }); had.avatar.setConnected(p.connected); had.avatar.setClub(p.club); this.placeRemoteBall(had); return; }
     this.removeRemote(p.id);
     const avatar = new Avatar(p, this.quality.avatarShadows); avatar.onBeat = () => this.slam(avatar);
-    const r: Remote = { state: { ...p }, avatar, ball: makeBall(), tee: teePeg(), shadow: contactShadow(), last: null, flight: null, gone: false, cart: new CartModel(p.cartColour, p.cart, this.quality.avatarShadows), holdTill: 0, released: false, at: { x: p.x, z: p.z, lift: 0, yaw: p.yaw * DEG, vx: 0, vz: 0, vy: 0 }, gait: { speed: 0, stride: 0, lift: 0 } };
+    const r: Remote = { state: { ...p }, avatar, ball: makeBall(), tee: teePeg(), shadow: contactShadow(), last: null, flight: null, gone: false, cart: new CartModel(p.cartColour, p.cart, this.quality.avatarShadows), holdTill: 0, released: false, lastShot: '', hitting: false, lies: '', tag: new Marker(this.stage, 'name'), at: { x: p.x, z: p.z, lift: 0, yaw: p.yaw * DEG, vx: 0, vz: 0, vy: 0 }, gait: { speed: 0, stride: 0, lift: 0 } };
     this.stage.add(avatar, r.ball, r.tee, r.shadow, r.cart);
     this.remotes.set(p.id, r);
     this.placeRemoteBall(r); this.poseRemote(r, 1);
   }
-  private placeRemoteBall(r: Remote): void { setBall(r.ball, r.tee, r.shadow, r.gone || r.flight ? null : r.state.ball, r.state.club, 2.2); }
+  private placeRemoteBall(r: Remote): void {
+    const up = r.gone || r.flight ? null : r.state.ball, lie = up ? null : this.lying(r); r.lies = lie ? `${lie.x}|${lie.z}` : '';
+    setBall(r.ball, r.tee, r.shadow, up ?? lie, lie ? '7I' : r.state.club, 2.2);
+    if (lie) { r.tag.text(r.state.name, '', r.state.outfit.shirt); r.tag.put(lie.x, groundHeight(lie.x, lie.z) + 0.16, lie.z); } else r.tag.hide();
+  }
+  /** Where somebody's ball is waiting for them on the course, once it has stopped. The ball a whole team plays from is the player's own. */
+  private lying(r: Remote): Spot | null {
+    const o = r.state.round, mine = this.round; if (!o || o.done || !o.strokes || r.hitting || r.flight || r.state.gone) return null;
+    return mine && !mine.done && Math.hypot(mine.lie.x - o.lie.x, mine.lie.z - o.lie.z) < 0.15 ? null : o.lie;
+  }
   /** Put another player where they are: over their ball, or walking smoothly toward their latest position. */
   private poseRemote(r: Remote, dt: number): void {
     const { state: p, at, avatar, gait } = r;
@@ -816,7 +844,7 @@ export class Game {
   private removeRemote(id: string): void {
     const r = this.remotes.get(id); if (!r) return;
     if (getState().seat === id) this.sitIn(null);
-    this.stage.remove(r.avatar, r.ball, r.tee, r.shadow, r.cart); r.avatar.dispose();
+    this.stage.remove(r.avatar, r.ball, r.tee, r.shadow, r.cart); r.avatar.dispose(); r.tag.dispose();
     this.remotes.delete(id);
     if (getState().watching === id) this.stopWatching();
   }
@@ -992,7 +1020,7 @@ export class Game {
     // Stand to the ball's side, or stay put if something is in the way there.
     const a = this.rig.aim * DEG, side = this.rig.side * 0.85, x = this.spot.x - side * Math.cos(a), z = this.spot.z - side * Math.sin(a);
     this.me = canStand(here.venue, x, z) ? standing(x, z) : standing(this.me.x, this.me.z);
-    this.focus(); this.placeBall(); this.rig.address(); this.view.anim.lower(); this.audio.brush(0.2); this.sendMove(true);
+    this.focus(); this.placeBall(); this.rig.address(); this.view.anim.lower(); this.audio.brush(0.1); this.sendMove(true);
   }
   /** Pick the ball up and walk off. A ball already in the air carries on and is still measured. */
   stepAway(): void {
@@ -1089,7 +1117,7 @@ export class Game {
     if (aiming !== s.aiming) { if (aiming) this.stopWatching(); setState({ aiming }); this.guide.show(aiming); this.view.anim.lower(); }
     this.rig.aiming = aiming;
     if (!ready) return;
-    const size = Math.round(this.size * 100) / 100, key = `${s.club}|${s.aim}|${size}|${this.spot.x}|${this.spot.z}|${s.shape}|${s.height}`;
+    const size = Math.round(this.size * 100) / 100, key = `${s.club}|${s.aim}|${size}|${this.spot.x}|${this.spot.z}|${s.shape}|${s.loft}`;
     if (key === this.planKey) return;
     this.planKey = key;
     const roll = s.club === 'PT' ? puttRoll(size) : 0, pin = this.round && this.pinSpot(), past = roll && pin ? roll - Math.hypot(pin.x - this.spot.x, pin.z - this.spot.z) : null;
@@ -1137,7 +1165,7 @@ export class Game {
     else if (k === 'KeyF') once(() => this.stepAway());
     else if (k === 'KeyN') once(() => this.nextBall());
     else if (k === 'KeyX') once(() => this.cycleShape(e.shiftKey ? -1 : 1));
-    else if (k === 'KeyU') once(() => this.cycleHeight(1)); else if (k === 'KeyJ') once(() => this.cycleHeight(-1));
+    else if (k === 'KeyU' || k === 'KeyJ') { if (first || s.club !== 'PT') this.tiltBy(k === 'KeyU' ? 1 : -1); } // held down, it keeps going
     else if (k === 'KeyP') once(() => this.setPractice(!getState().practice));
     else if (k === 'Escape') this.setPractice(false);
     else if (k === 'ArrowLeft' || k === 'ArrowRight') this.setAim(s.aim + (k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 0.2 : 1));
@@ -1161,6 +1189,7 @@ export class Game {
     this.wheelAt = this.wheelStep = now; const step = Math.sign(this.wheel); this.wheel = 0; if (s.tool === 'book') this.turnPage(step); else this.cycleClub(step);
   };
   private wheelStep = 0;
+  /** Until the distances are worked out again. On a cart they change too fast to read, and each change is drawn afresh. */ private toldIn = 0;
   private onKeyUp = (e: KeyboardEvent): void => { this.held.delete(e.code); };
   /** Drop every held control, so nothing sticks when the window loses focus or the situation changes. */
   private letGo = (): void => { this.held.clear(); this.stick.x = this.stick.y = 0; this.jump = this.holdAim = false; };
@@ -1172,7 +1201,7 @@ export class Game {
     this.clock += dt;
     const { screen, aim, phase } = getState();
     if (screen === 'loading') return;
-    if (getState().tool !== 'book') this.adaptive.tick(dt);
+    if (getState().tool !== 'book') this.adaptive.tick(dt, getState().seat !== null);
     this.audio.update(dt);
 
     if (this.wantsNext) this.nextBall();
@@ -1180,7 +1209,7 @@ export class Game {
     { const s = getState(); this.pointer.steer(screen === 'playing' && !s.aiming && (s.tool === 'book' || (s.tool === 'none' && (s.mode === 'ball' || s.loose))), true); }
     if (getState().seat !== 'me' || !onFoot || screen !== 'playing') this.cartModel.follow(this.cart, dt, true);
     if (onFoot && screen === 'playing') { if (getState().seat) this.ride(dt); else this.walkAbout(dt); } else this.marker.mesh.visible = false;
-    this.markLie(); this.toFlag(); this.readGreen(); this.readWind(); this.tracks.update(this.clock, this.carts());
+    if ((this.toldIn -= dt) <= 0 || !getState().seat) { this.toldIn = 0.4; this.markLie(); this.toFlag(); } this.readGreen(); this.readWind(); this.tracks.update(this.clock, this.carts());
     this.updatePlan();
     const shot = this.mine;
     if (shot?.flight && phase !== 'address') {
@@ -1193,6 +1222,7 @@ export class Game {
     }
     for (const f of this.flights) if (!f.update(dt, this.cam, this.res)) { f.dispose(); this.flights.delete(f); }
     for (const r of this.remotes.values()) {
+      { const on = r.gone || r.flight || !r.state.ball ? this.lying(r) : null; if (r.lies !== (on ? `${on.x}|${on.z}` : '')) this.placeRemoteBall(r); }
       if (r.released && this.clock > r.holdTill) { r.released = false; r.state.ball = null; this.placeRemoteBall(r); }
       r.cart.follow(r.state.cart, dt, false); this.poseRemote(r, dt); r.avatar.update(dt, this.cam);
       if (getState().watching === r.state.id) this.rig.watch(r.avatar.focusPoint(new THREE.Vector3()));
