@@ -23,6 +23,21 @@ const PORT = Number(process.env.PORT ?? 8787);
 const MAX_ROOMS = Number(process.env.MAX_ROOMS ?? 500);
 const DIST = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist');
 
+// ---------------------------------------------------------------- moved
+/** Set on an old address: everyone who comes here is sent on to the new one, room codes and all. The accounts are left alone, so two servers never write to them at once. */
+const MOVED_TO = process.env.MOVED_TO;
+if (MOVED_TO) {
+  const to = new URL(MOVED_TO).origin, sign = createServer((req, res) => {
+    if (req.url === '/health') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, movedTo: to })); return; }
+    if (req.url?.startsWith('/api/')) { res.writeHead(410, { 'content-type': 'application/json' }).end(JSON.stringify({ error: `The game has moved to ${to}` })); return; }
+    res.writeHead(302, { location: to + (req.url?.startsWith('/') ? req.url : '/'), 'cache-control': 'no-store' }).end();
+  });
+  // Pages that were open during the move ask for their game back over the socket.
+  new WebSocketServer({ server: sign, path: '/ws', maxPayload: 4096 }).on('connection', (ws) => { ws.on('error', () => ws.terminate()); send(ws, { t: 'error', code: 'version', message: 'The game has a new address. Refresh the page to go there.' }); });
+  sign.listen(PORT, () => console.log(`Moved to ${to}`));
+  await new Promise(() => undefined); // nothing below runs
+}
+
 // ---------------------------------------------------------------- rooms
 const rooms = new Map<string, Room>();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no look-alikes
