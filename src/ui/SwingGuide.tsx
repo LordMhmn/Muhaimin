@@ -7,7 +7,7 @@ import { farText, nearText } from '../units';
 /** Follows the drag: a level track, a full-backswing mark, and the size of the swing so far. Updated directly for zero lag. */
 export function SwingGuide({ game }: { game: Game }) {
   const root = useRef<SVGSVGElement>(null), fill = useRef<SVGLineElement>(null), track = useRef<SVGLineElement>(null), dot = useRef<SVGCircleElement>(null), full = useRef<SVGGElement>(null), mark = useRef<SVGLineElement>(null), text = useRef<SVGTextElement>(null);
-  const watching = useStore((s) => s.watching), shots = useStore((s) => s.shots), phase = useStore((s) => s.phase), tool = useStore((s) => s.tool), practice = useStore((s) => s.practice), rehearsal = useStore((s) => s.rehearsal), mode = useStore((s) => s.mode), aiming = useStore((s) => s.aiming), size = useStore((s) => s.plan?.size ?? 1), hand = useStore((s) => s.profile.hand), shape = useStore((s) => (s.club === 'PT' ? 'Straight' : s.shape)), height = useStore((s) => (s.club === 'PT' ? 'Normal' : s.height)), course = useStore((s) => s.round !== null), putt = useStore((s) => s.club === 'PT');
+  const watching = useStore((s) => s.watching), shots = useStore((s) => s.shots), phase = useStore((s) => s.phase), tool = useStore((s) => s.tool), practice = useStore((s) => s.practice), rehearsal = useStore((s) => s.rehearsal), mode = useStore((s) => s.mode), aiming = useStore((s) => s.aiming), size = useStore((s) => s.plan?.size ?? 1), hand = useStore((s) => s.profile.hand), shape = useStore((s) => (s.club === 'PT' ? 'Straight' : s.shape)), height = useStore((s) => (s.club === 'PT' ? 'Normal' : s.height)), course = useStore((s) => s.round !== null), watcher = useStore((s) => s.spectating), putt = useStore((s) => s.club === 'PT');
 
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches), [walked, setWalked] = useState(false);
   useEffect(() => { if (mode === 'ball') setWalked(true); }, [mode]);
@@ -56,8 +56,8 @@ export function SwingGuide({ game }: { game: Game }) {
       )}
       {mode === 'walk' && !driving && !walked && !watching && tool === 'none' && (
         <div className="hint walk">{touch
-          ? <p><b>Walk with the left thumb, look around with the right.</b> {course ? 'Tap the button at your ball to play it.' : 'Put a ball down anywhere on the grass to start hitting.'}</p>
-          : <p><b>W A S D to walk, mouse to look, C to drive a cart.</b> {course ? 'Press F at your ball to play it, or G to go straight there.' : 'Press F to put a ball down on the ring.'} Tab frees the pointer.</p>}</div>
+          ? <p><b>Walk with the left thumb, look around with the right.</b> {watcher ? 'You are here to watch.' : course ? 'Tap the button at your ball to play it.' : 'Put a ball down anywhere on the grass to start hitting.'}</p>
+          : <p><b>W A S D to walk, mouse to look, C to drive a cart.</b> {watcher ? 'Press G to go to the golfers.' : course ? 'Press F at your ball to play it, or G to go straight there.' : 'Press F to put a ball down on the ring.'} Tab frees the pointer.</p>}</div>
       )}
       {mode === 'ball' && !aiming && (practice ? !rehearsal : shots < 2) && !watching && tool === 'none' && phase === 'address' && (
         <div className={`hint ${hand}`}>

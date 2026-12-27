@@ -702,5 +702,5 @@ export const COURSE: Venue = {
   peg: (x, z) => teeSdf(x, -z) < 0,
   start: (i, h = 0) => { const p = onHole(h, -4 - Math.floor(i / 5) * 1.6, -3.6 + (i % 5) * 1.8); return { x: p.x, z: -p.d, yaw: wrap(HOLES[h].heading) }; },
   // In a line beside the first tee of the round.
-  parking: (i, h = 0) => { const p = onHole(h, -20 + i * 3.2, 11 * PARK[h]); return { x: p.x, z: -p.d, yaw: wrap(HOLES[h].heading) }; },
+  parking: (i, h = 0) => { const p = onHole(h, -20 + i * 3.2, 11 * PARK[h]); return { x: p.x, z: -p.d, yaw: wrap(HOLES[h].heading - 42 * PARK[h]) }; }, // at an angle, so each can drive straight out past the next
 };

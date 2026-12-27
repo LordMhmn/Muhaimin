@@ -169,6 +169,7 @@ function BookNote({ game }: { game: Game }) {
 
 /** What the player can do right now, with its key. */
 function Actions({ game, touch, music }: { game: Game; touch: boolean; music: () => void }) {
+  const watcher = useStore((s) => s.spectating);
   const why = useHold(), bots = useStore((s) => s.roster.every((p) => p.you || p.bot)), tunable = useStore((s) => s.tunable);
   const mode = useStore((s) => s.mode), tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), practice = useStore((s) => s.practice), aiming = useStore((s) => s.aiming), problem = useStore((s) => s.placeProblem), plan = useStore((s) => s.plan), club = useStore((s) => s.club);
   const round = useStore((s) => s.round), toBall = useStore((s) => s.toBall), seat = useStore((s) => s.seat), beside = useStore((s) => s.cartNear), shape = useStore((s) => s.shape), height = useStore((s) => s.height);
@@ -193,7 +194,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
         {concede}
         {round?.wait ? null : round && far
           ? <button className="act main" aria-label={start ? 'Go to the tee' : 'Go to your ball'} onClick={() => game.goToBall()}><Flag />{start ? `Go to tee ${round.hole + 1}` : 'Go to your ball'}{key('G')}</button>
-          : !seat && <button className={`act ${concede ? '' : 'main'} ${problem ? 'bad' : ''}`} aria-label={round ? 'Play your shot' : 'Put a ball down'} onClick={() => game.placeHere()}><Ball />{problem ?? (round ? (start ? 'Tee it here' : concede ? 'Putt it out' : 'Play your shot') : 'Put a ball down')}{key('F')}</button>}
+          : !seat && !watcher && <button className={`act ${concede ? '' : 'main'} ${problem ? 'bad' : ''}`} aria-label={round ? 'Play your shot' : 'Put a ball down'} onClick={() => game.placeHere()}><Ball />{problem ?? (round ? (start ? 'Tee it here' : concede ? 'Putt it out' : 'Play your shot') : 'Put a ball down')}{key('F')}</button>}
         {ride}{tune}
       </div></>
     );
@@ -211,9 +212,9 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
               onPointerDown={(e) => { hold(e); last.current = at(e); game.setAimHeld(true); }}
               onPointerMove={(e) => { const p = at(e), l = last.current; if (!l) return; last.current = p; game.aimBy((p.x - l.x) * (touch ? 2 : 1), (p.y - l.y) * (touch ? 2 : 1)); }}
               onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} onContextMenu={(e) => e.preventDefault()}><Target />{aiming ? 'Drag to aim' : 'Hold to aim'}{key('Space')}</button>
-            {club !== 'PT' && <button className="act shape" aria-label={`Shot shape: ${shape}`} aria-pressed={shape !== 'Straight'} onClick={() => game.cycleShape()}><Curve />{shape}{key('X')}</button>}
-            {club !== 'PT' && <button className="act shape" aria-label={`Shot height: ${height}`} aria-pressed={height !== 'Normal'} onClick={() => game.cycleHeight()}><Loft />{HEIGHT_NAMES[height]}{key('U J')}</button>}
-            {!concede && <button className="act" aria-pressed={practice} aria-label={practice ? 'Back to the ball' : 'Practice swing'} onClick={() => game.setPractice(!practice)}><Rehearse />{practice ? 'Back to the ball' : 'Practice'}{key('P')}</button>}
+            {club !== 'PT' && <button className="act shape" aria-label={`Shot shape: ${shape}`} aria-pressed={shape !== 'Straight'} onClick={() => game.cycleShape()}><Curve /><span className="lbl">{shape}</span>{key('X')}</button>}
+            {club !== 'PT' && <button className="act shape" aria-label={`Shot height: ${height}`} aria-pressed={height !== 'Normal'} onClick={() => game.cycleHeight()}><Loft /><span className="lbl">{HEIGHT_NAMES[height]}</span>{key('U J')}</button>}
+            {!concede && <button className="act rehearse" aria-pressed={practice} aria-label={practice ? 'Back to the ball' : 'Practice swing'} onClick={() => game.setPractice(!practice)}><Rehearse /><span className="lbl">{practice ? 'Back to the ball' : 'Practice'}</span>{key('P')}</button>}
           </>
           : (alone || phase === 'result') && <button className="act main" onClick={() => game.nextBall()}><Ball />{phase === 'flight' ? 'Skip to the end' : round ? 'Carry on' : 'Next ball'}{key('N')}</button>}
         <button className="act" aria-label="Step away" onClick={() => game.stepAway()}><Step />Step away{key('F')}</button>

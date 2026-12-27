@@ -387,3 +387,8 @@ kbd { font: 600 14px/1 var(--num); padding: 4px 6px; border-radius: 5px; border:
 .earned-sum { display: flex; align-items: center; gap: 8px; font-size: 38px; line-height: 1; color: var(--sun); } .earned-sum svg { width: 28px; height: 28px; } .earned-list { width: 100%; display: grid; gap: 3px; } .earned-list > span { display: flex; justify-content: space-between; gap: 14px; text-align: left; } .earned-list b { font-weight: 500; } .earned-list i { font-style: normal; } .earned small { color: var(--soft); }
 .gallery svg { width: 20px; height: 20px; flex: none; } .gallery .btn { min-height: 36px; padding: 0 12px; }
 @container app (max-height: 480px) { .earned { padding: 9px 16px; gap: 3px; } .earned-sum { font-size: 28px; } }
+/* Where room is short, the shape and height buttons say something only when they are not plain. */
+@container app (max-width: 1180px) { .act.shape:not([aria-pressed=true]) .lbl { display: none; } .act.shape svg { display: block !important; } .act.shape kbd { display: none; } }
+.house header .purse, .goal-sheet header .purse { margin: 0 4px 0 auto; } .purse + .icon { margin-left: 0 !important; }
+@container app (max-height: 480px) and (max-width: 860px) { .act.rehearse .lbl { display: none; } .act.rehearse svg { display: block !important; } }
+@container app (max-height: 480px) and (max-width: 860px) { .act.rehearse[aria-pressed=true] .lbl { display: inline; } }

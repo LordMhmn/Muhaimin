@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLUBS } from '../shared/clubs';
-import { capeSdf, groundHeight, SEA } from '../shared/course';
+import { COURSE, capeSdf, groundHeight, SEA } from '../shared/course';
 import { PLAYERS_MAX, WATCHERS_MAX, cleanRules } from '../shared/game';
-import { cartGap } from '../shared/cart';
+import { cartGap, drive, parked } from '../shared/cart';
 import type { ServerMessage } from '../shared/protocol';
 import { HEIGHTS, carryAt } from '../shared/swing';
 import { randomGuest } from '../shared/wardrobe';
@@ -29,6 +29,10 @@ it('the plate on a cart names the course being played', () => { expect([cartTitl
 it('boats float in deep enough water, clear of the shore', () => { for (const m of MOORINGS) { expect(groundHeight(m.x, -m.d)).toBeLessThan(SEA - 1); expect(capeSdf(m.x, m.d)).toBeGreaterThan(40); } });
 it('voices and hazards are clean: no clipping, no offset, silent at the end', () => {
   for (const n of ['cheer', 'aww', 'grunt', 'slam', 'splash', 'sand', 'bush', 'leaves', 'trunk', 'coin'] as const) for (const take of [0, 1, 2]) { const d = make(n, 24000, take); let peak = 0, sum = 0; for (const v of d) { peak = Math.max(peak, Math.abs(v)); sum += v; } expect(peak, n).toBeLessThan(0.96); expect(peak, n).toBeGreaterThan(0.2); expect(Math.abs(sum / d.length), n).toBeLessThan(0.02); expect(Math.abs(d[d.length - 1]), n).toBeLessThan(0.01); }
+});
+
+it('from every place at the first tees a cart can drive straight out, whoever else is parked', () => {
+  for (const h of [0, 9]) { const all = Array.from({ length: PLAYERS_MAX + WATCHERS_MAX }, (_, i) => parked(COURSE.parking(i, h))); for (const [i, p] of all.entries()) { const c = { ...p }, others = all.filter((_, j) => j !== i); for (let t = 0; t < 120; t++) drive(COURSE, c, { go: 1, turn: 0, brake: false }, 1 / 60, others); expect(Math.hypot(c.x - p.x, c.z - p.z), `hole ${h + 1} place ${i}`).toBeGreaterThan(8); } }
 });
 
 describe('watching', () => {
