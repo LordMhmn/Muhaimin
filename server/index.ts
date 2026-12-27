@@ -1,4 +1,5 @@
 /** One process serves the built game and runs the multiplayer rooms. */
+import { cleanHour, type Hour } from '../shared/hours';
 import { randomInt } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
@@ -25,20 +26,20 @@ const DIST = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist');
 const rooms = new Map<string, Room>();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no look-alikes
 
-function openRoom(isPublic: boolean, venue: VenueId, alone = false, rules?: Rules): Room | null {
+function openRoom(isPublic: boolean, venue: VenueId, alone = false, rules?: Rules, hour: Hour = 'day'): Room | null {
   if (rooms.size >= MAX_ROOMS) return null;
   let code: string;
   do code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(''); while (rooms.has(code));
-  const room = new Room(code, isPublic, venue, (r) => rooms.delete(r.code), { finished: (id, scores, others) => accounts.finished(id, scores, others), tally: (id, shots, longest) => accounts.tally(id, shots, longest) }, alone, rules);
+  const room = new Room(code, isPublic, venue, (r) => rooms.delete(r.code), { finished: (id, scores, others) => accounts.finished(id, scores, others), tally: (id, shots, longest) => accounts.tally(id, shots, longest) }, alone, rules, hour);
   rooms.set(code, room);
   return room;
 }
 
-/** Busiest public range or course that still has a free place. */
-function bestPublicRoom(venue: VenueId): Room | null {
+/** Busiest public range or course at that tee time that still has a free place. */
+function bestPublicRoom(venue: VenueId, hour: Hour): Room | null {
   let best: Room | null = null;
-  for (const r of rooms.values()) if (r.isPublic && r.place === venue && !r.full && (!best || r.size > best.size)) best = r;
-  return best ?? openRoom(true, venue);
+  for (const r of rooms.values()) if (r.isPublic && r.place === venue && r.hour === hour && !r.full && (!best || r.size > best.size)) best = r;
+  return best ?? openRoom(true, venue, false, undefined, hour);
 }
 
 // ---------------------------------------------------------------- accounts
@@ -128,8 +129,8 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
         return;
       }
       let room: Room | null | undefined;
-      if (msg.mode === 'quick') room = bestPublicRoom(venueId(msg.venue));
-      else if (msg.mode === 'create' || msg.mode === 'alone') room = openRoom(false, venueId(msg.venue), msg.mode === 'alone', cleanRules(msg.rules));
+      if (msg.mode === 'quick') room = bestPublicRoom(venueId(msg.venue), cleanHour(msg.hour));
+      else if (msg.mode === 'create' || msg.mode === 'alone') room = openRoom(false, venueId(msg.venue), msg.mode === 'alone', cleanRules(msg.rules), cleanHour(msg.hour));
       else if (msg.mode === 'code') {
         room = known;
         if (!room) return fail('not-found', `No game is open with code ${code.slice(0, 8) || '(blank)'}.`);

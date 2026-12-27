@@ -27,7 +27,7 @@ You are either **walking** or **standing over a ball**. Each has its own control
 | Look | Move the mouse | Drag the view |
 | Jump | Space | The arrow button |
 | Put a ball down, or play your ball on the course | `F` | The button in the middle |
-| Get in or out of a cart, yours or a friend's | `C` beside it; `W` `S` drive, `A` `D` steer, Space brakes | "Drive", then the thumb stick |
+| Get in or out of a cart, yours or a friend's | `C` beside it; `W` `S` drive, `A` `D` steer, Shift boosts, Space brakes | "Drive", then the thumb stick; hold the arrows to boost |
 | Go straight to your ball or the next tee | `G` | "Go to your ball" |
 | First or third person | `V` | The person button |
 
@@ -105,7 +105,7 @@ Every player plays their own ball at their own pace, from where it lies. Water a
 
 **Carts** go through sand, streams, lakes, greens and bushes. Only trees, walls, signs and the edge of the course stop them.
 
-**The cart speaker** plays three stations made by the game, or a YouTube video or playlist you paste in. It sounds from the cart's direction and fades out by 45 m; everyone near hears it. YouTube only allows playback in its own visible player, so a small video window shows while you are in earshot, and some videos cannot be played outside YouTube. Its volume follows the distance, but not left and right. Spotify is not offered: its embedded player has no volume control, and full playback needs a paid account for every listener.
+**The cart speaker** plays three stations made by the game, or a YouTube video or playlist you paste in. It sounds from the cart's direction and fades out by 45 m; everyone near hears it. YouTube only allows playback in its own visible player, so a small video window shows while you are in earshot, and some videos cannot be played outside YouTube. It can be shrunk to the smallest size YouTube allows (200 by 200) and the music plays on. Its volume follows the distance, but not left and right. Spotify is not offered: its embedded player has no volume control, and full playback needs a paid account for every listener.
 
 ## Put it online
 
@@ -127,7 +127,15 @@ Rooms live in memory: restarting the server ends them, and players on public ran
 
 ### Accounts
 
-The first window asks whether to sign in or play as a guest. **Guests** choose a name and male or female. **Members** can dress their golfer: face, 11 hairstyles, 7 hats, glasses, 6 tops, 5 bottoms, their colours, and the cart's.
+The first window asks whether to sign in or play as a guest. **Guests** choose a name and male or female. **Members** can dress their golfer: face, 11 hairstyles, 7 hats, glasses, 6 tops, 5 bottoms, 10 pairs of golf shoes, their colours, and the cart's.
+
+**Shoes** (`src/game/shoes.ts`) come as Traditional (derby, saddle, wingtip), Sporty (tour, runner, dial lace) and Casual (kiltie, brogue sneaker, court, loafer), each in two colours. All are cut on one last, and every cap, stripe and lace is laid on that same surface; `tests/wardrobe.test.ts` checks that each stays slim, holds the sock and fits inside every trouser hem.
+
+**Walking, running and jumping** (`poseWalk` in `src/game/Avatar.ts`) are worked out from the feet up: a planted foot stays where it landed while the body goes over it, the hips dip just after each landing and rise as the legs pass, and running has a moment with both feet off the ground. He rolls his shoulders; she leads with the hips. A jump draws the knees up, reaches for the ground and gives on landing. `tests/gait.test.ts` checks that feet do not slide or sink.
+
+**Tee time** is dawn, day, dusk or night, chosen in the menu. It belongs to the room: friends who join get the room's light, public games match people with the same tee time, and it does not change during a round. Floodlights stand at the tees, greens and along the fairways (`FLOODS` in `shared/course.ts`, `RANGE_FLOODS` in `shared/venue.ts`), are solid to walkers and carts, and light the ground through one baked map per venue (`src/game/world/Floods.ts`), so the number of lamps does not slow the picture.
+
+**The clubhouse** (`shared/clubhouse.ts` for the shape you walk on, `src/game/world/Clubhouse.ts` for the look) has a patio, stairs and a seated gallery facing the first hole. The doors are closed for now. Balls fly through buildings and masts.
 
 Players can sign up with a username and password; the display name is separate. Accounts keep rounds, handicap, friends and parties. They are stored in the Postgres database named by `DATABASE_URL`, or without one in a file (`DATA_FILE`). **On a host with no lasting disk, such as Render's free plan, that file is wiped at every update or restart**, so connect a database before players rely on their accounts.
 

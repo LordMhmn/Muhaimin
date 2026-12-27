@@ -6,12 +6,13 @@ import { EMOTES, EMOTE_GAP_MS, type Emote,
   wrapAim, type Place, type PlayerState, type Profile, type ServerMessage, type ShotEvent,
 } from '../shared/protocol';
 import { BAY_COUNT } from '../shared/range';
-import { CART_REACH, CART_SPEED, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
+import { CART_BOOST, CART_REACH, CART_SPEED, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp } from '../shared/round';
 import { teeOk } from '../shared/course';
 import { STILL, weather, windAt } from '../shared/wind';
 import type { Venue, VenueId } from '../shared/venue';
 import { VENUES } from '../shared/venues';
+import type { Hour } from '../shared/hours';
 import { PLACE_REACH, RUN_SPEED, canStand, onGrid, placeProblem } from '../shared/walk';
 import { PLAIN_RULES, cleanTune, type Rules } from '../shared/game';
 import type { ClientMessage, Outfit } from '../shared/protocol';
@@ -55,7 +56,7 @@ export class Room {
   private readonly seed = Math.floor(Math.random() * 1e6); private readonly dawn = Date.now();
   get second() { return Math.floor((Date.now() - this.dawn) / 1000); }
 
-  constructor(readonly code: string, readonly isPublic: boolean, readonly place: VenueId, private onEmpty: (r: Room) => void, private ledger: Ledger, readonly alone = false, rules: Rules = PLAIN_RULES) { this.venue = VENUES[place]; this.flight = place === 'course' ? new Flight(this, rules) : null; }
+  constructor(readonly code: string, readonly isPublic: boolean, readonly place: VenueId, private onEmpty: (r: Room) => void, private ledger: Ledger, readonly alone = false, rules: Rules = PLAIN_RULES, readonly hour: Hour = 'day') { this.venue = VENUES[place]; this.flight = place === 'course' ? new Flight(this, rules) : null; }
 
   get size() { return this.members.size; }
   get people() { return [...this.members.values()].filter((m) => !m.state.bot); }
@@ -112,7 +113,7 @@ export class Room {
     const now = Date.now();
     this.live = this.live.filter((l) => now - l.at < (l.event.result.duration / FLIGHT_PACE) * 1000 + 2000);
     send(m.socket, {
-      t: 'welcome', you: m.state.id, token: m.token, room: this.code, venue: this.place, isPublic: this.isPublic, alone: this.alone, day: { seed: this.seed, at: (Date.now() - this.dawn) / 1000 },
+      t: 'welcome', you: m.state.id, token: m.token, room: this.code, venue: this.place, hour: this.hour, isPublic: this.isPublic, alone: this.alone, day: { seed: this.seed, at: (Date.now() - this.dawn) / 1000 },
       players: [...this.members.values()].map((x) => x.state),
       live: this.live.map((l) => ({ ...l.event, elapsed: now - l.at })), game: this.flight?.state ?? null,
     });
@@ -192,9 +193,9 @@ export class Room {
   drive(m: Member, p: Partial<CartPose>): void {
     const { x, z, yaw, v, steer } = p, st = m.state, c = st.cart; if (st.seat !== st.id || !num(x) || !num(z) || !num(yaw) || !num(v) || !num(steer)) return;
     const now = Date.now(), far = Math.hypot(x - c.x, z - c.z);
-    m.stride = Math.min(STRIDE_MAX * 2, m.stride + ((now - m.strideAt) / 1000) * CART_SPEED * 1.25); m.strideAt = now;
+    m.stride = Math.min(STRIDE_MAX * 2, m.stride + ((now - m.strideAt) / 1000) * CART_SPEED * CART_BOOST * 1.25); m.strideAt = now;
     if (far > m.stride || !cartRoom(this.venue, x, z)) { send(m.socket, { t: 'drive', id: st.id, ...c }); return; }
-    m.stride -= far; st.cart = { x, z, yaw: clamp(yaw, -7, 7), v: clamp(v, -CART_SPEED, CART_SPEED * 1.2), steer: clamp(steer, -1, 1) };
+    m.stride -= far; st.cart = { x, z, yaw: clamp(yaw, -7, 7), v: clamp(v, -CART_SPEED, CART_SPEED * CART_BOOST * 1.2), steer: clamp(steer, -1, 1) };
     for (const o of this.members.values()) if (o.state.seat === st.id) Object.assign(o.state, seatAt(st.cart, o !== m), { lift: 0, yaw: wrapAim((yaw * 180) / Math.PI) });
     this.broadcast({ t: 'drive', id: st.id, ...st.cart }, m);
   }

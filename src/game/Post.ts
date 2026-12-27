@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SUN } from './world/Sky';
+import { LIGHT, SUN } from './world/Light';
 
 const quad = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const DEPTH = /* glsl */ `
@@ -42,13 +42,13 @@ void main(){
   gl_FragColor = vec4(vec3(s / 28.), 1.);
 }`.replace('vec2 step =', 'vec2 go =').replace('uv = vUv + step *', 'uv = vUv + go *').replace('uv += step;', 'uv += go;');
 const last = /* glsl */ `
-varying vec2 vUv; uniform sampler2D uScene, uAo, uRays; uniform float uSunny, uAoOn;
+varying vec2 vUv; uniform sampler2D uScene, uAo, uRays; uniform float uSunny, uAoOn; uniform vec3 uBeams;
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
 void main(){
   vec3 c = texture2D(uScene, vUv).rgb; float ao = mix(1., texture2D(uAo, vUv).r, uAoOn), l = dot(c, vec3(.2126, .7152, .0722));
   // Mostly shade that darkens; what the sun strikes directly keeps its light. A trace of green is thrown back up from the turf.
   c *= mix(vec3(ao), vec3(1.), smoothstep(.25, 1.4, l) * .7) + vec3(.02, .035, .01) * (1. - ao);
-  c += vec3(1., .84, .58) * texture2D(uRays, vUv).r * uSunny;
+  c += uBeams * texture2D(uRays, vUv).r * uSunny;
   vec2 v = vUv - .5; c *= 1. - .3 * smoothstep(.16, .62, dot(v, v) * 1.25);
   gl_FragColor = vec4(c, 1.);
   #include <tonemapping_fragment>
@@ -64,7 +64,7 @@ export class Post {
   constructor(private r: THREE.WebGLRenderer, private samples: number, taps: number) {
     const m = (fragmentShader: string, uniforms: Record<string, unknown>, toneMapped = false) => new THREE.ShaderMaterial({ vertexShader: quad, fragmentShader, depthTest: false, depthWrite: false, toneMapped, uniforms: Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }])) });
     this.ao = m(occlusion(taps), { uDepth: null, uInv: new THREE.Matrix4(), uNF: new THREE.Vector2(), uPx: new THREE.Vector2(), uFocal: 1 }); this.blur = m(soften, { uAo: null, uPx: new THREE.Vector2() });
-    this.rays = m(shafts, { uScene: null, uDepth: null, uSunAt: new THREE.Vector2(), uAspect: 1 }); this.out = m(last, { uScene: null, uAo: null, uRays: null, uSunny: 0, uAoOn: 1 }, true);
+    this.rays = m(shafts, { uScene: null, uDepth: null, uSunAt: new THREE.Vector2(), uAspect: 1 }); this.out = m(last, { uScene: null, uAo: null, uRays: null, uSunny: 0, uAoOn: 1, uBeams: LIGHT.rays.value }, true);
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.out); this.mesh.frustumCulled = false; this.scene.add(this.mesh);
   }
   private targets(slot: string, w: number, h: number): Targets {
@@ -83,7 +83,7 @@ export class Post {
       this.blur.uniforms.uAo.value = t.ao.texture; this.blur.uniforms.uPx.value.set(1 / t.ao.width, 1 / t.ao.height); this.pass(this.blur, t.ao2);
     }
     // Only when the sun is in front, fading as it leaves the picture.
-    const facing = cam.getWorldDirection(DIR).dot(SUN), sunny = THREE.MathUtils.smoothstep(facing, 0.25, 0.8) * 0.34;
+    const facing = cam.getWorldDirection(DIR).dot(SUN), sunny = THREE.MathUtils.smoothstep(facing, 0.25, 0.8) * (LIGHT.rays.value.x > 0 ? 0.34 : 0);
     if (sunny > 0.004) { AT.copy(SUN).multiplyScalar(1000).add(cam.position).project(cam); const u = this.rays.uniforms; u.uDepth.value = t.scene.depthTexture; u.uSunAt.value.set(AT.x / 2 + 0.5, AT.y / 2 + 0.5); u.uAspect.value = w / h; this.pass(this.rays, t.rays); }
     const o = this.out.uniforms; o.uScene.value = t.scene.texture; o.uAo.value = t.ao2.texture; o.uRays.value = t.rays.texture; o.uSunny.value = sunny > 0.004 ? sunny : 0; o.uAoOn.value = shade ? 1 : 0;
     this.pass(this.out, null); r.shadowMap.autoUpdate = auto; this.drawn = { calls, triangles };

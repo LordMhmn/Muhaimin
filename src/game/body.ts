@@ -67,6 +67,8 @@ export class Sculpt {
     this.parts.push(n);
     return this;
   }
+  /** Stretch everything so far. */
+  stretch(x: number, y: number, z: number): this { for (const p of this.parts) p.scale(x, y, z); return this; }
   geometry() { return mergeGeometries(this.parts)!; }
 }
 

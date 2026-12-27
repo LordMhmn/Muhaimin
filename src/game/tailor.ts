@@ -25,10 +25,10 @@ export const SPREAD = 0.85;
 class Bolt {
   private pos: number[] = []; private nor: number[] = []; private col: number[] = []; private bone: number[] = []; private pull: number[] = []; private idx: number[] = []; private seat: number[] = [];
   private put(p: V, n: V, c: RGB, w: Pull): number {
-    const k = this.pos.length / 3, top = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((s, x) => s + x[1], 0) || 1; this.pos.push(...p); this.nor.push(...n); const q = this.seated?.(p) ?? p; this.seat.push(q[0] - p[0], q[1] - p[1], q[2] - p[2]); this.col.push(...c);
+    const k = this.pos.length / 3, top = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((s, x) => s + x[1], 0) || 1; this.pos.push(...p); this.nor.push(...n); const q = this.seated?.(p) ?? p; this.seat.push(q[0] - p[0], q[1] - p[1], q[2] - p[2]); this.step.push(this.striding ? this.striding(p) - p[0] : 0, 0, 0); this.col.push(...c);
     for (let i = 0; i < 4; i++) { this.bone.push(top[i]?.[0] ?? 0); this.pull.push((top[i]?.[1] ?? 0) / sum); } return k;
   }
-  /** Where a point of the cloth goes when its wearer sits down, before the bones move it. */ seated: ((p: V) => V) | null = null;
+  /** Where a point of the cloth goes when its wearer sits down, before the bones move it. */ seated: ((p: V) => V) | null = null; /** How far forward or back it is when they walk, so cloth lies on the leg that swings and does not stick out with it. */ striding: ((p: V) => number) | null = null; private step: number[] = [];
   /** Rows of points running round something. Each square takes its colour whole, so edges between colours are clean. */
   sheet(rows: V[][], colour: RGB | ((at: V, row: number) => RGB), pull: (p: V, row: number, col: number) => Pull, o: { open?: boolean; flip?: boolean; first?: V[]; both?: boolean } = {}): this {
     const R = rows.length, C = rows[0].length, last = o.open ? C - 1 : C, nor = rows.map((r) => r.map(() => [0, 0, 0] as V)), s = o.flip ? -1 : 1;
@@ -56,7 +56,7 @@ class Bolt {
   get size() { return this.idx.length; }
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.bone, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.pull, 4)); g.setIndex(this.idx); g.userData.seat = this.seat; return g;
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.bone, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.pull, 4)); g.setIndex(this.idx); g.userData.seat = this.seat; g.userData.step = this.step; return g;
   }
 }
 /** A value read off a table of [where, value...], eased between rows. */
@@ -97,7 +97,7 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit): { upper: THREE.Buff
   const round = table(seat), f = her ? 0.9 : 1, wide = her ? 0.07 : 0.081;
   /** Radii and lean of a trouser leg, by height below the hip joint. */
   const T = b.thigh, S = b.shin, shape: Record<string, number[][]> = {
-    trousers: [[0, 0.096 * f, wide, -0.003], [-0.12, 0.091 * f, wide * 0.985, 0], [-0.24, 0.078 * f, 0.073 * f, 0.002], [-T, 0.0635 * f, 0.0615 * f, 0], [-T - 0.14, 0.0625 * f, 0.0585 * f, -0.006], [-T - S + 0.05, 0.0655 * f, 0.0605 * f, -0.006], [-T - S - 0.04, 0.0745 * f, 0.0635 * f, -0.004]],
+    trousers: [[0, 0.096 * f, wide, -0.003], [-0.12, 0.091 * f, wide * 0.985, 0], [-0.24, 0.078 * f, 0.073 * f, 0.002], [-T, 0.0635 * f, 0.0615 * f, 0], [-T - 0.14, 0.0625 * f, 0.0585 * f, -0.006], [-T - S + 0.05, 0.0655 * f, 0.0605 * f, -0.006], [-T - S - 0.04, 0.0785 * f, 0.0635 * f, -0.007]],
     skinny: [[0, 0.096 * f, wide, -0.003], [-0.12, 0.084 * f, wide * 0.955, 0], [-0.24, 0.0685 * f, 0.066 * f, 0.002], [-T, 0.0535 * f, 0.0525 * f, 0], [-T - 0.13, 0.056 * f, 0.0525 * f, -0.01], [-T - S + 0.09, 0.0455 * f, 0.0445 * f, -0.006], [-T - S + 0.022, 0.0475 * f, 0.0445 * f, -0.004]],
     baggy: [[0, 0.098 * f, wide, -0.003], [-0.12, 0.096 * f, wide * 1.02, 0], [-0.24, 0.09 * f, 0.083 * f, 0.002], [-T, 0.081 * f, 0.077 * f, 0], [-T - 0.14, 0.079 * f, 0.075 * f, -0.005], [-T - S + 0.05, 0.081 * f, 0.075 * f, -0.005], [-T - S - 0.04, 0.0865 * f, 0.0765 * f, -0.003]],
     shorts: [[0, 0.097 * f, wide, -0.003], [-0.12, 0.093 * f, wide * 1.01, 0], [-0.22, 0.0825 * f, 0.078 * f, 0.001], [-T + 0.085, 0.0775 * f, 0.075 * f, 0.001]],
@@ -124,7 +124,8 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit): { upper: THREE.Buff
     const n = 20, per = 4, ys = span(0.128, -0.235, 15), rx = table(her ? [[0.128, 0.0965, 0.1145], [0.09, 0.0995, 0.122], [0.03, 0.111, 0.146], [-0.05, 0.127, 0.17], [-0.14, 0.144, 0.19], [-0.235, 0.16, 0.207]] : [[0.128, 0.1195, 0.1505], [0.09, 0.122, 0.155], [0.03, 0.13, 0.17], [-0.05, 0.142, 0.19], [-0.14, 0.157, 0.207], [-0.235, 0.172, 0.222]]);
     // Seated, the front lies along the thighs and the back is tucked under them.
     pelvis.seated = ([x, y, z]) => { const t = 1 - smoothstep(-0.13, 0.07, y), wx = rx(y), wz = rx(y, 2), a = Math.atan2(z / wz, x / wx), r = Math.hypot(x / wx, z / wz); return [lerp(x, Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.7 * (her ? 0.0815 : 0.092) * r, t), y, lerp(z, Math.sin(a) * (b.hip + 0.079) * r, t)]; };
-    pelvis.sheet(ys.map((y) => Array.from({ length: n * per }, (_, j): V => { const u = (j % per) / per, open = smoothstep(0.1, -0.2, y), a = ((j - (u > 0.7 ? 0.62 : 0)) / (n * per)) * TAU, r = 1 + open * (u > 0.7 ? -0.05 : 0.03 * u); return [Math.cos(a) * rx(y) * r, y, Math.sin(a) * rx(y, 2) * r]; })), (p) => (p[1] > 0.1 ? shade(trousers, 0.82) : trousers), trunk, { both: true }); pelvis.seated = null;
+    pelvis.striding = ([x, y]) => x * (1 - 0.34 * smoothstep(-0.02, -0.235, y));
+    pelvis.sheet(ys.map((y) => Array.from({ length: n * per }, (_, j): V => { const u = (j % per) / per, open = smoothstep(0.1, -0.2, y), a = ((j - (u > 0.7 ? 0.62 : 0)) / (n * per)) * TAU, r = 1 + open * (u > 0.7 ? -0.05 : 0.03 * u); return [Math.cos(a) * rx(y) * r, y, Math.sin(a) * rx(y, 2) * r]; })), (p) => (p[1] > 0.1 ? shade(trousers, 0.82) : trousers), trunk, { both: true }); pelvis.seated = pelvis.striding = null;
   } else {
     pants(shape[cut], 0.122, trousers, 0, cut === 'shorts' ? shade(trousers, 0.84) : undefined);
     if (tucked) {
@@ -134,13 +135,13 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit): { upper: THREE.Buff
       const front = at(0.1085, 0, 0.0035); pelvis.solid(new THREE.TorusGeometry(0.0165, 0.0026, 6, 4, TAU).rotateZ(Math.PI / 4).scale(1.35, 0.95, 1).rotateY(Math.PI / 2), [0.55, 0.55, 0.57], trunk, new THREE.Matrix4().makeTranslation(front[0] + 0.002, front[1], 0));
     }
   }
-  if (bare) {
-    // Bare legs in ankle socks.
-    const m = her ? 0.96 : 1.06, limb = table([[-0.02, 0.074 * m, 0.066 * m, 0], [-0.12, 0.073 * m, 0.067 * m, 0], [-0.25, 0.062 * m, 0.06 * m, 0], [-T + 0.03, 0.0485 * m, 0.0475 * m, 0], [-T - 0.03, 0.0455 * m, 0.0445 * m, -0.001], [-T - 0.13, 0.0495 * m, 0.0465 * m, -0.011], [-T - 0.25, 0.0385 * m, 0.0365 * m, -0.007], [-T - S + 0.035, 0.0305 * m, 0.0305 * m, -0.001], [-T - S - 0.04, 0.033 * m, 0.0315 * m, 0.002]]);
+  {
+    // Legs in ankle socks: all of them under shorts and skirts, only the sock where trousers cover the rest.
+    const m = her ? 0.96 : 1.06, limb = table([[-0.02, 0.074 * m, 0.066 * m, 0], [-0.12, 0.073 * m, 0.067 * m, 0], [-0.25, 0.062 * m, 0.06 * m, 0], [-T + 0.03, 0.0485 * m, 0.0475 * m, 0], [-T - 0.03, 0.0455 * m, 0.0445 * m, -0.001], [-T - 0.13, 0.0495 * m, 0.0465 * m, -0.011], [-T - 0.25, 0.0385 * m, 0.0365 * m, -0.007], [-T - S + 0.035, 0.0305 * m, 0.0295 * m, -0.001], [-T - S + 0.005, 0.03 * m, 0.0252 * m, 0], [-T - S - 0.015, 0.029 * m, 0.0232 * m, 0.001], [-T - S - 0.04, 0.0285 * m, 0.022 * m, 0.002]]);
     for (const i of [0, 1]) {
-      const k = i ? 1 : -1, ring = (d: number, g = 0): V[] => Array.from({ length: 24 }, (_, j) => { const a = (j / 24) * TAU; return [limb(d, 3) + (limb(d) + g) * Math.cos(a), d - HIP_DROP, k * (b.hip + (limb(d, 2) + g) * Math.sin(a))]; }), pull = (p: V) => lowPull(p, i, 1), top = -T - S + 0.085;
-      leg.sheet(span(cut === 'shorts' ? -0.13 : -0.05, -T - S - 0.03, 26).map((d) => ring(d)), skin, pull, { flip: k < 0 });
-      leg.sheet([ring(top, -0.002), ring(top + 0.002, 0.0015), ring(top, 0.0032), ring(top - 0.012, 0.0036), ring(top - 0.016, 0.0024), ...span(top - 0.03, -T - S - 0.04, 5).map((d) => ring(d, 0.0026))], WHITE, pull, { flip: k < 0 });
+      const k = i ? 1 : -1, ring = (d: number, g = 0): V[] => Array.from({ length: 24 }, (_, j) => { const a = (j / 24) * TAU; return [limb(d, 3) + (limb(d) + g) * Math.cos(a), d - HIP_DROP, k * (b.hip + (limb(d, 2) + g) * Math.sin(a))]; }), pull = (p: V) => lowPull(p, i, 1), top = -T - S + (bare ? 0.085 : 0.075);
+      if (bare) leg.sheet(span(cut === 'shorts' ? -0.13 : -0.05, -T - S - 0.03, 26).map((d) => ring(d)), skin, pull, { flip: k < 0 });
+      leg.sheet([ring(top, -0.002), ring(top + 0.002, 0.0015), ring(top, 0.0032), ring(top - 0.012, 0.0036), ring(top - 0.016, 0.0024), ...span(top - 0.03, -T - S - 0.04, 6).map((d) => ring(d, 0.0022))], WHITE, pull, { flip: k < 0 });
     }
   }
 
@@ -231,7 +232,7 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit): { upper: THREE.Buff
 }
 function join(a: THREE.BufferGeometry, b: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color', 'skinIndex', 'skinWeight']) { const x = a.attributes[k], y = b.attributes[k], C = x.array.constructor as Uint16ArrayConstructor, v = new C(x.array.length + y.array.length); v.set(x.array); v.set(y.array, x.array.length); g.setAttribute(k, new THREE.BufferAttribute(v, x.itemSize)); }
-  if (a.userData.seat.some((v: number) => v)) { g.morphTargetsRelative = true; g.morphAttributes.position = [new THREE.Float32BufferAttribute([...a.userData.seat, ...b.userData.seat], 3)]; }
+  if (a.userData.seat.some((v: number) => v)) { g.morphTargetsRelative = true; g.morphAttributes.position = [new THREE.Float32BufferAttribute([...a.userData.seat, ...b.userData.seat], 3), new THREE.Float32BufferAttribute([...a.userData.step, ...b.userData.step], 3)]; }
   const n = a.attributes.position.count; g.setIndex([...a.index!.array, ...Array.from(b.index!.array, (i) => i + n)]); return g;
 }
 

@@ -52,6 +52,7 @@ export class GameAudio {
   setAmbience(v: number): void { this.ambience = loudness(v); if (this.ctx) this.nature.gain.setTargetAtTime(this.ambience, this.ctx.currentTime, 0.05); }
   setMuted(m: boolean): void { this.muted = m; if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.85, this.ctx.currentTime, 0.05); }
   /** Where the listener stands and which way they face (radians, 0 down-range). */
+  /** After dark the birds are quiet and the insects and frogs take over. */ night = false;
   listen(x: number, z: number, yaw: number, around: Around): void { this.ear = { x, z, yaw }; this.around = around; }
 
   private buffer(name: SoundName, take: number): AudioBuffer {
@@ -135,9 +136,9 @@ export class GameAudio {
     set(this.beds.breeze, 0.03 + Math.min(0.12, wind * 0.011)); set(this.beds.canopy, (0.002 + Math.min(0.016, wind * 0.0016)) * (0.4 + trees)); set(this.beds.stream, 0.055 / (1 + (Math.max(0, water) / 7) ** 2)); set(this.beds.surf, 0.1 / (1 + (Math.max(0, sea) / 120) ** 2));
     if (this.muted) return;
     const spot = (near: number, far: number): At => { const a = Math.random() * 6.28, d = near + Math.random() * (far - near); return { x: this.ear.x + Math.cos(a) * d, z: this.ear.z + Math.sin(a) * d }; }, w = this.wait;
-    if ((w.bird -= dt) < 0) { w.bird = 3 + Math.random() * 7; const k = Math.random(); this.play(k < 0.42 ? 'bulbul' : k < 0.68 ? 'robin' : k < 0.86 ? 'dove' : 'barbet', { at: spot(18, 70), gain: 0.55, carry: 26, air: 1 }); }
-    if ((w.insect -= dt) < 0) { w.insect = 11 + Math.random() * 16; this.play('cicada', { at: spot(20, 60), gain: 0.35 + trees * 0.4, carry: 26, air: 0.4 }); }
-    if ((w.frog -= dt) < 0) { w.frog = 4 + Math.random() * 9; if (water < 45) this.play('frog', { at: spot(8, 25), gain: 0.5, carry: 14 }); }
-    if ((w.far -= dt) < 0) { w.far = 80 + Math.random() * 100; this.play('gibbon', { at: spot(190, 260), gain: 1, carry: 90, air: 1.4 }); }
+    if (!this.night && (w.bird -= dt) < 0) { w.bird = 3 + Math.random() * 7; const k = Math.random(); this.play(k < 0.42 ? 'bulbul' : k < 0.68 ? 'robin' : k < 0.86 ? 'dove' : 'barbet', { at: spot(18, 70), gain: 0.55, carry: 26, air: 1 }); }
+    if ((w.insect -= dt) < 0) { w.insect = this.night ? 5 + Math.random() * 7 : 11 + Math.random() * 16; this.play('cicada', { at: spot(20, 60), gain: 0.35 + trees * 0.4, carry: 26, air: 0.4 }); }
+    if ((w.frog -= dt) < 0) { w.frog = 4 + Math.random() * 9; if (water < (this.night ? 80 : 45)) this.play('frog', { at: spot(8, 25), gain: 0.5, carry: 14 }); }
+    if (!this.night && (w.far -= dt) < 0) { w.far = 80 + Math.random() * 100; this.play('gibbon', { at: spot(190, 260), gain: 1, carry: 90, air: 1.4 }); }
   }
 }

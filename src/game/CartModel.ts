@@ -5,6 +5,8 @@ import type { CartColour } from '../../shared/protocol';
 import { here } from './here';
 import { Sculpt, shade, type RGB } from './body';
 
+/** How far the steering wheel turns at full lock, in radians, and where it is as the driver sits. */
+export const WHEEL_TURN = 1.2, WHEEL = { r: 0.165, lean: 0.62, ahead: 0.47, up: 0.8 };
 const paintMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.9 });
 const softMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, envMapIntensity: 0.6 });
 const metalMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.8, envMapIntensity: 1.1 });
@@ -117,7 +119,7 @@ export class CartModel extends THREE.Group {
     const badge = nameplate(); badge.position.set(0, 0.6, -1.323); badge.rotation.set(-0.2, Math.PI, 0, 'YXZ');
     this.add(this.body, soft, new THREE.Mesh(p.metal, metalMat), glass, badge);
     for (const [x, z] of [[-0.53, -0.83], [0.53, -0.83], [-0.53, 0.83], [0.53, 0.83]]) { const w = new THREE.Group(), spin = new THREE.Group(); spin.add(new THREE.Mesh(p.wheel, softMat), new THREE.Mesh(p.wheelMetal, metalMat)); w.add(spin); w.position.set(x, 0.234, z); this.wheels.push(w); this.add(w); }
-    this.helm.add(new THREE.Mesh(p.helm, softMat)); this.helm.position.set(-0.28, 1.0, -0.56); this.helm.rotation.set(-0.62, 0, 0); this.add(this.helm, new THREE.Mesh(COLUMN, softMat));
+    this.helm.add(new THREE.Mesh(p.helm, softMat)); this.helm.position.set(-0.28, 0.24 + WHEEL.up, 0.2 - WHEEL.ahead); this.helm.rotation.set(-WHEEL.lean, 0, 0); this.add(this.helm, new THREE.Mesh(COLUMN, softMat));
     // The speaker stands on the dash in front of the passenger, facing the seats.
     const box = new THREE.Group(); box.position.set(0.25, 1.035, -0.585); box.rotation.x = -0.12; this.add(box); box.add(new THREE.Mesh(BOX, softMat), new THREE.Mesh(LAMP, this.lamp));
     for (const x of [-0.085, 0.085]) { const k = new THREE.Mesh(CONE, softMat); k.position.set(x, 0, 0.056); this.cones.push(k); box.add(k); }
@@ -135,7 +137,7 @@ export class CartModel extends THREE.Group {
     const want = Q.setFromEuler(E.set(pitch, -a.yaw, -bank, 'YXZ')); if (this.fresh) { this.tilt.copy(want); this.fresh = false; } else this.tilt.slerp(want, 1 - Math.exp(-dt * 16));
     this.shake = Math.min(1, Math.abs(a.v) / 6); this.position.set(a.x, y + Math.sin(performance.now() * 0.031) * 0.004 * this.shake, a.z); this.quaternion.copy(this.tilt);
     this.roll -= ((a.x - was.x) * s + (a.z - was.z) * c) / 0.234; const lock = 0.6 / (1 + Math.abs(a.v) * 0.17);
-    this.wheels.forEach((w, i) => { if (i < 2) w.rotation.y = -a.steer * lock; w.children[0].rotation.x = this.roll; }); this.helm.children[0].rotation.z = -a.steer * 1.5;
+    this.wheels.forEach((w, i) => { if (i < 2) w.rotation.y = -a.steer * lock; w.children[0].rotation.x = this.roll; }); this.helm.children[0].rotation.z = -a.steer * WHEEL_TURN;
   }
   /** The speaker is on: its cones beat, its lamp glows and a few notes drift up past the roof. */
   play(on: boolean, clock: number): void {
@@ -156,5 +158,5 @@ function noteMaterial(i: number): THREE.SpriteMaterial {
   const p = new Path2D(); p.ellipse(33, 70, 15, 11, -0.35, 0, 7); p.roundRect(41, 16, 6, 54, 3); if (i % 2) { p.moveTo(47, 16); p.quadraticCurveTo(70, 26, 64, 48); p.quadraticCurveTo(62, 34, 47, 32); } else { p.ellipse(69, 64, 14, 10, -0.35, 0, 7); p.roundRect(76, 14, 6, 50, 3); p.rect(41, 14, 41, 11); } g.stroke(p); g.fill(p);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (noteMats[i] = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false }));
 }
-const COLUMN = new Sculpt().add(pipe([[-0.28, 0.99, -0.565], [-0.28, 0.76, -0.74]], 0.024), BLACK).geometry();
+const COLUMN = new Sculpt().add(pipe([[-0.28, 1.03, -0.278], [-0.28, 0.93, -0.46], [-0.28, 0.76, -0.74]], 0.022), BLACK).geometry();
 const Q = new THREE.Quaternion(), E = new THREE.Euler();

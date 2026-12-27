@@ -6,7 +6,7 @@ import {
 } from '../../../shared/range';
 import type { Quality } from '../quality';
 import { through } from './looks';
-import { SUN } from './Sky';
+import { SUN } from './Light';
 
 type V = [number, number, number];
 
@@ -426,7 +426,7 @@ export function buildVegetation(q: Quality, time: { value: number }): THREE.Grou
  */
 export function bakeTreeShadow(
   renderer: THREE.WebGLRenderer, vegetation: THREE.Group, size: number,
-  out: { texture: { value: THREE.Texture | null }; matrix: { value: THREE.Matrix4 } },
+  out: { texture: { value: THREE.Texture | null }; matrix: { value: THREE.Matrix4 }; old?: THREE.WebGLRenderTarget },
   area = { x: [-76, 76], y: [-9, 1], z: [-345, 26] },
 ): void {
   const cam = new THREE.OrthographicCamera();
@@ -455,6 +455,6 @@ export function bakeTreeShadow(
   renderer.setRenderTarget(null);
   scene.overrideMaterial.dispose();
   parent?.add(vegetation);
-  out.texture.value = rt.texture;
+  out.old?.dispose(); out.old = rt; out.texture.value = rt.texture;
   out.matrix.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
 }

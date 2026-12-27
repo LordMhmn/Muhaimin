@@ -1,5 +1,6 @@
 /** A place to play. The ball, the walkers, the carts, the rangefinder and the server all ask the venue, never the scenery. */
 import { clamp } from './math';
+import { MAST_RADIUS, type Flood } from './hours';
 import { RANGE_GROUND, type Ground } from './physics';
 import {
   BAY_COUNT, BAY_SPACING, CABANAS, MARKER_DISTANCES, PALMS, SIGN_X, TARGETS, bayPosition, bunkerSdf, fairwayHalfWidth, greenSdf, groundHeight, type Palm, type Target,
@@ -20,6 +21,9 @@ export interface Venue extends Ground {
   wade?(x: number, z: number): boolean;
   /** Decks and bridges to stand on; null where there is only ground. */
   deck(x: number, z: number): number | null;
+  /** Floors for people only: carts stay off them. */
+  indoors?(x: number, z: number): boolean;
+  /** Masts for playing after dark. They stand there by day too. */ floods: Flood[];
   solidsNear(x: number, z: number): Solid[];
   /** Whether this is in the middle of a bush. */
   bush?(x: number, z: number): boolean;
@@ -77,9 +81,15 @@ for (const c of CABANAS) {
 /** Half the width of the walkable range at down-range distance d. */
 export const walkHalfWidth = (d: number) => (d < 14 ? 40 : fairwayHalfWidth(d) + 9);
 
+/** Down both sides of the range, turned in and a little away from the bays, and two behind the bays. */
+const RANGE_FLOODS: Flood[] = [...[14, 62, 112, 164, 218, 274].flatMap((d) => [-1, 1].map((s) => ({ d, s }))).map(({ d, s }): Flood => {
+  let x = s * (walkHalfWidth(d) + 1.2); while (PALMS.some((p) => Math.hypot(p.x - x, p.z + d) < 1.6)) x += s * 0.5; return { x, z: -d, y: groundHeight(x, -d), h: 15, yaw: -s * 62, far: 1.6 };
+}), ...[-27, 27].map((x): Flood => ({ x, z: 13, y: groundHeight(x, 13), h: 13, yaw: x < 0 ? 40 : -40 }))];
+for (const f of RANGE_FLOODS) addSolid(post(f.x, f.z, MAST_RADIUS, 99));
+
 export const RANGE: Venue = {
   ...RANGE_GROUND, trunksNear: (x, z) => trunks.at(x, z),
-  id: 'range', targets: TARGETS, greenSdf, bunkerSdf,
+  id: 'range', floods: RANGE_FLOODS, targets: TARGETS, greenSdf, bunkerSdf,
   inBounds: (x, z) => -z > -18.5 && -z < 332 && Math.abs(x) < walkHalfWidth(-z),
   deck(x, z) {
     for (const c of CABANAS) {

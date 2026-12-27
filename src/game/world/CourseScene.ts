@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { rng } from '../../../shared/math';
-import { BUSHES, BRIDGES, BRIDGE_HALF_WIDTH, CARDS, HOUSE, PINS, SEA, SIGNS, TEES, TREES, edgeOf, groundHeight, onHole, surfaceAt } from '../../../shared/course';
+import { BUSHES, BRIDGES, BRIDGE_HALF_WIDTH, CARDS, PINS, SEA, SIGNS, TEES, TREES, edgeOf, groundHeight, onHole, surfaceAt } from '../../../shared/course';
 import { SEA_LEVEL } from '../../../shared/range';
 import type { Quality } from '../quality';
+import { buildClubhouse, housePlants } from './Clubhouse';
 import { AREA, Land, buildPools, courseMaps } from './CourseLand';
-import { STONE, Solids, WOOD, WOOD_DARK, box, cyl, islands, type Props } from './Props';
+import { Solids, WOOD, WOOD_DARK, box, cyl, islands, type Props } from './Props';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
 import { turf, type TreeShadow } from './Terrain';
 import { canvas } from './textures';
@@ -12,7 +13,7 @@ import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddle
 import { buildSea } from './Water';
 
 type V = [number, number, number];
-export interface CourseScene extends Props { update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number): void; settle(cam: THREE.PerspectiveCamera): void; /** Put away the water and show only light plants, for a reflection; null puts all back. */ mirrored(cam: THREE.PerspectiveCamera | null): void }
+export interface CourseScene extends Props { /** Follow a new tee time. */ shine(): void; update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number): void; settle(cam: THREE.PerspectiveCamera): void; /** Put away the water and show only light plants, for a reflection; null puts all back. */ mirrored(cam: THREE.PerspectiveCamera | null): void }
 
 /** A trunk one metre high and one metre across the base; instances stretch and lean it. */
 function trunk(sides: number, rings: number, palm: boolean): THREE.BufferGeometry {
@@ -34,6 +35,7 @@ function plants(q: Quality, time: { value: number }): Scatter {
   // The bushes the ball can meet: where they stand is part of the course, not of the picture.
   const slot = [7, 8, 9, 10, 13, 14];
   for (const b of BUSHES) lists[slot[b.kind]].push({ x: b.x, y: b.y, z: b.z, sx: b.s, sy: b.h, sz: b.s, turn: b.turn, tint: tint(b.tint) });
+  { const at = { dome: 7, paddle: 8, red: 9, gold: 10, fern: 13 }; for (const { kind, plant } of housePlants()) lists[at[kind]].push(plant); }
   // Rainforest closing in beyond the holes: only its roof can ever be seen.
   const want = 5200 * q.canopy;
   for (let i = 0, n = 0; n < want && i < want * 6; i++) {
@@ -68,21 +70,6 @@ function holeSign(i: number): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
-function clubhouse(s: Solids): void {
-  const { x, z, hx, hz } = HOUSE, y = groundHeight(x, z), front = z - hz, tile: V = [0.36, 0.145, 0.085], glass: V = [0.055, 0.085, 0.09], wall: V = [0.72, 0.665, 0.55];
-  s.add(box(hx * 2 + 1.6, 1.2, hz * 2 + 5.6), STONE, x, y - 0.42, z - 2);
-  s.add(box(hx * 2, 3.4, hz * 2), wall, x, y + 1.88, z);
-  for (let i = -5; i <= 5; i++) { s.add(box(1.5, 2.3, 0.08), glass, x + i * 2.25, y + 1.55, front - 0.02); s.add(box(1.66, 0.1, 0.14), WOOD, x + i * 2.25, y + 2.75, front - 0.05); s.add(box(0.09, 2.3, 0.14), WOOD, x + i * 2.25, y + 1.55, front - 0.05); }
-  for (let i = -5; i <= 5; i++) { s.add(cyl(0.13, 0.16, 3.2), WOOD, x + i * 2.5, y + 1.75, front - 4); }
-  s.add(box(hx * 2 + 0.6, 0.22, 0.2), WOOD, x, y + 3.38, front - 4);
-  // Two hipped roofs, one over the verandah and one raised above it, in the long-house manner.
-  const hip = (w: number, d: number, h: number, inset: number, cy: number, cz: number, c: V) => {
-    const a = w / 2, b = d / 2, i = a - inset, v = [[-a, 0, -b], [a, 0, -b], [a, 0, b], [-a, 0, b], [-i, h, 0], [i, h, 0]], f = [[1, 0, 4], [1, 4, 5], [2, 1, 5], [3, 2, 5], [3, 5, 4], [0, 3, 4]], g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(f.flatMap((t) => t.flatMap((k) => v[k])), 3)); g.computeVertexNormals(); s.add(g, c, x, cy, cz); s.add(box(w, 0.12, d), WOOD_DARK, x, cy - 0.06, cz);
-  };
-  hip(hx * 2 + 3.4, hz * 2 + 7.4, 2.7, 6.5, y + 3.52, z - 1.6, tile); hip(hx * 1.25, hz * 1.35, 2.1, 3.2, y + 5.75, z - 1.6, [tile[0] * 0.86, tile[1] * 0.86, tile[2] * 0.86]); s.add(box(hx * 1.1, 1.3, hz * 1.1), wall, x, y + 5.2, z - 1.6);
-}
-
 function props(): Props {
   const group = new THREE.Group(), s = new Solids(), flags: THREE.Mesh[] = [];
   PINS.forEach((t) => {
@@ -113,7 +100,6 @@ function props(): Props {
   }
   // White stakes mark out of bounds.
   CARDS.forEach((h, i) => { for (let a = 10; a < h.length; a += 24) for (const side of [-1, 1]) { const p = onHole(i, a, side * 41.6); if (Math.abs(edgeOf(p.x, p.d) + 0.4) < 0.3 && surfaceAt(p.x, -p.d) !== 'water') s.add(box(0.06, 1, 0.06), [0.86, 0.86, 0.84], p.x, groundHeight(p.x, -p.d) + 0.4, -p.d); } });
-  clubhouse(s);
   const solids = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMapIntensity: 0.55, side: THREE.DoubleSide })); solids.castShadow = solids.receiveShadow = true; group.add(solids);
   const far = islands(); far.position.y = SEA - SEA_LEVEL; group.add(far);
   return { group, flags };
@@ -128,13 +114,14 @@ export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit
   progress(0.68, 'Growing the rainforest'); await pause();
   const forest = plants(q, time); group.add(forest.group);
   progress(0.8, 'Letting the sun through'); await pause();
-  const all = forest.everything(); bakeTreeShadow(renderer, all, q.treeShadow * 2, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); });
+  const house = buildClubhouse(q.level); group.add(house.group);
+  const shine = () => { house.shine(); const all = forest.everything(); all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 2, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
   progress(0.88, 'Filling the lakes'); await pause();
   const p = props(), wet = [buildPools(kit.noise, kit.sky.cube, time), buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(-x - 250, -z - 960, z - 800) / 420)]; group.add(p.group, ...wet);
   return {
-    group, flags: p.flags,
-    update(cam) { land.update(cam, 4); forest.update(cam); },
-    drone(cam, budget) { if (cam) land.update(cam, budget); forest.second(cam); },
+    group, shine, flags: [...p.flags, house.flag],
+    update(cam) { land.update(cam, 4); forest.update(cam); house.update(cam); },
+    drone(cam, budget) { if (cam) land.update(cam, budget); forest.second(cam); if (cam) house.update(cam); },
     mirrored(cam) { forest.second(cam, 'mirror', 0); for (const w of wet) w.visible = !cam; },
     settle(cam) { for (let i = 0; i < 12; i++) { land.update(cam, 400); if (!land.waiting) break; } forest.update(cam, true); },
   };

@@ -37,6 +37,9 @@ export function SwingGuide({ game }: { game: Game }) {
     return () => { game.onGesture = null; };
   }, [game, hand, practice, size, shape]);
 
+  const driving = useStore((s) => s.seat) === 'me', [drove, setDrove] = useState(false);
+  useEffect(() => { if (!driving || drove) return; const t = setTimeout(() => setDrove(true), 9000); return () => clearTimeout(t); }, [driving, drove]);
+
   return (
     <>
       <svg ref={root} className="guide" aria-hidden="true">
@@ -47,7 +50,10 @@ export function SwingGuide({ game }: { game: Game }) {
         <circle ref={dot} r="15" className="g-dot" />
         <text ref={text} className="g-power" />
       </svg>
-      {mode === 'walk' && !walked && !watching && tool === 'none' && (
+      {driving && !drove && !watching && tool === 'none' && (
+        <div className="hint walk">{touch ? <p><b>Drive with the left thumb.</b> Hold the arrows for a boost.</p> : <p><b>W A S D to drive, hold Shift for a boost.</b> Space brakes, C gets you out.</p>}</div>
+      )}
+      {mode === 'walk' && !driving && !walked && !watching && tool === 'none' && (
         <div className="hint walk">{touch
           ? <p><b>Walk with the left thumb, look around with the right.</b> {course ? 'Tap the button at your ball to play it.' : 'Put a ball down anywhere on the grass to start hitting.'}</p>
           : <p><b>W A S D to walk, mouse to look, C to drive a cart.</b> {course ? 'Press F at your ball to play it, or G to go straight there.' : 'Press F to put a ball down on the ring.'} Tab frees the pointer.</p>}</div>

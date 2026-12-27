@@ -68,9 +68,11 @@ export class Wildlife {
     for (let i = 0; i <= 12; i++) { const p = s.clone().addScaledVector(dir, (long * i) / 12); y = Math.max(y, i > 3 && i < 9 ? this.v.height(p.x, p.z) + 17 : this.v.height(p.x, p.z) - 6); } s.y = Math.max(y, cam.position.y + 11) + Math.random() * 5;
     this.pass = { a: s, dir, side: new THREE.Vector3().crossVectors(dir, UP), t: 0, long, called: 0 };
   }
+  /** Everything sleeps at night but the egrets at the water. */ private asleep = false;
+  sleep(on: boolean): void { this.asleep = on; this.swift.visible = !on; if (on) { this.pass = null; for (const h of this.horn) h.visible = false; } }
   update(dt: number, cam: THREE.PerspectiveCamera, me: { x: number; z: number }): void {
     this.t += dt; const t = this.t, { o } = this;
-    if (!this.pass && (this.wait -= dt) < 0) { this.flyBy(cam); this.wait = 55 + Math.random() * 70; }
+    if (!this.asleep && !this.pass && (this.wait -= dt) < 0) { this.flyBy(cam); this.wait = 55 + Math.random() * 70; }
     const p = this.pass; if (p) {
       p.t += dt; const speed = 11.5, go = p.t * speed, cycle = (p.t % 3.3) / 3.3, flapping = THREE.MathUtils.smoothstep(cycle, 0, 0.05) * (1 - THREE.MathUtils.smoothstep(cycle, 0.6, 0.7)); const was = this.beat; this.beat += dt * 11.5 * Math.max(0.0, flapping);
       this.horn.forEach((h, i) => {
@@ -94,7 +96,7 @@ export class Wildlife {
       }
     }
     for (let i = 0; i < this.swift.count; i++) { const s = 0.42 + (i % 5) * 0.05, a = t * s + i * 2.4, r = 24 + (i % 4) * 9, cx = me.x + Math.sin(i) * 14, cz = me.z + Math.cos(i * 2) * 14; o.position.set(cx + Math.cos(a) * r, this.v.height(me.x, me.z) + 21 + (i % 6) * 3 + Math.sin(a * 2.3 + i) * 5, cz + Math.sin(a * 1.17) * r); const n = [cx + Math.cos(a + 0.02) * r, cz + Math.sin((a + 0.02) * 1.17) * r]; o.rotation.set(Math.sin(a * 3) * 0.6, Math.atan2(-(n[1] - o.position.z), n[0] - o.position.x), 0, 'YXZ'); const f = Math.sin(t * 24 + i) > 0.2 && Math.sin(t * 0.9 + i * 2) > 0 ? 0.75 : 1.25; o.scale.set(1.25, 1.2, f * 1.25); o.updateMatrix(); this.swift.setMatrixAt(i, o.matrix); } this.swift.instanceMatrix.needsUpdate = true;
-    if ((this.look -= dt) < 0) { this.look = 1.5; this.near = this.flowers.map((f) => ({ f, d: Math.hypot(f.x - me.x, f.z - me.z) })).filter((k) => k.d < 32).sort((a, b) => a.d - b.d).slice(0, 8).map((k) => k.f); } this.moth.visible = this.near.length > 0;
+    if ((this.look -= dt) < 0) { this.look = 1.5; this.near = this.flowers.map((f) => ({ f, d: Math.hypot(f.x - me.x, f.z - me.z) })).filter((k) => k.d < 32).sort((a, b) => a.d - b.d).slice(0, 8).map((k) => k.f); } this.moth.visible = !this.asleep && this.near.length > 0;
     if (this.moth.visible) { for (let i = 0; i < this.moth.count; i++) { const n = i >> 1, f = this.near[n % this.near.length], k = t * 0.5 + n * 5.1; o.position.set(f.x + Math.sin(k * 1.7) * 0.9 + Math.sin(k * 4.1) * 0.2, f.y + 0.32 + Math.sin(k * 2.9) * 0.22 + Math.sin(t * 9 + n) * 0.03, f.z + Math.cos(k * 1.3) * 0.9); o.rotation.set(0, k * 1.7 + (i & 1 ? 0 : 0), 0, 'YXZ'); o.rotation.x = (i & 1 ? -1 : 1) * (0.2 + 1.05 * Math.abs(Math.sin(t * 11 + n))) * -1; o.scale.set(1.3, 1.3, i & 1 ? -1.3 : 1.3); o.updateMatrix(); this.moth.setMatrixAt(i, o.matrix); } this.moth.instanceMatrix.needsUpdate = true; }
   }
   private near: { x: number; y: number; z: number }[] = [];

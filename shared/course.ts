@@ -9,6 +9,8 @@
  * to the right of it. World axes are as on the range: +x right (east), +y up, and d = -z (north).
  */
 import { getClub } from './clubs';
+import { MAST_RADIUS, type Flood } from './hours';
+import { HOUSE_SOLIDS, HOUSE, houseFloor, inView, levelled } from './clubhouse';
 import { DEG, clamp, fbm2, lerp, noise2, rng, smoothstep, type Vec3 } from './math';
 import { ellipseSdf, type Bush, type Ellipse, type Palm, type Spot2, type Surface, type Target } from './range';
 import { Cells, box, clearance, post, type Solid, type Stand, type Venue } from './venue';
@@ -348,6 +350,7 @@ export function groundHeight(x: number, z: number): number {
   for (const t of near.tee.at(x, d)) { const s = padSdf(t, x, d); if (s < 6) { h = lerp(t.level, h, smoothstep(0.3, 6, s)); pad = Math.min(pad, smoothstep(0.1, 1.2, s)); } }
   // A level bench cut for the path, giving way to tee platforms and to the water's edge.
   const way = pathSdf(x, d); if (way < 5) h = lerp(h, graded, (1 - smoothstep(0.3, 5, way)) * pad * (w ? smoothstep(0.2, 3, w.sdf) : 1));
+  const lawn = levelled(x, z); if (lawn > 0) h = lerp(h, HOUSE.ground, lawn);
   for (const g of near.green.at(x, d)) {
     const s = ellipseSdf(g, x, d, 0.09); if (s >= 7) continue;
     const spec = HOLES[g.i].green, u = (x - g.x) * Math.cos(g.hd) - (d - g.d) * Math.sin(g.hd), v = (x - g.x) * Math.sin(g.hd) + (d - g.d) * Math.cos(g.hd);
@@ -431,7 +434,7 @@ const GUARDS: [number, number, number][] = [
     if (bays.some((b) => Math.hypot(b.x - x, b.d - d) < 2.2 + s) || greenSdf(x, d) < 4 || teeSdf(x, d) < 2.4 || bunkerSdf(x, d) < 1.6 || pathSdf(x, d) < 1.1 + s * 0.6 || fairwaySdf(x, d) < 3.5 || Math.hypot(x - CLUBHOUSE.x, d - CLUBHOUSE.d) < 23) return;
     const w = poolAt(x, d); if ((w && w.sdf < 0.8) || edgeOf(x, d) > 14 || groundHeight(x, -d) < SEA + 2) return;
     if (gap && bushCells.at(x, d).some((b) => (b.x - x) ** 2 + (b.z + d) ** 2 < (gap * (b.s + s)) ** 2)) return;
-    const b: Bush = { x, z: -d, y: groundHeight(x, -d) - 0.03, s, h: s * (kind === 1 ? 1.55 : 0.92 + r() * 0.28), kind, turn: r() * 6.28, tint: r() }; BUSHES.push(b); bushCells.add(b, x, d, s + 0.3);
+    const b: Bush = { x, z: -d, y: groundHeight(x, -d) - 0.03, s, h: s * (kind === 1 ? 1.55 : 0.92 + r() * 0.28), kind, turn: r() * 6.28, tint: r() }; if (levelled(x, -d) > 0.96) return; BUSHES.push(b); bushCells.add(b, x, d, s + 0.3);
   };
   /** A bed of one kind, thick in the middle, as a gardener would plant it. */
   const bed = (x: number, d: number, kind: Bush['kind'], n: number, wide: number, s: number) => { for (let i = 0; i < n; i++) { const a = i * 2.4 + r() * 0.6, o = wide * Math.sqrt((i + 0.3) / n); shrubbery(x + Math.cos(a) * o, d + Math.sin(a) * o, kind, s * (1.12 - 0.35 * (o / wide)) * (0.9 + r() * 0.25), 0.42); } };
@@ -467,6 +470,8 @@ const GUARDS: [number, number, number][] = [
   // An avenue along the walks between holes, and royal palms with flowers at the clubhouse.
   for (const l of links) for (let k = 0; k < l.x.length; k++) for (const side of [-1, 1]) { const h = l.h[k] * DEG, s = side * (5.5 + r() * 3 + (k % 2) * 6); plant(l.x[k] + Math.cos(h) * s, l.d[k] - Math.sin(h) * s, k % 3 === 0 ? 'palm' : r() < 0.5 ? 'rain' : 'tier', 0.85, 0.85); if (r() < 0.4) bed(l.x[k] + Math.cos(h) * side * 4, l.d[k] - Math.sin(h) * side * 4, r() < 0.5 ? 4 : 0, 4, 1.3, 0.6); }
   for (let k = 0; k < 16; k++) { const a = (k / 16) * 6.283; plant(CLUBHOUSE.x + Math.cos(a) * 30, CLUBHOUSE.d + Math.sin(a) * 30, 'palm'); if (k % 2) bed(CLUBHOUSE.x + Math.cos(a) * 28, CLUBHOUSE.d + Math.sin(a) * 28, k % 4 === 1 ? 2 : 3, 6, 1.6, 0.55); }
+  // Taken out last, so that opening the view to the first tee moves no other tree.
+  for (let i = TREES.length - 1; i >= 0; i--) if (inView(TREES[i].x, TREES[i].z)) TREES.splice(i, 1);
   for (const t of TREES) near.trunk.add(t, t.x + t.leanX / 2, t.z + t.leanZ / 2, (t.crown ?? 1) + Math.hypot(t.leanX, t.leanZ) / 2 + 0.6);
 }
 const inBush = (b: Bush, x: number, z: number) => Math.hypot(b.x - x, b.z - z) < b.s * 0.85;
@@ -478,8 +483,32 @@ for (const p of PINS) solid(post(p.x, -p.d, 0.02, 3));
 /** Sign beside each blue tee, clear of the swing. */
 export const SIGNS: Stand[] = HOLES.map((_, i) => { const p = onHole(i, 3, -HOLES[i].path * (TEE_WIDTH + 2.2)); return { x: p.x, z: -p.d, yaw: headingAt(i, 0) }; });
 for (const s of SIGNS) solid(box(s.x, s.z, 0.75, 0.12, 9, -s.yaw * DEG));
-export const HOUSE = { x: CLUBHOUSE.x - 7, z: -CLUBHOUSE.d + 8, hx: 13, hz: 5.5, ry: 0 };
-solid(box(HOUSE.x, HOUSE.z, HOUSE.hx, HOUSE.hz, 99));
+for (const s of HOUSE_SOLIDS) solid(s);
+/**
+ * Floodlights, placed as on a real course lit for the evening: masts stand in the rough between the fairway and the trees, on
+ * alternate sides about every 50 metres and turned in and up the hole, so light never comes straight from behind the target.
+ * Two more look across each green, and one lights each tee from behind the golfer's shoulder.
+ */
+export const FLOODS: Flood[] = [];
+{
+  const free = (x: number, d: number) => {
+    const w = poolAt(x, d);
+    return fairwaySdf(x, d) > 1.6 && greenSdf(x, d) > 4.5 && teeSdf(x, d) > 2.6 && bunkerSdf(x, d) > 1.4 && pathSdf(x, d) > 1 && (!w || w.sdf > 1.4) && edgeOf(x, d) < 6 && !inView(x, -d) && levelled(x, -d) < 0.5
+      && !TREES.some((t) => Math.abs(t.x - x) < 2.2 && Math.abs(t.z + d) < 2.2) && !SIGNS.some((s) => Math.hypot(s.x - x, s.z + d) < 3) && !FLOODS.some((f) => Math.hypot(f.x - x, f.z + d) < 19);
+  };
+  HOLES.forEach((h, i) => {
+    const L = h.length, wide = h.fairway ? h.fairway[1] : 11;
+    /** The nearest free spot to where a mast is wanted, looking at a point on the hole. */
+    const mast = (a: number, side: number, out: number, at: [number, number]) => {
+      for (let o = 0; o < 15; o += 0.8) for (const da of [0, 3, -3, 6, -6, 9, -9]) { const p = onHole(i, a + da, side * (out + o)); if (!free(p.x, p.d)) continue; const q = onHole(i, ...at); FLOODS.push({ x: p.x, z: -p.d, y: groundHeight(p.x, -p.d), h: 15, yaw: Math.atan2(q.x - p.x, q.d - p.d) / DEG }); return true; }
+      return false;
+    };
+    mast(-4, -h.path || 1, TEE_WIDTH + 3, [16, 0]);
+    for (const s of [-1, 1]) mast(L - 13, s, 17, [L + 1, 0]);
+    let side: number = h.path || 1; for (let a = 44; a < L - 42; a += 44) { if (!mast(a, side, wide + 2.4, [a + 12, 0])) mast(a, -side, wide + 2.4, [a + 12, 0]); side = -side; }
+  });
+}
+for (const f of FLOODS) solid(post(f.x, f.z, MAST_RADIUS, 99));
 
 // ---------------------------------------------------------------- playing it
 export const CARDS: HoleCard[] = HOLES;
@@ -537,13 +566,14 @@ export function fairLie(hole: number, x: number, z: number, drop = false): { x: 
 }
 
 export const COURSE: Venue = {
-  id: 'course', wade: (x, z) => { const w = poolAt(x, -z); return !!w && w.sdf < 0.5; }, height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: waterLevelAt,
+  floods: FLOODS, id: 'course', wade: (x, z) => { const w = poolAt(x, -z); return !!w && w.sdf < 0.5; }, height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: waterLevelAt,
   trunks: TREES, trunksNear: (x, z) => near.trunk.at(x, z), bushesNear: (x, z) => bushCells.at(x, -z),
   bush: (x, z) => bushCells.at(x, -z).some((b) => inBush(b, x, z)),
   cupNear: (x, z) => { for (const p of PINS) if (Math.abs(p.x - x) < 1 && Math.abs(-p.d - z) < 1) return { x: p.x, z: -p.d }; return null; },
   targets: PINS, greenSdf, bunkerSdf,
   inBounds: (x, z) => edgeOf(x, -z) < 0,
-  deck(x, z) { for (const b of near.bridge.at(x, -z)) { const y = onBridge(b, x, -z); if (y !== null) return y; } return null; },
+  indoors: (x, z) => houseFloor(x, z) !== null,
+  deck(x, z) { const f = houseFloor(x, z); if (f !== null) return f; for (const b of near.bridge.at(x, -z)) { const y = onBridge(b, x, -z); if (y !== null) return y; } return null; },
   solidsNear: (x, z) => near.solid.at(x, z),
   peg: (x, z) => teeSdf(x, -z) < 0,
   start: (i) => { const p = onHole(0, -4 - Math.floor(i / 5) * 1.6, -3.6 + (i % 5) * 1.8); return { x: p.x, z: -p.d, yaw: HOLES[0].heading }; },

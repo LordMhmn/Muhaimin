@@ -2,18 +2,18 @@ import { useEffect, useState } from 'react';
 import { CART_COLOURS, type Outfit, type Profile } from '../../shared/protocol';
 import { CART_PAINT } from '../game/CartModel';
 import type { Game } from '../game/Game';
-import { BOTTOMS, FACES, GLASSES, HAIRSTYLES, HAIR_COLOURS, HATS, HAT_COLOURS, PANTS, SHIRTS, SKINS, TOPS, dressed, randomOutfit } from '../outfits';
+import { BOTTOMS, FACES, GLASSES, HAIRSTYLES, HAIR_COLOURS, HATS, HAT_COLOURS, PANTS, SHIRTS, SHOES, SHOE_COLOURS, SHOE_STYLES, SKINS, TOPS, dressed, randomOutfit } from '../outfits';
 import { Seg } from './Menu';
 import { Shuffle } from './icons';
 
-const TABS = [['face', 'Face'], ['hair', 'Hair'], ['hat', 'Hat'], ['glasses', 'Glasses'], ['top', 'Top'], ['bottom', 'Bottom'], ['cart', 'Cart']] as const;
+const TABS = [['face', 'Face'], ['hair', 'Hair'], ['hat', 'Hat'], ['glasses', 'Glasses'], ['top', 'Top'], ['bottom', 'Bottom'], ['shoes', 'Shoes'], ['cart', 'Cart']] as const;
 type Tab = (typeof TABS)[number][0];
 const CLOSE: Tab[] = ['face', 'hair', 'hat', 'glasses'];
 
 /** The wardrobe: everything a member's golfer can wear, tried on as it is picked. */
 export function Locker({ game, p, set, done }: { game: Game; p: Profile; set: (p: Profile) => void; done: () => void }) {
   const [tab, setTab] = useState<Tab>('top'), o = p.outfit, wear = (c: Partial<Outfit>) => set({ ...p, outfit: dressed({ ...o, ...c }) });
-  useEffect(() => { game.closeUp = CLOSE.includes(tab); return () => { game.closeUp = false; }; }, [game, tab]);
+  useEffect(() => { game.closeUp = CLOSE.includes(tab) ? 'face' : tab === 'shoes' ? 'feet' : null; return () => { game.closeUp = null; }; }, [game, tab]);
   return (
     <div className="menu-card locker">
       <header><h2>Your golfer</h2><button type="button" className="btn" onClick={() => wear(randomOutfit(Math.random, o.figure))}><Shuffle />Surprise me</button></header>
@@ -25,6 +25,7 @@ export function Locker({ game, p, set, done }: { game: Game; p: Profile; set: (p
         {tab === 'glasses' && <Choices label="Glasses" options={GLASSES} value={o.glasses} pick={(glasses) => wear({ glasses })} />}
         {tab === 'top' && <><Choices label="Top" options={TOPS} value={o.top} pick={(top) => wear({ top })} /><Colours label="Top colour" options={SHIRTS} value={o.shirt} pick={(shirt) => wear({ shirt })} /></>}
         {tab === 'bottom' && <><Choices label="Bottom" options={BOTTOMS.filter(([k]) => k !== 'skirt' || o.figure === 'female')} value={o.bottom} pick={(bottom) => wear({ bottom })} /><Colours label="Bottom colour" options={PANTS} value={o.trousers} pick={(trousers) => wear({ trousers })} /></>}
+        {tab === 'shoes' && <>{SHOE_STYLES.map(([style, kinds]) => <Choices key={style} label={style} options={SHOES.filter(([k]) => (kinds as readonly string[]).includes(k))} value={o.shoes} pick={(shoes) => wear({ shoes })} />)}<Colours label="Shoe colour" options={SHOE_COLOURS} value={o.shoeColour} pick={(shoeColour) => wear({ shoeColour })} /><Colours label="Second colour" options={SHOE_COLOURS} value={o.shoeTrim} pick={(shoeTrim) => wear({ shoeTrim })} /></>}
         {tab === 'cart' && <Colours label="Your golf cart" options={CART_COLOURS.map((c) => CART_PAINT[c])} value={CART_PAINT[p.cartColour]} pick={(c) => set({ ...p, cartColour: CART_COLOURS.find((k) => CART_PAINT[k] === c)! })} />}
       </div>
       <button type="button" className="btn primary big" onClick={done}>Done</button>

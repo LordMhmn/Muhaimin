@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 
-/** Direction toward the sun: a warm afternoon, over the golfer's left shoulder, low enough for long shadows. */
-export const SUN = new THREE.Vector3(-0.60, 0.50, 0.56).normalize();
-export const HAZE = new THREE.Color(0.52, 0.68, 0.80);
+import { HAZE, LIGHT, SUN, skyLook } from './Light';
+export { HAZE, SUN };
 
 const frag = /* glsl */ `
 varying vec3 vDir;
-uniform vec3 uSun; uniform vec3 uHaze;
+uniform vec3 uSun; uniform vec3 uHaze, uZenith, uMid, uDisc, uHalo, uLit, uDark, uLining, uCirrus; uniform float uStars, uMoon;
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
@@ -32,17 +31,21 @@ float puff(vec2 p){
 void main(){
   vec3 d=normalize(vDir);
   float h=max(d.y,0.);
-  vec3 zenith=vec3(.050,.165,.44), mid=vec3(.12,.33,.66);
-  vec3 col=mix(mid,zenith,smoothstep(.04,.6,h));
+  vec3 col=mix(uMid,uZenith,smoothstep(.04,.6,h));
   col=mix(uHaze,col,1.-exp(-h*11.));
   float sd=max(dot(d,uSun),0.);
   // High range: the sun itself is many times brighter than the sky, so it dazzles and glints as it should.
-  vec3 sunny=vec3(1.,.82,.55)*(pow(sd,7.)*.15+pow(sd,90.)*.55+pow(sd,900.)*2.2)+vec3(1.,.93,.8)*smoothstep(.99985,.99993,sd)*26.;
-  col+=sunny*vec3(1.); float cirrus=smoothstep(.48,.78,fbm(d.xz/(d.y+.16)*vec2(.55,2.1)*mat2(.8,.6,-.6,.8)+4.))*fbm(d.xz/(d.y+.16)*7.)*.5*smoothstep(.06,.3,h); col=mix(col,vec3(1.02,1.01,1.),cirrus*.7);
+  vec3 sunny=uHalo*(pow(sd,7.)*.15+pow(sd,90.)*.55+pow(sd,900.)*2.2)+uDisc*smoothstep(.99985,.99993,sd);
+  
+  if(uStars>0.&&d.y>0.){ // a few bright stars among many faint ones, thinning toward the horizon
+    vec2 q=d.xz/(d.y+.55)*150.; for(int o=0;o<2;o++){ vec2 g=floor(q), f=fract(q)-.5, at=(vec2(hash(g+3.1),hash(g+9.7))-.5)*.7; float r=hash(g+5.3); if(r>.90) col+=mix(vec3(.75,.85,1.2),vec3(1.2,1.,.8),hash(g+2.2))*pow((r-.90)*10.,4.)*1.5*smoothstep(.12,.0,length(f-at))*smoothstep(.05,.4,d.y)*uStars; q=q*.53+17.; } }
+  if(uMoon>0.){ // the moon, a little larger than life, with its seas
+    vec3 a=normalize(cross(vec3(0.,1.,0.),uSun)), b=cross(uSun,a); vec2 m=vec2(dot(d,a),dot(d,b))/.021; float r=length(m); if(dot(d,uSun)>0.) { col=mix(col,vec3(1.75,1.72,1.55)*(.62+.5*smoothstep(.35,.7,noise(m*2.3+4.)*.7+noise(m*6.)*.3)),smoothstep(1.,.94,r)); col+=vec3(.11,.12,.15)*exp(-max(r-1.,0.)*.55); } }
+  col+=sunny; float cirrus=smoothstep(.48,.78,fbm(d.xz/(d.y+.16)*vec2(.55,2.1)*mat2(.8,.6,-.6,.8)+4.))*fbm(d.xz/(d.y+.16)*7.)*.5*smoothstep(.06,.3,h); col=mix(col,uCirrus,cirrus*.7);
   if(d.y>0.004){
     vec2 ray=d.xz/(d.y+.11), sunStep=uSun.xz*.22;
     float wisps=smoothstep(.45,.9,fbm(ray*vec2(.5,1.7)+11.))*.16*smoothstep(.1,.5,h);
-    col=mix(col,vec3(1.),wisps);
+    col=mix(col,uCirrus,wisps);
     // Climb through the cloud layer from its base: flat grey undersides, bright billowing flanks.
     float grain=hash(d.xy*917.+d.z*311.);
     float through=1.; vec3 sum=vec3(0.);
@@ -53,13 +56,13 @@ void main(){
       if(a>.01){
         float facing=clamp(.5+(top-puff(p+normalize(uSun.xz)*.12))*3.4,0.,1.);
         float light=clamp(-.06+t*1.25+facing*(.30+.5*t),0.,1.);
-        vec3 c=mix(vec3(.40,.47,.58),vec3(1.34,1.26,1.13),light*light*(3.-2.*light));
+        vec3 c=mix(uDark,uLit,light*light*(3.-2.*light));
         a*=.4; sum+=through*a*c; through*=1.-a;
         if(through<.03) break;
       }
     }
     vec3 cc=sum/max(1.-through,.001);
-    cc+=vec3(1.,.8,.5)*pow(sd,10.)*.7*through+vec3(1.,.8,.5)*pow(sd,14.)*.35; // silver linings
+    cc+=uLining*(pow(sd,10.)*.7*through+pow(sd,14.)*.35); // silver linings
     cc=mix(cc,uHaze*1.06,exp(-h*9.)*.55);
     col=mix(col,cc,(1.-through)*smoothstep(.004,.05,h));
   }
@@ -67,12 +70,13 @@ void main(){
 }`;
 
 /** Paints the sky once into a cube map: it then costs nothing per frame and also lights the scene. */
-export function bakeSky(renderer: THREE.WebGLRenderer, size: number): { cube: THREE.CubeTexture; env: THREE.Texture } {
-  const target = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+export interface Sky { target: THREE.WebGLCubeRenderTarget; cube: THREE.CubeTexture; env: THREE.Texture; hour: string }
+export function bakeSky(renderer: THREE.WebGLRenderer, size: number, over?: Sky): Sky {
+  const look = skyLook(), v = (c: [number, number, number]) => ({ value: new THREE.Vector3(...c) }), target = over?.target ?? new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const scene = new THREE.Scene();
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, toneMapped: false,
-    uniforms: { uSun: { value: SUN }, uHaze: { value: HAZE } },
+    uniforms: { uSun: { value: SUN }, uHaze: { value: HAZE }, uZenith: v(look.zenith), uMid: v(look.mid), uDisc: v(look.disc), uHalo: v(look.halo), uLit: v(look.lit), uDark: v(look.dark), uLining: v(look.lining), uCirrus: v(look.cirrus), uStars: { value: look.stars }, uMoon: { value: look.moon } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: frag,
   });
@@ -87,5 +91,5 @@ export function bakeSky(renderer: THREE.WebGLRenderer, size: number): { cube: TH
   pm.dispose();
   renderer.toneMapping = tone;
   dome.geometry.dispose(); mat.dispose();
-  return { cube: target.texture, env };
+  over?.env.dispose(); return { target, cube: target.texture, env, hour: LIGHT.hour };
 }

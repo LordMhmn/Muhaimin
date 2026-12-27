@@ -208,6 +208,11 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
 /** Keep getting this pointer's movements. The game's own pointer already does. */
 const hold = (e: React.PointerEvent) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not a real pointer */ } };
 
+/** Faster for as long as it is held. */
+function Boost({ game }: { game: Game }) {
+  useEffect(() => () => game.setBoost(false), [game]); const off = () => game.setBoost(false);
+  return <button className="jump" aria-label="Boost" onPointerDown={(e) => { hold(e); game.setBoost(true); }} onPointerUp={off} onPointerCancel={off} onLostPointerCapture={off}><Hurry /></button>;
+}
 /** Thumb stick and jump for touch screens. Push the stick to its edge to run. */
 function Pad({ game }: { game: Game }) {
   const seat = useStore((s) => s.seat);
@@ -227,6 +232,7 @@ function Pad({ game }: { game: Game }) {
     <>
       <div className="stick" ref={base} role="application" aria-label="Walk" onPointerDown={(e) => { if (id.current !== null) return; id.current = e.pointerId; hold(e); move(e); }} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}><i ref={knob} /></div>
       {!seat && <button className="jump" aria-label="Jump" onPointerDown={() => game.pressJump()} onClick={(e) => { if (e.detail === 0) game.pressJump(); }}><Jump /></button>}
+      {seat === 'me' && <Boost game={game} />}
     </>
   );
 }

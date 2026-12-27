@@ -1,3 +1,4 @@
+import { LIGHT } from './world/Light';
 import * as THREE from 'three';
 import type { BallEvent } from '../../shared/physics';
 import type { Vec3 } from '../../shared/math';
@@ -11,19 +12,19 @@ interface Burst { n: number; kind: number; color: [number, number, number]; /** 
 export class Effects {
   private pos = new Float32Array(CAP * 3); private col = new Float32Array(CAP * 3); private look = new Float32Array(CAP * 4); private vel = new Float32Array(CAP * 3);
   private life = new Float32Array(CAP); private span = new Float32Array(CAP).fill(1); private size = new Float32Array(CAP); private kind = new Uint8Array(CAP); private solid = new Float32Array(CAP); private turn = new Float32Array(CAP); private floor = new Float32Array(CAP);
-  private next = 0; private live = 0; private geo = new THREE.BufferGeometry(); private u = { uPx: { value: 500 } }; private rings: { m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; age: number; wait: number; size: number }[] = []; private ring = 0;
+  private next = 0; private live = 0; private geo = new THREE.BufferGeometry(); private u = { uPx: { value: 500 }, uDay: LIGHT.day }; private rings: { m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; age: number; wait: number; size: number }[] = []; private ring = 0;
   constructor(scene: THREE.Object3D) {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3)); this.geo.setAttribute('look', new THREE.BufferAttribute(this.look, 4));
     const m = new THREE.Points(this.geo, new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false,
       vertexShader: 'attribute vec3 color; attribute vec4 look; uniform float uPx; varying vec3 vC; varying vec3 vL; void main(){ vC=color; vL=look.yzw; vec4 v=modelViewMatrix*vec4(position,1.); gl_Position=look.y<=0.?vec4(2.,2.,2.,1.):projectionMatrix*v; gl_PointSize=clamp(look.x*uPx/-v.z,1.5,180.); }',
-      fragmentShader: /* glsl */ `varying vec3 vC; varying vec3 vL; void main(){ vec2 q=(gl_PointCoord-.5)*2.; float c=cos(vL.z),s=sin(vL.z),a=1.; q=mat2(c,-s,s,c)*q; vec3 col=vC; int k=int(vL.y+.5);
+      fragmentShader: /* glsl */ `uniform float uDay; varying vec3 vC; varying vec3 vL; void main(){ vec2 q=(gl_PointCoord-.5)*2.; float c=cos(vL.z),s=sin(vL.z),a=1.; q=mat2(c,-s,s,c)*q; vec3 col=vC; int k=int(vL.y+.5);
         if(k==0){ float w=.16*(1.-abs(q.y)); if(abs(q.x-.18*q.y*q.y)>w) discard; col*=.8+.5*step(0.,q.x); }
         else if(k==1){ float r=length(q)*(1.+.22*sin(atan(q.y,q.x)*3.+vL.z)); if(r>.8) discard; col*=.75+.5*clamp(-q.y,0.,1.); }
         else if(k==2){ float r=length(q); a=smoothstep(1.,.0,r); a*=a; }
         else if(k==3){ float r=length(q*vec2(1.5,1.)); if(r>1.) discard; a=smoothstep(1.,.6,r); col=mix(col,vec3(1.4),smoothstep(.45,.0,length(q-vec2(-.2,-.35)))); }
         else { q.y*=1.+1.2*abs(sin(vL.z*1.7)); float w=.42*(1.-q.x*q.x); if(abs(q.y)>w||abs(q.x)>.95) discard; col*=abs(q.y)<.05?1.35:.85+.3*step(0.,q.y); }
-        gl_FragColor=vec4(col,a*vL.x);
+        gl_FragColor=vec4(col*mix(.45,1.,uDay),a*vL.x);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -31,8 +32,8 @@ export class Effects {
     m.frustumCulled = false; m.renderOrder = 4; scene.add(m);
     const flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     for (let i = 0; i < RINGS; i++) {
-      const r = new THREE.Mesh(flat, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-        fragmentShader: 'varying vec2 v; uniform float uT; void main(){ float r=length(v), a=0.; for(int i=0;i<3;i++){ float at=uT*(1.-float(i)*.24); a+=smoothstep(.055,.0,abs(r-at))*step(.02,at)*(1.-float(i)*.3); } gl_FragColor=vec4(.8,.92,.96,a*.5*(1.-uT)*smoothstep(1.,.9,r));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); r.visible = false; r.renderOrder = 3; scene.add(r); this.rings.push({ m: r, age: 9, wait: 0, size: 1 });
+      const r = new THREE.Mesh(flat, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uDay: LIGHT.day }, vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+        fragmentShader: 'varying vec2 v; uniform float uT, uDay; void main(){ float r=length(v), a=0.; for(int i=0;i<3;i++){ float at=uT*(1.-float(i)*.24); a+=smoothstep(.055,.0,abs(r-at))*step(.02,at)*(1.-float(i)*.3); } gl_FragColor=vec4(vec3(.8,.92,.96)*mix(.35,1.,uDay),a*.5*(1.-uT)*smoothstep(1.,.9,r));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); r.visible = false; r.renderOrder = 3; scene.add(r); this.rings.push({ m: r, age: 9, wait: 0, size: 1 });
     }
   }
   private burst(p: Vec3, b: Burst): void {

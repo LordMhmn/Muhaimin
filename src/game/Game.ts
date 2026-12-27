@@ -1,3 +1,5 @@
+import type { Hour } from '../../shared/hours';
+import { LIGHT, setLight } from './world/Light';
 import * as THREE from 'three';
 import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
 import { lerp, DEG, clamp } from '../../shared/math';
@@ -24,7 +26,7 @@ import { getState, type Resting, isTurned, persist, setState, toast, type Settin
 import { ask, flush, keep, lookOf } from '../net/account';
 import { AimGuide, PlaceMarker } from './AimGuide';
 import { Avatar, strideLength, type Gait } from './Avatar';
-import { Flight, LandedBalls, makeBall } from './BallView';
+import { Flight, LandedBalls, makeBall, ballMaterial } from './BallView';
 import { BallCam, LINGER, type CamState } from './BallCam';
 import { CameraRig, SCOPE_MAX, SCOPE_MIN } from './CameraRig';
 import { Divots, divotSize } from './Divots';
@@ -169,7 +171,7 @@ export class Game {
     this.quality = QUALITY[s.quality === 'auto' ? detectQuality() : s.quality];
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.quality.post, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.CustomToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
+    setLight(getState().hour); this.renderer.toneMappingExposure = LIGHT.exposure;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.post = this.quality.post && new Post(this.renderer, this.quality.post.samples, this.quality.post.taps);
@@ -237,6 +239,11 @@ export class Game {
     this.lastFrame = performance.now();
     this.renderer.setAnimationLoop(this.frame);
   }
+  /** Dawn, day, dusk or night. In the menu it is the player's own choice and is remembered; in a room it is the room's. */
+  setHour(hour: Hour, mine = true): void {
+    if (mine) persist('palmera.hour', hour); setState({ hour }); if (this.world) this.world.setHour(hour); else setLight(hour); this.nightfall();
+  }
+  private nightfall(): void { const dark = getState().hour === 'night'; this.audio.night = dark; this.wild?.sleep(dark); ballMaterial().emissive.setScalar(dark ? 0.16 : 0); }
   private staff!: Staff; private wild!: Wildlife;
   /** Build a venue and move everyone into it. The one before is thrown away: a phone cannot hold both. */
   private async openVenue(id: VenueId): Promise<void> {
@@ -249,7 +256,7 @@ export class Game {
     const world = new World(this.renderer, this.quality, here.venue, this.kit);
     await world.build((progress, label) => setState({ loading: { progress, label } }));
     this.staff?.dispose(); this.staff = new Staff(here.venue, this.quality.avatarShadows, this.audio); this.wild = new Wildlife(here.venue, this.audio, this.quality.level === 'low');
-    world.scene.add(this.stage, this.staff.group, this.wild.group); this.world = world;
+    world.scene.add(this.stage, this.staff.group, this.wild.group); this.world = world; this.nightfall();
     const p = here.venue.start(this.bay); this.cam.position.set(p.x, here.venue.height(p.x, p.z) + 1.7, p.z); this.cam.rotation.set(-0.1, -p.yaw * DEG, 0); this.cam.updateMatrixWorld(); world.settle(this.cam);
     this.post?.prepare(world.scene, this.cam); if (!this.post) this.renderer.compile(world.scene, this.cam);
   }
@@ -299,8 +306,8 @@ export class Game {
     this.dress(profile);
     this.rig.side = handSign(profile.hand);
     try {
-      if (mode !== 'solo') await this.net.join(mode, profile, venue, code, rules);
-      else if (rules && venue === 'course' && (rules.bots.length || rules.format !== 'stroke')) await this.net.joinLocal(profile, venue, rules);
+      if (mode !== 'solo') await this.net.join(mode, profile, venue, getState().hour, code, rules);
+      else if (rules && venue === 'course' && (rules.bots.length || rules.format !== 'stroke')) await this.net.joinLocal(profile, venue, getState().hour, rules);
       else { here.venue = VENUES[venue]; this.setRound(venue === 'course' ? newRound(this.bay) : null); setState({ room: null, shots: 0, best: 0, roster: [] }); }
     } catch (e) { setState({ joining: false, menuError: (e as Error).message }); return; }
     if (this.disposed) return;
@@ -482,7 +489,7 @@ export class Game {
     const t = getState().tunable; if (!t) { toast('Get in a cart, or stand by your own'); return; } this.audio.unlock(); this.speaker.retry();
     if (!this.net.send({ t: 'music', cart: t.id, play })) this.music = play && { ...play, since: (performance.now() - this.day.dawn) / 1000 };
   }
-  setTube(box: HTMLElement | null): void { this.speaker.attach(box); } hushMusic(): void { this.speaker.hush(); }
+  setTube(box: HTMLElement | null): void { this.speaker.attach(box); } /** A smaller window for the music, remembered. */ shrinkTube(on: boolean): void { persist('palmera.tubeSmall', { on }); setState({ tubeSmall: on }); } hushMusic(): void { this.speaker.hush(); }
   private listenToCarts(): void {
     const s = getState(), all = this.booms, on = s.screen === 'playing', t = !on || s.mode !== 'walk' ? null : s.seat ? all.find((c) => (s.seat === 'me' ? c.own : c.id === s.seat)) : Math.hypot(this.cart.x - this.me.x, this.cart.z - this.me.z) < 4.5 ? all[0] : null;
     if (t?.id !== s.tunable?.id || t?.music !== (s.tunable?.music ?? undefined) && (t?.music ?? null) !== (s.tunable?.music ?? null)) setState({ tunable: t ? { id: t.id, name: t.name, own: t.own, music: t.music } : null });
@@ -659,7 +666,7 @@ export class Game {
         const me = m.players.find((p) => p.id === m.you)!; this.day = { seed: m.day.seed, dawn: performance.now() - m.day.at * 1000 };
         this.bay = me.bay; this.moveKey = ''; here.venue = VENUES[m.venue]; this.cart = { ...me.cart }; setState({ seat: me.seat === m.you ? 'me' : me.seat });
         this.pending = null; if (!this.up && (!this.mine || getState().phase === 'address')) this.setRound(me.round); else this.pending = me.round;
-        this.music = me.music; setState({ game: m.game, myId: m.you });
+        this.music = me.music; setState({ game: m.game, myId: m.you }); if (m.hour !== getState().hour) this.setHour(m.hour, false);
         if (getState().screen === 'playing') this.sendMove(true); else this.startAt(me.bay);
         for (const p of m.players) if (p.id !== m.you) this.addRemote(p);
         setState((s) => ({ room: m.room, isPublic: m.isPublic, shots: Math.max(s.screen === 'playing' ? s.shots : 0, me.shots), best: Math.max(s.screen === 'playing' ? s.best : 0, me.best) }));
@@ -870,18 +877,18 @@ export class Game {
       const own = was === 'me', c = own ? this.cart : was ? this.remotes.get(was)?.cart.at : null; if (own) this.cart.v = this.cart.steer = 0;
       if (c && step) { const p = stepOut(c, !own, (x, z) => canStand(here.venue, x, z), true)!; this.me = standing(p.x, p.z); } this.body?.stand(); this.bodyYaw = this.rig.walkYaw; this.moveKey = '';
     } else { const c = to === 'me' ? this.cart : this.remotes.get(to)?.cart.at; if (c) { this.cartYaw = c.yaw; this.rig.walkYaw = c.yaw; this.rig.walkPitch = -0.12; } this.marker.mesh.visible = false; }
-    this.rig.riding = to !== null; setState({ seat: to, cartNear: null });
+    this.rig.riding = to !== null; if (to === null) this.world.headlights(null); setState({ seat: to, cartNear: null });
   }
   private ride(dt: number): void {
     const seat = getState().seat!, own = seat === 'me', free = getState().tool === 'none' && this.rig.mode !== 'intro', on = (...k: string[]) => (k.some((c) => this.held.has(c)) ? 1 : 0), model = own ? this.cartModel : this.remotes.get(seat)?.cart;
     if (!model) { this.sitIn(null); return; }
     if (own) {
       const go = clamp(on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') - this.stick.y, -1, 1), turn = clamp(on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + this.stick.x, -1, 1);
-      const hit = drive(here.venue, this.cart, free ? { go, turn, brake: this.held.has('Space') } : { go: 0, turn: 0, brake: true }, dt);
+      const hit = drive(here.venue, this.cart, free ? { go, turn, brake: this.held.has('Space'), boost: this.boost || on('ShiftLeft', 'ShiftRight') > 0 } : { go: 0, turn: 0, brake: true }, dt);
       if (hit > 1.4 && this.clock - this.bumped > 0.4) { this.bumped = this.clock; this.audio.bump(hit / 8); }
       if (go || turn) this.stopWatching(); this.sendCart(); model.follow(this.cart, dt, true);
     }
-    this.spray(model.at, dt);
+    this.spray(model.at, dt); this.world.headlights({ x: model.at.x, z: model.at.z, yaw: model.at.yaw });
     const yaw = own ? this.cart.yaw : model.at.yaw, d = Math.atan2(Math.sin(yaw - this.cartYaw), Math.cos(yaw - this.cartYaw)); this.cartYaw = yaw; this.rig.walkYaw += d; this.bodyYaw = yaw;
     this.audio.motor(Math.abs(model.at.v) / CART_SPEED);
     const p = model.seat(!own, new THREE.Vector3()), a = seatAt(model.at, !own); this.me = standing(a.x, a.z); this.rig.feet.copy(p); this.rig.bob = 0; this.world.light(a.x, a.z);
@@ -925,6 +932,7 @@ export class Game {
   }
   /** On-screen stick: x right, y back, each -1..1. */
   setStick(x: number, y: number): void { this.stick.x = x; this.stick.y = y; }
+  private boost = false; /** The boost button, held. */ setBoost(on: boolean): void { this.boost = on; }
   pressJump(): void { this.audio.unlock(); this.jump = true; }
   toggleView(): void { const s = getState().settings; this.applySettings({ ...s, third: !s.third }); toast(s.third ? 'First person' : 'Third person'); }
   /** Put a ball down on the marked spot and step up to it. */
@@ -994,7 +1002,7 @@ export class Game {
     if (m.lift === 0 && (before > 0 || (speed > 0.6 && Math.floor(this.gait.stride / Math.PI) !== Math.floor(step / Math.PI)))) { this.audio.step(speed > 3.4 || before > 0, ground); if (here.venue.bush?.(m.x, m.z)) this.audio.rustle(0.25); }
     const f = this.rig.feet, ease = 1 - Math.exp(-dt * 16);
     f.set(m.x, f.y + (floor + m.lift - f.y) * (m.lift > 0 || before > 0 ? 1 : ease), m.z);
-    this.rig.bob = m.lift ? 0 : Math.cos(this.gait.stride * 2) * 0.016 * Math.min(1, speed / 2.5);
+    this.rig.bob = m.lift ? 0 : -Math.cos(this.gait.stride * 2 - (speed > 3.6 ? 1.75 : 0.9)) * 0.016 * Math.min(1, speed / 2.5);
     this.world.light(m.x, m.z);
     if (free) this.markSpot(speed); else this.marker.mesh.visible = false;
     this.sendMove(false);
@@ -1277,7 +1285,7 @@ export class Game {
     this.lieMark.text(`${m} m`, r.strokes ? 'Your ball' : `Tee ${r.hole + 1}`); this.lieMark.put(r.lie.x, groundHeight(r.lie.x, r.lie.z) + 0.35 + Math.min(3, d * 0.01), r.lie.z);
   }
 
-  private menuYaw = 0; /** Trying on hats and faces calls for a closer look. */ closeUp = false; private near = 0;
+  private menuYaw = 0; /** Trying on hats and faces calls for a closer look. */ closeUp: 'face' | 'feet' | null = null; private near = 0; private low = 0;
   /** In the menu the player's golfer stands on the tee, so clothes can be tried on. */
   private showOff(on: boolean): void { if (on) { const p = here.venue.start(this.bay); this.me = standing(p.x, p.z - 0.8); this.gait = { speed: 0, stride: 0, lift: 0 }; } }
   /** Try on a different golfer, hand or outfit in the menu. */
@@ -1285,10 +1293,10 @@ export class Game {
   private menuCamera(dt: number): void {
     this.menuAngle += dt * 0.3;
     const wide = this.cam.aspect > 1.1, a = Math.sin(this.menuAngle * 0.5) * 0.05, x = this.me.x - (wide ? 1.05 : 0) + a * 3, y = floorAt(here.venue, this.me.x, this.me.z);
-    this.near += ((this.closeUp ? 1 : 0) - this.near) * (1 - Math.exp(-dt * 5)); const n = this.near, tall = getState().profile.outfit.figure === 'female' ? 1.6 : 1.72;
+    this.near += ((this.closeUp ? 1 : 0) - this.near) * (1 - Math.exp(-dt * 5)); if (this.closeUp) this.low += ((this.closeUp === 'feet' ? 1 : 0) - this.low) * (1 - Math.exp(-dt * 6)); const n = this.near, tall = getState().profile.outfit.figure === 'female' ? 1.6 : 1.72;
     this.menuYaw = Math.PI - 0.35 + Math.sin(this.menuAngle) * 0.5;
-    this.cam.position.set(lerp(x, this.me.x - (wide ? 0.42 : 0) + a, n), y + lerp(1.35, tall, n), this.me.z + lerp(3.5, wide ? 1.35 : 1.9, n));
-    this.cam.rotation.set(-0.075 * (1 - n), a, 0);
+    this.cam.position.set(lerp(x, this.me.x - (wide ? 0.42 : 0) + a, n), y + lerp(1.35, lerp(tall, wide ? 0.62 : 0.8, this.low), n), this.me.z + lerp(3.5, wide ? lerp(1.35, 1.0, this.low) : lerp(1.9, 1.35, this.low), n));
+    this.cam.rotation.set(-0.075 * (1 - n) - 0.52 * this.low * n, a, 0);
     const fov = wide ? 46 : 60;
     if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
   }

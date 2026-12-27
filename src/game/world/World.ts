@@ -4,7 +4,10 @@ import { DEG } from '../../../shared/math';
 import type { Wind } from '../../../shared/wind';
 import type { Quality } from '../quality';
 import { buildLieGrass, buildTerrain, type TreeShadow } from './Terrain';
-import { bakeSky, HAZE, SUN } from './Sky';
+import { bakeSky, type Sky } from './Sky';
+import { Floods } from './Floods';
+import { FLOOD, HAZE, LIGHT, SUN, floodAt, setLight } from './Light';
+import type { Hour } from '../../../shared/hours';
 import { bakeTreeShadow, buildVegetation } from './Vegetation';
 import { buildProps, waveFlags, type Props } from './Props';
 import { buildWater } from './Water';
@@ -17,7 +20,7 @@ import { POND, POND_LEVEL } from '../../../shared/range';
 import { grassTexture, noiseTexture } from './textures';
 
 /** Sky and textures shared by every venue: painted once. */
-export interface Kit { sky: ReturnType<typeof bakeSky>; grass: ReturnType<typeof grassTexture>; noise: THREE.Texture }
+export interface Kit { sky: Sky; grass: ReturnType<typeof grassTexture>; noise: THREE.Texture }
 
 /** The scene of one venue. */
 export class World {
@@ -25,14 +28,15 @@ export class World {
   readonly time = { value: 0 };
   /** What the flags and trees show. The range has a light sea breeze that is only for looks. */ wind: Wind = { to: 105, speed: 2.4 };
   readonly sun: THREE.DirectionalLight;
+  private readonly skyLight = new THREE.HemisphereLight(); private floods!: Floods; private reshade: (() => void) | null = null;
   private props!: Props;
   private lie!: THREE.InstancedMesh;
   private grown!: Float32Array;
   private course: CourseScene | null = null; private wet: THREE.Object3D | null = null; private mirror: Mirror | null = null; private motes!: Motes;
 
   constructor(private renderer: THREE.WebGLRenderer, private q: Quality, readonly venue: Venue, private kit: Partial<Kit>) {
-    this.scene.fog = new THREE.FogExp2(HAZE, 0.00042);
-    this.sun = new THREE.DirectionalLight(new THREE.Color(1, 0.89, 0.7), 5.0);
+    this.scene.fog = new THREE.FogExp2(HAZE, LIGHT.fog);
+    this.sun = new THREE.DirectionalLight(LIGHT.sun, LIGHT.sunPower);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     const c = this.sun.shadow.camera;
@@ -40,7 +44,7 @@ export class World {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.018; this.sun.shadow.radius = 2.6; softShadows(q.softShadow);
     this.scene.add(this.sun, this.sun.target);
-    this.scene.add(new THREE.HemisphereLight(new THREE.Color(0.62, 0.78, 1), new THREE.Color(0.30, 0.34, 0.16), 0.55));
+    this.scene.add(this.skyLight);
   }
 
   /** Builds in steps so the loading screen can breathe between them. */
@@ -48,10 +52,8 @@ export class World {
     const pause = () => new Promise<void>((r) => setTimeout(r, 0));
     const { renderer, q, scene } = this;
     progress(0.05, 'Painting the sky'); await pause();
-    const sky = (this.kit.sky ??= bakeSky(renderer, q.skySize));
-    scene.background = sky.cube;
-    scene.environment = sky.env;
-    scene.environmentIntensity = 0.6;
+    if (this.kit.sky?.hour !== LIGHT.hour) this.kit.sky = bakeSky(renderer, q.skySize, this.kit.sky);
+    const sky = this.kit.sky!; this.tint();
     progress(0.2, 'Mowing the fairways'); await pause();
     const aniso = Math.min(q.level === 'low' ? 4 : 12, renderer.capabilities.getMaxAnisotropy());
     const grass = (this.kit.grass ??= grassTexture(q.level === 'low' ? 512 : 1024, aniso));
@@ -67,7 +69,7 @@ export class World {
       progress(0.6, 'Planting palms'); await pause();
       const veg = buildVegetation(q, this.time);
       scene.add(veg);
-      bakeTreeShadow(renderer, veg, q.treeShadow, shadow);
+      this.reshade = () => bakeTreeShadow(renderer, veg, q.treeShadow, shadow); this.reshade();
       progress(0.8, 'Setting out the bays'); await pause();
       this.props = buildProps();
       scene.add(this.props.group);
@@ -77,6 +79,7 @@ export class World {
       const sheets: Sheet[] = this.venue.id === 'course' ? POOLS.filter((p) => p.kind === 'lake').flatMap((p) => p.pts.map((k) => ({ x: k.x, z: -k.d, r: k.r + 6, y: k.y }))) : [{ x: POND.x, z: -POND.d, r: Math.max(POND.rx, POND.rd), y: POND_LEVEL }];
       this.mirror = new Mirror(renderer, sheets, q.mirror.every, q.mirror.scale);
     }
+    this.floods = new Floods(this.venue); this.floods.shine(); scene.add(this.floods.group);
     this.motes = new Motes(q.motes, this.time); scene.add(this.motes.points);
     this.lie = buildLieGrass(q.grassBlades);
     this.grown = this.lie.instanceMatrix.array.slice() as Float32Array;
@@ -84,6 +87,16 @@ export class World {
     progress(0.92, 'Almost there'); await pause();
   }
 
+  /** Puts the colours of the tee time on the lights and the air. */
+  private tint(): void {
+    const { scene } = this, sky = this.kit.sky!, fog = scene.fog as THREE.FogExp2; scene.background = sky.cube; scene.environment = sky.env; scene.environmentIntensity = LIGHT.env; fog.color.copy(HAZE); fog.density = LIGHT.fog;
+    this.sun.color.copy(LIGHT.sun); this.sun.intensity = LIGHT.sunPower; this.skyLight.color.copy(LIGHT.skyLight); this.skyLight.groundColor.copy(LIGHT.groundLight); this.skyLight.intensity = LIGHT.fill; this.renderer.toneMappingExposure = LIGHT.exposure;
+  }
+  /** Another tee time, in the world as it stands. */
+  setHour(hour: Hour): void {
+    if (LIGHT.hour === hour) return; setLight(hour); this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.tint(); this.course?.shine(); this.reshade?.(); this.floods.shine();
+    const t = this.sun.target.position; const x = t.x, z = t.z + 1; t.set(1e6, 0, 0); this.light(x, z);
+  }
   /** Everything this view needs, before it is shown. */
   settle(cam: THREE.PerspectiveCamera): void { this.course?.settle(cam); }
   /** Give the graphics card back what only this venue used. */
@@ -122,12 +135,16 @@ export class World {
     const t = this.sun.target.position, y = this.venue.height(x, z);
     if (Math.hypot(t.x - x, t.z + 1 - z) < 1.5 && Math.abs(t.y - y) < 1) return;
     t.set(x, y, z - 1);
-    this.sun.position.copy(this.sun.target.position).addScaledVector(SUN, 32);
+    // After dark the crisp shadows belong to the floodlights: they lean away from the brightest mast here.
+    const f = LIGHT.lamps.value.x > 0.9 ? floodAt(x, z) : null;
+    if (f && f.e > 0.04) this.sun.position.copy(t).addScaledVector(FROM.set(f.x, Math.max(0.42, 1 - Math.hypot(f.x, f.z)), f.z).normalize(), 32); else this.sun.position.copy(t).addScaledVector(SUN, 32);
     this.sun.target.updateMatrixWorld();
   }
 
   /** Show what the ball cam can see instead of what the player can; null puts it back. */
   bush(x: number, z: number): boolean { return this.venue.bush?.(x, z) ?? false; }
+  /** Headlights, once it is dark enough to want them. */
+  headlights(at: { x: number; z: number; yaw: number } | null): void { if (at && LIGHT.lamps.value.x > 0) FLOOD.beam.value.set(at.x, at.z, at.yaw, 0.35 + 0.65 * LIGHT.lamps.value.x); else FLOOD.beam.value.w = 0; }
   drone(cam: THREE.PerspectiveCamera | null, land = 2): void { this.course?.drone(cam, land); }
   /** Where the crisp shadows are; given back later to put them there again. */
   shine(to?: [THREE.Vector3, THREE.Vector3]): [THREE.Vector3, THREE.Vector3] {
@@ -141,7 +158,8 @@ export class World {
     });
   }
   update(t: number, cam: THREE.PerspectiveCamera, px = 600): void {
-    this.time.value = t; this.course?.update(cam); this.motes.update(cam, this.venue.height(cam.position.x, cam.position.z), t, this.wind, px);
+    this.time.value = t; LIGHT.lamps.value.w = t; this.floods.update(px); this.course?.update(cam); this.motes.update(cam, this.venue.height(cam.position.x, cam.position.z), t, this.wind, px);
     waveFlags(this.props.flags, t, this.wind.to * DEG, Math.min(1, 0.2 + this.wind.speed / 6));
   }
 }
+const FROM = new THREE.Vector3();

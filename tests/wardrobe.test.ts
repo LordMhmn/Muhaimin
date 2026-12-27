@@ -1,8 +1,9 @@
 import type { BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { STATIONS } from '../shared/game';
-import { BOTTOMS, FACES, GLASSES, HAIRSTYLES, HATS, TOPS, randomGuest } from '../shared/wardrobe';
+import { BOTTOMS, FACES, GLASSES, HAIRSTYLES, HATS, SHOES, TOPS, dressed, randomGuest } from '../shared/wardrobe';
 import { buildHead, tailOf } from '../src/game/head';
+import { buildShoe } from '../src/game/shoes';
 import { RADIO_RATE, compose } from '../src/game/sound/radio';
 import { tailor } from '../src/game/tailor';
 
@@ -18,7 +19,24 @@ describe('wardrobe', () => {
       const loose = !['polo', 'longpolo'].includes(top) && bottom !== 'skirt', over = reach(loose ? upper : lower, loose ? 0.03 : 0.1, loose ? 0.1 : 0.122), inner = reach(loose ? lower : upper, loose ? 0.03 : 0.1, loose ? 0.1 : 0.122); for (let i = 0; i < 3; i++) expect(over[i], what).toBeGreaterThan(inner[i]);
       const w = upper.attributes.skinWeight; for (let i = 0; i < w.count; i += 7) expect(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i)).toBeCloseTo(1, 4); upper.dispose(); lower.dispose();
     }
-  });
+  }, 30_000);
+  it('every shoe stands on the ground, keeps to one slim shape, and fits inside every trouser hem and round every sock', () => {
+    for (const figure of ['male', 'female'] as const) {
+      const b = BUILDS[figure], her = figure === 'female', w = her ? 0.9 : 1, cloth = Object.fromEntries((['skinny', 'trousers', 'baggy', 'shorts'] as const).map((bottom) => [bottom, tailor({ ...randomGuest(), figure, bottom, top: 'polo' }, b).lower.attributes.position]));
+      let ankle = 1e9; { const p = cloth.shorts; for (let i = 0; i < p.count; i++) ankle = Math.min(ankle, p.getY(i)); ankle += 0.04; } // a sock ends 4 cm below the ankle
+      for (const [shoes] of SHOES) {
+        const g = buildShoe({ shoes, colour: [0.8, 0.8, 0.8], trim: [0.1, 0.1, 0.3], her }).geometry(), what = `${figure} ${shoes}`; expect(sound(g), what).toBe(true); g.computeBoundingBox(); const x = g.boundingBox!; expect(g.attributes.position.count / 3, what).toBeLessThan(16_000);
+        expect(x.min.y, what).toBeGreaterThan(-0.096); expect(x.min.y, what).toBeLessThan(-0.088); expect(x.max.y, what).toBeLessThan(0.032); expect(x.max.x - x.min.x, what).toBeLessThan(0.3); expect(x.max.z, what).toBeLessThan(0.062 * w); expect(-x.min.z, what).toBeLessThan(0.062 * w);
+        // The sock goes into the shoe and stays inside its sides.
+        { const c = cloth.shorts, n = g.attributes.position; for (let i = 0; i < c.count; i += 3) { const y = c.getY(i) - ankle, x = c.getX(i), z = c.getZ(i) - b.hip; if (c.getZ(i) < 0 || y > -0.012 || y < -0.038 || Math.abs(x) > 0.02) continue; let side = 0; for (let j = 0; j < n.count; j++) if (Math.abs(n.getX(j) - x) < 0.008 && Math.abs(n.getY(j) - y) < 0.006 && n.getZ(j) * z > 0) side = Math.max(side, Math.abs(n.getZ(j))); if (side) expect(Math.abs(z), `${what} sock at ${x.toFixed(3)} ${y.toFixed(3)}`).toBeLessThan(side + 0.0005); } }
+        // Round the ankle, whatever of the shoe is above the hem must be inside the cloth.
+        const s = g.attributes.position; for (const bottom of ['skinny', 'trousers', 'baggy'] as const) { const p = cloth[bottom], hem: [number, number, number][] = []; for (let i = 0; i < p.count; i++) if (p.getZ(i) > 0 && p.getY(i) - ankle < 0.06 && Math.hypot(p.getX(i), p.getZ(i) - b.hip) > 0.038) hem.push([p.getX(i), p.getY(i) - ankle, p.getZ(i) - b.hip]); const low = Math.min(...hem.map((h) => h[1])); let worst = 0, at = '';
+          for (let i = 0; i < s.count; i += 2) { const y = s.getY(i); if (y < low + 0.004) continue; const a = Math.atan2(s.getZ(i), s.getX(i)); if (Math.abs(a) < 0.9) continue; /* in front the hem rests on the instep */ const r = Math.hypot(s.getX(i), s.getZ(i)); let near = 0; for (const h of hem) if (Math.abs(h[1] - y) < 0.013 && Math.cos(Math.atan2(h[2], h[0]) - a) > 0.97) near = Math.max(near, Math.hypot(h[0], h[2])); if (near && r - near > worst) { worst = r - near; at = [s.getX(i), y, s.getZ(i)].map((v) => v.toFixed(3)).join(' '); } }
+          expect(worst, `${what} under ${bottom}, hem ${low.toFixed(3)}, at ${at}`).toBeLessThan(0.002); } g.dispose();
+      }
+    }
+    const old = dressed({ figure: 'male', shirt: '#123456' }); expect(old.shoes).toBe('derby'); expect(dressed({ shoes: 'clogs', shoeColour: 'red' }).shoes).toBe('derby');
+  }, 30_000);
   it('every hairstyle goes under every hat', () => {
     // Under a hat nothing of the hair may stand above its crown.
     for (const figure of ['male', 'female'] as const) for (const [hairstyle] of HAIRSTYLES) for (const [hat] of HATS) { const o = { ...randomGuest(), figure, hairstyle, hat }, g = buildHead(o).geometry(); expect(sound(g), `${hairstyle} ${hat}`).toBe(true); g.computeBoundingBox(); if (!['none', 'visor'].includes(hat)) expect(g.boundingBox!.max.y, `${figure} ${hairstyle} ${hat}`).toBeLessThan(0.17); g.dispose(); tailOf(o)?.geometry().dispose(); }

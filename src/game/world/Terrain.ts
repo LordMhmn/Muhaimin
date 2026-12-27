@@ -39,7 +39,7 @@ function gridLines(inner0: number, inner1: number, step: number, outer0: number,
 
 /** Two maps of signed distances and ground character for a whole course, and the area they cover. */
 export interface CourseMaps { a: THREE.Texture; b: THREE.Texture; x0: number; x1: number; d0: number; d1: number }
-export interface TreeShadow { texture: { value: THREE.Texture | null }; matrix: { value: THREE.Matrix4 } }
+export interface TreeShadow { texture: { value: THREE.Texture | null }; matrix: { value: THREE.Matrix4 }; old?: THREE.WebGLRenderTarget }
 
 /** The turf: mown patterns, sand, paths, mud and jungle floor, all decided per pixel so edges stay sharp. */
 export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: THREE.Texture, shadow: TreeShadow, course?: CourseMaps): THREE.MeshStandardMaterial {
@@ -138,7 +138,8 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           diffuseColor.rgb = c;
         }`)
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
-        { float ts = treeShade(); reflectedLight.directDiffuse *= ts; reflectedLight.directSpecular *= ts;
+        { float ts = treeShade(); if (uLamps.z > 0.) { vec2 drift = vW.xz * .0026 + uLamps.w * vec2(.0021, .0013); ts *= 1. - uLamps.z * smoothstep(.46, .66, texture2D(uNoise, drift).r * .72 + texture2D(uNoise, drift * 2.7).g * .28); } // clouds passing over
+          reflectedLight.directDiffuse *= ts; reflectedLight.directSpecular *= ts;
           reflectedLight.indirectDiffuse *= mix(.72, 1., ts); }`);
   };
   return mat;

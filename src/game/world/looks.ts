@@ -3,9 +3,11 @@
  * phone: the colour grade, air that glows toward the sun, and soft shadow edges. Import before any material is made.
  */
 import * as THREE from 'three';
-import { SUN } from './Sky';
+import { FLOOD, LIGHT, SUN } from './Light';
 
-const C = THREE.ShaderChunk, sun = `vec3(${SUN.toArray().map((v) => v.toFixed(4)).join(', ')})`;
+const C = THREE.ShaderChunk;
+/** Every built-in material gets these, so a new tee time or a passing headlight reaches all of them at once. */
+for (const l of Object.values(THREE.ShaderLib) as { uniforms: Record<string, THREE.IUniform> }[]) Object.assign(l.uniforms, { uSunTo: { value: SUN }, uGlow: LIGHT.glow, uLamps: LIGHT.lamps, uFlood: FLOOD.map, uFloodBox: FLOOD.box, uHouse: FLOOD.house, uBeam: FLOOD.beam });
 
 /** Filmic curve, then a grade: cool shadows, warm highlights, a little more contrast and colour in the greens. */
 export const GRADE = /* glsl */ `
@@ -20,9 +22,33 @@ C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace('vec3 CustomTo
 
 C.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogRay;\n#endif';
 C.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogRay = ( vec4( mvPosition.xyz, 0. ) * viewMatrix ).xyz;\n#endif';
-C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogRay;');
-C.fog_fragment = C.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `float toSun = max( dot( normalize( vFogRay ), ${sun} ), 0. );
-	gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( fogColor, vec3( 1.05, .88, .64 ), pow( toSun, 5. ) * .6 ), fogFactor );`);
+C.fog_pars_fragment = C.fog_pars_fragment.replace('varying float vFogDepth;', 'varying float vFogDepth; varying vec3 vFogRay; uniform vec3 uSunTo, uGlow;');
+C.fog_fragment = C.fog_fragment.replace('gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );', `float toSun = max( dot( normalize( vFogRay ), uSunTo ), 0. );
+	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * ( 1. - .6 * pow( toSun, 5. ) ) + uGlow * pow( toSun, 5. ), fogFactor );`);
+
+/**
+ * Floodlights without the cost of floodlights: ninety masts would be ninety lamps for every pixel, so their light is painted once
+ * into a map of the venue and read back here. The crisp shadow map, turned to the brightest mast nearby, gives everyone near the
+ * player a real shadow in it. The lamps of the clubhouse and the headlights of the player's cart are worked out on the spot.
+ */
+C.lights_pars_begin = `uniform vec4 uLamps, uFloodBox, uHouse, uBeam; uniform sampler2D uFlood; float gShade = 1.;\n${C.lights_pars_begin}`;
+C.lights_fragment_begin = C.lights_fragment_begin.replace(/directLight\.color \*= (\( directLight\.visible && receiveShadow \) \? getShadow\( directionalShadowMap[^;]*);/, 'gShade = $1; directLight.color *= gShade;');
+C.aomap_fragment = /* glsl */ `
+#if defined( RE_Direct ) || defined( RE_IndirectDiffuse )
+if ( uLamps.x + uLamps.y + uBeam.w > 0. ) {
+  vec3 at = cameraPosition - ( vec4( vViewPosition, 0. ) * viewMatrix ).xyz, up = inverseTransformDirection( normal, viewMatrix ), sum = vec3( 0. );
+  vec2 fuv = ( at.xz - uFloodBox.xy ) * uFloodBox.zw;
+  if ( uLamps.x > 0. && fuv.x > 0. && fuv.y > 0. && fuv.x < 1. && fuv.y < 1. ) {
+    vec4 f = texture2D( uFlood, fuv ); vec3 from = normalize( vec3( f.g, max( .3, 1. - length( f.gb ) ), f.b ) );
+    sum += vec3( 1.05, .97, .95 ) * uLamps.x * 2.5 * f.r * ( .26 + .74 * max( dot( up, from ), 0. ) ) * ( 1. - smoothstep( 9., 17., at.y - f.a ) ) * mix( .22, 1., gShade );
+  }
+  vec3 h = at - uHouse.xzy; float hd = dot( h.xz, h.xz ) / ( uHouse.w * uHouse.w + .01 );
+  if ( hd < 1. ) sum += vec3( 1., .70, .38 ) * uLamps.y * .62 * ( 1. - hd ) * ( 1. - hd ) * ( .55 + .45 * up.y ) * ( 1. - smoothstep( 7.4, 8.4, h.y ) );
+  if ( uBeam.w > 0. ) { vec2 b = at.xz - uBeam.xy, dir = vec2( sin( uBeam.z ), - cos( uBeam.z ) ); float ahead = dot( b, dir ), off = b.x * dir.y - b.y * dir.x, wide = .5 + max( ahead, 0. ) * .34; sum += vec3( 1., .93, .78 ) * uBeam.w * .9 * smoothstep( .9, 3.5, ahead ) * exp( - off * off / ( wide * wide ) ) / ( 1. + ahead * ahead * .012 ); }
+  reflectedLight.directDiffuse += sum * diffuseColor.rgb;
+}
+#endif
+${C.aomap_fragment}`;
 
 /** Wider, smoother shadow edges: more samples in a turning spiral. */
 export function softShadows(samples: number): void {

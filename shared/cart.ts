@@ -4,7 +4,7 @@ import { clearance, type Venue } from './venue';
 
 /** `yaw` in radians, 0 along -z like everything else; `v` in m/s; `steer` -1..1 turns the front wheels. */
 export interface CartPose { x: number; z: number; yaw: number; v: number; steer: number }
-export const CART_SPEED = 10.2, CART_REVERSE = 3;
+export const CART_SPEED = 10.2, CART_REVERSE = 3, /** Times faster while boosting. */ CART_BOOST = 1.45;
 export const CART_REACH = 3.2;
 const WHEELBASE = 1.66, HALF = 0.62, NOSE = 0.72;
 export const parked = (p: { x: number; z: number; yaw: number }): CartPose => ({ x: p.x, z: p.z, yaw: (p.yaw * Math.PI) / 180, v: 0, steer: 0 });
@@ -28,7 +28,7 @@ export function cartFits(v: Venue, x: number, z: number, yaw: number, tidy = fal
   const s = Math.sin(yaw), c = -Math.cos(yaw);
   for (const k of [-NOSE, NOSE]) {
     const px = x + s * k, pz = z + c * k;
-    if (v.solidsNear(px, pz).some((o) => o.top > 0.25 && clearance(o, px, pz).gap < HALF)) return false;
+    if (v.indoors?.(px, pz) || v.solidsNear(px, pz).some((o) => o.top > 0.25 && clearance(o, px, pz).gap < HALF)) return false;
     for (const w of [-0.5, 0.5]) if (tidy ? !parkGround(v, px - c * w, pz + s * w) : !cartRoom(v, px - c * w, pz + s * w)) return false;
   }
   return true;
@@ -46,17 +46,17 @@ function glance(v: Venue, c: CartPose, x: number, z: number, yaw: number, step: 
   return false;
 }
 
-export interface Pedals { /** -1 reverse .. 1 forward */ go: number; /** -1 left .. 1 right */ turn: number; brake: boolean }
+export interface Pedals { /** -1 reverse .. 1 forward */ go: number; /** -1 left .. 1 right */ turn: number; brake: boolean; boost?: boolean }
 /** Returns how hard it hit something, 0 if it did not. */
 export function drive(v: Venue, c: CartPose, p: Pedals, dt: number): number {
   let bump = 0;
   for (let left = Math.min(dt, 0.25); left > 1e-5;) {
     const h = Math.min(left, 1 / 60); left -= h;
-    const on = v.surface(c.x, c.z), grip = on === 'path' || on === 'tee' ? 1 : on === 'fairway' ? 0.9 : on === 'green' ? 0.9 : on === 'rough' ? 0.74 : on === 'beach' ? 0.6 : on === 'sand' ? 0.52 : on === 'water' && v.deck(c.x, c.z) === null ? 0.42 : on === 'water' ? 1 : 0.5;
+    const on = v.surface(c.x, c.z), /* grass is as quick as the path */ grip = on === 'path' || on === 'tee' || on === 'fairway' || on === 'green' || on === 'rough' ? 1 : on === 'beach' ? 0.6 : on === 'sand' ? 0.52 : on === 'water' && v.deck(c.x, c.z) === null ? 0.42 : on === 'water' ? 1 : 0.5;
     const f = { x: Math.sin(c.yaw), z: -Math.cos(c.yaw) };
     const hill = clamp((cartFloor(v, c.x + f.x * 0.8, c.z + f.z * 0.8) - cartFloor(v, c.x - f.x * 0.8, c.z - f.z * 0.8)) / 1.6, -0.5, 0.5);
-    const want = p.go >= 0 ? p.go * CART_SPEED * grip * (1 - Math.max(0, hill) * 0.9 - Math.min(0, hill) * 0.15) : p.go * CART_REVERSE;
-    const against = p.go !== 0 && Math.sign(p.go) !== Math.sign(c.v) && Math.abs(c.v) > 0.3, rate = p.brake || against ? 7.5 : p.go !== 0 && Math.abs(want) > Math.abs(c.v) ? 4 : 2.6;
+    const want = p.go >= 0 ? p.go * CART_SPEED * (p.boost ? CART_BOOST : 1) * grip * (1 - Math.max(0, hill) * 0.9 - Math.min(0, hill) * 0.15) : p.go * CART_REVERSE;
+    const against = p.go !== 0 && Math.sign(p.go) !== Math.sign(c.v) && Math.abs(c.v) > 0.3, rate = p.brake || against ? 7.5 : p.go !== 0 && Math.abs(want) > Math.abs(c.v) ? (p.boost ? 6.5 : 4) : 2.6;
     const goal = p.brake || against ? 0 : want; c.v += clamp(goal - c.v, -rate * h, rate * h);
     c.steer += clamp(p.turn - c.steer, -4.2 * h, 4.2 * h);
     const lock = 0.6 / (1 + Math.abs(c.v) * 0.17), yaw = c.yaw + (Math.tan(c.steer * lock) / WHEELBASE) * c.v * h;

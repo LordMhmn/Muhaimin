@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { botPerson, newSeed } from '../../shared/bot';
 import { BOTS_MAX, FORMATS, ORDERS, cleanRules, type Rules } from '../../shared/game';
+import { HOURS, type Hour } from '../../shared/hours';
 import { indexText } from '../../shared/handicap';
 import type { Figure, JoinMode, Profile } from '../../shared/protocol';
 import type { Game } from '../game/Game';
@@ -32,7 +33,7 @@ export function Menu({ game }: { game: Game }) {
   return (
     <div className={`menu at-${at}`}>
       {at === 'door' && <Door invited={invited} guest={() => { asGuest = true; setP(guest(p)); setView('lobby'); }} sign={(w) => setHouse(w)} />}
-      {at === 'lobby' && <Lobby p={p} name={(name) => set({ ...p, name })} figure={wardrobe ? null : (f) => setP(guest(p, f))} invited={invited} play={play} clubhouse={() => setHouse(me ? 'club' : 'in')} locker={wardrobe ? () => setView('locker') : null} back={me || SOLO ? null : () => { asGuest = false; setView('door'); }} />}
+      {at === 'lobby' && <Lobby p={p} name={(name) => set({ ...p, name })} figure={wardrobe ? null : (f) => setP(guest(p, f))} invited={invited} play={play} setHour={(h) => game.setHour(h)} clubhouse={() => setHouse(me ? 'club' : 'in')} locker={wardrobe ? () => setView('locker') : null} back={me || SOLO ? null : () => { asGuest = false; setView('door'); }} />}
       {at === 'locker' && <Locker game={game} p={p} set={setP} done={() => { setState({ profile: p }); persist('palmera.profile', p); setView('lobby'); }} />}
       {house && <Clubhouse game={game} way={house === 'new' ? 'new' : 'in'} close={() => setHouse(null)} join={(c) => { setHouse(null); play('code', c); }} />}
     </div>
@@ -52,9 +53,9 @@ function Door({ invited, guest, sign }: { invited: string; guest: () => void; si
   );
 }
 
-interface LobbyProps { p: Profile; name: (n: string) => void; figure: ((f: Figure) => void) | null; invited: string; play: (m: JoinMode | 'solo', code: string, rules?: Rules) => void; clubhouse: () => void; locker: (() => void) | null; back: (() => void) | null }
-function Lobby({ p, name, figure, invited, play, clubhouse, locker, back }: LobbyProps) {
-  const joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), course = venue === 'course';
+interface LobbyProps { p: Profile; name: (n: string) => void; figure: ((f: Figure) => void) | null; invited: string; play: (m: JoinMode | 'solo', code: string, rules?: Rules) => void; clubhouse: () => void; locker: (() => void) | null; setHour: (h: Hour) => void; back: (() => void) | null }
+function Lobby({ p, name, figure, invited, play, clubhouse, locker, setHour, back }: LobbyProps) {
+  const joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), course = venue === 'course', hour = useStore((s) => s.hour);
   const [last] = useState(lastGame), [who, setWho] = useState<Who>(SOLO ? 'alone' : last.who), [rules, setRules] = useState<Rules>(last.rules), [code, setCode] = useState(invited), calls = me ? me.asking.length + me.invites.length : 0;
   const choose = (w: Who, r: Rules) => { const n = w === 'alone' && r.format !== 'stroke' && !r.bots.length ? { ...r, bots: [newSeed()] } : r; setWho(w); setRules(n); persist('palmera.game', { who: w, rules: n }); }, clear = () => setState({ menuError: null });
   const start = () => {
@@ -78,6 +79,7 @@ function Lobby({ p, name, figure, invited, play, clubhouse, locker, back }: Lobb
           <button type="button" key={v} role="radio" aria-checked={venue === v} aria-label={title} onClick={() => setState({ venue: v })}><b>{title}</b><small>{sub}</small></button>
         ))}
       </div>
+      {!code && <Seg label="Tee time" value={hour} options={HOURS} pick={setHour} />}
       {!SOLO && !code && <Seg label="Who with" value={who} options={[['public', 'Anyone'], ['private', 'Friends'], ['alone', 'Just me']]} pick={(w) => choose(w, rules)} />}
       {set && <div className="game-set">
         <Seg label="Game" value={rules.format} options={FORMATS} pick={(format) => choose(who, { ...rules, format })} />
