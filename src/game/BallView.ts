@@ -85,10 +85,13 @@ export function ballMaterial(): THREE.MeshStandardMaterial {
 }
 export const makeBall = () => { const m = new THREE.Mesh(ballGeo, ballMaterial()); m.castShadow = true; return m; };
 
+/** How many times its true size a ball is drawn: true size up close, and never less than a couple of pixels from far away. */
+export const ballSize = (at: THREE.Vector3, camera: THREE.PerspectiveCamera, res: THREE.Vector2): number => Math.max(1, (((camera.position.distanceTo(at) * Math.tan((camera.fov * DEG) / 2) * 2) / res.y) * 1.9) / BALL_RADIUS);
+
 /** A ball in motion: advances the shared physics in fixed steps and draws it. */
 export class Flight {
   sim: BallSim;
-  readonly ball = makeBall();
+  readonly ball: THREE.Mesh; private lent: boolean; private free = false;
   private tracer: Tracer;
   private acc = 0;
   private prev: Vec3;
@@ -98,7 +101,8 @@ export class Flight {
   finished = false;
   onRest?: () => void;
 
-  constructor(private scene: THREE.Object3D, launch: Launch, origin: Vec3, color: string, width: number, private onEvent: (e: BallEvent) => void, private env: Environment = CALM) {
+  constructor(private scene: THREE.Object3D, launch: Launch, origin: Vec3, color: string, width: number, private onEvent: (e: BallEvent) => void, private env: Environment = CALM, /** The golfer's own ball, when it is one to be played again from where it stops. */ ball?: THREE.Mesh) {
+    this.lent = !!ball; this.ball = ball ?? makeBall(); this.ball.visible = true;
     this.sim = new BallSim(launch, origin, here.venue, env); this.lofted = launch.launchDeg > 1;
     this.sim.onEvent = onEvent;
     this.prev = { ...origin };
@@ -107,6 +111,8 @@ export class Flight {
     this.tracer.push(origin, true);
     scene.add(this.ball, this.tracer.mesh);
   }
+  /** The ball has stopped and belongs to its golfer again; only the trail is still to fade. */
+  release(): void { this.free = this.lent; }
 
   /** Swap in the server's launch, replaying up to the current moment. */
   correct(launch: Launch, env = this.env): void {
@@ -152,16 +158,14 @@ export class Flight {
   /** Size the ball and its trail for whoever is looking. */
   seenBy(camera: THREE.PerspectiveCamera, res: THREE.Vector2): void {
     const s = this.sim, p = this.position;
-    // Never let the ball shrink below a couple of pixels.
-    const dist = camera.position.distanceTo(p), px = (dist * Math.tan((camera.fov * DEG) / 2) * 2) / res.y;
-    const size = Math.max(1, (px * 1.9) / BALL_RADIUS);
+    this.tracer.uniforms.uRes.value.copy(res); if (this.free) return;
+    const size = ballSize(p, camera, res);
     this.ball.scale.setScalar(size);
     if (s.phase === 'holed') { this.sink(); return; }
     this.ball.position.copy(p);
     const floor = groundHeight(p.x, p.z) + BALL_RADIUS * size * 0.9;
     if (s.phase !== 'water') this.ball.position.y = Math.max(p.y, floor);
     this.ball.visible = s.phase !== 'water';
-    this.tracer.uniforms.uRes.value.copy(res);
   }
   /** Over the edge, down, one knock on the floor of the hole, and still, resting against the stick. */
   private sink(): void {
@@ -171,8 +175,8 @@ export class Flight {
     this.ball.scale.setScalar(1); this.ball.visible = true; const r = l + (side - l) * across; this.ball.position.set(c.x + (dx / l) * r, top + BALL_RADIUS - down, c.z + (dz / l) * r);
   }
   /** Kept out of a picture it does not belong in. */
-  show(on: boolean): void { this.tracer.mesh.visible = on; this.ball.visible = on && this.sim.phase !== 'water'; }
-  dispose(): void { this.scene.remove(this.ball, this.tracer.mesh); this.tracer.dispose(); }
+  show(on: boolean): void { this.tracer.mesh.visible = on; if (!this.free) this.ball.visible = on && this.sim.phase !== 'water'; }
+  dispose(): void { this.scene.remove(this.tracer.mesh); if (!this.lent) this.scene.remove(this.ball); else if (!this.free) this.ball.visible = false; this.tracer.dispose(); }
 }
 
 /** Balls already hit stay out on the range, like the real thing. */

@@ -26,7 +26,7 @@ import { getState, type Resting, isTurned, persist, setState, toast, type Settin
 import { ask, flush, keep, lookOf } from '../net/account';
 import { AimGuide, PlaceMarker } from './AimGuide';
 import { Avatar, strideLength, type Gait } from './Avatar';
-import { Flight, LandedBalls, makeBall, ballMaterial } from './BallView';
+import { Flight, LandedBalls, ballSize, makeBall, ballMaterial } from './BallView';
 import { BallCam, LINGER, type CamState } from './BallCam';
 import { CameraRig, SCOPE_MAX, SCOPE_MIN } from './CameraRig';
 import { Divots, divotSize } from './Divots';
@@ -51,7 +51,9 @@ import { farText, gapText, nearText } from '../units';
 import { Pointer } from './Pointer';
 import { here, floorOf as groundHeight } from './here';
 
-interface Remote { state: PlayerState; avatar: Avatar; ball: THREE.Mesh; tee: THREE.Mesh; shadow: THREE.Mesh; last: string | null; /** Their ball in the air, and whether the one at their feet has been hit away. */ flight: Flight | null; gone: boolean; cart: CartModel; /** The last ball of theirs seen hit, whether it is still on its way, and where the one waiting for them is drawn. */ lastShot: string; hitting: boolean; lies: string; /** Their name over it. */ tag: Marker; /** Holds their finish until this moment, though the server says they have moved on. */ holdTill: number; released: boolean; /** Where they are drawn, easing toward where the server says. */ at: { x: number; z: number; lift: number; yaw: number; vx: number; vz: number; vy: number }; gait: Gait; }
+/** A ball played from further than this from where it stopped has been dropped or moved to somewhere else. */
+const MOVED = 6;
+interface Remote { state: PlayerState; avatar: Avatar; ball: THREE.Mesh; tee: THREE.Mesh; shadow: THREE.Mesh; last: string | null; /** Their ball in the air, and whether the one at their feet has been hit away. */ flight: Flight | null; gone: boolean; cart: CartModel; /** The last ball of theirs seen hit, whether it is still on its way, and where the one waiting for them is drawn. */ lastShot: string; hitting: boolean; lies: string; /** Where their ball really came to rest, until they play it. */ rest: Spot | null; /** The last flight of the ball, while it still has the say over it. */ aloft: Flight | null; /** Height of the ball at its true size. */ sits: number; /** Their name over it. */ tag: Marker; /** Holds their finish until this moment, though the server says they have moved on. */ holdTill: number; released: boolean; /** Where they are drawn, easing toward where the server says. */ at: { x: number; z: number; lift: number; yaw: number; vx: number; vz: number; vy: number }; gait: Gait; }
 interface MyShot { n: number; card: ShotCard; flight: Flight | null; launch: Launch; aim: number; official: ShotResult | null; round: Round | null; settledAt: number | null; hitAt: number; origin: { x: number; y: number; z: number }; wind: Wind; /** What the server was told, to tell it again if the line dropped before it heard. */ sent: ShotSent; from: Spot }
 type ShotSent = Extract<ClientMessage, { t: 'shot' }>;
 
@@ -630,11 +632,11 @@ export class Game {
     const cut = this.divots.take(at, dir, size, power);
     this.world.cutGrass(cut.x, cut.z, dir[0], dir[1], cut.length, cut.width);
   }
-  private launch(launch: Launch, origin: MyShot['origin'], color: string, width: number, wind: Wind): Flight {
+  private launch(launch: Launch, origin: MyShot['origin'], color: string, width: number, wind: Wind, ball?: THREE.Mesh): Flight {
     const f = new Flight(this.stage, launch, origin, color, width * Math.min(this.renderer.getPixelRatio(), 2), (e) => {
       this.effects.ball(e);
       this.audio.ball(e); if (e.type === 'splash') this.wild.startle(e.pos.x, e.pos.z);
-    }, weather(wind));
+    }, weather(wind), ball);
     this.flights.add(f);
     return f;
   }
@@ -772,17 +774,22 @@ export class Game {
   }
 
   private remoteShot(s: ShotEvent): void {
-    const r = this.remotes.get(s.playerId); if (!r) return; r.lastShot = s.shotId; r.hitting = true;
+    const r = this.remotes.get(s.playerId); if (!r) return; r.lastShot = s.shotId; r.hitting = true; r.rest = null;
     r.state.shots = s.shots; r.state.best = s.best; r.state.round = s.round; r.holdTill = this.clock + (r.state.bot ? 2.3 : 2.8); r.state.club = s.club; r.state.aim = s.aim;
     r.avatar.setClub(s.club); r.avatar.setHand(s.hand); r.state.ball ??= s.from; this.poseRemote(r, 1);
     const origin = ballAt(here.venue, s.from.x, s.from.z, s.club);
     const go = (skip: number) => {
-      const f = this.launch(s.grade.launch, origin, r.state.outfit.shirt, 2.4, s.wind);
+      r.aloft?.release();
+      const f = this.launch(s.grade.launch, origin, r.state.outfit.shirt, 2.4, s.wind, s.round ? r.ball : undefined); // on the course they have the one ball, which stays where it stops
       if (skip > 0) f.fastForward(skip * FLIGHT_PACE);
-      r.flight = f; r.gone = true; this.placeRemoteBall(r);
+      r.flight = f; r.aloft = s.round ? f : null; r.gone = true; this.placeRemoteBall(r);
       f.onRest = () => {
-        if (r.flight === f) { r.flight = null; r.hitting = false; } if (!this.round) { r.gone = false; this.placeRemoteBall(r); } // on the range there is always another ball
-        if (s.result.surface !== 'water' && !this.round) this.landed.add(s.result.rest);
+        if (r.flight === f) {
+          r.flight = null; r.hitting = false; const { phase, pos } = f.sim;
+          if (r.aloft === f && phase !== 'holed') { r.rest = phase === 'water' ? null : { x: pos.x, z: pos.z }; this.placeRemoteBall(r); }
+        }
+        if (!s.round) { r.gone = false; this.placeRemoteBall(r); } // on the range there is always another ball
+        if (s.result.surface !== 'water' && !s.round) this.landed.add(s.result.rest);
         r.last = `${getClub(s.club).short} ${s.club === 'PT' ? nearText(measured(s.club, s.result)) : farText(measured(s.club, s.result))}`;
         this.refreshRoster();
       };
@@ -801,20 +808,26 @@ export class Game {
     if (had && JSON.stringify([had.state.outfit, had.state.cartColour, had.state.hand, had.state.name]) === JSON.stringify([p.outfit, p.cartColour, p.hand, p.name])) { Object.assign(had.state, p, { ball: p.ball }); had.avatar.setConnected(p.connected); had.avatar.setClub(p.club); this.placeRemoteBall(had); return; }
     this.removeRemote(p.id);
     const avatar = new Avatar(p, this.quality.avatarShadows); avatar.onBeat = () => this.slam(avatar);
-    const r: Remote = { state: { ...p }, avatar, ball: makeBall(), tee: teePeg(), shadow: contactShadow(), last: null, flight: null, gone: false, cart: new CartModel(p.cartColour, p.cart, this.quality.avatarShadows), holdTill: 0, released: false, lastShot: '', hitting: false, lies: '', tag: new Marker(this.stage, 'name'), at: { x: p.x, z: p.z, lift: 0, yaw: p.yaw * DEG, vx: 0, vz: 0, vy: 0 }, gait: { speed: 0, stride: 0, lift: 0 } };
+    const r: Remote = { state: { ...p }, avatar, ball: makeBall(), tee: teePeg(), shadow: contactShadow(), last: null, flight: null, gone: false, cart: new CartModel(p.cartColour, p.cart, this.quality.avatarShadows), holdTill: 0, released: false, lastShot: '', hitting: false, lies: '', rest: null, aloft: null, sits: 0, tag: new Marker(this.stage, 'name'), at: { x: p.x, z: p.z, lift: 0, yaw: p.yaw * DEG, vx: 0, vz: 0, vy: 0 }, gait: { speed: 0, stride: 0, lift: 0 } };
     this.stage.add(avatar, r.ball, r.tee, r.shadow, r.cart);
     this.remotes.set(p.id, r);
     this.placeRemoteBall(r); this.poseRemote(r, 1);
   }
   private placeRemoteBall(r: Remote): void {
     const up = r.gone || r.flight ? null : r.state.ball, lie = up ? null : this.lying(r); r.lies = lie ? `${lie.x}|${lie.z}` : '';
-    setBall(r.ball, r.tee, r.shadow, up ?? lie, lie ? '7I' : r.state.club, 2.2);
+    if (r.aloft && (r.flight || (!up && !lie && this.flights.has(r.aloft)))) { r.tee.visible = r.shadow.visible = false; r.tag.hide(); return; } // in the air, or just dropped into the hole
+    r.aloft?.release(); r.aloft = null; setBall(r.ball, r.tee, r.shadow, up ?? lie, lie ? '7I' : r.state.club, 1); r.sits = r.ball.position.y;
     if (lie) { r.tag.text(r.state.name, '', r.state.outfit.shirt); r.tag.put(lie.x, groundHeight(lie.x, lie.z) + 0.16, lie.z); } else r.tag.hide();
   }
   /** Where somebody's ball is waiting for them on the course, once it has stopped. The ball a whole team plays from is the player's own. */
   private lying(r: Remote): Spot | null {
     const o = r.state.round, mine = this.round; if (!o || o.done || !o.strokes || r.hitting || r.flight || r.state.gone) return null;
-    return mine && !mine.done && Math.hypot(mine.lie.x - o.lie.x, mine.lie.z - o.lie.z) < 0.15 ? null : o.lie;
+    return mine && !mine.done && Math.hypot(mine.lie.x - o.lie.x, mine.lie.z - o.lie.z) < 0.15 ? null : r.rest && Math.hypot(r.rest.x - o.lie.x, r.rest.z - o.lie.z) < MOVED ? r.rest : o.lie;
+  }
+  /** True size up close, a speck that can still be seen from far off: the same rule as in the air, so a ball coming to rest does not change. */
+  private sizeRemoteBall(r: Remote): void {
+    if (!r.ball.visible || (r.aloft && this.flights.has(r.aloft))) return;
+    const b = r.ball.position, k = ballSize(b, this.cam, this.res); r.ball.scale.setScalar(k); b.y = Math.max(r.sits, groundHeight(b.x, b.z) + BALL_RADIUS * k * 0.9);
   }
   /** Put another player where they are: over their ball, or walking smoothly toward their latest position. */
   private poseRemote(r: Remote, dt: number): void {
@@ -1225,6 +1238,7 @@ export class Game {
       { const on = r.gone || r.flight || !r.state.ball ? this.lying(r) : null; if (r.lies !== (on ? `${on.x}|${on.z}` : '')) this.placeRemoteBall(r); }
       if (r.released && this.clock > r.holdTill) { r.released = false; r.state.ball = null; this.placeRemoteBall(r); }
       r.cart.follow(r.state.cart, dt, false); this.poseRemote(r, dt); r.avatar.update(dt, this.cam);
+      this.sizeRemoteBall(r);
       if (getState().watching === r.state.id) this.rig.watch(r.avatar.focusPoint(new THREE.Vector3()));
     }
     this.clearView(dt);

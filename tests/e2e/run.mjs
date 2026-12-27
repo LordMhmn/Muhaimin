@@ -467,6 +467,22 @@ const scenarios = {
     await stand(2); await p.waitForFunction(() => { const t = window.tube.at(-1); return !t.gone && t.log.length; }); await p.evaluate(() => window.tube.at(-1).o.events.onError({ data: 150 })); await sleep(300); check((await p.locator('.tube').count()) === 0 && (await p.textContent('.app')).includes('does not let that video play'), 'a video its owner has locked says so');
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
+  /** Somebody else's ball is one and the same from the strike until they play it again. */
+  async balls(b, port) {
+    const p = await open(b, port, { venue: 'course' }); await p.evaluate(() => localStorage.setItem('palmera.game', JSON.stringify({ who: 'alone', rules: { format: 'stroke', order: 'ready', bots: [11] } }))); await p.reload(); await enter(p); await p.click('.btn.big'); await skipIntro(p); await blind(p, true);
+    await p.evaluate(() => {
+      const g = window.__game, r = [...g.remotes.values()][0], ball = r.ball, log = window.log = [], start = ball.geometry; let was = null, stopped = null;
+      const count = () => { let n = 0; g.stage.traverseVisible((o) => { if (o.isMesh && o.geometry === start && o !== g.ball) n++; }); return n; };
+      const f = () => { const phase = r.flight ? 'air' : r.state.ball && !r.gone ? 'address' : r.lies ? 'rest' : 'none', at = ball.position.clone(), far = at.distanceTo(g.cam.position), least = (far * Math.tan(g.cam.fov * Math.PI / 360) * 2 / g.res.y) * 1.9 / 0.02135;
+        if (phase === 'rest') { stopped ??= at.clone(); }
+        log.push({ phase, from: was?.phase, same: r.ball === ball && ball.visible, n: count(), scale: ball.scale.x / Math.max(1, least), leap: was && was.phase !== phase ? Math.hypot(at.x - was.at.x, at.z - was.at.z) : 0, drift: phase === 'rest' && stopped ? Math.hypot(at.x - stopped.x, at.z - stopped.z) : 0, off: phase === 'rest' && r.rest ? Math.hypot(at.x - r.rest.x, at.z - r.rest.z) : 0, strokes: r.state.round.strokes });
+        if (phase !== 'rest') stopped = null; was = { phase, at }; requestAnimationFrame(f); }; f();
+    });
+    await p.waitForFunction(() => window.log.filter((l) => l.from === 'rest' && l.phase === 'address').length >= 1, null, { timeout: 150000, polling: 500 }).catch(() => 0); const log = await p.evaluate(() => window.log), turns = log.filter((l) => l.from && l.from !== l.phase).map((l) => `${l.from}>${l.phase} ${l.leap.toFixed(2)} m`); console.log(`      ${turns.join(', ')}`);
+    const live = log.filter((l) => l.phase !== 'none'), rest = log.filter((l) => l.phase === 'rest'); check(rest.length > 20 && live.every((l) => l.same && l.n === 1), `one ball all the way, never two and never none (${live.length} frames)`);
+    check(rest.every((l) => l.drift < 0.001 && l.off < 0.001), 'it stays exactly where it stopped until they get there'); check(live.every((l) => l.scale < 1.02), 'at its true size, or the speck that can be seen from far off');
+    check(log.filter((l) => l.from === 'air' && l.phase === 'rest').every((l) => l.leap < 0.3), 'and does not move as it stops'); check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
   /** A new version goes live in the middle of a round for two people and a computer golfer. */
   async update(b, port) {
     const own = port + 60; let server = await startServer(own); const [a, c] = await Promise.all([open(b, own, { venue: 'course', name: 'Aisha' }), open(b, own, { venue: 'course', name: 'Ben' })]);
