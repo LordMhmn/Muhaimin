@@ -6,7 +6,7 @@
 import { rng } from '../../../shared/math';
 
 export type SoundName = 'driver' | 'wood' | 'iron' | 'wedge' | 'putter' | 'dull' | 'turf' | 'whoosh' | 'thud' | 'firm' | 'sand' | 'blast' | 'hardcourt' | 'trunk' | 'leaves' | 'bush' | 'splash' | 'cup' | 'stepGrass' | 'stepHard' | 'stepSand' | 'stepWater'
-  | 'clap' | 'cheer' | 'aww' | 'grunt' | 'slam' | 'rake' | 'snip' | 'page' | 'pencil' | 'beep' | 'bump' | 'rattle'
+  | 'clap' | 'coin' | 'cheer' | 'aww' | 'grunt' | 'slam' | 'rake' | 'snip' | 'page' | 'pencil' | 'beep' | 'bump' | 'rattle'
   | 'hornbill' | 'wings' | 'bulbul' | 'barbet' | 'robin' | 'dove' | 'gibbon' | 'cicada' | 'frog' | 'egret';
 
 type Mode = [hz: number, seconds: number, gain: number];
@@ -40,17 +40,36 @@ class Tape {
     }
     return this;
   }
-  /** A human voice: a buzzing throat shaped by a mouth that moves from one vowel to another. */
-  voice(at: number, sec: number, pitch: [number, number, number], from: number[], to: number[], gain: number, breath = 0.12): this {
-    const { d, sr } = this, s = Math.floor(at * sr), n = Math.floor(sec * sr), y = [[0, 0], [0, 0], [0, 0]]; let ph = 0, drift = 0, was = 0, open2 = 0;
-    for (let i = 0; i < n && s + i < d.length; i++) {
-      const u = i / n, t = i / sr; drift += (this.r() - 0.5) * 0.002 - drift * 0.004; const hz = (u < 0.4 ? pitch[0] + (pitch[1] - pitch[0]) * (u / 0.4) : pitch[1] + (pitch[2] - pitch[1]) * ((u - 0.4) / 0.6)) * (1 + drift + 0.012 * Math.sin(35 * t));
-      ph = (ph + hz / sr) % 1; const open = ph < 0.6 ? Math.sin((Math.PI * ph) / 0.6) ** 2 * (ph / 0.6) : 0, src = open - 0.25 + (this.r() - 0.5) * breath; let out = 0;
-      for (let k = 0; k < 3; k++) { const f = from[k] + (to[k] - from[k]) * Math.min(1, u * 1.6), R = Math.exp((-Math.PI * (80 + 45 * k)) / sr), a = 2 * R * Math.cos((2 * Math.PI * f) / sr), v = (1 - R) * src * 2 + a * y[k][0] - R * R * y[k][1]; y[k][1] = y[k][0]; y[k][0] = v; out += v * [1, 0.75, 0.4][k]; }
-      open2 = out - was + 0.94 * open2; was = out; // lips send the high part out and keep the drone in
-      d[s + i] += open2 * gain * Math.min(1, t / 0.04) * Math.min(1, (sec - t) / (sec * 0.4));
+  /**
+   * A human voice, built up note by note as a choir organ would: every overtone of the throat, each as loud as the mouth lets it
+   * through. The mouth has five hollows, and moves from one vowel to the next. `tract` is the size of the person: below 1 is larger.
+   */
+  voice(at: number, sec: number, pitch: [when: number, hz: number][], from: number[], to: number[], gain: number, o: { tract?: number; breath?: number; soft?: number; rise?: number; fall?: number } = {}): this {
+    const { d, sr } = this, s = Math.floor(at * sr), n = Math.floor(sec * sr), tract = o.tract ?? 1, soft = o.soft ?? 1.3, breath = o.breath ?? 0.1, WIDE = [75, 95, 130, 190, 260], step = 64, sway = this.rand(4.6, 6.1), start = this.rand(0, 6), phase = Array.from({ length: 48 }, () => this.rand(0, 6.28));
+    const through = (hz: number, mouth: number[]) => { let g = 1; for (let k = 0; k < 5; k++) { const c = mouth[k] * tract, w = WIDE[k] * (0.7 + 0.3 * tract), a = c * c + (w * w) / 4; g *= a / Math.hypot(a - hz * hz, w * hz); } return g; };
+    let ph = this.rand(0, 1), drift = 0, shake = 1; const now = new Float64Array(48), was = new Float64Array(48), z = [[0, 0], [0, 0], [0, 0]]; let first = true;
+    for (let i = 0; i < n && s + i < d.length; i += step) {
+      const t = i / sr, u = t / sec; let k = 0; while (k < pitch.length - 2 && u > pitch[k + 1][0]) k++; const [u0, p0] = pitch[k], [u1, p1] = pitch[k + 1], e = Math.max(0, Math.min(1, (u - u0) / (u1 - u0)));
+      drift += (this.r() - 0.5) * 0.006 - drift * 0.06; shake += (this.r() - 0.5) * 0.12 - (shake - 1) * 0.15;
+      const hz = p0 * Math.pow(p1 / p0, e * e * (3 - 2 * e)) * (1 + drift + 0.011 * Math.min(1, u * 3) * Math.sin(6.28 * sway * t + start)), m = Math.min(1, u * 1.7), mouth = from.map((f, q) => f + (to[q] - f) * m * m * (3 - 2 * m));
+      const env = Math.min(1, t / (o.rise ?? 0.06)) ** 1.4 * Math.min(1, (sec - t) / (o.fall ?? sec * 0.45)) ** 1.5 * shake; for (let h = 0; h < 48; h++) { const f = hz * (h + 1); now[h] = f > 7200 ? 0 : env * Math.pow(h + 1, -soft) * through(f, mouth); if (first) was[h] = now[h]; } first = false;
+      const R = mouth.slice(0, 3).map((f, q) => { const r = Math.exp((-Math.PI * WIDE[q] * 2.2) / sr); return [2 * r * Math.cos((6.28 * f * tract) / sr), r * r, 1 - r]; });
+      for (let x = 0; x < step && s + i + x < d.length && i + x < n; x++) {
+        ph = (ph + hz / sr) % 1; const a = x / step; let v = 0; for (let h = 0; h < 48; h++) { const g = was[h] + (now[h] - was[h]) * a; if (g > 1e-5) v += g * Math.sin(6.2832 * ph * (h + 1) + phase[h] * 0.35); }
+        // Breath is loudest while the throat is open, and goes through the same mouth.
+        const puff = (this.r() * 2 - 1) * breath * env * (0.55 + 0.45 * Math.sin(6.2832 * ph)); let b = 0; for (let q = 0; q < 3; q++) { const y = R[q][2] * puff * 6 + R[q][0] * z[q][0] - R[q][1] * z[q][1]; z[q][1] = z[q][0]; z[q][0] = y; b += y; }
+        d[s + i + x] += (v * 0.4 + b) * gain;
+      } was.set(now);
     }
     return this;
+  }
+  /** One bubble of air closing under water. Small ones are high and gone at once, big ones low; each climbs a little as it rises. */
+  bubble(at: number, hz: number, gain: number, climb = 0.1): this {
+    const { d, sr } = this, s = Math.floor(at * sr), k = 0.043 * hz + 0.0014 * hz ** 1.5; let ph = 0; for (let i = 0; s + i < d.length; i++) { const t = i / sr, e = Math.exp(-k * t); if (e < 0.001) break; ph += (6.2832 * hz * (1 + climb * k * t)) / sr; d[s + i] += Math.sin(ph) * e * gain * Math.min(1, t * hz * 0.7); } return this;
+  }
+  /** Many tiny knocks at once, crowded at the start and thinning out: grains of sand, leaves, drops. */
+  scatter(at: number, sec: number, count: number, lo: number, hi: number, ring: number, gain: number, thin = 2): this {
+    for (let i = 0; i < count; i++) { const u = this.r() ** thin, hz = lo * (hi / lo) ** this.r(); this.ring(at + u * sec, [[hz, ring * this.rand(0.6, 1.6), gain * this.r() ** 2 * (1 - u * 0.75)]], 1, 0.00025); } return this;
   }
   /** Evens it out to a known loudness, takes the hard edge off and closes the end silently. */
   done(peak: number, soft = 1): Float32Array {
@@ -59,9 +78,15 @@ class Tape {
   }
 }
 
+/** The hollows of the mouth for each vowel, in hertz. */
+const MOUTH = { oo: [330, 780, 2350, 3350, 4300], oh: [450, 860, 2450, 3350, 4300], aw: [590, 940, 2500, 3400, 4300], ah: [740, 1240, 2550, 3500, 4400], eh: [560, 1780, 2560, 3550, 4400], uh: [560, 1160, 2400, 3400, 4300] };
+/** People standing in the open are heard twice: straight, and off the ground and each other a moment later. */
+function room(t: Tape, sr: number): Tape { const { d } = t; for (const [s, g] of [[0.013, 0.32], [0.029, 0.2], [0.047, 0.13]]) { const n = Math.floor(s * sr); for (let i = d.length - 1; i >= n; i--) d[i] += d[i - n] * g; } return t; }
+
 /** One take of a sound. Different `take` numbers come out slightly different, as no two shots sound the same. */
 export function make(name: SoundName, sr: number, take = 0): Float32Array {
   const seed = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 100000 + take * 101, T = (sec: number) => new Tape(sr, sec, seed), j = 1 + ((((seed * 37) % 100) / 100) - 0.5) * 0.05;
+  const t0 = (a: number, b: number) => a + (b - a) * (((seed * 61) % 100) / 100);
   const m = (list: Mode[]): Mode[] => list.map(([f, s, g]) => [f * j, s, g]);
   /** Club on ball: a click, bright modes, knocking lower ones, then a faint tail `far` as loud. */
   const crack = (sec: number, click: number, high: Mode[], low: Mode[], far: number) => T(sec).air(0, 0.0045, 7000, 5600, 0.7, click).ring(0, m(high), 1, 0.00008).ring(0, m(low), 1, 0.0002).air(0.004, sec - 0.01, 3000, 1300, 0.35, far, { rough: 0.25, shape: 1.3 });
@@ -86,25 +111,33 @@ export function make(name: SoundName, sr: number, take = 0): Float32Array {
     // The ball coming down: soft turf, a firm green, sand, the path, wood, water.
     case 'thud': return T(0.2).glide(0, 0.1, 165, 70, 1, { rise: 0.002, fall: 0.09 }).air(0, 0.05, 900, 300, 0.7, 0.6).air(0.004, 0.08, 3200, 1800, 0.8, 0.14, { rough: 0.5 }).done(0.75, 1.3);
     case 'firm': return T(0.14).glide(0, 0.07, 230, 105, 1, { rise: 0.001, fall: 0.06 }).ring(0, m([[520, 0.02, 0.4]])).air(0, 0.02, 1600, 700, 0.8, 0.4).done(0.6, 1.2);
-    case 'sand': return T(0.34).glide(0, 0.07, 140, 60, 0.6).air(0, 0.3, 2400, 900, 0.5, 1, { rise: 0.004, rough: 0.35, shape: 2.2 }).air(0.05, 0.26, 5200, 3600, 0.7, 0.25, { rough: 0.6 }).done(0.75);
+    case 'sand': return T(0.42).glide(0, 0.06, 120, 58, 0.7, { rise: 0.002, fall: 0.05 }).air(0, 0.09, 900, 420, 0.5, 0.9, { rise: 0.003, shape: 1.6 }).air(0.004, 0.2, 2600, 1500, 0.5, 0.22, { rise: 0.006, shape: 2.6 }).scatter(0.012, 0.36, 170, 1800, 5200, 0.005, 0.16, 2.2).done(0.7);
     // A bunker shot: the club never touches the ball, so there is no crack, only a dull thump and sand thrown forward.
     case 'blast': return T(0.42).air(0, 0.02, 1700, 700, 0.5, 1, { shape: 0.8 }).ring(0, m([[339, 0.04, 0.55], [717, 0.025, 0.3], [1094, 0.02, 0.24], [1507, 0.016, 0.14]])).glide(0, 0.05, 210, 130, 0.14, { fall: 0.045 }).air(0, 0.012, 6800, 5200, 0.6, 0.3).air(0.006, 0.38, 1500, 700, 0.4, 0.5, { rise: 0.012, rough: 0.35, shape: 1.8 }).done(0.85, 1.15);
     case 'hardcourt': return T(0.14).air(0, 0.003, 5200, 4000, 1, 1).ring(0, m([[2350, 0.03, 0.9], [3890, 0.02, 0.4], [1240, 0.03, 0.55]])).done(0.85, 1.4);
-    case 'trunk': return T(0.26).air(0, 0.006, 2400, 1500, 0.9, 1.1).ring(0, m([[392, 0.09, 0.9], [905, 0.055, 0.7], [1630, 0.035, 0.45], [2480, 0.02, 0.2], [190, 0.09, 0.4]])).done(0.95, 1.6);
-    case 'leaves': return T(0.6).air(0, 0.56, 4200, 2600, 0.6, 1, { rise: 0.008, rough: 0.55, shape: 1.5 }).air(0.02, 0.4, 1500, 900, 0.7, 0.45, { rough: 0.6 }).ring(0.03, [[1900, 0.012, 0.3]]).ring(0.11, [[2300, 0.01, 0.22]]).done(0.6);
-    case 'bush': return T(0.5).air(0, 0.12, 1300, 600, 0.6, 0.9, { rough: 0.2 }).air(0, 0.46, 3400, 1900, 0.55, 1, { rise: 0.004, rough: 0.5, shape: 1.7 }).ring(0.015, [[1500, 0.014, 0.4], [820, 0.02, 0.35]]).ring(0.06, [[2100, 0.01, 0.3]]).done(0.75, 1.2);
-    case 'splash': { const t = T(1.1).glide(0, 0.09, 210, 90, 0.8).air(0.004, 0.45, 1500, 700, 0.5, 0.9, { rise: 0.012, shape: 2 }).air(0.05, 0.8, 4200, 2600, 0.6, 0.35, { rise: 0.05, rough: 0.35 }).glide(0.09, 0.13, 330, 980, 0.6, { fall: 0.05 }); for (let i = 0; i < 9; i++) { const f = t.rand(700, 1900); t.glide(t.rand(0.25, 0.95), t.rand(0.02, 0.05), f, f * 1.5, t.rand(0.04, 0.12)); } return t.done(0.85, 1.2); }
+    case 'trunk': return T(0.22).air(0, 0.005, 2200, 1300, 0.7, 0.8).ring(0, m([[318, 0.05, 0.6], [560, 0.045, 0.9], [905, 0.03, 0.6], [1480, 0.018, 0.4], [2250, 0.01, 0.2]])).glide(0, 0.05, 150, 95, 0.35, { rise: 0.001, fall: 0.045 }).scatter(0.03, 0.16, 14, 1500, 3400, 0.006, 0.06).done(0.9, 1.2);
+    case 'leaves': return T(0.7).air(0, 0.5, 3000, 2100, 0.45, 0.22, { rise: 0.02, shape: 1.6 }).scatter(0, 0.55, 210, 1500, 6200, 0.006, 0.3, 1.5).scatter(0.02, 0.4, 16, 700, 1500, 0.012, 0.22).done(0.55);
+    case 'bush': return T(0.55).air(0, 0.14, 800, 420, 0.5, 0.55, { rise: 0.004 }).air(0, 0.4, 2400, 1500, 0.45, 0.25, { rise: 0.01, shape: 1.7 }).scatter(0, 0.42, 190, 1200, 5000, 0.007, 0.3, 1.8).scatter(0, 0.2, 14, 500, 1100, 0.016, 0.3).done(0.7);
+    // A ball going in: the slap of the surface, the hollow plunk as the hole behind it closes, then drops falling back.
+    case 'splash': { const t = T(1.25).air(0, 0.03, 2600, 1300, 0.4, 0.9, { shape: 1.4 }).glide(0, 0.035, 170, 90, 0.5, { rise: 0.002, fall: 0.03 }).bubble(0.055, t0(260, 330), 1.5, 0.16).bubble(0.085, t0(430, 560), 0.7, 0.14).air(0.02, 0.5, 1900, 1200, 0.4, 0.3, { rise: 0.05, shape: 2.4 }); for (let i = 0; i < 130; i++) { const u = t.rand() ** 1.6, big = t.rand(); t.bubble(0.06 + u * 1.0, 700 * 7 ** big, 0.3 * t.rand() ** 1.5 * (1 - u * 0.8), 0.08); } return t.done(0.8, 1.05); }
     // The ball drops on to the plastic liner, then rattles: gaps of 45, 70 and 90 milliseconds, each knock hollower than a tap on wood.
     case 'cup': { const t = T(0.6); for (const [d, v] of [[0, 0.85], [0.045, 1], [0.115, 0.45], [0.203, 0.24], [0.27, 0.12]]) t.air(d, 0.003, 8000, 6500, 0.4, 1.5 * v).ring(d, m([[424, 0.05, 0.62], [626, 0.026, 0.34], [t.rand(800, 825), 0.024, 0.4], [990, 0.022, 0.4], [1450, 0.02, 0.36], [2350, 0.012, 0.2], [3530, 0.014, 0.85], [6100, 0.005, 0.5], [8900, 0.005, 0.5]]), v); return t.done(0.7, 1.1); }
     case 'stepGrass': return T(0.2).glide(0, 0.05, 110, 60, 0.35).air(0, 0.17, 1500, 2700, 0.5, 0.6, { rise: 0.03, rough: 0.4, shape: 1.2 }).done(0.32);
     case 'stepHard': return T(0.13).glide(0, 0.04, 170, 90, 0.7).air(0, 0.02, 2200, 1200, 0.8, 0.7).air(0.035, 0.07, 3200, 2400, 0.7, 0.22, { rise: 0.01, rough: 0.5 }).done(0.36);
     case 'stepSand': return T(0.24).air(0, 0.22, 1900, 1100, 0.5, 0.8, { rise: 0.03, rough: 0.35, shape: 1.3 }).done(0.36);
-    case 'stepWater': return T(0.4).air(0, 0.34, 900, 1900, 0.6, 0.8, { rise: 0.03, shape: 1.6 }).glide(0.09, 0.07, 420, 900, 0.3).done(0.4);
+    case 'stepWater': { const t = T(0.5).air(0, 0.22, 1300, 900, 0.4, 0.5, { rise: 0.03, shape: 1.8 }).bubble(0.05, t0(240, 380), 0.6, 0.12); for (let i = 0; i < 46; i++) t.bubble(0.02 + t.rand() ** 1.5 * 0.4, 600 * 6 ** t.rand(), 0.2 * t.rand(), 0.08); return t.done(0.38); }
+    // Two coins laid on each other.
+    case 'coin': { const t = T(0.6); for (const [d, k, v] of [[0, 1, 0.8], [0.085, 1.09, 1]]) t.air(d, 0.002, 7000, 6000, 0.8, 0.3 * v).ring(d, [[3120 * k, 0.32, 0.3], [4890 * k, 0.24, 0.24], [7350 * k, 0.12, 0.14], [2050 * k, 0.1, 0.1]], v); return t.done(0.3); }
     case 'clap': return T(0.1).air(0, 0.004, 2600, 1900, 0.9, 1.1).air(0, 0.045, 1250 * (1 + (j - 1) * 8), 950, 1.6, 1.3, { shape: 3 }).ring(0, m([[1080, 0.016, 0.5], [1750, 0.012, 0.3]])).done(0.6, 1.3);
-    case 'cheer': return T(0.95).voice(0, 0.85, take % 2 ? [250, 370, 300] : [150, 245, 190], take % 3 === 0 ? [320, 2200, 2900] : [340, 900, 2300], [780, 1500, 2600], 1).done(0.6, 1.4);
-    case 'aww': return T(0.95).voice(0, 0.9, take % 2 ? [260, 240, 165] : [165, 150, 98], [720, 1150, 2500], [520, 850, 2350], 1, 0.2).done(0.45, 1.2);
-    case 'grunt': return T(0.36).voice(0, 0.32, take % 2 ? [230, 260, 190] : [120, 150, 92], [620, 1100, 2400], [480, 950, 2300], 1, 0.5).done(0.45, 1.8);
-    case 'slam': return T(0.4).glide(0, 0.14, 150, 48, 1.1, { rise: 0.001, fall: 0.12 }).air(0, 0.012, 1800, 900, 0.8, 0.9).ring(0, m([[1340, 0.08, 0.18], [2890, 0.07, 0.1]])).air(0.01, 0.24, 1500, 500, 0.6, 0.6, { rough: 0.5 }).done(0.9, 1.7);
+    // A few friends at once, never one voice alone: some whoop, some shout "yeah".
+    case 'cheer': { const t = T(1.7); for (let i = 0; i < 6; i++) { const her = (i + take) % 2 === 0, k = her ? 1.16 : 1, p = (her ? 430 : 255) * t.rand(0.88, 1.14), at = i ? t.rand(0.02, 0.24) : 0, sec = t.rand(0.8, 1.25);
+      if (i % 3 !== 2) t.voice(at, sec, [[0, p * 0.72], [0.22, p * 1.28], [0.6, p * 1.2], [1, p * 0.82]], MOUTH.oo, MOUTH.oh, 0.9, { tract: k * t.rand(0.95, 1.05), breath: 0.16, soft: 1.5, rise: 0.09, fall: sec * 0.5 }); else t.voice(at, sec * 0.85, [[0, p * 0.8], [0.2, p * 1.08], [1, p * 0.72]], MOUTH.eh, MOUTH.ah, 0.75, { tract: k * t.rand(0.95, 1.05), breath: 0.2, soft: 1.15, rise: 0.05, fall: sec * 0.5 }); }
+      return room(t, sr).done(0.6, 1.1); }
+    // Everyone lets it out together, low and falling.
+    case 'aww': { const t = T(1.75); for (let i = 0; i < 4; i++) { const her = (i + take) % 2 === 1, p = (her ? 262 : 142) * t.rand(0.92, 1.08), sec = t.rand(1.0, 1.3); t.voice(i ? t.rand(0.01, 0.16) : 0, sec, [[0, p * 1.02], [0.18, p * 1.1], [0.55, p * 0.92], [1, p * 0.7]], MOUTH.aw, MOUTH.oh, 0.8, { tract: (her ? 1.15 : 1) * t.rand(0.95, 1.05), breath: 0.24, soft: 1.7, rise: 0.11, fall: sec * 0.6 }); } return room(t, sr).done(0.42, 1); }
+    // Effort: mostly breath, with a little throat in it.
+    case 'grunt': { const her = take % 2 === 1, p = her ? 215 : 118; return T(0.42).voice(0, 0.27, [[0, p * 1.12], [0.3, p * 1.2], [1, p * 0.8]], MOUTH.uh, MOUTH.oh, 0.7, { tract: her ? 1.15 : 1, breath: 0.9, soft: 1.5, rise: 0.02, fall: 0.17 }).air(0.02, 0.3, 1100, 650, 0.6, 0.3, { rise: 0.03, shape: 1.6 }).done(0.4, 1.1); }
+    case 'slam': return T(0.42).glide(0, 0.12, 128, 46, 1.1, { rise: 0.002, fall: 0.11 }).air(0, 0.05, 700, 320, 0.5, 0.9, { shape: 1.4 }).ring(0.002, m([[620, 0.03, 0.2], [1340, 0.035, 0.07]])).air(0.01, 0.16, 1700, 800, 0.5, 0.2, { rough: 0.4 }).scatter(0.02, 0.3, 40, 900, 2600, 0.008, 0.1).done(0.85, 1.2);
     case 'rake': return T(0.6).air(0, 0.56, 2100, 3000, 0.8, 0.7, { rise: 0.16, rough: 0.25, shape: 0.9 }).done(0.4);
     case 'snip': return T(0.2).air(0, 0.03, 4200, 5600, 1.4, 0.6, { rise: 0.012 }).ring(0.045, m([[3900, 0.06, 0.6], [5700, 0.05, 0.4], [2500, 0.02, 0.4]])).done(0.35);
     case 'page': return T(0.36).air(0, 0.2, 2200, 5200, 0.8, 0.8, { rise: 0.05, rough: 0.15, shape: 1.2 }).air(0.17, 0.09, 1500, 800, 0.8, 0.9).done(0.35);

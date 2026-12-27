@@ -5,6 +5,7 @@ import { indexText } from '../../shared/handicap';
 import { courseHandicap, nettToPar, nettTotal, parText, played, strokesGiven, strokesTotal, toPar } from '../../shared/round';
 import type { Game } from '../game/Game';
 import { setState, useStore } from '../store';
+import { far, inYards } from '../units';
 import { useDialog } from './Hud';
 import { Close } from './icons';
 
@@ -50,7 +51,7 @@ export function Scorecard({ game, close }: { game: Game; close: () => void }) {
         <div className="scroller" ref={strip}><table>
           <thead><tr><th scope="row">Hole</th>{row((h, i) => <th scope="col" className={!r.done && i === r.hole ? 'now' : ''}>{h.n}</th>, (from, _, last) => (long && last ? 'Total' : from ? 'In' : 'Out'), 'th')}</tr></thead>
           <tbody>
-            <tr><th scope="row">Metres</th>{row((h) => <td>{h.length}</td>, adds(CARDS.map((h) => h.length)))}</tr>
+            <tr><th scope="row">{inYards() ? 'Yards' : 'Metres'}</th>{row((h) => <td>{Math.round(far(h.length))}</td>, adds(CARDS.map((h) => Math.round(far(h.length)))))}</tr>
             <tr className="par"><th scope="row">Par</th>{row((h) => <td>{h.par}</td>, adds(CARDS.map((h) => h.par)))}</tr>
             <tr><th scope="row">Index</th>{row((h) => <td>{h.index}</td>, () => null)}</tr>
             <tr className="own"><th scope="row"><i>{name}</i></th>{row((h, i) => <td><button disabled={done[i] === null} className={at === i ? 'at' : ''} aria-label={done[i] === null ? `Hole ${h.n}, not played` : `Hole ${h.n}: ${wrote[i] ?? 'nothing written yet'}`} onClick={() => { setAt(i); setSays(null); }}>

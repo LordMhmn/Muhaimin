@@ -6,25 +6,29 @@ import { EMOTES, EMOTE_GAP_MS, type Emote,
   wrapAim, type Place, type PlayerState, type Profile, type ServerMessage, type ShotEvent,
 } from '../shared/protocol';
 import { BAY_COUNT } from '../shared/range';
-import { CART_BOOST, CART_REACH, CART_SPEED, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
-import { afterShot, besideLie, canConcede, concede, newRound, pickUp } from '../shared/round';
-import { ROUTES, teeOk, type Route } from '../shared/course';
+import { CART_BOOST, CART_REACH, CART_SPEED, cartFits, cartGap, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
+import { afterShot, besideLie, canConcede, concede, newRound, pickUp, toPar, type Round } from '../shared/round';
+import { CARDS, ROUTES, teeOk, type Route } from '../shared/course';
 import { NINES, type Nine } from '../shared/handicap';
 import { STILL, weather, windAt } from '../shared/wind';
 import type { Venue, VenueId } from '../shared/venue';
 import { VENUES } from '../shared/venues';
 import type { Hour } from '../shared/hours';
 import { PLACE_REACH, RUN_SPEED, canStand, onGrid, placeProblem } from '../shared/walk';
-import { PLAIN_RULES, cleanTune, type Rules } from '../shared/game';
+import { PLAIN_RULES, PLAYERS_MAX, WATCHERS_MAX, cleanTune, type Rules } from '../shared/game';
 import type { ClientMessage, Outfit } from '../shared/protocol';
 import { Flight } from './flight';
-import { ballAt, evaluateSwing, fromLie, measured, sanitiseSwing, type Hand } from '../shared/swing';
+import { PICKUPS_MAX, beats, nineIsDone, nineToPar, payFor, payForWin, shotDeed, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
+import { ballAt, evaluateSwing, fromLie, isHeight, measured, sanitiseSwing, type Hand } from '../shared/swing';
 
 /** This runs on the server, and inside the browser for a game that needs no server. Nothing here may depend on Node. */
 export interface Socket { readonly readyState: number; readonly OPEN: number; send(text: string): void; close(code?: number, reason?: string): void }
 const randomUUID = () => globalThis.crypto.randomUUID();
 /** What a room tells the record books. */
-export interface Ledger { finished(account: string, scores: number[], others: string[], nine: Nine): number | null; tally(account: string, shots: number, longest: number): void }
+export interface Ledger {
+  finished(account: string, scores: number[], others: string[], nine: Nine): number | null; tally(account: string, shots: number, longest: number): void;
+  /** Counts what a player did toward the goals of the day, and pays what they have earned. */ did(account: string, deeds: Deed[], pay?: (best: Bests) => Earned[], best?: { eighteen: boolean; par: number }): { items: Earned[]; coins: number; daily: Daily } | null;
+}
 type Who = { id: string; index: number | null } | null;
 export interface Member {
   /** Whose account they are signed in to. */ account: string | null;
@@ -39,6 +43,7 @@ export interface Member {
   stride: number; strideAt: number;
   /** Picked up on a hole of these nines without playing a shot, so they are not a score. */ skipped?: Nine[];
   /** The nines of this round already written into the record. */ logged?: Nine[]; earned?: { index: number | null };
+  /** Holes picked up on each nine, and whether this round, and winning it, have been paid for. */ lifted?: [number, number]; paid?: boolean; won?: boolean;
 }
 /** Steps saved up while messages are delayed. */
 const STRIDE_MAX = 14;
@@ -61,7 +66,10 @@ export class Room {
 
   get size() { return this.members.size; }
   get people() { return [...this.members.values()].filter((m) => !m.state.bot); }
-  get full() { return this.members.size >= BAY_COUNT; }
+  /** No place left to play in. A round is four people at most; on the range every bay may be taken. */
+  get full() { return this.place === 'course' ? [...this.members.values()].filter((m) => !m.state.watcher).length >= PLAYERS_MAX : this.members.size >= BAY_COUNT; }
+  /** No room even to watch. */
+  get packed() { return this.place === 'course' ? [...this.members.values()].filter((m) => m.state.watcher).length >= WATCHERS_MAX : this.full; }
 
   byToken(token: string | undefined): Member | undefined {
     if (!token) return undefined;
@@ -69,13 +77,14 @@ export class Room {
     return undefined;
   }
 
-  join(ws: Socket, profile: Profile, who: Who = null): Member {
-    const member = this.seatNew(ws, profile, who); this.flight?.invite(); this.flight?.settle(); this.welcome(member); return member;
+  join(ws: Socket, profile: Profile, who: Who = null, watch = false): Member {
+    const member = this.seatNew(ws, profile, who, this.place === 'course' && (watch || this.full)); this.flight?.invite(); this.flight?.settle(); this.welcome(member); return member;
   }
   /** A computer golfer takes a place like anyone else, but nobody is listening at the other end. */
   addBot(name: string, outfit: Outfit, handicap: number): Member { const m = this.seatNew(null, { name, outfit, hand: 'right', cartColour: 'green' }, null); m.state.handicap = handicap; m.state.bot = true; return m; }
-  private seatNew(ws: Socket | null, profile: Profile, who: Who): Member {
-    const bay = this.freeBay(), tee = ROUTES[this.route].first, home = this.venue.start(bay, tee);
+  private seatNew(ws: Socket | null, profile: Profile, who: Who, watcher = false): Member {
+    const bay = this.freeBay(watcher), tee = ROUTES[this.route].first, home = this.venue.start(bay, tee), others = [...this.members.values()].map((o) => o.state.cart), spot = parked(this.venue.parking(bay, tee));
+    const cart = this.place === 'range' || (cartFits(this.venue, spot.x, spot.z, spot.yaw) && others.every((o) => cartGap(spot, o) > 0.3)) ? spot : parkNear(this.venue, home, (home.yaw * Math.PI) / 180, others) ?? spot;
     const member: Member = {
       account: who?.id ?? null,
       stride: STRIDE_MAX, strideAt: Date.now(),
@@ -83,7 +92,7 @@ export class Room {
       state: {
         ...profile, handicap: who?.index ?? null, name: this.uniqueName(profile.name), id: randomUUID().slice(0, 8), bay,
         x: home.x, z: home.z, yaw: home.yaw, lift: 0, ball: null, club: '7I', aim: 0, shots: 0, best: 0, connected: true,
-        cart: parked(this.venue.parking(bay, tee)), seat: null, round: this.place === 'course' ? newRound(bay, this.route) : null, music: null,
+        cart, seat: null, round: this.place === 'course' && !watcher ? newRound(bay, this.route) : null, music: null, ...(watcher ? { watcher } : {}),
       },
     };
     this.members.set(member.state.id, member); this.flight?.arrived(member);
@@ -155,7 +164,7 @@ export class Room {
     if (far > m.stride) return refuse('too-far');
     if (!canStand(v, x, z, clamp(lift, 0, 1))) return refuse('blocked');
     let spot: PlayerState['ball'] = null;
-    if (ball) {
+    if (ball && !st.watcher) {
       if (!ok(ball.x) || !ok(ball.z)) return;
       spot = st.round ? { x: ball.x, z: ball.z } : { x: onGrid(ball.x), z: onGrid(ball.z) };
       const same = st.ball && st.ball.x === spot.x && st.ball.z === spot.z;
@@ -196,24 +205,49 @@ export class Room {
     const now = Date.now(), far = Math.hypot(x - c.x, z - c.z);
     m.stride = Math.min(STRIDE_MAX * 2, m.stride + ((now - m.strideAt) / 1000) * CART_SPEED * CART_BOOST * 1.25); m.strideAt = now;
     if (far > m.stride || !cartRoom(this.venue, x, z)) { send(m.socket, { t: 'drive', id: st.id, ...c }); return; }
+    // Two carts never share a place. A little overlap is only the delay between two screens.
+    const to = { x, z, yaw }; for (const o of this.members.values()) if (o !== m && !o.state.gone) { const gap = cartGap(to, o.state.cart); if (gap < -0.3 && gap < cartGap(c, o.state.cart)) { send(m.socket, { t: 'drive', id: st.id, ...c, v: 0 }); return; } }
     m.stride -= far; st.cart = { x, z, yaw: clamp(yaw, -7, 7), v: clamp(v, -CART_SPEED, CART_SPEED * CART_BOOST * 1.2), steer: clamp(steer, -1, 1) };
     for (const o of this.members.values()) if (o.state.seat === st.id) Object.assign(o.state, seatAt(st.cart, o !== m), { lift: 0, yaw: wrapAim((yaw * 180) / Math.PI) });
     this.broadcast({ t: 'drive', id: st.id, ...st.cart }, m);
   }
+  /** A computer golfer's cart moves on; it has already looked where it is going. */
+  roll(m: Member, pose: CartPose): void {
+    const st = m.state; st.cart = pose; for (const o of this.members.values()) if (o.state.seat === st.id) Object.assign(o.state, seatAt(pose, o !== m), { lift: 0, yaw: wrapAim((pose.yaw * 180) / Math.PI) });
+    const r = (v: number) => Math.round(v * 1000) / 1000; this.broadcast({ t: 'drive', id: st.id, x: r(pose.x), z: r(pose.z), yaw: r(pose.yaw), v: r(pose.v), steer: r(pose.steer) }, m);
+  }
+  /** Gone home after the round, or back for another. */
+  fade(m: Member, gone: boolean): void { if (gone) for (const o of this.members.values()) if (o !== m && o.state.seat === m.state.id) this.seat(o, null, true); m.state.gone = gone; this.broadcast({ t: 'player', id: m.state.id, gone }); }
+  private carts(but: Member): CartPose[] { return [...this.members.values()].filter((o) => o !== but && !o.state.gone).map((o) => o.state.cart); }
+  /** Somebody who came to watch takes a free place in the game. */
+  enter(m: Member): void {
+    const st = m.state; if (!st.watcher || !this.flight) return; if (this.full) { send(m.socket, { t: 'say', text: 'All four places are taken' }); return; }
+    st.watcher = false; st.bay = this.freeBay(); st.round = newRound(st.bay, this.route); m.skipped = m.logged = m.lifted = m.paid = m.won = undefined; this.flight.arrived(m); this.broadcast({ t: 'joined', player: st }); this.round(m, 'go'); this.flight.settle();
+  }
+  /** Where a spectator is taken: near whoever is playing, off to the side. */
+  private gallery(m: Member): void {
+    const on = [...this.members.values()].filter((o) => o.state.round && !o.state.gone && o.state.connected), g = this.flight?.state, who = on.find((o) => o.state.id === g?.turn) ?? on.find((o) => o.state.ball) ?? on.find((o) => !o.state.bot) ?? on[0]; if (!who) return;
+    const st = m.state, r = who.state.round!, near = r.done ? who.state : r.lie, yaw = besideLie(r, () => true).yaw, a = (yaw * Math.PI) / 180;
+    for (const d of [7, 9, 11, 14, 5]) for (const t of [2.2, -2.2, 2.6, -2.6, 1.8, -1.8, Math.PI]) {
+      const x = near.x + Math.sin(a + t) * d, z = near.z - Math.cos(a + t) * d; if (!canStand(this.venue, x, z) || [...this.members.values()].some((o) => o !== m && Math.hypot(o.state.x - x, o.state.z - z) < 1)) continue;
+      for (const o of this.members.values()) if (o.state.seat === st.id && o !== m) this.seat(o, null, true); st.seat = null; m.stride = STRIDE_MAX; const face = (Math.atan2(near.x - x, z - near.z) * 180) / Math.PI; Object.assign(st, { x, z, yaw: wrapAim(face), lift: 0 });
+      st.cart = parkNear(this.venue, { x, z }, a, this.carts(m)) ?? st.cart; this.broadcast({ t: 'moved', id: st.id, x, z, yaw: st.yaw, cart: st.cart, round: null }); return;
+    }
+  }
   round(m: Member, what: unknown): void {
-    const st = m.state; if (!st.round) return;
+    const st = m.state, was = st.round; if (!st.round) { if (st.watcher && what === 'go') this.gallery(m); return; }
     if (what === 'again' && this.flight?.set) { if (!this.flight.again()) { send(m.socket, { t: 'say', text: 'Somebody is still playing' }); return; } }
-    else if (what === 'again') { st.round = newRound(st.bay, this.route); m.skipped = m.logged = undefined; }
-    else if (what === 'pickup') { if (st.round.done) return; if (!st.round.strokes) (m.skipped ??= []).push(NINES[Math.floor(st.round.hole / 9)]); st.round = pickUp(st.round, st.bay); st.ball = null; }
+    else if (what === 'again') { st.round = newRound(st.bay, this.route); m.skipped = m.logged = m.lifted = m.paid = m.won = undefined; }
+    else if (what === 'pickup') { if (st.round.done) return; if (!st.round.strokes) (m.skipped ??= []).push(NINES[Math.floor(st.round.hole / 9)]); (m.lifted ??= [0, 0])[Math.floor(st.round.hole / 9)]++; st.round = pickUp(st.round, st.bay); st.ball = null; }
     else if (what === 'concede') { if (!canConcede(st.round)) return; st.round = concede(st.round, st.bay); st.ball = null; }
     else if (what !== 'go' || st.round.done) return;
-    if (what === 'pickup' || what === 'concede') { this.record(m); this.tellRound(m); this.flight?.ended(m); return; }
+    if (what === 'pickup' || what === 'concede') { this.reward(m, was, [], what === 'pickup'); this.record(m); this.tellRound(m); this.flight?.ended(m); return; }
     // Taken to the next shot, cart and all. Anyone riding along is let out where they are.
     for (const o of this.members.values()) if (o.state.seat === st.id && o !== m) this.seat(o, null, true);
     st.seat = null; st.ball = null; m.stride = STRIDE_MAX;
     const at = besideLie(st.round, (x, z) => canStand(this.venue, x, z)); Object.assign(st, at, { lift: 0 });
-    st.cart = parkNear(this.venue, st.round.lie, (at.yaw * Math.PI) / 180) ?? st.cart;
-    this.broadcast({ t: 'moved', id: st.id, ...at, cart: st.cart, round: st.round });
+    st.cart = parkNear(this.venue, st.round.lie, (at.yaw * Math.PI) / 180, this.carts(m)) ?? st.cart;
+    this.broadcast({ t: 'moved', id: st.id, ...at, cart: st.cart, round: st.round }); if (what === 'go') this.flight?.brought(m);
   }
 
   /** A nine just finished goes into the player's record, and may change their handicap. That waits for the end of the round to show. */
@@ -225,11 +259,29 @@ export class Room {
     });
     if (r.done && m.earned) { m.state.handicap = m.earned.index; m.earned = undefined; this.broadcast({ t: 'player', id: m.state.id, handicap: m.state.handicap }); }
   }
+  /** Counts holes and rounds toward the day's goals and pays for them. In a scramble the score is the team's, so only finishing pays. */
+  reward(m: Member, before: Round | null, deeds: Deed[], lifted = false): void {
+    if (!m.account) { this.wins(); return; } const r = m.state.round, team = this.flight?.state.format === 'scramble', real = (k: number) => !m.skipped?.includes(NINES[k]) && (m.lifted?.[k] ?? 0) <= PICKUPS_MAX;
+    if (r && before && !team && r.scores[before.hole] !== null && before.scores[before.hole] === null) {
+      if (!lifted) deeds.push({ t: 'hole', par: CARDS[before.hole].par, score: r.scores[before.hole]! });
+      const k = Math.floor(before.hole / 9); if (nineIsDone(r, k) && real(k)) deeds.push({ t: 'nine', par: nineToPar(r, k) });
+    }
+    // Someone who joined part way round has holes missing, and is not paid for the whole.
+    const whole = !!r?.done && !m.paid && r.scores.slice(ROUTES[r.route].first, ROUTES[r.route].last + 1).every((s) => s !== null) && NINES.every((_, k) => (r.route === NINES[1 - k] ? true : real(k))), full = r?.route === 'full';
+    if (whole) { m.paid = true; if (!team) deeds.push({ t: 'round', full, par: toPar(r!) }); }
+    this.pay(m, deeds, whole ? (best) => payFor(r!, best[full ? 1 : 0]).slice(0, team ? 1 : 9) : undefined, whole && !team ? { eighteen: full, par: toPar(r!) } : undefined); this.wins();
+  }
+  /** Beating every computer golfer is settled when the last of them has holed out. */
+  private wins(): void {
+    if (this.flight?.state.format === 'scramble') return; const all = [...this.members.values()], bots = all.filter((o) => o.state.bot && o.state.round).map((o) => o.state.round!); if (!bots.length || bots.some((b) => !b.done)) return;
+    for (const m of all) { const r = m.state.round; if (!m.account || !m.paid || m.won !== undefined || !r?.done) continue; m.won = beats(r, bots); if (m.won) this.pay(m, [{ t: 'win' }], () => [payForWin(r)]); }
+  }
+  private pay(m: Member, deeds: Deed[], items?: (best: Bests) => Earned[], best?: { eighteen: boolean; par: number }): void { if (!deeds.length && !items) return; const got = this.ledger.did(m.account!, deeds, items, best); if (got) send(m.socket, { t: 'earned', ...got }); }
   tell(msg: ServerMessage): void { this.broadcast(msg); }
   tellRound(m: Member): void { if (m.state.round) this.broadcast({ t: 'round', id: m.state.id, round: m.state.round }); }
   /** A computer golfer takes a few steps, or is taken to a ball that is far away. */
-  walk(m: Member, x: number, z: number, yaw: number): void { const st = m.state; Object.assign(st, { x, z, yaw: wrapAim(yaw), lift: 0 }); this.broadcast({ t: 'move', id: st.id, x, z, yaw: st.yaw, lift: 0, ball: st.ball }, m); }
-  whisk(m: Member, at: { x: number; z: number; yaw: number }, cart: CartPose): void { const st = m.state; Object.assign(st, at, { lift: 0, ball: null }); st.cart = cart; this.broadcast({ t: 'moved', id: st.id, ...at, cart, round: st.round! }); }
+  walk(m: Member, x: number, z: number, yaw: number): void { const st = m.state; x = Math.round(x * 1000) / 1000; z = Math.round(z * 1000) / 1000; Object.assign(st, { x, z, yaw: wrapAim(yaw), lift: 0 }); this.broadcast({ t: 'move', id: st.id, x, z, yaw: st.yaw, lift: 0, ball: st.ball }, m); }
+  whisk(m: Member, at: { x: number; z: number; yaw: number }, cart: CartPose): void { const st = m.state; Object.assign(st, at, { lift: 0, ball: null }); for (const o of this.members.values()) if (o !== m && o.state.seat === st.id) this.seat(o, null, true); st.seat = null; st.cart = cart; this.broadcast({ t: 'moved', id: st.id, x: at.x, z: at.z, yaw: at.yaw, cart, round: st.round }); }
   windNow() { return this.place === 'course' ? windAt(this.seed, this.second) : STILL; }
   private tuned = new WeakMap<Member, number>();
   /** The speaker belongs to the cart: whoever is sitting in it may choose, and its owner from beside it. */
@@ -250,7 +302,7 @@ export class Room {
   }
 
   /** The server, not the client, decides what the swing produced. */
-  shot(m: Member, n: unknown, club: unknown, aim: unknown, rawSwing: unknown, at: unknown = 0): void {
+  shot(m: Member, n: unknown, club: unknown, aim: unknown, rawSwing: unknown, at: unknown = 0, tall: unknown = 'Normal'): void {
     const count = typeof n === 'number' && Number.isSafeInteger(n) ? n : -1;
     const reject = (reason: string) => send(m.socket, { t: 'rejected', n: count, reason });
     if (count <= m.lastClientShot) return reject('duplicate');
@@ -267,11 +319,12 @@ export class Room {
     const st = m.state;
     st.club = club;
     st.aim = wrapAim(aim);
-    const grade = evaluateSwing(swing, club, st.hand, st.aim);
+    const grade = evaluateSwing(swing, club, st.hand, st.aim, isHeight(tall) ? tall : 'Normal');
     grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club);
     // The browser says which second it swung in, so that both feel the same wind; a second or two of delay is all it may differ by.
     const second = this.second, wind = this.place === 'course' ? windAt(this.seed, num(at) ? clamp(at, second - 4, second + 2) : second) : STILL;
     const result = simulateShot(grade.launch, ballAt(this.venue, spot.x, spot.z, club), st.aim, this.venue, weather(wind));
+    const before = st.round, deeds = [shotDeed(club, measured(club, result), before, spot, result, before && afterShot(before, st.bay, result).outcome)];
     if (st.round) { const was = st.round, next = afterShot(was, st.bay, result); st.round = this.flight ? this.flight.hit(m, was, next, result) : next.round; }
     st.shots += 1;
     if (result.surface !== 'water' && club !== 'PT') st.best = Math.max(st.best, measured(club, result));
@@ -283,7 +336,7 @@ export class Room {
     if (st.round) st.ball = null;
     this.live = this.live.filter((l) => now - l.at < (l.event.result.duration / FLIGHT_PACE) * 1000);
     this.live.push({ event, at: now });
-    this.broadcast({ t: 'shot', shot: event }); this.record(m); this.flight?.settle();
+    this.broadcast({ t: 'shot', shot: event }); this.reward(m, before, deeds); this.record(m); this.flight?.settle();
   }
 
   private broadcast(msg: ServerMessage, except?: Member): void {
@@ -294,8 +347,9 @@ export class Room {
   }
 
   /** Fill from the middle outward so a small group stands together. */
-  private freeBay(): number {
+  private freeBay(watcher = false): number {
     const taken = new Set([...this.members.values()].map((m) => m.state.bay));
+    if (watcher) { let b = BAY_COUNT; while (taken.has(b)) b++; return b; }
     const mid = (BAY_COUNT - 1) / 2;
     const order = Array.from({ length: BAY_COUNT }, (_, i) => i).sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
     return order.find((b) => !taken.has(b))!;
@@ -315,10 +369,11 @@ export function dispatch(room: Room, member: Member, msg: ClientMessage): void {
     case 'move': room.move(member, msg); break;
     case 'pose': room.pose(member, msg.s); break;
     case 'emote': room.emote(member, msg.e); break;
-    case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing, msg.at); break;
+    case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing, msg.at, msg.height); break;
     case 'seat': room.seat(member, msg.cart); break;
     case 'drive': room.drive(member, msg); break;
     case 'round': room.round(member, msg.do); break;
+    case 'enter': room.enter(member); break;
     case 'skip': room.flight?.skip(member); break;
     case 'music': room.music(member, msg.cart, msg.play); break;
   }

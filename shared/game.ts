@@ -7,6 +7,8 @@ export type Format = (typeof FORMATS)[number][0];
 export const ORDERS = [['ready', 'Ready golf', 'Hit as soon as you are ready.'], ['turns', 'In turn', 'Best last hole tees off first, then furthest from the flag.']] as const;
 export type Order = (typeof ORDERS)[number][0];
 export const BOTS_MAX = 3;
+/** A round is a group of four at most. Others may come along to watch. */
+export const PLAYERS_MAX = 4, WATCHERS_MAX = 8;
 /** Chosen by whoever opens the game. Each computer golfer is a number that says who they are. */
 export interface Rules { format: Format; order: Order; bots: number[] }
 export const PLAIN_RULES: Rules = { format: 'stroke', order: 'ready', bots: [] };

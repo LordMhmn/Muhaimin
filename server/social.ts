@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Friend, LiveGame, Me, PartyView, Whereabouts } from '../shared/account';
 import { CARDS } from '../shared/course';
+import { today } from '../shared/rewards';
 import { Refusal, type Account, type Accounts } from './accounts';
 import type { Room } from './room';
 
@@ -19,7 +20,7 @@ export class Social {
   private roomOf(id: string) { for (const r of this.rooms.values()) for (const m of r.members.values()) if (m.account === id && m.state.connected) return { room: r, member: m }; return null; }
   private where(id: string, viewer: string): Whereabouts {
     const at = this.roomOf(id), online = !!at || Date.now() - (this.seen.get(id) ?? 0) < ONLINE_MS; if (!at) return { online, playing: null };
-    const { room, member } = at, open = !room.full && (room.isPublic || this.together(id, viewer));
+    const { room, member } = at, open = !(room.full && room.packed) && (room.isPublic || this.together(id, viewer));
     return { online, playing: { venue: room.place, route: room.route, kind: room.isPublic ? 'public' : room.alone ? 'alone' : 'private', room: open ? room.code : null, hole: member.state.round && !member.state.round.done ? CARDS[member.state.round.hole].n : null, players: room.people.length } };
   }
   private person(id: string, viewer: string): Friend[] { const a = this.accounts.byId.get(id); return a ? [{ username: a.username, name: a.name, index: a.index, ...this.where(id, viewer) }] : []; }
@@ -41,7 +42,7 @@ export class Social {
     for (const r of this.rooms.values()) {
       const on = [...r.members.values()].filter((m) => m.state.connected && !m.state.bot), mates = a ? on.some((m) => m.account && m.account !== a.id && a.friends.includes(m.account)) : false, party = a ? on.some((m) => m.account && this.together(m.account, a.id)) : false;
       if (!on.length || (!r.isPublic && !mates && !party)) continue;
-      out.push({ room: !r.full && (r.isPublic || party) ? r.code : null, venue: r.place, route: r.route, kind: r.isPublic ? 'public' : 'friends', full: r.full, players: on.map((m) => ({ name: m.state.name, friend: !!a && !!m.account && a.friends.includes(m.account), status: m.state.round ? (m.state.round.done ? 'Finished' : `Hole ${m.state.round.hole + 1}`) : `${m.state.shots} shot${m.state.shots === 1 ? '' : 's'}` })) });
+      out.push({ room: !(r.full && r.packed) && (r.isPublic || party) ? r.code : null, venue: r.place, route: r.route, kind: r.isPublic ? 'public' : 'friends', full: r.full, players: on.map((m) => ({ name: m.state.name, friend: !!a && !!m.account && a.friends.includes(m.account), status: m.state.watcher ? 'Watching' : m.state.round ? (m.state.round.done ? 'Finished' : `Hole ${m.state.round.hole + 1}`) : `${m.state.shots} shot${m.state.shots === 1 ? '' : 's'}` })) });
     }
     return out.sort((x, y) => y.players.length - x.players.length).slice(0, 40);
   }
@@ -49,7 +50,7 @@ export class Social {
   me(a: Account): Me {
     const small = (id: string) => { const b = this.accounts.byId.get(id); return b ? [{ username: b.username, name: b.name }] : []; };
     return {
-      username: a.username, name: a.name, email: a.email ?? null, emailWaiting: this.accounts.waitingEmail(a), since: a.since, index: a.index, nines: a.rounds.length, rounds: a.rounds.slice(-40).reverse(), stats: a.stats, look: a.look, settings: a.settings,
+      username: a.username, name: a.name, email: a.email ?? null, emailWaiting: this.accounts.waitingEmail(a), since: a.since, index: a.index, nines: a.rounds.length, rounds: a.rounds.slice(-40).reverse(), stats: a.stats, look: a.look, settings: a.settings, coins: a.coins ?? 0, bests: this.accounts.bests(a), daily: today(a.daily, Date.now()),
       friends: a.friends.flatMap((id) => this.person(id, a.id)).sort((x, y) => Number(!!y.playing) - Number(!!x.playing) || Number(y.online) - Number(x.online) || x.name.localeCompare(y.name)),
       asking: a.asking.flatMap(small), asked: [...this.accounts.byId.values()].filter((b) => b.asking.includes(a.id)).map((b) => ({ username: b.username, name: b.name })),
       party: this.party(a), invites: [...this.parties.values()].filter((p) => p.invited.includes(a.id)).map((p) => ({ id: p.id, from: this.accounts.byId.get(p.leader)?.name ?? 'A friend' })), live: this.live(a),

@@ -32,6 +32,12 @@ export function SettingsFields({ game }: { game: Game }) {
             {(['right', 'left'] as const).map((h) => <button key={h} role="radio" aria-checked={hand === h} onClick={() => game.setHand(h)}>{h === 'right' ? 'Right-handed' : 'Left-handed'}</button>)}
           </div>
         </div>
+        <div className="field"><span>Distances</span>
+          <div className="seg" role="radiogroup" aria-label="Distances">
+            {(['m', 'yd'] as const).map((u) => <button key={u} role="radio" aria-checked={s.units === u} onClick={() => set({ units: u })}>{u === 'm' ? 'Metres' : 'Yards'}</button>)}
+          </div>
+          <small>With yards, putts and heights are in feet.</small>
+        </div>
         {slider('height', 'Eye height', 'Lower', 'Taller')}
         {slider('mouse', 'Mouse and pointer speed', 'Slower', 'Faster', 0.3, 2.5)}
         <div className="field"><span>View while walking</span>
@@ -56,8 +62,8 @@ export function SettingsFields({ game }: { game: Game }) {
           <dt>Emotes</dt><dd>H opens them. 1 clap, 2 cheer, 3 sad, 4 crash out</dd>
           <dt>Cart speaker</dt><dd>M chooses the music, in a cart or beside your own. Drag the video window by its top bar to move it</dd>
           <dt>Driving</dt><dd>W S go and reverse, A D steer, Shift boost, Space brake. Sand, streams and lakes slow the cart but do not stop it</dd>
-          <dt>Over the ball</dt><dd>Drag to swing, hold Space to look at the target and move it, X shot shape, P practice swing, ← → fine aim, F step away, N next ball</dd>
-          <dt>Any time</dt><dd>Mouse wheel or Q E change club, Y yardage book, R rangefinder (click to measure, scroll or Q E to zoom)</dd>
+          <dt>Over the ball</dt><dd>Drag to swing, hold Space to look at the target and move it, X shot shape, U higher and J lower for a flop or a stinger, P practice swing, ← → fine aim, F step away, N next ball</dd>
+          <dt>Any time</dt><dd>L metres or yards, mouse wheel or Q E change club, Y yardage book, R rangefinder (click to measure, scroll or Q E to zoom)</dd>
           <dt>On the course</dt><dd>G go straight to your ball or the next tee, T scorecard, K take a putt that is given</dd>
           <dt>Ball cam</dt><dd>B save the clip, Z close it</dd>
           <dt>Pointer</dt><dd>Tab frees it while walking, Esc hands it back to the computer</dd>

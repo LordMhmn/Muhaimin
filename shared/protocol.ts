@@ -1,7 +1,7 @@
 /** Messages exchanged over the WebSocket. JSON; shots are a few hundred bytes, idle traffic is near zero. */
 import type { ClubId } from './clubs';
 import type { ShotResult } from './physics';
-import type { Hand, SwingGrade, SwingInput } from './swing';
+import type { Hand, Height, SwingGrade, SwingInput } from './swing';
 import type { CartPose } from './cart';
 import type { Round } from './round';
 import type { GameState, Music, Rules, Tune } from './game';
@@ -9,9 +9,10 @@ import type { VenueId } from './venue';
 import type { Hour } from './hours';
 import type { Route } from './course';
 import type { Wind } from './wind';
+import type { Daily, Earned } from './rewards';
 import type { Bottom, FaceLook, Glasses, Hairstyle, Hat, Shoes, Top } from './wardrobe';
 
-export const PROTOCOL = 9;
+export const PROTOCOL = 10;
 export const EMOTES = ['clap', 'cheer', 'sad', 'crash'] as const;
 export type Emote = (typeof EMOTES)[number];
 /** Soonest one emote may follow another. */
@@ -50,7 +51,8 @@ export interface PlayerState extends Profile, Place {
   seat: string | null;
   /** Their round, on the course. */
   round: Round | null;
-  /** Played by the computer. */ bot?: boolean;
+  /** Played by the computer. */ bot?: boolean; /** Drove home after the round. */ gone?: boolean;
+  /** Came along to watch the round, not to play. */ watcher?: boolean;
   /** What the speaker in their cart is playing. */ music: Music | null;
 }
 
@@ -80,18 +82,20 @@ export interface ShotEvent {
 export type JoinMode = 'quick' | 'create' | 'code' | 'alone';
 
 export type ClientMessage =
-  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The tee time wanted; a room joined by its code keeps its own. */ hour?: Hour; /** Which holes, on the course. */ route?: Route; /** The kind of game, for whoever opens a private one. */ rules?: Rules }
+  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The tee time wanted; a room joined by its code keeps its own. */ hour?: Hour; /** Which holes, on the course. */ route?: Route; /** The kind of game, for whoever opens a private one. */ rules?: Rules; /** Only to watch. */ watch?: boolean }
   | { t: 'set'; club?: ClubId; aim?: number; hand?: Hand }
   /** Walking about, or standing over `ball`. The server checks it and answers with 'placed' if it disagrees. */
   | ({ t: 'move' } & Place)
   /** Live backswing pose, -1..0, so others see you address and waggle. */
   | { t: 'pose'; s: number }
-  | { t: 'shot'; n: number; club: ClubId; aim: number; swing: SwingInput; /** The second of the room's day it was hit in, which fixes the wind. */ at: number }
+  | { t: 'shot'; n: number; club: ClubId; aim: number; swing: SwingInput; /** Lower or higher than usual. */ height?: Height; /** The second of the room's day it was hit in, which fixes the wind. */ at: number }
   /** Get into someone's cart, or out of whichever one they are in. */
   | { t: 'seat'; cart: string | null }
   | ({ t: 'drive' } & CartPose)
   /** On the course: be taken to the next shot, pick up and take the score, or start the nine again. */
   | { t: 'round'; do: 'go' | 'pickup' | 'concede' | 'again' }
+  /** Watching: take a free place in the round. */
+  | { t: 'enter' }
   | { t: 'emote'; e: Emote }
   /** Put something on the speaker of a cart, or turn it off. */
   | { t: 'music'; cart: string; play: Tune | null }
@@ -111,17 +115,19 @@ export type ServerMessage =
   | { t: 'say'; text: string }
   | { t: 'joined'; player: PlayerState }
   | { t: 'left'; id: string }
-  | { t: 'player'; id: string; club?: ClubId; aim?: number; hand?: Hand; name?: string; handicap?: number | null; connected?: boolean }
+  | { t: 'player'; id: string; club?: ClubId; aim?: number; hand?: Hand; name?: string; handicap?: number | null; connected?: boolean; gone?: boolean }
   | ({ t: 'move'; id: string } & Place)
   | ({ t: 'placed'; reason: string } & Place)
   | { t: 'seat'; id: string; cart: string | null }
   | ({ t: 'drive'; id: string } & CartPose)
   | { t: 'round'; id: string; round: Round }
   /** Taken to the next shot, with their cart. */
-  | { t: 'moved'; id: string; x: number; z: number; yaw: number; cart: CartPose; round: Round }
+  | { t: 'moved'; id: string; x: number; z: number; yaw: number; cart: CartPose; round: Round | null }
   | { t: 'pose'; id: string; s: number }
   | { t: 'emote'; id: string; e: Emote }
   | { t: 'shot'; shot: ShotEvent }
+  /** Coins won, to the player alone, and how far the day's goals have got. */
+  | { t: 'earned'; items: Earned[]; coins: number; daily: Daily }
   | { t: 'rejected'; n: number; reason: string }
   | { t: 'error'; code: 'full' | 'not-found' | 'version' | 'bad-request' | 'replaced' | 'busy'; message: string }
   /** Are you there? The game itself must answer: a proxy can answer a WebSocket ping for a player who has gone. */

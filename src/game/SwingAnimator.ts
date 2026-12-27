@@ -66,7 +66,7 @@ export class SwingAnimator {
         if (this.live === 0 && Math.abs(this.s) < 0.002) { this.s = 0; this.mode = 'idle'; }
         break;
       case 'back': {
-        const k = clamp(this.t / 0.24, 0, 1);
+        const k = clamp(this.t / (this.reach < 0.5 ? 0.38 : 0.62), 0, 1); // an unhurried backswing
         this.s = lerp(this.from, top, k * k * (3 - 2 * k)); this.open *= 1 - k;
         if (k === 1) { this.mode = 'down'; this.from = this.s; this.openFrom = this.open; this.t = 0; }
         break;

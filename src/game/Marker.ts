@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** Distances beside a marker: to the tenth when it is short enough to matter. */
-export const metresText = (m: number): string => `${m < 20 ? m.toFixed(1) : Math.round(m)} m`;
+export { gapText as metresText } from '../units';
 const v = new THREE.Vector3(), W = 640, H = 200, TIP = 74;
 /**
  * A plain white mark standing on a spot in the world with the distance beside it, the way television golf shows them: an arrow for a

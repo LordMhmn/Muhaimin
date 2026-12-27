@@ -53,7 +53,7 @@ describe('playing after dark', () => {
     for (const p of PINS) expect(litAt(FLOODS, p.x, -p.d)).toBeGreaterThan(0.6); for (const t of TEES) expect(litAt(FLOODS, t.x, -t.d)).toBeGreaterThan(0.35); for (let d = 0; d < 290; d += 10) expect(litAt(RANGE.floods, 0, -d)).toBeGreaterThan(0.2);
   });
   it('tells everyone who joins the tee time of the room', () => {
-    const said: { t: string; hour?: string }[] = [], r = new Room('DARK', false, 'range', () => undefined, { finished: () => null, tally: () => undefined }, false, undefined, 'night'), ws = { readyState: 1, OPEN: 1, send: (s: string) => said.push(JSON.parse(s)), close: () => undefined, on: () => undefined };
+    const said: { t: string; hour?: string }[] = [], r = new Room('DARK', false, 'range', () => undefined, { finished: () => null, tally: () => undefined, did: () => null }, false, undefined, 'night'), ws = { readyState: 1, OPEN: 1, send: (s: string) => said.push(JSON.parse(s)), close: () => undefined, on: () => undefined };
     r.join(ws as never, { name: 'A', hand: 'right', cartColour: 'white', outfit: {} } as never); expect(said.find((m) => m.t === 'welcome')?.hour).toBe('night'); expect(cleanHour('noon')).toBe('day'); for (const m of r.members.values()) r.remove(m);
   });
 });

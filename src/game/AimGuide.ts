@@ -1,3 +1,4 @@
+import { nearText } from '../units';
 import * as THREE from 'three';
 import { finishResult, type Launch, BallSim } from '../../shared/physics';
 import { floorOf as groundHeight, here } from './here';
@@ -6,7 +7,7 @@ import { Tracer } from './BallView';
 import { Marker, metresText } from './Marker';
 
 /** Where a putt would stop against the hole, in words. */
-export const shortOrPast = (m: number): string => (Math.abs(m) < 0.05 ? 'at the hole' : `${Math.abs(m).toFixed(1)} m ${m < 0 ? 'short' : 'past'}`);
+export const shortOrPast = (m: number): string => (Math.abs(m) < 0.05 ? 'at the hole' : `${nearText(Math.abs(m))} ${m < 0 ? 'short' : 'past'}`);
 export interface Plan { metres: number; offline: number; land: Vec3 }
 
 /** The flight a clean swing of the chosen size would take, and the spot it comes down on. Shown only while aiming. */

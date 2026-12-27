@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { botPerson, planShot } from '../shared/bot';
-import { TWO_CLUBS, MARKERS, TEES, nearestTee, onHole, teeOk } from '../shared/course';
+import { PINS, TWO_CLUBS, MARKERS, TEES, nearestTee, onHole, teeOk } from '../shared/course';
 import { cleanRules, cleanTune, matchScore, speakerLoudness, tuneFrom, type GameState, type Rules } from '../shared/game';
 import type { ServerMessage } from '../shared/protocol';
 import { canConcede, strokesTotal } from '../shared/round';
@@ -9,7 +9,7 @@ import { cleanProfile } from '../server/clean';
 import { Room, dispatch, type Member } from '../server/room';
 
 const sock = () => { const log: ServerMessage[] = []; return { log, readyState: 1, OPEN: 1, send: (t: string) => { log.push(JSON.parse(t)); }, close() { /* nothing */ } }; };
-const open = (rules: Partial<Rules>, closed = () => { /* nothing */ }) => new Room('TEST', false, 'course', closed, { finished: () => null, tally: () => undefined }, false, cleanRules(rules));
+const open = (rules: Partial<Rules>, closed = () => { /* nothing */ }) => new Room('TEST', false, 'course', closed, { finished: () => null, tally: () => undefined, did: () => null }, false, cleanRules(rules));
 const person = (room: Room, name: string) => { const s = sock(), m = room.join(s, { name, hand: 'right', cartColour: 'white', outfit: randomGuest() }); return { s, m }; };
 /** Plays for a person: goes to the ball, puts it down and hits it whenever the group lets them. */
 function play(room: Room, m: Member) {
@@ -45,6 +45,12 @@ describe('playing as a group', () => {
     if (other) { const r = other.state.round!; dispatch(room, m, { t: 'round', do: 'go' }); dispatch(room, m, { t: 'move', x: m.state.x, z: m.state.z, yaw: 0, lift: 0, ball: r.lie }); real(m, m.lastClientShot + 1, '7I', 0, planShot(0, r.lie, 5).swing, 0); expect(s.log.at(-1)).toMatchObject({ t: 'rejected' }); }
     room.remove(m);
   }, 40_000);
+
+  it('in turn: a computer golfer whose ball lies beside somebody already standing over theirs still plays', () => {
+    const room = open({ order: 'turns', bots: [11] }), { m } = person(room, 'Ann'), bot = [...room.members.values()].find((o) => o.state.bot)!, p = PINS[0], at = (back: number) => ({ x: p.x, z: -p.d + back });
+    const near = [70, 76].map(at).map((q) => ({ x: q.x, z: q.z })); [m, bot].forEach((o, i) => { o.state.round = { ...o.state.round!, strokes: 1, lie: near[i] }; }); room.whisk(m, { x: near[0].x + 1, z: near[0].z, yaw: 0 }, m.state.cart); m.state.ball = { ...near[0] }; room.flight!.settle();
+    expect(room.flight!.state.turn).toBe(bot.state.id); vi.advanceTimersByTime(90_000); expect(bot.state.round!.strokes + bot.state.round!.hole * 10).toBeGreaterThan(1); room.remove(m);
+  });
 
   it('match play: two sides, a winner or a half on every hole', () => {
     const room = open({ format: 'match', bots: [21] }), { m } = person(room, 'Ann'); through(room, [m]); const g = room.flight!.state;

@@ -2,6 +2,8 @@
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { EMAIL, PASSWORD_MIN, USERNAME, cleanName, type Look } from '../shared/account';
 import { differential, handicapFrom, type Nine, type PlayedRound } from '../shared/handicap';
+import { advance, today, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
+import { CARDS, ROUTES } from '../shared/course';
 import type { Post } from './mail';
 import type { Store } from './store';
 
@@ -12,6 +14,7 @@ export interface Account {
   /** Confirmed by a code sent to it. Older accounts have none. */ email?: string | null;
   look: Look | null; settings: Record<string, unknown> | null;
   /** Newest last. */ rounds: PlayedRound[]; stats: { shots: number; longest: number; rounds: number }; index: number | null;
+  /** Won by playing; accounts from before there were any have none. */ coins?: number; /** Best to par over nine holes and eighteen. */ bests?: Bests; daily?: Daily;
   friends: string[]; /** Ids of people who asked to be friends. */ asking: string[];
 }
 const SESSION_MS = 90 * 86_400_000, KEEP = 200;
@@ -132,6 +135,15 @@ export class Accounts {
     const a = this.byId.get(id); if (!a) return null;
     a.rounds.push({ id: randomUUID().slice(0, 8), at: Date.now(), nine, scores, diff: differential(scores, a.index, nine), with: others.slice(0, 9), index: a.index });
     if (a.rounds.length > KEEP) a.rounds.splice(0, a.rounds.length - KEEP); a.stats.rounds++; a.index = handicapFrom(a.rounds.slice(-40).map((r) => r.diff)); this.save(a); return a.index;
+  }
+  /** The best to par so far. Nines played before records were kept are read from the card. */
+  bests(a: Account): Bests { return a.bests ?? [a.rounds.length ? Math.min(...a.rounds.map((r) => { const { first } = ROUTES[r.nine ?? 'front']; return r.scores.reduce((s, v, i) => s + v - CARDS[first + i].par, 0); })) : null, null]; }
+  /** Counts toward the goals of the day and pays out. */
+  did(id: string, deeds: Deed[], pay?: (best: Bests) => Earned[], best?: { eighteen: boolean; par: number }): { items: Earned[]; coins: number; daily: Daily } | null {
+    const a = this.byId.get(id); if (!a) return null; let daily = today(a.daily, Date.now()); const was = JSON.stringify(daily.done), bests = a.bests ??= this.bests(a), items = pay ? pay(bests) : [];
+    for (const d of deeds) { const n = advance(daily, d); daily = n.daily; items.push(...n.paid); }
+    if (best) { const k = best.eighteen ? 1 : 0; bests[k] = Math.min(bests[k] ?? Infinity, best.par); }
+    a.daily = daily; a.coins = (a.coins ?? 0) + items.reduce((s, i) => s + i.coins, 0); if (!items.length && !best && JSON.stringify(daily.done) === was) return null; this.save(a); return { items, coins: a.coins, daily };
   }
   tally(id: string, shots: number, longest: number) { const a = this.byId.get(id); if (!a || !shots) return; a.stats.shots += shots; a.stats.longest = Math.max(a.stats.longest, Math.round(longest * 10) / 10); this.save(a); }
 

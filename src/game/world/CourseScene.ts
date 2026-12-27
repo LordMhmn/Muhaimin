@@ -1,9 +1,11 @@
+import { farText } from '../../units';
 import * as THREE from 'three';
 import { rng } from '../../../shared/math';
 import { capeSdf, BUSHES, BRIDGES, BRIDGE_HALF_WIDTH, CARDS, PINS, SEA, SIGNS, TEES, TREES, edgeOf, groundHeight, onHole, surfaceAt } from '../../../shared/course';
 import { HOLE_DEPTH, HOLE_RADIUS } from '../../../shared/physics';
 import { SEA_LEVEL } from '../../../shared/range';
 import type { Quality } from '../quality';
+import { buildBoats } from './Boats';
 import { buildClubhouse, housePlants } from './Clubhouse';
 import { AREA, Land, buildPools, courseMaps } from './CourseLand';
 import { Solids, WOOD, WOOD_DARK, box, cyl, islands, type Props } from './Props';
@@ -69,7 +71,7 @@ function holeSign(i: number): THREE.CanvasTexture {
   const h = CARDS[i], [c, g] = canvas(512, 384), font = (w: number, s: number) => `${w} ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`;
   g.fillStyle = '#12382f'; g.fillRect(0, 0, 512, 384); g.strokeStyle = '#d9b566'; g.lineWidth = 6; g.strokeRect(14, 14, 484, 356);
   g.fillStyle = '#fbf6ea'; g.textAlign = 'left'; g.font = font(700, 250); g.fillText(String(h.n), 44, 226);
-  g.font = font(600, 78); g.fillText(`PAR ${h.par}`, 208, 122); g.fillStyle = '#e6c679'; g.font = font(600, 72); g.fillText(`${h.length} m`, 208, 200);
+  g.font = font(600, 78); g.fillText(`PAR ${h.par}`, 208, 122); g.fillStyle = '#e6c679'; g.font = font(600, 72); g.fillText(farText(h.length), 208, 200);
   g.fillStyle = '#fbf6ea'; g.font = font(500, 46); g.fillText(h.name, 44, 296, 430); g.fillStyle = '#b9c9bd'; g.font = font(500, 38); g.fillText(`Stroke index ${h.index}`, 44, 344);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
@@ -89,7 +91,7 @@ function props(): Props {
   SIGNS.forEach((p, i) => {
     const y = groundHeight(p.x, p.z), ry = (-p.yaw * Math.PI) / 180, at = (side: number, f = 0): [number, number] => [p.x + Math.cos(ry) * side + Math.sin(ry) * f, p.z - Math.sin(ry) * side + Math.cos(ry) * f];
     for (const k of [-0.68, 0.68]) { const [x, z] = at(k); s.add(box(0.09, 1.55, 0.09), WOOD, x, y + 0.72, z, 0, ry); } s.add(box(1.36, 1.02, 0.07), WOOD_DARK, p.x, y + 1.02, p.z, 0, ry);
-    const b = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 0.96), new THREE.MeshStandardMaterial({ map: holeSign(i), roughness: 0.6, envMapIntensity: 0.6 })), [x, z] = at(0, 0.041); b.position.set(x, y + 1.02, z); b.rotation.y = ry; group.add(b);
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 0.96), new THREE.MeshStandardMaterial({ map: holeSign(i), roughness: 0.6, envMapIntensity: 0.6 })), [x, z] = at(0, 0.041); b.position.set(x, y + 1.02, z); b.rotation.y = ry; b.userData.sign = () => holeSign(i); group.add(b);
   });
   for (const b of BRIDGES) {
     const n = Math.ceil((b.half * 2) / 0.24), hump = (v: number) => b.y0 + ((b.y1 - b.y0) * (v + b.half)) / (2 * b.half) + 0.28 * (1 - (v / b.half) ** 2), at = (v: number, u: number): [number, number] => [b.x + Math.sin(b.hd) * v + Math.cos(b.hd) * u, -(b.d + Math.cos(b.hd) * v - Math.sin(b.hd) * u)];
@@ -141,9 +143,10 @@ export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit
   const shine = () => { (holes.material as THREE.MeshBasicMaterial).color.setScalar(0.25 + 0.75 * LIGHT.day.value); house.shine(); const all = forest.everything(); all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 3, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
   progress(0.88, 'Filling the lakes'); await pause();
   const p = props(), wet = [buildPools(kit.noise, kit.sky.cube, time), buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(x, -z) / 420)]; group.add(p.group, ...wet);
+  const boats = buildBoats(q.level); group.add(boats.group); boats.update(0);
   return {
-    group, shine, flags: [...p.flags, house.flag],
-    update(cam) { look(cam); land.update(cam, 4); forest.update(cam); house.update(cam); },
+    group, shine() { shine(); boats.shine(); }, flags: [...p.flags, house.flag],
+    update(cam) { boats.update(time.value); look(cam); land.update(cam, 4); forest.update(cam); house.update(cam); },
     drone(cam, budget) { if (cam) { look(cam); land.update(cam, budget); } forest.second(cam); if (cam) house.update(cam); },
     mirrored(cam) { forest.second(cam, 'mirror', 0); for (const w of wet) w.visible = !cam; },
     settle(cam) { for (let i = 0; i < 12; i++) { land.update(cam, 400); if (!land.waiting) break; } forest.update(cam, true); },

@@ -46,7 +46,7 @@ function openRoom(isPublic: boolean, venue: VenueId, alone = false, rules?: Rule
   if (rooms.size >= MAX_ROOMS) return null;
   let code: string;
   do code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(''); while (rooms.has(code));
-  const room = new Room(code, isPublic, venue, (r) => rooms.delete(r.code), { finished: (id, scores, others, nine) => accounts.finished(id, scores, others, nine), tally: (id, shots, longest) => accounts.tally(id, shots, longest) }, alone, rules, hour, route);
+  const room = new Room(code, isPublic, venue, (r) => rooms.delete(r.code), { finished: (id, scores, others, nine) => accounts.finished(id, scores, others, nine), tally: (id, shots, longest) => accounts.tally(id, shots, longest), did: (id, deeds, pay, best) => accounts.did(id, deeds, pay, best) }, alone, rules, hour, route);
   rooms.set(code, room);
   return room;
 }
@@ -151,10 +151,10 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
         room = known;
         if (!room) return fail('not-found', `No game is open with code ${code.slice(0, 8) || '(blank)'}.`);
         if (room.alone && !(who && [...room.members.values()].some((m) => m.account && social.together(m.account, who.id)))) return fail('not-found', 'That player is playing alone.');
-        if (room.full) return fail('full', 'All ten places in that game are taken.');
+        if (room.packed && (room.full || msg.watch)) return fail('full', room.place === 'course' ? 'That round is full, and so is the gallery.' : 'All ten places in that game are taken.');
       } else return fail('bad-request', 'Unknown join request.');
       if (!room) return fail('busy', 'The server is full right now. Please try again shortly.');
-      session = { room, member: room.join(ws, profile, who) };
+      session = { room, member: room.join(ws, profile, who, msg.mode === 'code' && msg.watch === true) };
       return;
     }
     if (!session) return;

@@ -6,11 +6,15 @@ import { parText } from '../../shared/round';
 import type { Game } from '../game/Game';
 import { ask, wearAccount } from '../net/account';
 import { toast, useStore } from '../store';
+import { farText } from '../units';
+import { PLAYERS_MAX } from '../../shared/game';
+import { PAY, PICKUPS_MAX } from '../../shared/rewards';
+import { BestRounds, GoalList, coinText } from './Goals';
 import { useDialog } from './Hud';
 import { SettingsFields } from './SettingsSheet';
-import { Close } from './icons';
+import { Close, Coin } from './icons';
 
-const TABS = [['history', 'History'], ['friends', 'Friends'], ['party', 'Party'], ['live', 'Live now'], ['settings', 'Settings'], ['account', 'Account']] as const;
+const TABS = [['goals', 'Goals'], ['history', 'History'], ['friends', 'Friends'], ['party', 'Party'], ['live', 'Live now'], ['settings', 'Settings'], ['account', 'Account']] as const;
 type Tab = (typeof TABS)[number][0];
 interface Doing { busy: boolean; error: string | null; said: string | null; run: (path: string, body: unknown, after?: (r: { said?: string | null }) => void) => void; clear: () => void }
 function useAsk(): Doing {
@@ -20,19 +24,19 @@ function useAsk(): Doing {
 const Note = ({ d }: { d: Doing }) => <>{d.error && <p className="error" role="alert">{d.error}</p>}{d.said && <p className="said" role="status">{d.said}</p>}</>;
 
 /** Everything that belongs to a player rather than to a game. */
-export function Clubhouse({ game, close, join, way = 'in' }: { game: Game; close: () => void; join: (code: string) => void; way?: Way }) {
-  const me = useStore((s) => s.account), [tab, setTab] = useState<Tab>(me?.emailWaiting ? 'account' : 'history'), ref = useDialog(close, game);
+export function Clubhouse({ game, close, join, way = 'in' }: { game: Game; close: () => void; join: (code: string, watch?: boolean) => void; way?: Way | 'goals' }) {
+  const me = useStore((s) => s.account), [tab, setTab] = useState<Tab>(way === 'goals' ? 'goals' : me?.emailWaiting ? 'account' : 'history'), ref = useDialog(close, game);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className="house panel" role="dialog" aria-label={me ? 'Clubhouse' : 'Sign in'} ref={ref} tabIndex={-1}>
-        <header><h2>{me ? me.name : 'Sign in'}</h2>{me && <p>{me.index === null ? 'No handicap yet' : <>Handicap <b>{indexText(me.index)}</b></>}</p>}<button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
+        <header><h2>{me ? me.name : 'Sign in'}</h2>{me && <p>{me.index === null ? 'No handicap yet' : <>Handicap <b>{indexText(me.index)}</b></>}</p>}{me && <p className="purse"><Coin />{coinText(me.coins)}</p>}<button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
         {me ? <>
           <nav role="tablist" aria-label="Clubhouse">{TABS.map(([id, name]) => { const n = id === 'friends' ? me.asking.length : id === 'party' ? me.invites.length : 0; return <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}{n > 0 && <i>{n}</i>}</button>; })}</nav>
           <div className="house-body" role="tabpanel">
-            {tab === 'history' && <History me={me} />}{tab === 'friends' && <Friends me={me} join={join} />}{tab === 'party' && <Party me={me} join={join} />}
+            {tab === 'goals' && <Goals me={me} />}{tab === 'history' && <History me={me} />}{tab === 'friends' && <Friends me={me} join={join} />}{tab === 'party' && <Party me={me} join={join} />}
             {tab === 'live' && <Live games={me.live} join={join} />}{tab === 'settings' && <SettingsFields game={game} />}{tab === 'account' && <Account me={me} close={close} />}
           </div>
-        </> : <div className="house-body"><SignIn game={game} first={way} done={close} toAccount={() => setTab('account')} /></div>}
+        </> : <div className="house-body"><SignIn game={game} first={way === 'goals' ? 'in' : way} done={close} toAccount={() => setTab('account')} /></div>}
       </div>
     </div>
   );
@@ -62,13 +66,24 @@ function SignIn({ game, first, done, toAccount }: { game: Game; first: Way; done
 }
 const CodeField = ({ code, set }: { code: string; set: (c: string) => void }) => <label className="field"><span>Code from the email</span><input value={code} maxLength={12} placeholder="ABCD-2345" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} required onChange={(e) => set(e.target.value.toUpperCase())} /></label>;
 
+/** Coins, the goals of the day, and everything that pays. */
+function Goals({ me }: { me: Me }) {
+  const rows: [string, number, number][] = [['Finish the round', ...PAY.finish], ['Beat the computer golfers', ...PAY.beat], ['Finish under par', ...PAY.under], ['Your best round under par', ...PAY.record]];
+  return <>
+    <h3>Goals of the day</h3><GoalList daily={me.daily} />
+    <h3>Every round</h3>
+    <table className="pays"><thead><tr><th scope="col">Coins for</th><th scope="col">Nine</th><th scope="col">Eighteen</th></tr></thead><tbody>{rows.map(([what, a, b]) => <tr key={what}><th scope="row">{what}</th><td>{a}</td><td>{b}</td></tr>)}</tbody></table>
+    <p className="soft">They add up. A round counts if you pick up on no more than {PICKUPS_MAX} holes of each nine.</p>
+    <dl className="figures"><div><dt>Coins</dt><dd>{coinText(me.coins)}</dd></div><BestRounds bests={me.bests} /></dl>
+  </>;
+}
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 function History({ me }: { me: Me }) {
   const left = NINES_NEEDED - me.nines, par = cardOf('front').par;
   return <>
     <dl className="figures">
       <div><dt>Handicap index</dt><dd>{indexText(me.index)}</dd></div><div><dt>Nines finished</dt><dd>{me.stats.rounds}</dd></div>
-      <div><dt>Shots played</dt><dd>{me.stats.shots}</dd></div><div><dt>Longest shot</dt><dd>{me.stats.longest ? `${Math.round(me.stats.longest)} m` : 'None'}</dd></div>
+      <div><dt>Shots played</dt><dd>{me.stats.shots}</dd></div><div><dt>Longest shot</dt><dd>{me.stats.longest ? farText(me.stats.longest) : 'None'}</dd></div>
     </dl>
     {left > 0 && <p className="soft">A handicap needs three rounds of 18 or six of nine. {left} more {left === 1 ? 'nine' : 'nines'} to go.</p>}
     {me.rounds.length ? <div className="scroller"><table className="past"><thead><tr><th scope="col">Date</th><th scope="col">Nine</th>{Array.from({ length: 9 }, (_, i) => <th scope="col" key={i}>{i + 1}<small>{i + 10}</small></th>)}<th scope="col">Total</th><th scope="col">With</th></tr></thead>
@@ -103,8 +118,8 @@ function Party({ me, join }: { me: Me; join: (c: string) => void }) {
     <h3>Invite friends</h3>{free.length ? <ul className="people">{free.map((f) => <Person key={f.username} f={f}><button className="btn" disabled={d.busy || p?.invited.includes(f.name)} onClick={() => go('invite', { username: f.username })}>{p?.invited.includes(f.name) ? 'Invited' : 'Invite'}</button></Person>)}</ul> : <p className="soft">{me.friends.length ? 'Everyone is here already.' : 'Add friends first, on the Friends tab.'}</p>}
   </>;
 }
-function Live({ games, join }: { games: LiveGame[]; join: (c: string) => void }) {
-  return games.length ? <ul className="people games">{games.map((g, i) => <li key={g.room ?? i} className="on"><span><b>{venue(g.venue, g.route)}</b><small>{g.players.map((p) => `${p.name} (${p.status})`).join(', ')}</small></span><em>{g.players.length}/10</em>{g.room ? <button className="btn primary" onClick={() => join(g.room!)}>Join</button> : <span className="soft">{g.full ? 'Full' : 'Private'}</span>}</li>)}</ul>
+function Live({ games, join }: { games: LiveGame[]; join: (c: string, watch?: boolean) => void }) {
+  return games.length ? <ul className="people games">{games.map((g, i) => <li key={g.room ?? i} className="on"><span><b>{venue(g.venue, g.route)}</b><small>{g.players.map((p) => `${p.name} (${p.status})`).join(', ')}</small></span><em>{g.players.filter((p) => p.status !== 'Watching').length}/{g.venue === 'course' ? PLAYERS_MAX : 10}</em>{g.room ? <>{g.venue === 'course' && <button className="btn" onClick={() => join(g.room!, true)}>Watch</button>}{!g.full && <button className="btn primary" onClick={() => join(g.room!)}>Join</button>}</> : <span className="soft">{g.full ? 'Full' : 'Private'}</span>}</li>)}</ul>
     : <p className="soft">Nobody is playing right now. Start a public game and others can find it here.</p>;
 }
 /** The address that gets a code when the password is forgotten. */

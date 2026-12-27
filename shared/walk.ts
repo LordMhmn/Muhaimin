@@ -2,7 +2,7 @@
 import { clearance, type Venue } from './venue';
 
 export const BODY_RADIUS = 0.28;
-export const WALK_SPEED = 2.6, RUN_SPEED = 5.6, JUMP_SPEED = 3.5, GRAVITY = 9.81;
+export const WALK_SPEED = 2.2, RUN_SPEED = 5.6, JUMP_SPEED = 3.5, GRAVITY = 9.81;
 /** How far from their feet a player can put a ball. */
 export const PLACE_REACH = 3.2;
 

@@ -11,7 +11,9 @@ import { plain } from '../outfits';
 import { getState, persist, setState, useStore } from '../store';
 import { Clubhouse } from './Clubhouse';
 import { Locker } from './Locker';
-import { Close, Hanger, Person, Plus, Shuffle } from './icons';
+import { coinText } from './Goals';
+import { goalsOf, today, type Daily } from '../../shared/rewards';
+import { Close, Coin, Hanger, Person, Plus, Shuffle } from './icons';
 
 /** Set by `npm run build:solo`: a server-less preview, so multiplayer is not offered rather than left broken. */
 const SOLO = import.meta.env.VITE_SOLO === '1';
@@ -22,22 +24,24 @@ let asGuest = false;
 const guest = (p: Profile, figure: Figure = p.outfit.figure): Profile => ({ ...p, cartColour: 'white', outfit: plain(figure, p.outfit.shirt, p.outfit.skin) });
 const lastGame = (): { who: Who; rules: Rules } => { try { const v = JSON.parse(localStorage.getItem('palmera.game') ?? '{}'); return { who: ['public', 'private', 'alone'].includes(v.who) ? v.who : 'public', rules: cleanRules(v.rules) }; } catch { return { who: 'public', rules: cleanRules(null) }; } };
 
+const reached = (d: Daily) => { const t = today(d, Date.now()); return goalsOf(t.day).filter((g, i) => t.done[i] >= g.need).length; };
+
 export function Menu({ game }: { game: Game }) {
   const saved = useStore((s) => s.profile), me = useStore((s) => s.account);
   const invited = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 4);
-  const [p, set] = useState<Profile>(saved), [view, setView] = useState<'door' | 'lobby' | 'locker'>(asGuest || SOLO ? 'lobby' : 'door'), [house, setHouse] = useState<'in' | 'new' | 'club' | null>(null);
+  const [p, set] = useState<Profile>(saved), [view, setView] = useState<'door' | 'lobby' | 'locker'>(asGuest || SOLO ? 'lobby' : 'door'), [house, setHouse] = useState<'in' | 'new' | 'club' | 'goals' | null>(null);
   // The golfer standing on the tee tries everything on straight away.
   const setP = (n: Profile) => { set(n); game.preview(n); keep({ look: lookOf(n) }); };
   useEffect(() => { set(saved); }, [saved]); // signing in brings the account's own clothes and name
   useEffect(() => { if (!me && !SOLO) { const n = guest(p); set(n); game.preview(n); if (!asGuest) setView('door'); } else if (me) setView((v) => (v === 'door' ? 'lobby' : v)); }, [!me]);
-  const play = (mode: JoinMode | 'solo', code: string, rules?: Rules) => { const n = { ...p, name: p.name.trim() || 'Golfer' }; persist('palmera.profile', n); void game.play(mode, n, getState().venue, code, rules); };
+  const play = (mode: JoinMode | 'solo', code: string, rules?: Rules, watch = false) => { const n = { ...p, name: p.name.trim() || 'Golfer' }; persist('palmera.profile', n); void game.play(mode, n, getState().venue, code, rules, watch); };
   const wardrobe = !!me || SOLO, at = view === 'locker' && wardrobe ? 'locker' : view === 'door' && !me && !SOLO ? 'door' : 'lobby';
   return (
     <div className={`menu at-${at}`}>
       {at === 'door' && <Door invited={invited} guest={() => { asGuest = true; setP(guest(p)); setView('lobby'); }} sign={(w) => setHouse(w)} />}
-      {at === 'lobby' && <Lobby p={p} name={(name) => set({ ...p, name })} figure={wardrobe ? null : (f) => setP(guest(p, f))} invited={invited} play={play} setHour={(h) => game.setHour(h)} clubhouse={() => setHouse(me ? 'club' : 'in')} locker={wardrobe ? () => setView('locker') : null} back={me || SOLO ? null : () => { asGuest = false; setView('door'); }} />}
+      {at === 'lobby' && <Lobby p={p} name={(name) => set({ ...p, name })} figure={wardrobe ? null : (f) => setP(guest(p, f))} invited={invited} play={play} setHour={(h) => game.setHour(h)} clubhouse={() => setHouse(me ? 'club' : 'in')} goals={() => setHouse('goals')} locker={wardrobe ? () => setView('locker') : null} back={me || SOLO ? null : () => { asGuest = false; setView('door'); }} />}
       {at === 'locker' && <Locker game={game} p={p} set={setP} done={() => { setState({ profile: p }); persist('palmera.profile', p); setView('lobby'); }} />}
-      {house && <Clubhouse game={game} way={house === 'new' ? 'new' : 'in'} close={() => setHouse(null)} join={(c) => { setHouse(null); play('code', c); }} />}
+      {house && <Clubhouse game={game} way={house === 'club' ? 'in' : house} close={() => setHouse(null)} join={(c, watch) => { setHouse(null); play('code', c, undefined, watch); }} />}
     </div>
   );
 }
@@ -55,8 +59,8 @@ function Door({ invited, guest, sign }: { invited: string; guest: () => void; si
   );
 }
 
-interface LobbyProps { p: Profile; name: (n: string) => void; figure: ((f: Figure) => void) | null; invited: string; play: (m: JoinMode | 'solo', code: string, rules?: Rules) => void; clubhouse: () => void; locker: (() => void) | null; setHour: (h: Hour) => void; back: (() => void) | null }
-function Lobby({ p, name, figure, invited, play, clubhouse, locker, setHour, back }: LobbyProps) {
+interface LobbyProps { p: Profile; name: (n: string) => void; figure: ((f: Figure) => void) | null; invited: string; play: (m: JoinMode | 'solo', code: string, rules?: Rules, watch?: boolean) => void; clubhouse: () => void; goals: () => void; locker: (() => void) | null; setHour: (h: Hour) => void; back: (() => void) | null }
+function Lobby({ p, name, figure, invited, play, clubhouse, goals, locker, setHour, back }: LobbyProps) {
   const joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), route = useStore((s) => s.route), course = venue === 'course', hour = useStore((s) => s.hour);
   const [last] = useState(lastGame), [who, setWho] = useState<Who>(SOLO ? 'alone' : last.who), [rules, setRules] = useState<Rules>(last.rules), [code, setCode] = useState(invited), calls = me ? me.asking.length + me.invites.length : 0;
   const choose = (w: Who, r: Rules) => { const n = w === 'alone' && r.format !== 'stroke' && !r.bots.length ? { ...r, bots: [newSeed()] } : r; setWho(w); setRules(n); persist('palmera.game', { who: w, rules: n }); }, clear = () => setState({ menuError: null });
@@ -68,8 +72,8 @@ function Lobby({ p, name, figure, invited, play, clubhouse, locker, setHour, bac
   return (
     <div className="menu-card" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) start(); }}>
       <header><h1 className="wordmark">Concede</h1>{SOLO && <p>Solo preview: playing with others needs the full game with its server.</p>}</header>
-      {me ? <div className="me-row"><button type="button" className="who" onClick={clubhouse}><Person /><span><b>{me.name}</b><small>{me.index === null ? 'No handicap yet' : `Handicap ${indexText(me.index)}`}{calls ? `, ${calls} waiting for you` : me.party ? `, party of ${me.party.members.length}` : ''}</small></span><em>Clubhouse</em></button></div>
-        : back && <div className="guest-line"><span>Playing as a guest</span><button type="button" className="textlink" onClick={back}>Sign in instead</button></div>}
+      {me ? <div className="me-row"><button type="button" className="who" onClick={clubhouse}><Person /><span><b>{me.name}</b><small>{me.index === null ? 'No handicap yet' : `Handicap ${indexText(me.index)}`}{calls ? `, ${calls} waiting for you` : me.party ? `, party of ${me.party.members.length}` : ''}</small></span><em>Clubhouse</em></button><button type="button" className="who purse-row" onClick={goals}><Coin /><span><b>{coinText(me.coins)} coins</b><small>{reached(me.daily)} of 3 goals reached today</small></span><em>Goals</em></button></div>
+        : back && <div className="guest-line"><span>Guests do not earn coins</span><button type="button" className="textlink" onClick={back}>Sign in instead</button></div>}
       {!me && <div className={figure ? 'pair' : ''}>
         <label className="field"><span>Your name</span><input value={p.name} maxLength={16} placeholder="Golfer" autoComplete="nickname" onChange={(e) => name(e.target.value)} /></label>
         {figure && <Seg label="Golfer" value={p.outfit.figure} options={[['male', 'Male'], ['female', 'Female']]} pick={figure} />}
@@ -98,6 +102,7 @@ function Lobby({ p, name, figure, invited, play, clubhouse, locker, setHour, bac
       <button className="btn primary big" type="button" disabled={joining} onClick={start}>
         {joining ? 'Joining…' : code.length === 4 ? `Join game ${code}` : SOLO ? (course ? 'Tee off' : 'Start practising') : who === 'private' ? 'Create private room' : who === 'alone' ? (course ? (rules.bots.length ? 'Tee off' : 'Play alone') : 'Practise alone') : course ? `Play the ${route === 'full' ? 'eighteen' : 'nine'} with others` : 'Play on the public range'}
       </button>
+      {!SOLO && code.length === 4 && <button type="button" className="btn" disabled={joining} onClick={() => play('code', code, undefined, true)}>Just watch</button>}
       {!SOLO && <label className="code"><span>Have a room code?</span>
         <input value={code} maxLength={4} placeholder="····" autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => { setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); clear(); }} />
       </label>}

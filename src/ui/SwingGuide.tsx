@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { Game } from '../game/Game';
 import { SHAPE_PATH } from '../../shared/swing';
 import { useStore } from '../store';
+import { farText, nearText } from '../units';
 
 /** Follows the drag: a level track, a full-backswing mark, and the size of the swing so far. Updated directly for zero lag. */
 export function SwingGuide({ game }: { game: Game }) {
   const root = useRef<SVGSVGElement>(null), fill = useRef<SVGLineElement>(null), track = useRef<SVGLineElement>(null), dot = useRef<SVGCircleElement>(null), full = useRef<SVGGElement>(null), mark = useRef<SVGLineElement>(null), text = useRef<SVGTextElement>(null);
-  const watching = useStore((s) => s.watching), shots = useStore((s) => s.shots), phase = useStore((s) => s.phase), tool = useStore((s) => s.tool), practice = useStore((s) => s.practice), rehearsal = useStore((s) => s.rehearsal), mode = useStore((s) => s.mode), aiming = useStore((s) => s.aiming), size = useStore((s) => s.plan?.size ?? 1), hand = useStore((s) => s.profile.hand), shape = useStore((s) => (s.club === 'PT' ? 'Straight' : s.shape)), course = useStore((s) => s.round !== null), putt = useStore((s) => s.club === 'PT');
+  const watching = useStore((s) => s.watching), shots = useStore((s) => s.shots), phase = useStore((s) => s.phase), tool = useStore((s) => s.tool), practice = useStore((s) => s.practice), rehearsal = useStore((s) => s.rehearsal), mode = useStore((s) => s.mode), aiming = useStore((s) => s.aiming), size = useStore((s) => s.plan?.size ?? 1), hand = useStore((s) => s.profile.hand), shape = useStore((s) => (s.club === 'PT' ? 'Straight' : s.shape)), height = useStore((s) => (s.club === 'PT' ? 'Normal' : s.height)), course = useStore((s) => s.round !== null), putt = useStore((s) => s.club === 'PT');
 
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches), [walked, setWalked] = useState(false);
   useEffect(() => { if (mode === 'ball') setWalked(true); }, [mode]);
@@ -30,12 +31,12 @@ export function SwingGuide({ game }: { game: Game }) {
       svg.dataset.zone = g.struck ? 'hit' : p > 106 ? 'over' : g.forward ? 'in' : 'back';
       if (g.struck) return;
       const t = text.current!;
-      t.textContent = p < 4 ? '' : putt ? `${shown}%  ·  rolls ${game.estimate(g.size).toFixed(1)} m` : practice ? `${shown}%  ·  about ${Math.round(game.estimate(g.size))} m` : shape === 'Straight' ? `${shown}%` : `${shown}%  ·  ${shape}`;
+      t.textContent = p < 4 ? '' : putt ? `${shown}%  ·  rolls ${nearText(game.estimate(g.size))}` : practice ? `${shown}%  ·  about ${farText(game.estimate(g.size))}` : [`${shown}%`, ...(shape === 'Straight' ? [] : [shape]), ...(height === 'Normal' ? [] : [height])].join('  ·  ');
 // A fixed spot in the eye line, clear of the ball, the club and the hand.
       t.setAttribute('x', `${svg.clientWidth / 2}`); t.setAttribute('y', `${Math.max(course ? 142 : 100, svg.clientHeight * 0.24)}`);
     };
     return () => { game.onGesture = null; };
-  }, [game, hand, practice, size, shape, putt, course]);
+  }, [game, hand, practice, size, shape, height, putt, course]);
 
   const driving = useStore((s) => s.seat) === 'me', [drove, setDrove] = useState(false);
   useEffect(() => { if (!driving || drove) return; const t = setTimeout(() => setDrove(true), 9000); return () => clearTimeout(t); }, [driving, drove]);

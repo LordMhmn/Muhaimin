@@ -36,6 +36,8 @@ const UNIFORMS: Record<Job, [Uniform, typeof FIELD | typeof GARDEN | typeof HOUS
   rake: [{ hat: 'field', over: 'pockets' }, FIELD], mow: [{ hat: 'field', over: 'pockets', bright: true }, FIELD], water: [{ hat: 'field', over: 'pockets' }, FIELD],
   trim: [{ hat: 'garden', over: 'apron' }, GARDEN], sweep: [{ hat: 'club', over: 'waistcoat' }, HOUSE], idle: [{ hat: 'club', over: 'waistcoat' }, HOUSE],
 };
+/** Metres kept clear of anyone at work: closer than this and they stand and wait. */
+export const KEEP_CLEAR = 10;
 const heading = (from: { x: number; z: number }, to: { x: number; z: number }) => Math.atan2(to.x - from.x, from.z - to.z);
 const near = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
@@ -54,7 +56,7 @@ export function posts(v: Venue): Post[] {
   return list;
 }
 
-/** The people who look after the course. They get on with their work, look up when someone comes by, and clap a good shot. */
+/** The people who look after the course. They get on with their work, stand aside while someone is near, and clap a good shot. */
 export class Staff {
   readonly group = new THREE.Group(); private crew: Worker[]; private mat = clothMaterial(); private jet: THREE.Points | null = null; private jetT = { value: 0 }; private guest: Spot = { x: 1e6, z: 1e6 }; private mine = () => this.guest;
   constructor(private v: Venue, shadows: boolean, private audio: GameAudio) {
@@ -84,11 +86,12 @@ export class Staff {
     for (const w of this.crew) {
       const { a, post, at } = w, dist = Math.hypot(at.x - cam.position.x, at.z - cam.position.z); w.far = dist > 170; a.visible = !w.far; if (w.far) continue;
       // Whoever is at this screen comes first, then the nearest of the others.
-      let guest: (() => Spot) | null = null, close = 11; if (Math.hypot(me.x - at.x, me.z - at.z) < close) guest = this.mine; else for (const p of who) { const d = Math.hypot(p.x - at.x, p.z - at.z); if (d < close) { close = d; guest = () => p; } }
+      let guest: (() => Spot) | null = null, close = w.mood === 'work' ? KEEP_CLEAR : KEEP_CLEAR + 1.5; if (Math.hypot(me.x - at.x, me.z - at.z) < close) guest = this.mine; else for (const p of who) { const d = Math.hypot(p.x - at.x, p.z - at.z); if (d < close) { close = d; guest = () => p; } }
       this.guest = me; if (!guest) w.greeted = false; w.rest -= dt; const busy = w.mood === 'work' && w.set;
-      if (busy && guest && !w.greeted && w.rest < 0) { w.greeted = true; w.wave = true; this.turn(w, 'look', 3.4, guest); }
-      // Still there a good while later: another look up, without the wave.
-      else if (busy && guest && w.rest < -16) { w.wave = false; this.turn(w, 'look', 2, guest); w.rest = 0; }
+      // Work stops for as long as anyone is close by, so nobody plays or walks past a moving rake. The first time comes with a wave.
+      if (busy && guest) { w.wave = !w.greeted && w.rest < 0; w.greeted = true; this.turn(w, 'look', 1.6, guest); }
+      else if (guest && w.mood === 'look') { w.left = 1.6; w.who = guest; if (w.set && w.wave && !a.doing) w.wave = false; }
+      else if (guest && w.mood === 'clap' && w.set && w.left - dt < 0) { w.wave = false; this.turn(w, 'look', 1.6, guest); }
       else if (w.mood !== 'work' && w.set && (w.left -= dt) < 0) { w.mood = 'work'; w.set = false; w.turning = 0; w.who = null; w.rest = 7; a.perform('idle'); }
       const face = w.who ? heading(at, w.who()) : null, mower = post.job === 'mow'; let yaw = face ?? (w.set ? post.yaw : mower ? w.parked : post.yaw), go = 0;
       if (!w.set) {

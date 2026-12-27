@@ -1,3 +1,4 @@
+import { far, inYards, riseText } from '../units';
 import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
 import { clamp } from '../../shared/math';
 import { BRIDGES, CARDS, CLUBHOUSE, COURSE, GREENS, PATHS, PINS, SANDS, STRIPS, TEES, TREES, bunkerSdf as courseSand, fairwaySdf, greenSdf as courseGreen, groundHeight as courseHeight, groundNormal as courseNormal, onHole, cardOf, placeOn, poolAt, shoreAt, SEA, teeSdf } from '../../shared/course';
@@ -23,7 +24,7 @@ const INK = '#23231d', FAINT = '#7a7460', RED = '#8d2f24', PENCIL = '#4b4a55', S
 const SANS = (px: number, w = 600) => `${w} ${px}px Barlow, sans-serif`, SERIF = (px: number) => `400 ${px}px Marcellus, Georgia, serif`, HAND = (px: number) => `600 ${px}px Caveat, cursive`;
 const FLAG_NAME: Record<string, string> = { '#f2b632': 'Gold', '#f4f1e6': 'White', '#e4573d': 'Red', '#3f7fd0': 'Blue' };
 export const flagName = (color: string) => FLAG_NAME[color] ?? 'Flag';
-const m = (v: number) => String(Math.round(v));
+const m = (v: number) => String(Math.round(far(v))), unit = () => (inYards() ? 'yards' : 'metres');
 
 /** Pages: 0 is the whole range, then one for each green, then the player's own club distances. */
 export function drawPage(g: G, page: number, data: BookData): PageMap[] {
@@ -121,7 +122,7 @@ function footer(g: G, big: string, title: string, sub: string): void {
 function overview(g: G, data: BookData): void {
   plan(g, [44, 86, 520, 1130], 318, 0, data, null);
   text(g, 'Flags', 604, 142, SERIF(58));
-  text(g, 'To the flag from', 604, 184, SANS(27, 500), FAINT); text(g, data.atBall ? 'your ball, in metres' : 'here, in metres', 604, 217, SANS(27, 500), FAINT);
+  text(g, 'To the flag from', 604, 184, SANS(27, 500), FAINT); text(g, data.atBall ? `your ball, in ${unit()}` : `here, in ${unit()}`, 604, 217, SANS(27, 500), FAINT);
   let y = 296;
   for (const t of TARGETS) {
     const q = greenYardage(RANGE, t, data.from);
@@ -189,9 +190,9 @@ function green(g: G, distance: number, data: BookData): void {
   greenDetail(g, [516, 86, 464, 470], q, data, data.from, false);
   const rows: [number, string][] = [[q.back, 'back'], [q.flag, 'flag'], [q.front, 'front']];
   rows.forEach(([v, s], i) => { const y = 646 + i * 76; text(g, m(v), 520, y, SANS(i === 1 ? 72 : 60, 600), i === 1 ? RED : INK); text(g, s, 660, y, SANS(31, 500), FAINT); });
-  text(g, data.atBall ? 'metres from your ball' : 'metres from here', 520, 842, SANS(26, 500), FAINT);
+  text(g, data.atBall ? `${unit()} from your ball` : `${unit()} from here`, 520, 842, SANS(26, 500), FAINT);
   const drop = Math.round(Math.abs(q.rise));
-  text(g, drop ? `${drop} m ${q.rise < 0 ? 'downhill' : 'uphill'}` : 'Level', 520, 908, SANS(33, 600)); text(g, `Plays ${m(q.plays)} carry`, 520, 952, SANS(33, 600), RED);
+  text(g, drop ? `${riseText(q.rise)} ${q.rise < 0 ? 'downhill' : 'uphill'}` : 'Level', 520, 908, SANS(33, 600)); text(g, `Plays ${m(q.plays)} carry`, 520, 952, SANS(33, 600), RED);
   [['gentle', 0.02], ['firm', 0.04], ['severe', 0.06]].forEach(([s, v], i) => { arrow(g, 790, 886 + i * 34, 1, 0, 40, slopeColor(v as number)); text(g, s as string, 846, 895 + i * 34, SANS(25, 500)); });
   const c = suggestClub(q.plays, data);
   g.save(); g.translate(520, 1046); g.rotate(-0.035);
@@ -203,7 +204,7 @@ function green(g: G, distance: number, data: BookData): void {
   }
   g.restore();
   const name = flagName(t.color);
-  footer(g, m(t.distance), `${name.toUpperCase()} FLAG  ·  ${m(q.flag)} metres`, `Green ${m(q.depth)} deep  ·  ${m(q.width)} wide`);
+  footer(g, m(t.distance), `${name.toUpperCase()} FLAG  ·  ${m(q.flag)} ${unit()}`, `Green ${m(q.depth)} deep  ·  ${m(q.width)} wide`);
 }
 
 function clubs(g: G, data: BookData): void {
@@ -248,9 +249,9 @@ function nine(g: G, data: BookData, which: 'front' | 'back'): void {
   const pin = on(data.hole) ? { x: PINS[data.hole!].x, z: -PINS[data.hole!].d } : null;
   maps.push({ x: ox, y: oy, w, h, k, at: (px, py) => ({ x: x0 - 35 + (px - ox) / k, z: -(d0 - 35 + (oy + h - py) / k) }), from: data.from, tee: false, pin }); drawMark(g, data, to, data.from, pin);
   youAreHere(g, ...to(data.from.x, -data.from.z));
-  const L = 640; text(g, card.name, L, 142, SERIF(52)); let y = 212; text(g, 'Hole', L, y, SANS(24, 500), FAINT); text(g, 'Par', L + 128, y, SANS(24, 500), FAINT, 'right'); text(g, 'Metres', L + 250, y, SANS(24, 500), FAINT, 'right'); text(g, 'Index', L + 340, y, SANS(24, 500), FAINT, 'right');
-  for (const c of card.holes) { y += 74; g.fillStyle = 'rgba(35,35,29,.22)'; g.fillRect(L, y - 52, 340, 2); const now = data.hole === c.n - 1; text(g, String(c.n), L, y, SANS(44, 600), now ? RED : INK); text(g, String(c.par), L + 128, y, SANS(40, 500), INK, 'right'); text(g, String(c.length), L + 250, y, SANS(40, 600), INK, 'right'); text(g, String(c.index), L + 340, y, SANS(34, 500), FAINT, 'right'); }
-  y += 74; g.fillStyle = INK; g.fillRect(L, y - 52, 340, 3); text(g, card.first ? 'In' : 'Out', L, y, SANS(40, 600)); text(g, String(card.par), L + 128, y, SANS(40, 600), INK, 'right'); text(g, String(card.length), L + 250, y, SANS(40, 600), INK, 'right');
+  const L = 640; text(g, card.name, L, 142, SERIF(52)); let y = 212; text(g, 'Hole', L, y, SANS(24, 500), FAINT); text(g, 'Par', L + 128, y, SANS(24, 500), FAINT, 'right'); text(g, inYards() ? 'Yards' : 'Metres', L + 250, y, SANS(24, 500), FAINT, 'right'); text(g, 'Index', L + 340, y, SANS(24, 500), FAINT, 'right');
+  for (const c of card.holes) { y += 74; g.fillStyle = 'rgba(35,35,29,.22)'; g.fillRect(L, y - 52, 340, 2); const now = data.hole === c.n - 1; text(g, String(c.n), L, y, SANS(44, 600), now ? RED : INK); text(g, String(c.par), L + 128, y, SANS(40, 500), INK, 'right'); text(g, m(c.length), L + 250, y, SANS(40, 600), INK, 'right'); text(g, String(c.index), L + 340, y, SANS(34, 500), FAINT, 'right'); }
+  y += 74; g.fillStyle = INK; g.fillRect(L, y - 52, 340, 3); text(g, card.first ? 'In' : 'Out', L, y, SANS(40, 600)); text(g, String(card.par), L + 128, y, SANS(40, 600), INK, 'right'); text(g, m(card.length), L + 250, y, SANS(40, 600), INK, 'right');
   text(g, 'A page for every hole,', L, y + 90, HAND(44), PENCIL); text(g, 'clubs at the back', L, y + 134, HAND(44), PENCIL);
   footer(g, 'P', `PALMERA  \u00b7  ${card.name}  \u00b7  Par ${card.par}`, 'Modelled on Damai Golf & Country Club, Sarawak');
 }
@@ -270,7 +271,7 @@ function hole(g: G, i: number, data: BookData): void {
   g.fillStyle = '#7c5b38'; for (const r of BRIDGES) { const [x, y] = to(r.x, r.d); g.save(); g.translate(x, y); g.rotate(r.hd - th); g.fillRect(-3.5 * k / 2, -r.half * k, 3.5 * k, r.half * 2 * k); g.restore(); }
   const [bx, by] = to(from.x, -from.z), [fx, fy] = to(pin.x, pin.d);
   // Distances to the flag, down the middle.
-  for (let left = 50; left < c.length - 60; left += 50) { const p = onHole(i, c.length - left, 0), l = onHole(i, c.length - left, -26), r = onHole(i, c.length - left, 26); g.setLineDash([3, 8]); g.strokeStyle = 'rgba(35,35,29,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(...to(l.x, l.d)); g.lineTo(...to(r.x, r.d)); g.stroke(); g.setLineDash([]); const [x, y] = to(p.x, p.d); if (left % 100 === 0 || left === 150 || left === 50) text(g, String(left), x, y - 6, SANS(22), INK, 'center'); }
+  for (let mark = 50, left = 0; (left = mark / far(1)) < c.length - 60; mark += 50) { const p = onHole(i, c.length - left, 0), l = onHole(i, c.length - left, -26), r = onHole(i, c.length - left, 26); g.setLineDash([3, 8]); g.strokeStyle = 'rgba(35,35,29,.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(...to(l.x, l.d)); g.lineTo(...to(r.x, r.d)); g.stroke(); g.setLineDash([]); const [x, y] = to(p.x, p.d); if (mark % 100 === 0 || mark === 150 || mark === 50) text(g, String(mark), x, y - 6, SANS(22), INK, 'center'); }
   g.setLineDash([10, 9]); g.strokeStyle = RED; g.lineWidth = 2.5; g.beginPath(); g.moveTo(bx, by); if (q.flag > 230) { const at = placeOn(i, from.x, from.z); for (let l = at.a + 60; l < c.length - 40; l += 20) { const p = onHole(i, l, 0); g.lineTo(...to(p.x, p.d)); } } g.lineTo(fx, fy); g.stroke(); g.setLineDash([]);
   const flagAt = { x: pin.x, z: -pin.d };
   maps.push({ x: X, y: Y, w: W, h: H, k, at: (px, py) => { const u = mid + (px - X - W / 2) / k, v = low + (Y + H - py) / k; return { x: a.x + u * ct + v * st, z: -(a.d - u * st + v * ct) }; }, from, tee: !playing, pin: flagAt }); drawMark(g, data, to, from, flagAt);
@@ -280,14 +281,14 @@ function hole(g: G, i: number, data: BookData): void {
   const PX = X, PY = 1070, PW = W, PH = 130, hs: number[] = []; for (let l = 0; l <= c.length; l += 6) { const p = onHole(i, l, 0); hs.push(courseHeight(p.x, -p.d)); }
   const lo = Math.min(...hs), hi = Math.max(...hs), span = Math.max(12, hi - lo), py = (h: number) => PY + PH - 14 - ((h - lo) / span) * (PH - 44);
   g.fillStyle = '#e7dfc0'; g.fillRect(PX, PY, PW, PH); g.beginPath(); g.moveTo(PX, PY + PH); hs.forEach((h, n) => g.lineTo(PX + (n / (hs.length - 1)) * PW, py(h))); g.lineTo(PX + PW, PY + PH); g.closePath(); g.fillStyle = '#b9c495'; g.fill(); g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke(); g.lineWidth = 2; g.strokeRect(PX, PY, PW, PH);
-  text(g, 'Tee', PX + 10, PY + 26, SANS(21, 600)); text(g, 'Green', PX + PW - 10, PY + 26, SANS(21, 600), INK, 'right'); const net = Math.round(hs[hs.length - 1] - hs[0]); text(g, net ? `${Math.abs(net)} m ${net > 0 ? 'up' : 'down'}` : 'level', PX + PW / 2, PY + 26, SANS(21, 600), RED, 'center');
+  text(g, 'Tee', PX + 10, PY + 26, SANS(21, 600)); text(g, 'Green', PX + PW - 10, PY + 26, SANS(21, 600), INK, 'right'); const net = Math.round(hs[hs.length - 1] - hs[0]); text(g, net ? `${riseText(net)} ${net > 0 ? 'up' : 'down'}` : 'level', PX + PW / 2, PY + 26, SANS(21, 600), RED, 'center');
 
   greenDetail(g, [544, 86, 436, 440], q, data, from, !playing, LAND.course);
   const rows: [number, string][] = [[q.back, 'back'], [q.flag, 'flag'], [q.front, 'front']];
   rows.forEach(([v, s], n) => { const y = 612 + n * 74; text(g, m(v), 548, y, SANS(n === 1 ? 70 : 56, 600), n === 1 ? RED : INK); text(g, s, 700, y, SANS(30, 500), FAINT); });
-  text(g, playing ? 'metres from your ball' : 'metres from the tee', 548, 804, SANS(26, 500), FAINT);
-  const drop = Math.round(Math.abs(q.rise)); text(g, drop ? `${drop} m ${q.rise < 0 ? 'downhill' : 'uphill'}` : 'Level', 548, 866, SANS(33, 600)); text(g, `Plays ${m(q.plays)} carry`, 548, 910, SANS(33, 600), RED);
+  text(g, playing ? `${unit()} from your ball` : `${unit()} from the tee`, 548, 804, SANS(26, 500), FAINT);
+  const drop = Math.round(Math.abs(q.rise)); text(g, drop ? `${riseText(q.rise)} ${q.rise < 0 ? 'downhill' : 'uphill'}` : 'Level', 548, 866, SANS(33, 600)); text(g, `Plays ${m(q.plays)} carry`, 548, 910, SANS(33, 600), RED);
   // The caddie's note.
   g.save(); g.translate(548, 990); g.rotate(-0.025); g.font = HAND(41); let line = '', n = 0; const put = () => { text(g, line, 0, n++ * 44, HAND(41), PENCIL); line = ''; }; for (const word of c.note.split(' ')) { g.font = HAND(41); if (g.measureText(`${line} ${word}`).width > 420) put(); line = line ? `${line} ${word}` : word; } put(); g.restore();
-  footer(g, String(c.n), `${c.name.toUpperCase()}`, `Par ${c.par}  \u00b7  ${c.length} metres  \u00b7  index ${c.index}`);
+  footer(g, String(c.n), `${c.name.toUpperCase()}`, `Par ${c.par}  \u00b7  ${m(c.length)} ${unit()}  \u00b7  index ${c.index}`);
 }

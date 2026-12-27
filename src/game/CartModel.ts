@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { cartFloor, type CartPose } from '../../shared/cart';
+import type { Route } from '../../shared/course';
 import type { CartColour } from '../../shared/protocol';
+import type { VenueId } from '../../shared/venue';
+import { Fader } from './fade';
 import { here } from './here';
 import { Sculpt, shade, type RGB } from './body';
 
@@ -97,14 +100,20 @@ function bodyOf(color: string): THREE.BufferGeometry {
   const g = s.geometry(); bodies.set(color, g); return g;
 }
 /** The plate on the nose. The game's own name in the manner of the real thing: no real maker's badge is copied. */
-let plate: THREE.Mesh | null = null;
-function nameplate(): THREE.Mesh {
-  if (plate) return plate.clone(); const c = document.createElement('canvas'); c.width = 512; c.height = 168; const g = c.getContext('2d')!;
+const TITLES: Record<VenueId, Record<Route, string>> = { course: { full: 'PALMERA', front: 'MOUNTAIN NINE', back: 'OCEAN NINE' }, range: { full: 'DRIVING RANGE', front: 'DRIVING RANGE', back: 'DRIVING RANGE' } };
+/** What the plate on the front reads: the course being played. */
+export const cartTitle = (venue: VenueId, route: Route): string => TITLES[venue][route];
+const plates = new Map<string, THREE.MeshStandardMaterial>(); let plateShape: THREE.PlaneGeometry | null = null;
+function lettered(text: string): THREE.MeshStandardMaterial {
+  const had = plates.get(text); if (had) return had; const c = document.createElement('canvas'); c.width = 512; c.height = 168; const g = c.getContext('2d')!;
   g.fillStyle = '#c9a154'; g.beginPath(); g.roundRect(0, 0, 512, 168, 44); g.fill(); g.fillStyle = '#0c0d0f'; g.beginPath(); g.roundRect(9, 9, 494, 150, 37); g.fill();
-  g.fillStyle = '#dcb462'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 86px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText('CONCEDE', 256, 91);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  const p = new THREE.PlaneGeometry(0.31, 0.102, 10, 1), v = p.attributes.position; for (let i = 0; i < v.count; i++) v.setZ(i, -((v.getX(i) / 0.155) ** 2) * 0.006); p.computeVertexNormals();
-  plate = new THREE.Mesh(p, new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.35, envMapIntensity: 0.7 })); return plate.clone();
+  // As large as fits between the rounded ends.
+  g.fillStyle = '#dcb462'; g.textAlign = 'center'; g.textBaseline = 'middle'; const font = (px: number) => { g.font = `700 ${px}px "Barlow Condensed", "Arial Narrow", sans-serif`; }; font(96); font(Math.floor(96 * Math.min(1, 432 / g.measureText(text).width))); g.fillText(text, 256, 90);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.35, envMapIntensity: 0.7 }); plates.set(text, m); return m;
+}
+function nameplate(text: string): THREE.Mesh {
+  if (!plateShape) { const p = plateShape = new THREE.PlaneGeometry(0.31, 0.102, 10, 1), v = p.attributes.position; for (let i = 0; i < v.count; i++) v.setZ(i, -((v.getX(i) / 0.155) ** 2) * 0.006); p.computeVertexNormals(); }
+  return new THREE.Mesh(plateShape, lettered(text));
 }
 
 /** A two-seat golf cart. Local -Z is forward, the origin is on the ground between the axles. */
@@ -113,10 +122,13 @@ export class CartModel extends THREE.Group {
   private wheels: THREE.Group[] = []; private helm = new THREE.Group(); private roll = 0; private tilt = new THREE.Quaternion(); private fresh = true; private body: THREE.Mesh; private shake = 0;
   /** Where it is drawn, easing toward where the server says for other people's. */
   readonly at: CartPose;
+  private badge: THREE.Mesh; private title = 'PALMERA';
+  /** Change the lettering on the front. */
+  label(text: string): void { if (text === this.title) return; this.title = text; const v = this.fader.value; this.fader.set(1); this.badge.material = lettered(text); this.fader.set(v); }
   constructor(color: CartColour, pose: CartPose, shadows: boolean) {
     super(); const p = fixed(); this.at = { ...pose };
     this.body = new THREE.Mesh(bodyOf(CART_PAINT[color]), paintMat); const soft = new THREE.Mesh(p.soft, softMat), glass = new THREE.Mesh(new THREE.PlaneGeometry(1.03, 0.5), glassMat); glass.position.set(0, 1.192, -0.68); glass.rotation.x = 0.276; glass.renderOrder = 3;
-    const badge = nameplate(); badge.position.set(0, 0.6, -1.323); badge.rotation.set(-0.2, Math.PI, 0, 'YXZ');
+    const badge = this.badge = nameplate('PALMERA'); badge.position.set(0, 0.6, -1.323); badge.rotation.set(-0.2, Math.PI, 0, 'YXZ');
     this.add(this.body, soft, new THREE.Mesh(p.metal, metalMat), glass, badge);
     for (const [x, z] of [[-0.53, -0.83], [0.53, -0.83], [-0.53, 0.83], [0.53, 0.83]]) { const w = new THREE.Group(), spin = new THREE.Group(); spin.add(new THREE.Mesh(p.wheel, softMat), new THREE.Mesh(p.wheelMetal, metalMat)); w.add(spin); w.position.set(x, 0.234, z); this.wheels.push(w); this.add(w); }
     this.helm.add(new THREE.Mesh(p.helm, softMat)); this.helm.position.set(-0.28, 0.24 + WHEEL.up, 0.2 - WHEEL.ahead); this.helm.rotation.set(-WHEEL.lean, 0, 0); this.add(this.helm, new THREE.Mesh(COLUMN, softMat));
@@ -125,12 +137,17 @@ export class CartModel extends THREE.Group {
     for (const x of [-0.085, 0.085]) { const k = new THREE.Mesh(CONE, softMat); k.position.set(x, 0, 0.056); this.cones.push(k); box.add(k); }
     this.traverse((o) => { if (o instanceof THREE.Mesh && o !== glass && o !== badge) { o.castShadow = shadows; o.receiveShadow = true; } });
   }
+  private told: CartPose | null = null; private since = 0; readonly fader = new Fader(this);
   recolor(color: CartColour): void { this.body.geometry = bodyOf(CART_PAINT[color]); }
   /** Moves toward `to`: at once for your own, smoothly for somebody else's. */
   follow(to: CartPose, dt: number, own: boolean): void {
     const a = this.at, far = Math.hypot(to.x - a.x, to.z - a.z), was = { x: a.x, z: a.z };
     if (own || far > 12) { if (far > 12) this.fresh = true; Object.assign(a, to); }
-    else { const k = 1 - Math.exp(-dt * 8), d = Math.atan2(Math.sin(to.yaw - a.yaw), Math.cos(to.yaw - a.yaw)); a.x += (to.x - a.x) * k; a.z += (to.z - a.z) * k; a.yaw += d * k; a.steer += (to.steer - a.steer) * k; a.v += (to.v - a.v) * k; }
+    else {
+      // Word comes ten times a second: between times it rolls on the way it was going.
+      if (this.told !== to) { this.told = to; this.since = 0; } this.since = Math.min(0.25, this.since + dt); const on = to.v * this.since; to = { ...to, x: to.x + Math.sin(to.yaw) * on, z: to.z - Math.cos(to.yaw) * on };
+      const k = 1 - Math.exp(-dt * 9), d = Math.atan2(Math.sin(to.yaw - a.yaw), Math.cos(to.yaw - a.yaw)); a.x += (to.x - a.x) * k; a.z += (to.z - a.z) * k; a.yaw += d * k; a.steer += (to.steer - a.steer) * k; a.v += (to.v - a.v) * k;
+    }
     const s = Math.sin(a.yaw), c = -Math.cos(a.yaw), v = here.venue, h = (f: number, r: number) => cartFloor(v, a.x + s * f - c * r, a.z + c * f + s * r);
     // Sits on its four wheels, whatever the slope.
     const fl = h(0.83, -0.53), fr = h(0.83, 0.53), bl = h(-0.83, -0.53), br = h(-0.83, 0.53), pitch = Math.atan2((fl + fr - bl - br) / 2, 1.66), bank = Math.atan2((fl + bl - fr - br) / 2, 1.06), y = (fl + fr + bl + br) / 4;

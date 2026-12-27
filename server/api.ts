@@ -13,7 +13,7 @@ const read = (req: IncomingMessage) => new Promise<Record<string, unknown>>((ok,
   req.on('data', (d) => { text += d; if (text.length > MOST) { no(new Refusal('Too much at once.', 413)); req.pause(); } });
   req.on('end', () => { try { const v = text ? JSON.parse(text) : {}; ok(v && typeof v === 'object' && !Array.isArray(v) ? v : {}); } catch { no(new Refusal('That could not be read.')); } }); req.on('error', no);
 });
-const SETTINGS = { sound: 'boolean', clip: 'boolean', ballCam: 'boolean', third: 'boolean', height: 'number', mouse: 'number', quality: 'string', ambience: 'number', music: 'number' } as Record<string, string>;
+const SETTINGS = { sound: 'boolean', clip: 'boolean', ballCam: 'boolean', third: 'boolean', height: 'number', mouse: 'number', quality: 'string', ambience: 'number', music: 'number', units: 'string' } as Record<string, string>;
 const cleanSettings = (v: unknown) => Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).filter(([k, x]) => SETTINGS[k] === typeof x && (typeof x !== 'string' || x.length < 12) && (typeof x !== 'number' || Number.isFinite(x))));
 
 export function api(accounts: Accounts, social: Social, renamed: (a: Account) => void) {

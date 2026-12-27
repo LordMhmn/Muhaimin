@@ -5,6 +5,7 @@ import { getClub, type ClubId } from '../../shared/clubs';
 import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
 import type { Emote, Figure, PlayerState } from '../../shared/protocol';
 import { ClubModel, lieAngle } from './ClubModel';
+import { Fader } from './fade';
 import { LEAD_WRIST, TRAIL_WRIST, buildHands } from './hands';
 import { Sculpt, bone, clothMaterial, orient, rgb, shade, smooth, solveJoint, type RGB } from './body';
 import { SPREAD, restBones, tailor, type Build } from './tailor';
@@ -23,20 +24,27 @@ const OUT = v3(1, 0, 0);
 const WHITE: RGB = [0.82, 0.82, 0.8];
 
 /** How far ahead of the hips each foot lands. A full cycle covers about four of these. */
-export const strideLength = (speed: number) => 0.22 + 0.07 * Math.min(speed, 3) + 0.25 * smoothstep(3, 5.2, speed);
+export const strideLength = (speed: number) => 0.2 + 0.1 * speed + 0.13 * smoothstep(3, 5.4, speed);
 /** One foot: how far ahead of the hips the ankle is, how high, and how far the heel is up (or the toe, below 0). */
 type Step = [number, number, number];
 /** How much short of its full length a straight arm is, and how far the hips sit toward the target at address. */
 const STRAIGHT = 0.0022, HIP_BUMP = -0.03;
 const SOLE_UP = 0.092, TURN = Math.PI * 2, OUT_Z = new THREE.Vector3(0, 0, 1);
-/** The foot on its way forward, between leaving the ground and landing: walking it trails, tucks under and reaches; running the heel comes right up. */
-const SWING_WALK: [number, Step][] = [[0.28, [-0.24, 0.235, 0.98]], [0.55, [0.08, 0.185, 0.5]], [0.8, [0.36, 0.145, -0.12]]];
-const SWING_RUN: [number, Step][] = [[0.28, [-0.4, 0.45, 1.5]], [0.55, [-0.02, 0.47, 1.05]], [0.8, [0.4, 0.33, 0.25]]];
-/** A smooth way through the keys, leaving and landing at the speed of the ground. */
-function through(keys: [number, Step][], u: number, slope: number): Step {
+/**
+ * The foot on its way forward, between leaving the ground and landing, fitted to how people's knees and hips really bend.
+ * Walking it peels off, passes low and reaches; running the heel comes up behind.
+ * Each key: when, then how much of the way forward, how high the ankle, how far the heel is up.
+ */
+const SWING_WALK: [number, Step][] = [[0.17, [0.13, 0.215, 1.0]], [0.38, [0.5, 0.18, 0.47]], [0.62, [0.92, 0.138, -0.06]], [0.83, [1.07, 0.122, -0.28]]];
+const SWING_RUN: [number, Step][] = [[0.2, [0.08, 0.335, 1.4]], [0.42, [0.46, 0.415, 1.1]], [0.65, [0.93, 0.31, 0.45]], [0.85, [1.12, 0.17, 0.02]]];
+/** A smooth way through the keys that leaves and lands exactly as fast as the foot was moving on the ground. */
+function through(keys: [number, Step][], u: number, start: Step, end: Step): Step {
   let k = 0; while (k < keys.length - 2 && u > keys[k + 1][0]) k++;
   const [a, p] = keys[k], [b, q] = keys[k + 1], h = b - a, t = (u - a) / h, t2 = t * t, t3 = t2 * t;
-  const at = (n: number, d: number) => (n === 0 || n === keys.length - 1 ? (d === 0 ? slope : 0) : (keys[n + 1][1][d] - keys[n - 1][1][d]) / (keys[n + 1][0] - keys[n - 1][0]));
+  const at = (n: number, d: number) => {
+    if (n === 0) return start[d]; if (n === keys.length - 1) return end[d];
+    const [u0, y0] = keys[n - 1], [u1, y1] = keys[n], [u2, y2] = keys[n + 1], l = (y1[d] - y0[d]) / (u1 - u0), r = (y2[d] - y1[d]) / (u2 - u1); return (l * (u2 - u1) + r * (u1 - u0)) / (u2 - u0);
+  };
   return [0, 1, 2].map((d) => (2 * t3 - 3 * t2 + 1) * p[d] + (t3 - 2 * t2 + t) * h * at(k, d) + (3 * t2 - 2 * t3) * q[d] + (t3 - t2) * h * at(k + 1, d)) as Step;
 }
 
@@ -86,7 +94,7 @@ export interface Gait { speed: number; stride: number; lift: number }
  * origin, target along -Z, golfer on the -X side facing +X. Left-handers are a true mirror image.
  */
 export class Avatar extends THREE.Group {
-  readonly anim = new SwingAnimator();
+  readonly anim = new SwingAnimator(); readonly fader = new Fader(this);
   /** Set while walking about; null when standing over a ball. */
   gait: Gait | null = null;
   private rig = new THREE.Group();
@@ -186,6 +194,7 @@ export class Avatar extends THREE.Group {
       if (d.t > (ACT_SECONDS[d.act as Emote] ?? Infinity) || (this.riding && d.act !== 'idle')) this.doing = null;
     }
     if (this.stands && this.tool) { this.grip += ((this.doing?.act === 'mow' ? 1 : 0) - this.grip) * (1 - Math.exp(-dt * 9)); this.tool.rotation.y = this.parted; } if (this.ease) this.ease.t += dt;
+    if (this.gait) { const d = this.gait.speed - this.pace; this.pace = Math.abs(d) < 0.01 ? this.gait.speed : this.pace + d * (1 - Math.exp(-dt * 10)); } else this.pace = 0;
     this.jumping(dt); this.pose(this.anim.s, this.anim.open);
     if (this.self) return;
     // Constant on-screen size, faded in from arm's length.
@@ -362,21 +371,23 @@ export class Avatar extends THREE.Group {
   }
 
   /** Strolling, running, jumping or just standing with a club in hand. The feet are under the origin. */
+  /** The speed the legs show, which follows the real one without a jolt. */ private pace = 0;
   private poseWalk(g: Gait): void {
-    const b = this.b, her = this.her, go = smoothstep(0, 1, g.speed), run = smoothstep(3, 5.2, g.speed), walk = go * (1 - run), air = this.aloft, on = 1 - air, up = this.rising;
+    const b = this.b, her = this.her, pace = this.pace, go = smoothstep(0, 1, pace), run = smoothstep(2.25, 3.5, pace), fast = smoothstep(3.2, 5.6, pace), walk = go * (1 - run), air = this.aloft, on = 1 - air, up = this.rising;
     const c = Math.cos(g.stride), n = Math.sin(g.stride), breath = Math.sin(this.time * 1.5 + this.phase) * (1 - go), idle = Math.sin(this.time * 0.55 + this.phase) * (1 - go);
     const give = this.landed < 0.6 ? (this.landed / 0.09) * Math.exp(1 - this.landed / 0.09) * this.hard : 0;
 
     // Feet first. A planted foot stays where it landed while the body goes over it: down on the heel, flat, then up on the toe.
-    const travel = 4 * strideLength(g.speed), duty = lerp(0.6, 0.345, run), front = travel * lerp(0.27, 0.16, run), size = strideLength(g.speed) / 0.4;
+    const travel = 4 * strideLength(pace), brisk = smoothstep(1.2, 2.5, pace), duty = lerp(0.605 - 0.05 * brisk, lerp(0.35, 0.25, fast), run), front = lerp(0.31 + 0.045 * brisk, lerp(0.27, 0.3, fast), run), rise0 = lerp(0.31, lerp(0.15, 0.105, fast), run);
     const planted = (t: number): Step => {
-      const flat = front - travel * t, pitch = lerp(-0.36 * (1 - smoothstep(0, 0.1, t)) + 0.78 * smoothstep(0.34, 0.62, t), -0.06 * (1 - smoothstep(0, 0.06, t)) + 0.95 * smoothstep(0.16, 0.355, t), run), d = pitch > 0 ? 0.16 : -0.055, co = Math.cos(pitch), si = Math.sin(pitch);
+      const flat = front - travel * t, heel = Math.max(0, (t - rise0) / (duty - rise0)), pitch = lerp(-0.34, -0.06, run) * (1 - smoothstep(0, lerp(0.11, 0.045, run), t)) + lerp(1.08, 1.12, run) * heel ** lerp(2, 1.8, run) * lerp(1, 1.8 - 0.8 * heel, run), d = pitch > 0 ? 0.16 : -0.055, co = Math.cos(pitch), si = Math.sin(pitch);
       return [flat + d * (1 - co) + SOLE_UP * si, d * si + SOLE_UP * co, pitch];
     };
-    const off = planted(duty), down = planted(0), slope = -travel * (1 - duty);
-    const swing: [number, Step][] = [[0, off], ...SWING_WALK.map(([u, w], k): [number, Step] => { const r = SWING_RUN[k][1]; return [u, [lerp(w[0] * size, r[0], run), lerp(w[1], r[1], run), lerp(w[2], r[2], run)]]; }), [1, down]];
+    const off = planted(duty), down = planted(0), E = 0.004, speedAt = (a: Step, z: Step) => z.map((v, d) => ((v - a[d]) / E) * (1 - duty)) as Step, leave = speedAt(planted(duty - E), off), land = speedAt(down, planted(E));
+    land[2] = 0; land[1] = Math.min(0, land[1]);
+    const swing: [number, Step][] = [[0, off], ...SWING_WALK.map(([u, w], k): [number, Step] => { const [ru, r] = SWING_RUN[k]; return [lerp(u, ru, run), [lerp(off[0], down[0], lerp(w[0], r[0], run)), lerp(w[1], lerp(w[1], r[1], 0.62 + 0.38 * fast), run), lerp(w[2], r[2], run)]]; }), [1, down]];
     const feet = [0, 1].map((i): Step => {
-      const t = (((g.stride / TURN + (i ? 0.5 : 0)) % 1) + 1) % 1, s = t < duty ? planted(t) : through(swing, (t - duty) / (1 - duty), slope), lead = i === this.leader, far = go;
+      const t = (((g.stride / TURN + (i ? 0.5 : 0)) % 1) + 1) % 1, s = t < duty ? planted(t) : through(swing, (t - duty) / (1 - duty), leave, land), lead = i === this.leader, far = go;
       // In the air: the push off the toes, knees drawn up over the top, then reaching for the ground. On the run it is a leap.
       const top = 1 - Math.abs(up), rise = Math.max(0, up), fall = Math.max(0, -up);
       const jx = lerp(lead ? 0.1 : -0.07, lead ? 0.34 : -0.42, far) * (top + 0.75 * rise) + fall * lerp(lead ? 0.07 : 0.0, lead ? 0.3 : -0.3, far);
@@ -387,11 +398,11 @@ export class Avatar extends THREE.Group {
 
     // Hips: lowest just after a foot lands, highest as the legs pass; over the standing foot, turning with the leading leg, the free side dropping a little.
     const over = -n * go * on, turn = c * (her ? 0.19 : 0.12) * lerp(1, 1.3, run) * go * on, list = over * lerp(her ? 0.085 : 0.04, 0.05, run);
-    const P = v3(0.012 * run, b.stand - 0.004 - 0.016 * walk - 0.035 * run * on - Math.cos(g.stride * 2 - lerp(0.9, 1.75, run)) * lerp(her ? 0.019 : 0.021, 0.04, run) * go * on - give * lerp(0.13, 0.08, go) + 0.012 * air, over * lerp(her ? 0.02 : 0.024, 0.01, run) + idle * 0.008);
+    const P = v3(0.012 * run, b.stand + 0.004 - (0.008 + 0.01 * brisk) * walk - 0.034 * run * on - Math.cos(g.stride * 2 - lerp(0.75, 1.5, run)) * lerp(her ? 0.017 : 0.019, 0.036, run) * go * on - give * lerp(0.13, 0.08, go) + 0.012 * air, over * lerp(her ? 0.02 : 0.024, 0.01, run) + idle * 0.008);
     const f = v3(1, 0, 0), hipF = v3(Math.cos(turn), 0, Math.sin(turn)), hips = v3(lerp(0.01, 0.07, run) + give * 0.2, 1, -list).normalize();
-    // A straight standing leg decides how high the hips can be.
+    // A straight standing leg decides how high the hips can be; they ease under that limit rather than bump into it.
     const side = v3(0, 0, 1).applyAxisAngle(v3(0, 1, 0), -turn), hipAt = (i: number) => P.clone().addScaledVector(side, (i ? 1 : -1) * b.hip).add(v3(0, -0.06 + (i ? 1 : -1) * list * b.hip, 0)), wide = (i: number) => (i ? 1 : -1) * lerp(0.1, lerp(her ? 0.058 : 0.082, 0.05, run), go * on) * (1 + 0.25 * air), L = (b.thigh + b.shin) * 0.994;
-    let drop = 0; for (let i = 0; i < 2; i++) { const h = hipAt(i), dx = feet[i][0] - h.x, dz = wide(i) - h.z; drop = Math.max(drop, h.y - feet[i][1] - Math.sqrt(Math.max(0.01, L * L - dx * dx - dz * dz))); } P.y -= Math.min(0.09, drop);
+    const soft = 0.009; let over2 = 1; for (let i = 0; i < 2; i++) { const h = hipAt(i), dx = feet[i][0] - h.x, dz = wide(i) - h.z; over2 += Math.exp(Math.min(9, (h.y - feet[i][1] - Math.sqrt(Math.max(0.05, L * L - dx * dx - dz * dz))) / soft)); } P.y -= soft * Math.log(over2);
     this.pelvis.position.copy(P); orient(this.pelvis, hips, hipF);
     for (let i = 0; i < 2; i++) { const k = i ? 1 : -1, [x, y, pitch] = feet[i], out = lerp(0.14, her ? 0.03 : 0.1, go); this.leg(i, hipAt(i), v3(x, y, wide(i)), v3(1, 0, k * out).normalize(), pitch, v3(1, 0.05, k * (0.05 + give * 0.25 + air * 0.08))); }
 
@@ -487,7 +498,7 @@ export class Avatar extends THREE.Group {
   private placeClub(butt: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3): void { place(this.club, butt, dir, toe); }
 
   dispose(): void {
-    this.hold(null); this.rig.traverse((o) => { if (o instanceof THREE.Mesh && (o.material === this.mat || o === this.top || o === this.bottom)) o.geometry.dispose(); }); this.frame.dispose();
+    this.fader.set(1); this.fader.dispose(); this.hold(null); this.rig.traverse((o) => { if (o instanceof THREE.Mesh && (o.material === this.mat || o === this.top || o === this.bottom)) o.geometry.dispose(); }); this.frame.dispose();
     this.mat.dispose(); this.ghost?.dispose(); this.label.material.map?.dispose(); this.label.material.dispose();
   }
 }

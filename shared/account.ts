@@ -2,6 +2,7 @@
 import type { Route } from './course';
 import type { PlayedRound } from './handicap';
 import type { CartColour, Outfit } from './protocol';
+import type { Bests, Daily } from './rewards';
 import type { Hand } from './swing';
 import type { VenueId } from './venue';
 
@@ -14,6 +15,7 @@ export interface LiveGame { room: string | null; venue: VenueId; route: Route; k
 export interface Me {
   username: string; name: string; /** Confirmed address for a forgotten password, and one still waiting for its code. Only ever sent to its owner. */ email: string | null; emailWaiting: string | null; since: number; index: number | null; nines: number; rounds: PlayedRound[];
   stats: { shots: number; longest: number; rounds: number }; look: Look | null; settings: Record<string, unknown> | null;
+  coins: number; bests: Bests; daily: Daily;
   friends: Friend[]; asking: { username: string; name: string }[]; asked: { username: string; name: string }[];
   party: PartyView | null; invites: { id: string; from: string }[]; live: LiveGame[];
 }

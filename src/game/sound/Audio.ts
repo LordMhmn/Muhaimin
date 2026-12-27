@@ -1,11 +1,12 @@
 import type { ClubKind } from '../../../shared/clubs';
 import type { BallEvent } from '../../../shared/physics';
 import { RADIO_RATE, compose } from './radio';
+import Maker from './maker?worker&inline';
 import { make, type SoundName } from './synth';
 
 export interface At { x: number; z: number }
 interface Play { gain?: number; at?: At | null; rate?: number; delay?: number; /** How much of the open air comes back. */ air?: number; /** Distance at which it has halved. */ carry?: number; /** Distance beyond which it cannot be heard at all: people nearby, not across the course. */ reach?: number }
-const TAKES: Partial<Record<SoundName, number>> = { blast: 3, cup: 3, wood: 3, iron: 4, driver: 3, wedge: 3, clap: 7, stepGrass: 6, stepHard: 5, stepSand: 4, stepWater: 3, thud: 4, leaves: 3, bush: 4, bulbul: 5, robin: 5, cheer: 4, aww: 2, grunt: 4, slam: 3, wings: 3, rake: 3, snip: 3, putter: 3, frog: 3, rattle: 3, turf: 3 };
+const TAKES: Partial<Record<SoundName, number>> = { blast: 3, cup: 3, wood: 3, iron: 4, driver: 3, wedge: 3, clap: 7, stepGrass: 6, stepHard: 5, stepSand: 4, stepWater: 3, thud: 4, leaves: 3, bush: 4, bulbul: 5, robin: 5, cheer: 4, aww: 3, splash: 4, sand: 4, trunk: 3, grunt: 4, slam: 3, wings: 3, rake: 3, snip: 3, putter: 3, frog: 3, rattle: 3, turf: 3 };
 /** Which sounds are ready the moment play starts; the rest are made the first time they are heard, or in spare moments. */
 const FIRST: SoundName[] = ['iron', 'driver', 'wood', 'wedge', 'putter', 'whoosh', 'thud', 'firm', 'turf', 'stepGrass', 'clap'];
 const LATER: SoundName[] = ['dull', 'sand', 'blast', 'bush', 'leaves', 'trunk', 'splash', 'cup', 'stepHard', 'stepSand', 'hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'cicada', 'frog', 'gibbon', 'cheer', 'aww', 'slam', 'grunt'];
@@ -47,6 +48,7 @@ export class GameAudio {
     };
     this.beds = { breeze: bed('lowpass', 330, 0.5, 0.11, 0.45), canopy: bed('bandpass', 3600, 0.5, 0.17, 0.6), stream: bed('bandpass', 1050, 0.6, 0.9, 0.12), surf: bed('lowpass', 520, 0.4, 0.1, 0.75) };
     for (const s of FIRST) this.buffer(s, 0); for (const s of [...FIRST, ...LATER]) for (let i = 0; i < (TAKES[s] ?? 1); i++) this.queue.push([s, i]);
+    this.hire();
   }
   /** Where the slider for the surroundings stands, 0 to 1. 0.5 is normal. */
   setAmbience(v: number): void { this.ambience = loudness(v); if (this.ctx) this.nature.gain.setTargetAtTime(this.ambience, this.ctx.currentTime, 0.05); }
@@ -55,8 +57,18 @@ export class GameAudio {
   /** After dark the birds are quiet and the insects and frogs take over. */ night = false;
   listen(x: number, z: number, yaw: number, around: Around): void { this.ear = { x, z, yaw }; this.around = around; }
 
-  private buffer(name: SoundName, take: number): AudioBuffer {
-    const key = name + take, had = this.made.get(key); if (had) return had; const c = this.ctx!, d = make(name, c.sampleRate, take), b = c.createBuffer(1, d.length, c.sampleRate); b.getChannelData(0).set(d); this.made.set(key, b); return b;
+  private maker: Worker | null = null;
+  /** Hand the waiting list to another thread. Where a browser will not have it, `update` works through the list a sound at a time. */
+  private hire(): void {
+    try {
+      const w = new Maker(), c = this.ctx!; w.onerror = () => { if (this.maker === w) this.maker = null; w.terminate(); };
+      w.onmessage = (e: MessageEvent<{ name: SoundName; take: number; d: Float32Array }>) => { const { name, take, d } = e.data; if (!this.made.has(name + take)) this.keep(name, take, d); this.queue = this.queue.filter(([n, k]) => n !== name || k !== take); if (!this.queue.length) { this.maker = null; w.terminate(); } };
+      for (const [name, take] of this.queue) w.postMessage({ name, take, sr: c.sampleRate }); this.maker = w;
+    } catch { this.maker = null; }
+  }
+  private buffer(name: SoundName, take: number): AudioBuffer { return this.made.get(name + take) ?? this.keep(name, take, make(name, this.ctx!.sampleRate, take)); }
+  private keep(name: SoundName, take: number, d: Float32Array): AudioBuffer {
+    const c = this.ctx!, key = name + take, b = c.createBuffer(1, d.length, c.sampleRate); b.getChannelData(0).set(d); this.made.set(key, b); return b;
   }
   play(name: SoundName, o: Play = {}): void {
     const c = this.ctx; if (!c || c.state !== 'running') return;
@@ -125,13 +137,14 @@ export class GameAudio {
     if (speed > 0.35 && (this.jolt -= speed / 60) < 0) { this.jolt = 0.8 + Math.random() * 2.4; this.play('rattle', { gain: 0.25 * speed, air: 0 }); }
   }
   /** Two soft notes for a good result, one for any other. */
+  coins(): void { this.play('coin', { gain: 0.5, air: 0.1 }); }
   chime(good: boolean): void {
     const c = this.ctx; if (!c) return; (good ? [784, 1175] : [659]).forEach((f, i) => { const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + i * 0.09; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.04, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5); o.connect(g).connect(this.out); o.start(t); o.stop(t + 0.52); });
   }
   /** The course around the player. */
   update(dt: number): void {
     const c = this.ctx; if (!c || !this.beds) return;
-    const next = this.queue.shift(); if (next) this.buffer(...next);
+    const next = this.maker ? undefined : this.queue.shift(); if (next) this.buffer(...next);
     const { water, sea, wind, trees } = this.around, t = c.currentTime, set = (g: GainNode, v: number) => g.gain.setTargetAtTime(v, t, 0.8);
     set(this.beds.breeze, 0.03 + Math.min(0.12, wind * 0.011)); set(this.beds.canopy, (0.002 + Math.min(0.016, wind * 0.0016)) * (0.4 + trees)); set(this.beds.stream, 0.055 / (1 + (Math.max(0, water) / 7) ** 2)); set(this.beds.surf, 0.1 / (1 + (Math.max(0, sea) / 120) ** 2));
     if (this.muted) return;

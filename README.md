@@ -30,6 +30,8 @@ You are either **walking** or **standing over a ball**. Each has its own control
 | Get in or out of a cart, yours or a friend's | `C` beside it; `W` `S` drive, `A` `D` steer, Shift boosts, Space brakes | "Drive", then the thumb stick; hold the arrows to boost |
 | Go straight to your ball or the next tee | `G` | "Go to your ball" |
 | First or third person | `V` | The person button |
+| Shot height, from stinger to flop | `U` higher, `J` lower | The height button |
+| Metres or yards | `L`, or Settings | Settings |
 
 | Over the ball | Computer | Phone |
 |---|---|---|
@@ -103,13 +105,21 @@ Every player plays their own ball at their own pace, from where it lies. Water a
 
 **Scorecard:** gross and nett, from the handicap the game works out once an account has finished six nines (or three eighteens). The rating (36.1) and slope (126) are halved or carried over from the published 18-hole blue-tee figures, because there is no official nine-hole rating.
 
+**Fishing boats** like those of the Malaysian coast lie at anchor off holes 15 to 18 (`src/game/world/Boats.ts`). They are scenery.
+
 **Bushes** slow and turn a ball by how thick they are, the same for every player. **Wind** is one wind for the whole course, changing slowly; the range is calm.
 
-**Around the course** thirteen staff in uniform (khaki and neck cloths for the greenkeepers, aprons for the gardeners, white and green for the clubhouse) rake, mow, trim and water, turn to face you and wave when you come near, and clap whoever hit a good shot. Hornbills, egrets, swiftlets and butterflies move about, over birdsong, cicadas and frogs. They are scenery on each player's own screen, not shared.
+**Around the course** thirteen staff in uniform (khaki and neck cloths for the greenkeepers, aprons for the gardeners, white and green for the clubhouse) rake, mow, trim and water, stop work and face you while anyone is within 10 m, wave the first time, and clap whoever hit a good shot. Hornbills, egrets, swiftlets and butterflies move about, over birdsong, cicadas and frogs. They are scenery on each player's own screen, not shared.
 
-**Carts** go through sand, streams, lakes, greens and bushes. Only trees, walls, signs and the edge of the course stop them.
+**Carts** go through sand, streams, lakes, greens and bushes. Only trees, walls, signs, other carts and the edge of the course stop them. They fade from sight near a ball being addressed or on the line ahead of it, and when the eye is right against one.
 
 **The cart speaker** plays three stations made by the game, or a YouTube video or playlist you paste in. It sounds from the cart's direction and fades out by 45 m; everyone near hears it. YouTube only allows playback in its own visible player, so a small video window shows while you are in earshot (drag it by its top bar, double click to put it back), and some videos cannot be played outside YouTube. It can be shrunk to the smallest size YouTube allows (200 by 200) and the music plays on. Its volume follows the distance, but not left and right. Spotify is not offered: its embedded player has no volume control, and full playback needs a paid account for every listener.
+
+### Playing, watching, coins
+
+- **A game on the course holds four golfers and eight people watching.** With a room code choose *Just watch*, or *Watch* in the clubhouse's Live list. Anyone who joins a full game watches, and can take a place when one is free.
+- **Coins are for members only**, because the server pays them out. Nine / eighteen holes: finishing 100 / 250, beating every computer golfer 100 / 150, finishing under par 100 / 200, your own best round under par 200 / 350. They add up. Picking up more than three holes on a nine means it was not finished. A scramble pays for finishing only.
+- **Three goals a day** (easy 50, medium 100, hard 200), the same for everyone, new at midnight UTC. All of it is in `shared/rewards.ts`.
 
 ## Put it online
 
@@ -186,5 +196,7 @@ Decisions worth knowing:
 - **Divots are for looks only.** Irons and wedges take turf, a teed driver and the putter do not. The ground heals in the physics, so every ball gets a clean lie.
 - **A game alone runs in the browser.** `server/room.ts` has no Node in it, so "Just me" as a guest uses the same room code as the server.
 - **Every sound is made in code** (`src/game/sound/synth.ts`); there are no recordings. Every club, the bunker shot and the hole drop are shaped to measurements of the reference clips; birds, wind, water and the staff at work have their own volume in Settings, quiet by default. The sky is painted in code too.
+- **Computer golfers move like people** (`server/flight.ts`): they step away after hitting, wait behind, walk or drive (`shared/route.ts` finds the way) and go home by cart after the round. Carts never overlap (`shared/cart.ts`).
+- **The game always works in metres.** `src/units.ts` is the only place that turns them into yards and feet.
 - **Clips are filmed again, not recorded.** The game replays the shot at 1920 x 1080 when you save it, so quality does not depend on how smoothly it ran. Replays slow down through the swing and as the ball passes the camera (`pace` in `BallCam.ts`).
 - **Tree shadows are baked once** into a mask; only things near the tee use live shadows. Resolution adapts to hold frame rate.

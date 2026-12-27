@@ -92,6 +92,8 @@ export class World {
     const { scene } = this, sky = this.kit.sky!, fog = scene.fog as THREE.FogExp2; scene.background = sky.cube; scene.environment = sky.env; scene.environmentIntensity = LIGHT.env; fog.color.copy(HAZE); fog.density = LIGHT.fog;
     this.sun.color.copy(LIGHT.sun); this.sun.intensity = LIGHT.sunPower; this.skyLight.color.copy(LIGHT.skyLight); this.skyLight.groundColor.copy(LIGHT.groundLight); this.skyLight.intensity = LIGHT.fill; this.renderer.toneMappingExposure = LIGHT.exposure;
   }
+  /** Paints the distances on the signs again, in the units now chosen. */
+  relabel(): void { this.scene.traverse((o) => { const draw = o.userData.sign as (() => THREE.Texture) | undefined; if (!draw) return; const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; m.map?.dispose(); m.map = draw(); }); }
   /** Another tee time, in the world as it stands. */
   setHour(hour: Hour): void {
     if (LIGHT.hour === hour) return; setLight(hour); this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.tint(); this.course?.shine(); this.reshade?.(); this.floods.shine();

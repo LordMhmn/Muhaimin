@@ -1,3 +1,4 @@
+import { far, inYards } from '../../units';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm2, rng } from '../../../shared/math';
@@ -33,9 +34,9 @@ function signTexture(distance: number): THREE.CanvasTexture {
   g.strokeStyle = '#d9b566'; g.lineWidth = 4; g.strokeRect(24, 24, 464, 240);
   g.fillStyle = '#fbf6ea'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.font = '600 190px "Barlow Condensed", "Arial Narrow", sans-serif';
-  g.fillText(String(distance), 256, 190);
+  g.fillText(String(Math.round(far(distance))), 256, 190);
   g.fillStyle = '#e6c679'; g.font = '600 44px "Barlow Condensed", "Arial Narrow", sans-serif';
-  g.fillText('M E T R E S', 256, 244);
+  g.fillText(inYards() ? 'Y A R D S' : 'M E T R E S', 256, 244);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
@@ -81,7 +82,7 @@ export function buildProps(): Props {
     for (const sx of [-1, 1]) s.add(box(0.12 + d * 0.0006, h + lift + 0.6, 0.12 + d * 0.0006), WOOD, x + sx * (w / 2 + 0.05), y + (h + lift) / 2, z);
     s.add(box(w + 0.1, h + 0.1, 0.09), WOOD_DARK, x, y + lift + h / 2, z - 0.06);
     const mat = new THREE.MeshStandardMaterial({ map: signTexture(d), roughness: 0.6, envMapIntensity: 0.6 });
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); board.userData.sign = () => signTexture(d);
     board.position.set(x, y + lift + h / 2, z + 0.05 + d * 0.0012);
     group.add(board);
   }

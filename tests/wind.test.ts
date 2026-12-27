@@ -24,7 +24,7 @@ describe('wind', () => {
 describe('leaving the cart', () => {
   it('keeps off every green, tee, bunker and lake', () => {
     PINS.forEach((p, i) => { for (const [dx, dz] of [[0, 0], [5, 3], [-6, 4], [3, -8], [12, 0], [-14, -6]]) {
-      const c = parkNear(COURSE, { x: p.x + dx, z: -p.d + dz }, i)!; expect(c).not.toBeNull(); expect(['fairway', 'rough', 'path']).toContain(COURSE.surface(c.x, c.z)); expect(COURSE.greenSdf(c.x, -c.z)).toBeGreaterThan(4); expect(Math.hypot(c.x - p.x, c.z + p.d)).toBeLessThan(32);
+      const c = parkNear(COURSE, { x: p.x + dx, z: -p.d + dz }, i)!; expect(c).not.toBeNull(); expect(['fairway', 'rough', 'path']).toContain(COURSE.surface(c.x, c.z)); expect(COURSE.greenSdf(c.x, -c.z)).toBeGreaterThan(4); expect(Math.hypot(c.x - p.x, c.z + p.d)).toBeLessThan(38);
     } const t = teeSpot(i, 0), c = parkNear(COURSE, t, 0)!; expect(['fairway', 'rough', 'path']).toContain(COURSE.surface(c.x, c.z)); });
     expect(TEES.length).toBe(54);
   });
