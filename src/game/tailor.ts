@@ -121,9 +121,9 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit): { upper: THREE.Buff
   if (cut === 'skirt') {
     pants(shape.skirt, 0.09, shade(trousers, 0.85), -0.005);
     // Knife pleats, hung from the waist and lying on the thighs.
-    const n = 20, per = 4, ys = span(0.128, -0.235, 15), rx = table([[0.128, 0.0965, 0.1145], [0.09, 0.0995, 0.122], [0.03, 0.111, 0.146], [-0.05, 0.127, 0.17], [-0.14, 0.144, 0.19], [-0.235, 0.16, 0.207]]);
+    const n = 20, per = 4, ys = span(0.128, -0.235, 15), rx = table(her ? [[0.128, 0.0965, 0.1145], [0.09, 0.0995, 0.122], [0.03, 0.111, 0.146], [-0.05, 0.127, 0.17], [-0.14, 0.144, 0.19], [-0.235, 0.16, 0.207]] : [[0.128, 0.1195, 0.1505], [0.09, 0.122, 0.155], [0.03, 0.13, 0.17], [-0.05, 0.142, 0.19], [-0.14, 0.157, 0.207], [-0.235, 0.172, 0.222]]);
     // Seated, the front lies along the thighs and the back is tucked under them.
-    pelvis.seated = ([x, y, z]) => { const t = 1 - smoothstep(-0.13, 0.07, y), wx = rx(y), wz = rx(y, 2), a = Math.atan2(z / wz, x / wx), r = Math.hypot(x / wx, z / wz); return [lerp(x, Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.7 * 0.0815 * r, t), y, lerp(z, Math.sin(a) * (b.hip + 0.079) * r, t)]; };
+    pelvis.seated = ([x, y, z]) => { const t = 1 - smoothstep(-0.13, 0.07, y), wx = rx(y), wz = rx(y, 2), a = Math.atan2(z / wz, x / wx), r = Math.hypot(x / wx, z / wz); return [lerp(x, Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.7 * (her ? 0.0815 : 0.092) * r, t), y, lerp(z, Math.sin(a) * (b.hip + 0.079) * r, t)]; };
     pelvis.sheet(ys.map((y) => Array.from({ length: n * per }, (_, j): V => { const u = (j % per) / per, open = smoothstep(0.1, -0.2, y), a = ((j - (u > 0.7 ? 0.62 : 0)) / (n * per)) * TAU, r = 1 + open * (u > 0.7 ? -0.05 : 0.03 * u); return [Math.cos(a) * rx(y) * r, y, Math.sin(a) * rx(y, 2) * r]; })), (p) => (p[1] > 0.1 ? shade(trousers, 0.82) : trousers), trunk, { both: true }); pelvis.seated = null;
   } else {
     pants(shape[cut], 0.122, trousers, 0, cut === 'shorts' ? shade(trousers, 0.84) : undefined);

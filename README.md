@@ -49,6 +49,8 @@ You are either **walking** or **standing over a ball**. Each has its own control
 | Scorecard (on the course) | `T`, or click your score at the top left | Tap your score at the top left |
 | Take a short putt as given | `K` | "Putt given" |
 | Keep or close the ball cam clip | `B` saves, `Z` closes | "Save" or "Close" |
+| Music in a cart (in it, or beside your own) | `M` | "Music" |
+| With only computer golfers: skip to your turn | `N` on foot | "Skip ahead" |
 | Emotes: clap, cheer, sad, crash out (on foot or at the ball) | `1` `2` `3` `4`, or the Emotes button | The smile button |
 | Watch another player | The eye beside their name | Same |
 
@@ -79,7 +81,19 @@ Right-handers pull back to the right and swing left; left-handers are mirrored. 
 
 Nine holes modelled on the Mountain Nine at Damai Golf & Country Club, Sarawak. Par, length from the blue tees (3,194 m, par 36) and stroke index are the club's. Bends, water and bunkers follow its hole diagrams. No survey of the land is published, so **the heights, the greens' slopes and how the holes sit beside each other are this game's own design**, as are the hole names.
 
-Every player plays their own ball at their own pace, from where it lies. Water and out of bounds cost a stroke. "Pick up" on the scorecard takes double par and moves on. A ball on the green within 0.9 m of the hole can be picked up for one more stroke. On a tee you can put the ball anywhere behind the markers.
+Every player plays their own ball at their own pace, from where it lies. Water and out of bounds cost a stroke. "Pick up" on the scorecard takes double par and moves on. A ball on the green within 0.9 m of the hole can be picked up for one more stroke. On a tee you can put the ball between the markers and up to two club-lengths behind them, as in the rules of golf.
+
+**Games**, chosen before teeing off with friends or alone:
+
+| | How it works |
+|---|---|
+| Stroke play | Everyone for themselves, fewest strokes wins |
+| Match play | Two sides. The lower score wins the hole; most holes wins |
+| Scramble | One team. Everyone hits, then everyone plays from the best ball |
+
+*Ready golf* lets anyone hit when ready. *In turn* starts with whoever won the last hole, then whoever is farthest from the flag. Someone who has not hit after 75 seconds loses the turn, so nobody can hold up the group. Matches and scrambles count scratch, without handicap strokes.
+
+**Computer golfers** fill places in the group. Each has a random name, look and handicap from 0 to 27, and plays through the same swing and physics as people: over nine holes about 2 over par at handicap 5, 10 over at 18 and 17 over at 27.
 
 **Lies:** rough, rainforest and sand take a share of the carry that depends on the club: a driver-length swing from the rough loses about a third, a sand wedge about a twentieth (`LIE_LOSS` in `shared/swing.ts`). The club card already shows the reduced number.
 
@@ -87,9 +101,11 @@ Every player plays their own ball at their own pace, from where it lies. Water a
 
 **Bushes** slow and turn a ball by how thick they are, the same for every player. **Wind** is one wind for the whole course, changing slowly; the range is calm.
 
-**Around the course** thirteen staff rake, mow, trim and water, turn to face you and wave when you come near, and clap whoever hit a good shot. Hornbills, egrets, swiftlets and butterflies move about, over birdsong, cicadas and frogs. They are scenery on each player's own screen, not shared.
+**Around the course** thirteen staff in uniform (khaki and neck cloths for the greenkeepers, aprons for the gardeners, white and green for the clubhouse) rake, mow, trim and water, turn to face you and wave when you come near, and clap whoever hit a good shot. Hornbills, egrets, swiftlets and butterflies move about, over birdsong, cicadas and frogs. They are scenery on each player's own screen, not shared.
 
 **Carts** go through sand, streams, lakes, greens and bushes. Only trees, walls, signs and the edge of the course stop them.
+
+**The cart speaker** plays three stations made by the game, or a YouTube video or playlist you paste in. It sounds from the cart's direction and fades out by 45 m; everyone near hears it. YouTube only allows playback in its own visible player, so a small video window shows while you are in earshot, and some videos cannot be played outside YouTube. Its volume follows the distance, but not left and right. Spotify is not offered: its embedded player has no volume control, and full playback needs a paid account for every listener.
 
 ## Put it online
 
@@ -110,6 +126,8 @@ Rooms live in memory: restarting the server ends them, and players on public ran
 **Rangefinder:** starts at 6x and zooms in and out. It measures what you click, a flag or anything else, and leaves a marker there until the next one.
 
 ### Accounts
+
+The first window asks whether to sign in or play as a guest. **Guests** choose a name and male or female. **Members** can dress their golfer: face, 11 hairstyles, 7 hats, glasses, 6 tops, 5 bottoms, their colours, and the cart's.
 
 Players can sign up with a username and password; the display name is separate. Accounts keep rounds, handicap, friends and parties. They are stored in the Postgres database named by `DATABASE_URL`, or without one in a file (`DATA_FILE`). **On a host with no lasting disk, such as Render's free plan, that file is wiped at every update or restart**, so connect a database before players rely on their accounts.
 
@@ -143,13 +161,14 @@ Decisions worth knowing:
 - **No hidden randomness.** A miss always comes from the swing.
 - **The server checks walking too.** `shared/walk.ts` holds the obstacles, water, slopes and speeds. The browser moves you with it at once; the server refuses positions that are too far or inside something, and only accepts a shot from a ball it has seen put down. Players do not block each other.
 - **The ball is hit from the ground it lies on.** An uphill lie launches higher and a downhill lie lower.
-- **Golfers are built in code** (`src/game/Avatar.ts`) from one table of proportions each. The swing runs through key positions read off reference footage, with the hips leading and the club lagging on the way down.
+- **Golfers are built in code** (`src/game/Avatar.ts`) from one table of proportions each. Clothes (`tailor.ts`) are single skinned pieces that all bend by the same rule, so a layer outside another at rest stays outside it; hair and hats are in `head.ts`. The swing runs through key positions read off reference footage, with the hips leading and the club lagging on the way down.
 - **After impact the view turns and zooms** to follow the ball rather than flying after it. In third person it does so from behind the golfer.
 - **A place to play is a `Venue`** (`shared/venue.ts`): height, surface, obstacles, flags, start spots. `shared/range.ts` and `shared/course.ts` are the two; physics, walking, carts, the book and the rangefinder work on either. The browser keeps one loaded at a time, and a room is at one venue.
 - **The server keeps the score** (`shared/round.ts`) and only accepts a shot from where the ball lies. Carts are driven in the browser and checked for speed and ground by the server.
 - **Shot shapes come from the swing.** Choosing one tilts the guide line and shows the curve; the ball only curves if the swing follows it.
 - **Book and rangefinder share `shared/yardage.ts`**, so they always agree. "Plays" adds or removes a metre per metre of height change, the usual golfer's rule, not a simulated shot.
 - **Divots are for looks only.** Irons and wedges take turf, a teed driver and the putter do not. The ground heals in the physics, so every ball gets a clean lie.
+- **A game alone runs in the browser.** `server/room.ts` has no Node in it, so "Just me" as a guest uses the same room code as the server.
 - **Every sound is made in code** (`src/game/sound/synth.ts`); there are no recordings. Every club, the bunker shot and the hole drop are shaped to measurements of the reference clips; birds, wind, water and the staff at work have their own volume in Settings, quiet by default. The sky is painted in code too.
 - **Clips are filmed again, not recorded.** The game replays the shot at 1920 x 1080 when you save it, so quality does not depend on how smoothly it ran.
 - **Tree shadows are baked once** into a mask; only things near the tee use live shadows. Resolution adapts to hold frame rate.

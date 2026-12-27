@@ -34,6 +34,8 @@ async function open(browser, port, { ctx = {}, path = '/', name = 'Tester', left
 }
 /** Past the first window, as a guest. */
 const enter = async (page) => { await page.waitForSelector('.menu', { timeout: 60000 }); await page.click('text=Play as guest'); await page.waitForSelector('.places'); };
+/** Two courses at once are too much to draw without a graphics card, so the picture is switched off while only the game matters. */
+const blind = (p, on) => p.evaluate((on) => { const r = window.__game.renderer; r.real ??= r.render; r.render = on ? () => {} : r.real; }, on);
 /** Choose who to play with, then start. */
 const begin = async (p, who, button) => { await p.click(`[aria-label="Who with"] >> text=${who}`); await p.click(`.btn.big >> text=${button}`); };
 const stats = (p) => p.evaluate(() => window.__game.stats());
@@ -182,7 +184,7 @@ const scenarios = {
   },
   /** On foot: moving, jumping, bumping into things, both views, putting balls down, and aiming with Space held. */
   async walk(b, port) {
-    const p = await open(b, port); await p.click('[aria-label=Navy]'); await p.click('text=Female'); await begin(p, 'Just me', 'Practise alone'); await skipIntro(p);
+    const p = await open(b, port); check((await p.locator('.dressing').count()) === 0, 'a guest chooses only male or female'); await p.click('text=Female'); await begin(p, 'Just me', 'Practise alone'); await skipIntro(p);
     const s0 = await stats(p); check(s0.mode === 'walk' && s0.out === 0, 'starts on foot in first person');
     await p.keyboard.down('w'); await sleep(1200); await p.keyboard.up('w'); const s1 = await stats(p); check(s0.me.z - s1.me.z > 1.5, `W walks forward (${(s0.me.z - s1.me.z).toFixed(1)} m)`);
     await sleep(300); { const up = p.waitForFunction(() => window.__game.stats().me.lift > 0.15, null, { timeout: 8000 }); await p.keyboard.press(' '); await up; } await until(p, (s) => s.me.lift === 0, 'land'); check((await stats(p)).mode === 'walk', 'Space jumps and lands');
@@ -286,8 +288,8 @@ const scenarios = {
   /** Two people walking about in the same room. */
   async together(b, port) {
     const [a, c] = await Promise.all([open(b, port, { name: 'Aisha' }), open(b, port, { name: 'Ben' })]);
-    await begin(a, 'Friends', 'Create private room'); await a.waitForSelector('.room'); const code = (await a.textContent('.room')).trim();
-    await c.fill('.code input', code); await c.click(`text=Join game ${code}`); await Promise.all([skipIntro(a), skipIntro(c)]); await until(a, (s) => s.remotes === 1, 'A sees B');
+    await begin(a, 'Friends', 'Create private room'); await a.waitForSelector('.room'); await blind(a, true); const code = (await a.textContent('.room')).trim();
+    await c.fill('.code input', code); await c.click(`text=Join game ${code}`); await c.waitForSelector('.hud'); await blind(c, true); await Promise.all([skipIntro(a), skipIntro(c)]); await until(a, (s) => s.remotes === 1, 'A sees B');
     const near = async (what) => { const me = (await stats(c)).me; await until(a, (s) => Math.hypot(s.others[0].x - me.x, s.others[0].z - me.z) < 0.15, what, 8000); return me; };
     const m0 = await near('start'); await c.keyboard.down('w'); await sleep(500); check((await until(a, (s) => s.others[0].speed > 0.5, 'moving')).others[0].speed > 0.5, 'A sees B walking'); await sleep(600); await c.keyboard.up('w'); await sleep(300);
     const m1 = await near('B arrives'); check(m0.z - m1.z > 1, `A sees B where B really is (${(m0.z - m1.z).toFixed(1)} m on)`);
@@ -331,6 +333,52 @@ const scenarios = {
     await until(c, (s) => s.phase === 'address', 'B ready'); await c.keyboard.press('f'); await until(c, (s) => s.mode === 'walk', 'B on foot'); const there = a.waitForFunction(() => [...window.__game.remotes.values()].some((r) => r.avatar.doing?.act === 'cheer'), null, { timeout: 20000 }); await c.keyboard.press('2'); await there; check(true, 'A sees B cheer');
     await c.close(); await a.waitForSelector('li.away', { timeout: 8000 }); check(true, 'a dropped player shows as reconnecting');
     check(a.errors.length + c.errors.length === 0, `no page errors ${a.errors} ${c.errors}`);
+  },
+  /** The first window, making an account, dressing the golfer, and coming back later. */
+  async door(b, port) {
+    const c = await b.newContext({ viewport: { width: 760, height: 460 } }); await c.addInitScript(() => localStorage.setItem('palmera.settings', JSON.stringify({ quality: 'low' }))); const p = await c.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); await p.goto(`http://localhost:${port}/`); await p.waitForSelector('.door', { timeout: 60000 });
+    check((await p.locator('.places').count()) === 0, 'the first window only asks guest or sign in'); await p.screenshot({ path: `${OUT}/door.png` });
+    await p.click('text=Create an account'); await p.fill('[autocomplete=username]', `dress${Date.now() % 1e7}`); await p.fill('[autocomplete=new-password]', 'longpassword1'); await p.click('text=Create account >> visible=true'); await p.waitForSelector('.dressing'); check(true, 'a member can dress their golfer');
+    await p.click('.dressing'); for (const [tab, pick] of [['Hair', 'Curly'], ['Hat', 'Bucket hat'], ['Glasses', 'Round'], ['Face', 'Smirk'], ['Top', 'Sweater'], ['Bottom', 'Baggy']]) { await p.click(`[role=tab]:has-text("${tab}")`); await p.click(`.locker-body button:has-text("${pick}") >> nth=0`); } await sleep(600); await p.screenshot({ path: `${OUT}/locker.png` });
+    await p.click('text=Done'); await p.waitForSelector('.dressing'); const want = { hairstyle: 'curly', hat: 'bucket', glasses: 'round', face: 'smirk', top: 'sweater', bottom: 'baggy' }, wears = () => p.evaluate(() => JSON.parse(localStorage.getItem('palmera.profile')).outfit), same = (o) => Object.entries(want).every(([k, v]) => o[k] === v);
+    check(same(await wears()), 'every choice is kept'); await sleep(1500); await p.evaluate(() => localStorage.removeItem('palmera.profile')); await p.reload(); await p.waitForSelector('.dressing', { timeout: 60000 }); check(same(await wears()), 'and comes back from the account, straight past the first window'); check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
+  /** A match against a computer golfer, taking turns. */
+  async match(b, port) {
+    const p = await open(b, port, { venue: 'course' }); await p.click('[aria-label="Who with"] >> text=Just me'); await p.click('text=Match play'); check((await p.locator('.bots li').count()) === 1, 'a match alone brings an opponent'); await p.click('text=In turn'); await p.click('.btn.big'); await skipIntro(p);
+    const bot = await p.evaluate(() => [...window.__game.remotes.values()][0].state); check(bot.bot && bot.handicap >= 0 && (await p.textContent('.roster')).includes(bot.name), `${bot.name} (handicap ${bot.handicap}) is on the tee`);
+    const turn = () => p.evaluate(() => window.__game.hold());
+    for (let n = 0; n < 2; n++) {
+      await p.waitForFunction(() => { const g = window.__game; if (g.hold()) g.hurry(); return !g.hold(); }, null, { timeout: 60000, polling: 400 }); await p.keyboard.press('g'); await sleep(400); await p.keyboard.press('f'); await until(p, (s) => s.mode === 'ball' && s.down > 0.98, 'over the ball');
+      const was = (await stats(p)).round.strokes; await swing(p); await until(p, (s) => s.phase === 'flight', 'flight'); await until(p, (s) => s.round.strokes > was, 'counted'); await until(p, (s) => s.mode === 'walk', 'walking');
+      if (!n) { await p.waitForFunction(() => window.__game.hold(), null, { timeout: 20000 }); await p.waitForSelector('.group-wait'); await p.screenshot({ path: `${OUT}/match-wait.png` }); check(true, `then waits: "${await turn()}"`); }
+    }
+    check((await p.evaluate(() => [...window.__game.remotes.values()][0].state.round.strokes)) > 0, 'the computer golfer has played too');
+    await p.keyboard.press('t'); await p.waitForSelector('[aria-label=Scorecard][role=dialog]'); await p.screenshot({ path: `${OUT}/match-card.png` }); check(/match/i.test(await p.textContent('.paper')), 'the card keeps the match'); check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
+  /** Two people in a private scramble with a computer golfer: everyone plays from the best ball. */
+  async scramble(b, port) {
+    const [a, c] = await Promise.all([open(b, port, { venue: 'course', name: 'Aisha', ctx: { viewport: { width: 600, height: 340 } } }), open(b, port, { venue: 'course', name: 'Ben', ctx: { viewport: { width: 600, height: 340 } } })]); await a.click('[aria-label="Who with"] >> text=Friends'); await a.click('text=Scramble'); await a.click('text=Add a computer golfer'); await a.click('.btn.big'); await a.waitForSelector('.room'); await blind(a, true); const code = (await a.textContent('.room')).trim();
+    await c.fill('.code input', code); await c.click(`text=Join game ${code}`); await c.waitForSelector('.hud'); await blind(c, true); await Promise.all([skipIntro(a), skipIntro(c)]); await until(a, (s) => s.remotes === 2, 'three in the group'); check(true, 'two people and a computer golfer in one game');
+    for (const p of [a, c]) { await p.keyboard.press('g'); await sleep(400); await p.keyboard.press('f'); await until(p, (s) => s.mode === 'ball' && s.down > 0.98, 'over the ball'); }
+    await swing(a, { y: 220 }); await until(a, (s) => s.phase === 'flight', 'A flies'); check(true, 'the first drive is away'); await a.waitForFunction(() => window.__game.hold(), null, { timeout: 60000 }); check(true, `the first to hit waits: "${await a.evaluate(() => window.__game.hold())}"`);
+    await swing(c, { y: 220 }); await until(c, (s) => s.phase === 'flight', 'B flies'); check(true, 'and the second');
+    const lies = async () => Promise.all([a, c].map((p) => p.evaluate(() => { const g = window.__game; return [g.round, ...[...g.remotes.values()].map((r) => r.state.round)].map((r) => `${r.hole}|${r.strokes}|${r.lie.x.toFixed(2)}|${r.lie.z.toFixed(2)}`); })));
+    const end = Date.now() + 90000; let l; do { await sleep(500); l = (await lies()).flat(); } while ((new Set(l).size !== 1 || !/^0\|1\|/.test(l[0])) && Date.now() < end); check(new Set(l).size === 1 && /^0\|1\|/.test(l[0]), `all three play their second from the best drive (${l[0]})`); await blind(a, false); await sleep(1500); await a.screenshot({ path: `${OUT}/scramble.png` });
+    check(a.errors.length + c.errors.length === 0, `no page errors ${a.errors} ${c.errors}`);
+  },
+  /** The cart speaker: the radio, then YouTube with a stand-in for its player, since the real one cannot be reached from a test machine. */
+  async music(b, port) {
+    const p = await open(b, port, { venue: 'course' }); await p.route('https://www.youtube.com/iframe_api', (r) => r.fulfill({ contentType: 'text/javascript', body: `window.tube=[];window.YT={Player:class{constructor(el,o){this.o=o;this.log=[];this.vol=-1;tube.push(this);el.textContent='video';setTimeout(()=>o.events.onReady(),20)}loadVideoById(v){this.log.push(v)}loadPlaylist(v){this.log.push(v)}setVolume(v){this.vol=v}mute(){}unMute(){}playVideo(){}pauseVideo(){this.log.push('pause')}seekTo(){}getCurrentTime(){return 0}getDuration(){return 100}destroy(){this.gone=true}}};onYouTubeIframeAPIReady()` }));
+    await begin(p, 'Just me', 'Play alone'); await skipIntro(p); const stand = (d) => p.evaluate((d) => { const g = window.__game; g.me.x = g.cart.x + d; g.me.z = g.cart.z; }, d);
+    await stand(2); await sleep(300); await p.mouse.click(300, 200); await p.keyboard.press('m'); await p.waitForSelector('[aria-label="Cart speaker"]'); await p.click('[aria-label=Radio] button >> nth=0'); await p.waitForFunction(() => window.__game.audio.set); check(true, 'M opens the speaker and the radio starts');
+    const loud = async (d) => { await stand(d); await sleep(1200); return p.evaluate(() => window.__game.audio.set?.gain.gain.value ?? 0); }; await p.screenshot({ path: `${OUT}/speaker.png` }); await p.click('[aria-label=Close]');
+    const near = await loud(2), mid = await loud(18), far = await loud(60); check(near > 0.05 && mid < near * 0.7 && far < 0.002, `louder by the cart, quieter away, silent far off (${near.toFixed(3)}, ${mid.toFixed(3)}, ${far.toFixed(3)})`);
+    await stand(2); await sleep(300); await p.keyboard.press('m'); await p.fill('#tube-link', 'https://example.com/x'); await p.click('.link-row button'); check((await p.textContent('.music .error')).includes('not a YouTube link'), 'other links are turned down politely');
+    await p.fill('#tube-link', 'https://youtu.be/dQw4w9WgXcQ?si=abc'); await p.click('.link-row button'); await p.click('[aria-label=Close]'); await p.waitForFunction(() => window.tube?.[0]?.log.length); check((await p.evaluate(() => window.tube[0].log[0].videoId)) === 'dQw4w9WgXcQ', 'a YouTube link plays in its window'); await p.screenshot({ path: `${OUT}/tube.png` });
+    const vol = async (d) => { await stand(d); await sleep(700); return p.evaluate(() => window.tube.at(-1).vol); }; const v1 = await vol(2), v2 = await vol(18); check(v1 > 30 && v2 < v1 * 0.7, `its volume follows the distance (${v1}, ${v2})`); await stand(70); await sleep(700); check((await p.locator('.tube').count()) === 0 && await p.evaluate(() => window.tube.at(-1).gone), 'out of earshot the window goes away');
+    await stand(2); await p.waitForFunction(() => { const t = window.tube.at(-1); return !t.gone && t.log.length; }); await p.evaluate(() => window.tube.at(-1).o.events.onError({ data: 150 })); await sleep(300); check((await p.locator('.tube').count()) === 0 && (await p.textContent('.app')).includes('does not let that video play'), 'a video its owner has locked says so');
+    check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
   async reconnect(b, port) {
     const own = port + 50; let server = await startServer(own);
