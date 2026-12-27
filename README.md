@@ -150,6 +150,6 @@ Decisions worth knowing:
 - **Shot shapes come from the swing.** Choosing one tilts the guide line and shows the curve; the ball only curves if the swing follows it.
 - **Book and rangefinder share `shared/yardage.ts`**, so they always agree. "Plays" adds or removes a metre per metre of height change, the usual golfer's rule, not a simulated shot.
 - **Divots are for looks only.** Irons and wedges take turf, a teed driver and the putter do not. The ground heals in the physics, so every ball gets a clean lie.
-- **Every sound is made in code** (`src/game/sound/synth.ts`); there are no recordings. Every club, the bunker shot and the hole drop are shaped to measurements of the reference clips; birds, wind and water have their own volume in Settings, half by default. The sky is painted in code too.
+- **Every sound is made in code** (`src/game/sound/synth.ts`); there are no recordings. Every club, the bunker shot and the hole drop are shaped to measurements of the reference clips; birds, wind and water have their own volume in Settings, quiet by default. The sky is painted in code too.
 - **Clips are filmed again, not recorded.** The game replays the shot at 1920 x 1080 when you save it, so quality does not depend on how smoothly it ran.
 - **Tree shadows are baked once** into a mask; only things near the tee use live shadows. Resolution adapts to hold frame rate.

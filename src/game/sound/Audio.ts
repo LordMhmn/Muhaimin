@@ -11,6 +11,8 @@ const LATER: SoundName[] = ['dull', 'sand', 'blast', 'bush', 'leaves', 'trunk', 
 /** What there is to hear round the player. */
 export interface Around { /** Metres to fresh water and to the sea. */ water: number; sea: number; /** Wind in m/s. */ wind: number; /** 0 in the open, 1 deep in the trees. */ trees: number }
 
+/** Slider to volume: quiet in the middle, with room to turn it up. */
+export const loudness = (v: number) => 0.6 * Math.min(1, Math.max(0, v)) ** 2;
 /** Sounds of the place rather than of the game. */
 const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret']);
 /** Plays the sounds, each from where it happens: quieter, duller and later with distance, and from the right side. */
@@ -18,7 +20,7 @@ export class GameAudio {
   private ctx: AudioContext | null = null; private out!: GainNode; private hall!: GainNode;
   private made = new Map<string, AudioBuffer>(); private queue: [SoundName, number][] = [];
   private ear = { x: 0, z: 0, yaw: 0 }; private around: Around = { water: 1e3, sea: 1e3, wind: 2, trees: 0.5 };
-  /** Birds, insects, breeze, water and surf go through here, so they can be turned down together. */ private nature!: GainNode; private ambience = 0.5;
+  /** Birds, insects, breeze, water and surf go through here, so they can be turned down together. */ private nature!: GainNode; private ambience = loudness(0.5);
   private beds: { breeze: GainNode; canopy: GainNode; stream: GainNode; surf: GainNode } | null = null;
   private wait = { bird: 1.5, insect: 6, frog: 5, far: 40 };
   muted = false;
@@ -43,8 +45,8 @@ export class GameAudio {
     this.beds = { breeze: bed('lowpass', 330, 0.5, 0.11, 0.45), canopy: bed('bandpass', 3600, 0.5, 0.17, 0.6), stream: bed('bandpass', 1050, 0.6, 0.9, 0.12), surf: bed('lowpass', 520, 0.4, 0.1, 0.75) };
     for (const s of FIRST) this.buffer(s, 0); for (const s of [...FIRST, ...LATER]) for (let i = 0; i < (TAKES[s] ?? 1); i++) this.queue.push([s, i]);
   }
-  /** How loud the surroundings are: 0.5 is normal, 1 is full. */
-  setAmbience(v: number): void { this.ambience = Math.min(1, Math.max(0, v)); if (this.ctx) this.nature.gain.setTargetAtTime(this.ambience, this.ctx.currentTime, 0.05); }
+  /** Where the slider for the surroundings stands, 0 to 1. 0.5 is normal. */
+  setAmbience(v: number): void { this.ambience = loudness(v); if (this.ctx) this.nature.gain.setTargetAtTime(this.ambience, this.ctx.currentTime, 0.05); }
   setMuted(m: boolean): void { this.muted = m; if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.85, this.ctx.currentTime, 0.05); }
   /** Where the listener stands and which way they face (radians, 0 down-range). */
   listen(x: number, z: number, yaw: number, around: Around): void { this.ear = { x, z, yaw }; this.around = around; }
