@@ -26,6 +26,8 @@ const WHITE: RGB = [0.82, 0.82, 0.8];
 export const strideLength = (speed: number) => 0.22 + 0.07 * Math.min(speed, 3) + 0.25 * smoothstep(3, 5.2, speed);
 /** One foot: how far ahead of the hips the ankle is, how high, and how far the heel is up (or the toe, below 0). */
 type Step = [number, number, number];
+/** How much short of its full length a straight arm is, and how far the hips sit toward the target at address. */
+const STRAIGHT = 0.0022, HIP_BUMP = -0.03;
 const SOLE_UP = 0.092, TURN = Math.PI * 2, OUT_Z = new THREE.Vector3(0, 0, 1);
 /** The foot on its way forward, between leaving the ground and landing: walking it trails, tucks under and reaches; running the heel comes right up. */
 const SWING_WALK: [number, Step][] = [[0.28, [-0.24, 0.235, 0.98]], [0.55, [0.08, 0.185, 0.5]], [0.8, [0.36, 0.145, -0.12]]];
@@ -209,6 +211,10 @@ export class Avatar extends THREE.Group {
     }
   }
 
+  /** Neither arm can stretch: bring the hands back to what the shoulders allow. */
+  private within(mid: THREE.Vector3, shoulders: THREE.Vector3[], at: () => THREE.Vector3[], R: number): THREE.Vector3[] {
+    let wrists = at(); for (let n = 0; n < 8; n++) { let moved = false; shoulders.forEach((sh, i) => { const v = wrists[i].clone().sub(sh), over = v.length() - R; if (over > 0.0003) { mid.addScaledVector(v.normalize(), -over); wrists = at(); moved = true; } }); if (!moved) break; } return wrists;
+  }
   /** Arms, given both shoulders and wrists. `out` spreads the elbows. */
   private arms(shoulders: THREE.Vector3[], wrists: THREE.Vector3[], hints: THREE.Vector3[], front: THREE.Vector3): void {
     const up = v3(0, 1, 0).applyQuaternion(this.torso.quaternion), across = v3(0, 0, 1).applyQuaternion(this.torso.quaternion);
@@ -227,23 +233,41 @@ export class Avatar extends THREE.Group {
     orient(this.shoe[i], v3(0, Math.cos(up), 0).addScaledVector(f, Math.sin(up)), f.clone().multiplyScalar(Math.cos(up)).add(v3(0, -Math.sin(up), 0)));
   }
 
+  private stances = new Map<string, { dist: number; roll: number; open: number }>();
+  /** How far from the ball to stand with a club so both arms hang straight, and how far the trail shoulder drops to let the lower hand reach. */
+  private stance(id: string, butt: THREE.Vector3, D: THREE.Vector3, toe: THREE.Vector3, tilt: number, hipY: number): { dist: number; roll: number; open: number } {
+    const known = this.stances.get(id); if (known) return known;
+    const b = this.b, R = b.upper + b.fore - STRAIGHT; this.placeClub(butt, D, toe); const wrists = [LEAD_WRIST, TRAIL_WRIST].map((p) => p.clone().applyQuaternion(this.club.quaternion).add(this.club.position));
+    let best = { dist: 0, roll: 0, open: 0 }, off = Infinity;
+    for (let u = 0; u <= 1; u += 0.05) {
+      const roll = 0.03 + 0.19 * u, open = 0.3 * u, spine = v3(Math.sin(tilt), Math.cos(tilt), roll).normalize(), right = v3(Math.cos(tilt), -Math.sin(tilt), 0).applyAxisAngle(spine, open).cross(spine).normalize();
+      const back = wrists.map((q, i) => { const o = spine.clone().multiplyScalar(b.chest).addScaledVector(right, (i ? 1 : -1) * b.shoulder), y = hipY + o.y - q.y, z = o.z + HIP_BUMP - q.z; return o.x - q.x + Math.sqrt(Math.max(0.0025, R * R - y * y - z * z)); });
+      if (Math.abs(back[0] - back[1]) < off) { off = Math.abs(back[0] - back[1]); best = { dist: Math.min(...back) - 0.02, roll, open }; }
+    }
+    this.stances.set(id, best); return best;
+  }
+
   private poseSwing(s: number, w: number): void {
-    const b = this.b, club = getClub(this.club.clubId), L = club.length, lie = lieAngle(club) * DEG;
+    // Longer clubs are held a touch flatter than they are built, as everyone does, or the hands would be up by the chest.
+    const b = this.b, club = getClub(this.club.clubId), L = club.length, lie = (lieAngle(club) - (this.her ? 9 : 7) * smoothstep(0.84, 1.12, L)) * DEG;
     const idle = this.anim.busy ? 0 : Math.sin(this.time * 1.5 + this.phase);
     const a = Math.abs(s), back = Math.max(0, -s), fin = smoothstep(0.3, 1, s), rise = smoothstep(0.02, 0.5, s);
 
     // Address geometry from the club: butt of the grip, then the body behind it.
     const butt = v3(-L * Math.cos(lie), L * Math.sin(lie), 0);
-    const dist = L * Math.cos(lie) + 0.36;
+    const lean0 = lerp(36, 31, clamp((L - 0.87) / 0.27, 0, 1)), { dist, roll, open } = this.stance(club.id, butt, butt.clone().negate().normalize(), v3(Math.sin(lie), Math.cos(lie), 0), lean0 * DEG, b.stand - 0.05), set = 1 - smoothstep(0, 0.4, a);
     // Weight loads onto the trail side, sinks as the downswing starts, then the legs push up through the ball.
     const squat = w * smoothstep(0.02, 0.45, back) * 0.045;
-    const P = v3(-dist + fin * 0.06 - 0.02 * (1 - fin), b.stand - 0.05 - squat + 0.03 * rise + 0.01 * fin + idle * 0.0015, 0.04 * back * (1 - w) - 0.075 * w * (1 - fin) - 0.15 * fin);
-    const tilt = lerp(lerp(38, 29, clamp((L - 0.87) / 0.27, 0, 1)), 2, fin) * DEG;
-    const spine = v3(Math.sin(tilt), Math.cos(tilt), 0.03 + 0.03 * back + 0.13 * w * (1 - fin) + 0.02 * fin).normalize();
+    const P = v3(-dist + fin * 0.06 - 0.02 * (1 - fin), b.stand - 0.05 - squat + 0.03 * rise + 0.01 * fin + idle * 0.0015, 0.04 * back * (1 - w) - 0.075 * w * (1 - fin) - 0.15 * fin + HIP_BUMP * set * (1 - w));
+    const tilt = lerp(lean0, 2, fin) * DEG;
+    const spine = v3(Math.sin(tilt), Math.cos(tilt), 0.03 + 0.03 * back + Math.max((roll - 0.03) * set, 0.13 * w) * (1 - fin) + 0.02 * fin).normalize();
     // Hips lead, chest follows: both are already opening while the arms are still coming down.
     const hipLead = 40 * w, chestLead = 16 * w;
-    const hipTurn = (s < 0 ? s * 48 + hipLead : hipLead + smoothstep(0, 1, s) * (92 - hipLead)) * DEG, turn = (s < 0 ? s * 96 + chestLead : chestLead + Math.pow(s, 0.8) * (108 - chestLead)) * DEG;
+    const hipTurn = (s < 0 ? s * 48 + hipLead : hipLead + smoothstep(0, 1, s) * (92 - hipLead)) * DEG, turn = (s < 0 ? s * 96 + chestLead : chestLead + Math.pow(s, 0.8) * (108 - chestLead)) * DEG + open * set * (1 - w);
+    // Through the ball the hips drive on toward the target while the chest stays behind them, more so for her; both stand up out of it.
+    const crunch = smoothstep(0, 0.22, s) * (1 - smoothstep(0.38, 0.85, s)) * (this.her ? 0.2 : 0.13);
 
+    P.z -= crunch * 0.3; spine.z += crunch; spine.normalize();
     const front = v3(Math.cos(tilt), -Math.sin(tilt), 0);
     const facing = (r: number, axis: THREE.Vector3) => front.clone().applyAxisAngle(axis, r);
     const pelvisUp = v3(Math.sin(tilt * 0.72), Math.cos(tilt * 0.72), 0).lerp(spine, fin).normalize();
@@ -258,6 +282,7 @@ export class Avatar extends THREE.Group {
     const C0 = v3(-dist - 0.02 + Math.sin(tilt) * b.chest, b.stand - 0.05 + Math.cos(tilt) * b.chest, 0);
     const near = smoothstep(0, 0.45, a), path = s < 0 ? BACKSWING : FOLLOW;
     const mid = keyed(path, a, 1, mid0.clone().sub(C0).divideScalar(k)).multiplyScalar(k).add(C0.lerp(C, near));
+    mid.y += smoothstep(0.62, 1, back) * (this.her ? 0.13 : 0.09); mid.z -= smoothstep(0.62, 1, back) * 0.05; // hands high over the trail shoulder
     const late = s < 0 ? Math.pow(a, 1 - 0.48 * w) : a;
     const D = keyed(path, late, 2, D0).normalize(), toe0 = v3(Math.sin(lie), Math.cos(lie), 0);
     const toe = keyed(path, late, 3, toe0);
@@ -268,13 +293,20 @@ export class Avatar extends THREE.Group {
     };
     const lean = handsAhead(s, w);
     if (lean > 0.001) { const head = mid.clone().addScaledVector(D, L - 0.09); mid.z -= lean; D.copy(head).sub(mid).normalize(); }
-    let wrists = wristsAt();
-    for (let n = 0; n < 4; n++) {
-      let moved = false;
-      [lead, trail].forEach((sh, i) => { const v = wrists[i].clone().sub(sh), over = v.length() - (b.upper + b.fore - 0.004); if (over > 0.0005) { mid.addScaledVector(v.normalize(), -over); moved = true; } });
-      if (!moved) break;
-      wrists = wristsAt();
+    let wrists = wristsAt(); const R = b.upper + b.fore - STRAIGHT;
+    // Through the ball the hands belong to the club, so the body gives way until the arms are straight.
+    const own = 1 - smoothstep(0.03, 0.22, a); if (own > 0) {
+      const give = Math.max(...[lead, trail].map((sh, i) => { const y = sh.y - wrists[i].y, z = sh.z - wrists[i].z; return wrists[i].x - Math.sqrt(Math.max(0.0025, R * R - y * y - z * z)) - sh.x; }));
+      const by = clamp(give, -0.14, 0.1) * own; for (const p of [P, C, lead, trail, this.pelvis.position, this.torso.position]) p.x += by;
     }
+    // Away from it the hands reach out: the lead arm stays straight to the top, both are long just after impact, then the lead one folds.
+    const far = s < 0 ? smoothstep(0.02, 0.09, a) : smoothstep(0.03, 0.14, a) * (1 - smoothstep(0.34, 0.62, s)); if (far > 0) {
+      const was = mid.clone(); if (s < 0) { const v = wrists[0].clone().sub(lead), l = v.length(); if (l < R) mid.addScaledVector(v.normalize(), (R - l) * far); } else for (let n = 0; n < 7; n++) { const q = this.within(mid, [lead, trail], wristsAt, R), v = q[0].clone().sub(lead), l = v.length(); if (l > R - 0.002) break; mid.addScaledVector(v.normalize(), R - l); }
+      if (s > 0) mid.lerpVectors(was, mid, far); wrists = wristsAt();
+    }
+    wrists = this.within(mid, [lead, trail], wristsAt, R);
+    // If that would put the club head in the turf, they stand up a little.
+    const dig = clamp(0.004 - (mid.y + D.y * (L - 0.09)), 0, 0.1) * (s < 0 ? lerp(1, smoothstep(0, 0.15, a), w) : 1); if (dig) { for (const p of [P, C, lead, trail, mid, this.pelvis.position, this.torso.position]) p.y += dig; wrists = wristsAt(); }
 
     const down = v3(0, -1, 0).addScaledVector(chestFront, -0.25), wide = smoothstep(0.35, 1, a);
     this.arms([lead, trail], wrists, [

@@ -133,6 +133,8 @@ The first window asks whether to sign in or play as a guest. **Guests** choose a
 
 **Walking, running and jumping** (`poseWalk` in `src/game/Avatar.ts`) are worked out from the feet up: a planted foot stays where it landed while the body goes over it, the hips dip just after each landing and rise as the legs pass, and running has a moment with both feet off the ground. He rolls his shoulders; she leads with the hips. A jump draws the knees up, reaches for the ground and gives on landing. `tests/gait.test.ts` checks that feet do not slide or sink.
 
+**The swing** (`poseSwing`) sets each golfer the right distance from the ball for the club so both arms hang straight, keeps the lead arm straight to the top and both long just after impact. `tests/arms.test.ts` checks every club for both golfers.
+
 **Tee time** is dawn, day, dusk or night, chosen in the menu. It belongs to the room: friends who join get the room's light, public games match people with the same tee time, and it does not change during a round. Floodlights stand at the tees, greens and along the fairways (`FLOODS` in `shared/course.ts`, `RANGE_FLOODS` in `shared/venue.ts`), are solid to walkers and carts, and light the ground through one baked map per venue (`src/game/world/Floods.ts`), so the number of lamps does not slow the picture.
 
 **The clubhouse** (`shared/clubhouse.ts` for the shape you walk on, `src/game/world/Clubhouse.ts` for the look) has a patio, stairs and a seated gallery facing the first hole. The doors are closed for now. Balls fly through buildings and masts.
