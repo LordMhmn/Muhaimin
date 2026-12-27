@@ -1,6 +1,6 @@
 # Concede: multiplayer first-person golf
 
-A browser golf game. Play the Mountain Nine at Palmera or hit balls on a tropical range with real players: walk or take a cart, step up to the ball, and swipe to swing.
+A browser golf game. Play the Mountain Nine, the Ocean Nine or all eighteen at Palmera, or hit balls on a tropical range with real players: walk or take a cart, step up to the ball, and swipe to swing.
 
 ## Play it on your computer
 
@@ -51,7 +51,7 @@ You are either **walking** or **standing over a ball**. Each has its own control
 | Keep or close the ball cam clip | `B` saves, `Z` closes | "Save" or "Close" |
 | Music in a cart (in it, or beside your own) | `M` | "Music" |
 | With only computer golfers: skip to your turn | `N` on foot | "Skip ahead" |
-| Emotes: clap, cheer, sad, crash out (on foot or at the ball) | `1` `2` `3` `4`, or the Emotes button | The smile button |
+| Emotes: clap, cheer, sad, crash out (on foot or at the ball) | `H` opens them; `1` `2` `3` `4` any time | The smile button |
 | Watch another player | The eye beside their name | Same |
 
 **The pointer** belongs to the game while you play: a dot in the middle while you look around, an arrow over the ball. Tab frees the arrow while walking. Esc hands the mouse back to the computer; click the view to carry on. Its speed is in the settings.
@@ -77,9 +77,13 @@ Right-handers pull back to the right and swing left; left-handers are mirrored. 
 | Lakes that mirror the scene | No | Every third frame | Every frame |
 | Trees keep their leaves out to | about 55 m | 130 m | 340 m |
 
-## Palmera: the Mountain Nine
+## Palmera: the Mountain Nine and the Ocean Nine
 
-Palmera is the first club in Concede and the Mountain Nine is its front nine. The holes are modelled on the Mountain Nine at Damai Golf & Country Club, Sarawak. Par, length from the blue tees (3,194 m, par 36) and stroke index are the club's. Bends, water and bunkers follow its hole diagrams. No survey of the land is published, so **the heights, the greens' slopes and how the holes sit beside each other are this game's own design**, as are the hole names.
+Palmera is the first club in Concede. The Mountain Nine is its front nine, the Ocean Nine its back nine; play either or both. **The Ocean Nine** (3,119 m, par 36) takes par, length and hazards from the club's own hole pages. It is made a little harder than the front: narrower fairways and more trees. The 15th plays down to the sea, and 16, 17 and 18 run along it with water on the left and forest on the right, which is this game's choice where the real holes differ. The club's page gives hole 10 as a par 5; the scorecard makes it a par 4. An eighteen goes into the records as two nines.
+
+**The hole** is 14 cm across, a little bigger than a real one, to keep it friendly.
+
+**The Mountain Nine** is modelled on the one at Damai Golf & Country Club, Sarawak. Par, length from the blue tees (3,194 m, par 36) and stroke index are the club's. Bends, water and bunkers follow its hole diagrams. No survey of the land is published, so **the heights, the greens' slopes and how the holes sit beside each other are this game's own design**, as are the hole names.
 
 Every player plays their own ball at their own pace, from where it lies. Water and out of bounds cost a stroke. "Pick up" on the scorecard takes double par and moves on. A ball on the green within 0.9 m of the hole can be picked up for one more stroke. On a tee you can put the ball between the markers and up to two club-lengths behind them, as in the rules of golf.
 
@@ -105,7 +109,7 @@ Every player plays their own ball at their own pace, from where it lies. Water a
 
 **Carts** go through sand, streams, lakes, greens and bushes. Only trees, walls, signs and the edge of the course stop them.
 
-**The cart speaker** plays three stations made by the game, or a YouTube video or playlist you paste in. It sounds from the cart's direction and fades out by 45 m; everyone near hears it. YouTube only allows playback in its own visible player, so a small video window shows while you are in earshot, and some videos cannot be played outside YouTube. It can be shrunk to the smallest size YouTube allows (200 by 200) and the music plays on. Its volume follows the distance, but not left and right. Spotify is not offered: its embedded player has no volume control, and full playback needs a paid account for every listener.
+**The cart speaker** plays three stations made by the game, or a YouTube video or playlist you paste in. It sounds from the cart's direction and fades out by 45 m; everyone near hears it. YouTube only allows playback in its own visible player, so a small video window shows while you are in earshot (drag it by its top bar, double click to put it back), and some videos cannot be played outside YouTube. It can be shrunk to the smallest size YouTube allows (200 by 200) and the music plays on. Its volume follows the distance, but not left and right. Spotify is not offered: its embedded player has no volume control, and full playback needs a paid account for every listener.
 
 ## Put it online
 
@@ -178,7 +182,7 @@ Decisions worth knowing:
 - **A place to play is a `Venue`** (`shared/venue.ts`): height, surface, obstacles, flags, start spots. `shared/range.ts` and `shared/course.ts` are the two; physics, walking, carts, the book and the rangefinder work on either. The browser keeps one loaded at a time, and a room is at one venue.
 - **The server keeps the score** (`shared/round.ts`) and only accepts a shot from where the ball lies. Carts are driven in the browser and checked for speed and ground by the server.
 - **Shot shapes come from the swing.** Choosing one tilts the guide line and shows the curve; the ball only curves if the swing follows it.
-- **Book and rangefinder share `shared/yardage.ts`**, so they always agree. "Plays" adds or removes a metre per metre of height change, the usual golfer's rule, not a simulated shot.
+- **Book and rangefinder share `shared/yardage.ts`**, so they always agree. "Plays" comes from real flights of every club: it is the carry, as printed on the club card, that finishes by the flag after the climb or drop and the run (or lands on the spot, for anything that is not a flag). Wind and lie are left to the player.
 - **Divots are for looks only.** Irons and wedges take turf, a teed driver and the putter do not. The ground heals in the physics, so every ball gets a clean lie.
 - **A game alone runs in the browser.** `server/room.ts` has no Node in it, so "Just me" as a guest uses the same room code as the server.
 - **Every sound is made in code** (`src/game/sound/synth.ts`); there are no recordings. Every club, the bunker shot and the hole drop are shaped to measurements of the reference clips; birds, wind, water and the staff at work have their own volume in Settings, quiet by default. The sky is painted in code too.

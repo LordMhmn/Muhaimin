@@ -1,6 +1,6 @@
 /** Keeps a group in step: whose turn it is, matches and scrambles, and the computer golfers who make up the numbers. */
 import { botPerson, planShot } from '../shared/bot';
-import { CARDS, PINS, teeSpot } from '../shared/course';
+import { CARDS, PINS, ROUTES, teeSpot } from '../shared/course';
 import { parkNear } from '../shared/cart';
 import { type GameState, type Rules, mustWait } from '../shared/game';
 import { FLIGHT_PACE, type ShotResult } from '../shared/physics';
@@ -22,18 +22,19 @@ export class Flight {
   /** A game somebody set up, rather than people who happen to be on the same course. */ readonly set: boolean;
   constructor(private room: Room, readonly rules: Rules) {
     const { format, order, bots } = rules, together = format !== 'stroke' || order === 'turns'; this.set = together || bots.length > 0;
-    this.state = { format, order, together, hole: 0, turn: null, moving: false, sides: format === 'match' ? {} : null, won: CARDS.map(() => null) };
+    this.state = { format, order, route: room.route, together, hole: ROUTES[room.route].first, turn: null, moving: false, sides: format === 'match' ? {} : null, won: CARDS.map(() => null) };
   }
   private get all() { return [...this.room.members.values()]; }
   /** Everyone still taking part. */
   private get here() { return this.all.filter((m) => m.state.connected && m.state.round); }
+  private get first() { return ROUTES[this.room.route].first; }
   private at = (m: Member) => m.state.round!;
 
   arrived(m: Member): void {
     this.honours.push(m);
     if (this.state.sides) { const n = [0, 0]; for (const s of Object.values(this.state.sides)) n[s]++; this.state.sides[m.state.id] = n[0] <= n[1] ? 0 : 1; }
     // Someone who joins a group part way round starts on the hole it is playing.
-    if (this.state.together && this.state.hole > 0) { m.state.round = { ...newRound(m.state.bay), hole: this.state.hole, lie: teeSpot(this.state.hole, m.state.bay) }; m.skipped = true; const mate = this.here.find((o) => o !== m && this.at(o).hole === this.state.hole); if (this.state.format === 'scramble' && mate) m.state.round = { ...this.at(mate), wait: false }; }
+    if (this.state.together && this.state.hole > this.first) { m.state.round = { ...newRound(m.state.bay, this.room.route), hole: this.state.hole, lie: teeSpot(this.state.hole, m.state.bay) }; const mate = this.here.find((o) => o !== m && this.at(o).hole === this.state.hole); if (this.state.format === 'scramble' && mate) m.state.round = { ...this.at(mate), wait: false }; }
   }
   /** Fills the empty places, once somebody is there to play with. */
   invite(): void {
@@ -75,8 +76,8 @@ export class Flight {
   }
   /** Everyone back to the first tee. Refused while somebody is still out there. */
   again(): boolean {
-    if (this.here.some((m) => !this.brains.has(m) && !this.at(m).done)) return false; this.tries.clear(); this.slow.clear(); this.state.won = CARDS.map(() => null); this.state.hole = 0;
-    for (const m of this.here) { m.state.round = newRound(m.state.bay); m.skipped = false; m.state.ball = null; this.room.tellRound(m); const b = this.brains.get(m); if (b) { b.plan = null; b.next = Date.now() + 5000; } } this.settle(); return true;
+    if (this.here.some((m) => !this.brains.has(m) && !this.at(m).done)) return false; this.tries.clear(); this.slow.clear(); this.state.won = CARDS.map(() => null); this.state.hole = this.first;
+    for (const m of this.here) { m.state.round = newRound(m.state.bay, this.room.route); m.skipped = m.logged = undefined; m.state.ball = null; this.room.tellRound(m); const b = this.brains.get(m); if (b) { b.plan = null; b.next = Date.now() + 5000; } } this.settle(); return true;
   }
 
   /** Works out where the group stands, and tells everybody if that has changed. */
@@ -96,7 +97,7 @@ export class Flight {
   }
   private teeOff(hole: number): void {
     // Lowest on the last hole goes first; ties keep the order they had.
-    const score = (m: Member) => m.state.round?.scores[hole - 1] ?? 99; if (hole > 0 && this.state.format !== 'scramble') this.honours = [...this.honours].sort((a, b) => score(a) - score(b)); this.state.hole = hole;
+    const score = (m: Member) => m.state.round?.scores[hole - 1] ?? 99; if (hole > this.first && this.state.format !== 'scramble') this.honours = [...this.honours].sort((a, b) => score(a) - score(b)); this.state.hole = hole;
   }
   private judge(h: number): void {
     const best = [Infinity, Infinity]; for (const m of this.here) { const v = this.at(m).scores[h], side = this.state.sides![m.state.id]; if (v != null) best[side] = Math.min(best[side], v); }

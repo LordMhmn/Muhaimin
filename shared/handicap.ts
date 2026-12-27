@@ -3,19 +3,21 @@
  * eighteen-hole scores, each set against how hard the course is. Two nines make an eighteen, so three full rounds or six
  * nines are the least it can be worked out from.
  */
-import { CARDS, RATING } from './course';
+import { CARDS, RATING, ROUTES } from './course';
 import { MAX_HANDICAP, courseHandicap, strokesGiven } from './round';
 
-/** A finished nine, as it is kept. */
-export interface PlayedRound { id: string; at: number; scores: number[]; /** Score differential over nine holes. */ diff: number; /** Others in the group. */ with: string[]; /** Handicap index it was played off. */ index: number | null }
+export type Nine = 'front' | 'back';
+export const NINES: Nine[] = ['front', 'back'];
+/** A finished nine, as it is kept. A round of eighteen is kept as its two nines. */
+export interface PlayedRound { id: string; at: number; /** Missing on those from before the back nine opened: they are all front. */ nine?: Nine; scores: number[]; /** Score differential over nine holes. */ diff: number; /** Others in the group. */ with: string[]; /** Handicap index it was played off. */ index: number | null }
 export const NINES_NEEDED = 6;
 
 /** Most that counts on each hole: net double bogey, or five over par before there is a handicap. */
-export function counted(scores: number[], index: number | null): number {
-  const given = index === null ? null : strokesGiven(index);
-  return scores.reduce((s, v, i) => s + Math.min(v, CARDS[i].par + (given ? 2 + given[i] : 5)), 0);
+export function counted(scores: number[], index: number | null, nine: Nine = 'front'): number {
+  const given = index === null ? null : strokesGiven(index, nine), { first } = ROUTES[nine];
+  return scores.reduce((s, v, i) => s + Math.min(v, CARDS[first + i].par + (given ? 2 + given[first + i] : 5)), 0);
 }
-export const differential = (scores: number[], index: number | null): number => Math.round((113 / RATING.slope) * (counted(scores, index) - RATING.course) * 100) / 100;
+export const differential = (scores: number[], index: number | null, nine: Nine = 'front'): number => Math.round((113 / RATING.slope) * (counted(scores, index, nine) - RATING.course) * 100) / 100;
 /** How many of the scores on record are used, and the correction while there are few. */
 const rule = (n: number): [use: number, minus: number] => n <= 3 ? [1, 2] : n === 4 ? [1, 1] : n === 5 ? [1, 0] : n === 6 ? [2, 1] : n <= 8 ? [2, 0] : n <= 11 ? [3, 0] : n <= 14 ? [4, 0] : n <= 16 ? [5, 0] : n <= 18 ? [6, 0] : n === 19 ? [7, 0] : [8, 0];
 

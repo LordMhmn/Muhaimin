@@ -36,6 +36,7 @@ export function App() {
   return (
     <main className={turned ? 'app turned' : 'app'}>
       <canvas ref={canvas} className="stage" aria-label="Golf" />
+      <div className="marks" hidden={screen !== 'playing'} />
       {screen === 'loading' && !fatal && (
         <div className="loading">
           <h1 className="wordmark">Concede</h1>

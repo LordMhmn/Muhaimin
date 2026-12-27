@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { botPerson, newSeed } from '../../shared/bot';
 import { BOTS_MAX, FORMATS, ORDERS, cleanRules, type Rules } from '../../shared/game';
+import { ROUTES, cardOf, type Route } from '../../shared/course';
 import { HOURS, type Hour } from '../../shared/hours';
 import { indexText } from '../../shared/handicap';
 import type { Figure, JoinMode, Profile } from '../../shared/protocol';
@@ -14,6 +15,7 @@ import { Close, Hanger, Person, Plus, Shuffle } from './icons';
 
 /** Set by `npm run build:solo`: a server-less preview, so multiplayer is not offered rather than left broken. */
 const SOLO = import.meta.env.VITE_SOLO === '1';
+const PLACES: [Route | 'range', string, string][] = [['front', ROUTES.front.name, `Holes 1 to 9, par ${cardOf('front').par}`], ['back', ROUTES.back.name, `Holes 10 to 18, par ${cardOf('back').par}`], ['full', ROUTES.full.name, `Both nines, par ${cardOf('full').par}`], ['range', 'Driving range', 'Ten bays by the sea']];
 type Who = 'public' | 'private' | 'alone';
 /** Guests are asked once, not every time they come back from a round. */
 let asGuest = false;
@@ -55,7 +57,7 @@ function Door({ invited, guest, sign }: { invited: string; guest: () => void; si
 
 interface LobbyProps { p: Profile; name: (n: string) => void; figure: ((f: Figure) => void) | null; invited: string; play: (m: JoinMode | 'solo', code: string, rules?: Rules) => void; clubhouse: () => void; locker: (() => void) | null; setHour: (h: Hour) => void; back: (() => void) | null }
 function Lobby({ p, name, figure, invited, play, clubhouse, locker, setHour, back }: LobbyProps) {
-  const joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), course = venue === 'course', hour = useStore((s) => s.hour);
+  const joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), route = useStore((s) => s.route), course = venue === 'course', hour = useStore((s) => s.hour);
   const [last] = useState(lastGame), [who, setWho] = useState<Who>(SOLO ? 'alone' : last.who), [rules, setRules] = useState<Rules>(last.rules), [code, setCode] = useState(invited), calls = me ? me.asking.length + me.invites.length : 0;
   const choose = (w: Who, r: Rules) => { const n = w === 'alone' && r.format !== 'stroke' && !r.bots.length ? { ...r, bots: [newSeed()] } : r; setWho(w); setRules(n); persist('palmera.game', { who: w, rules: n }); }, clear = () => setState({ menuError: null });
   const start = () => {
@@ -75,8 +77,8 @@ function Lobby({ p, name, figure, invited, play, clubhouse, locker, setHour, bac
       {locker && <button type="button" className="btn dressing" onClick={locker}><Hanger />Dress your golfer</button>}
 
       <div className="field places" role="radiogroup" aria-label="Where to play">
-        {([['course', 'Mountain Nine', 'Palmera, par 36'], ['range', 'Driving range', 'Ten bays by the sea']] as const).map(([v, title, sub]) => (
-          <button type="button" key={v} role="radio" aria-checked={venue === v} aria-label={title} onClick={() => setState({ venue: v })}><b>{title}</b><small>{sub}</small></button>
+        {PLACES.map(([v, title, sub]) => (
+          <button type="button" key={v} role="radio" aria-checked={v === 'range' ? !course : course && route === v} aria-label={title} onClick={() => setState(v === 'range' ? { venue: 'range' } : { venue: 'course', route: v })}><b>{title}</b><small>{sub}</small></button>
         ))}
       </div>
       {!code && <Seg label="Tee time" value={hour} options={HOURS} pick={setHour} />}
@@ -94,7 +96,7 @@ function Lobby({ p, name, figure, invited, play, clubhouse, locker, setHour, bac
       </div>}
       {error && <p className="error" role="alert">{error}</p>}
       <button className="btn primary big" type="button" disabled={joining} onClick={start}>
-        {joining ? 'Joining…' : code.length === 4 ? `Join game ${code}` : SOLO ? (course ? 'Tee off' : 'Start practising') : who === 'private' ? 'Create private room' : who === 'alone' ? (course ? (rules.bots.length ? 'Tee off' : 'Play alone') : 'Practise alone') : course ? 'Play the nine with others' : 'Play on the public range'}
+        {joining ? 'Joining…' : code.length === 4 ? `Join game ${code}` : SOLO ? (course ? 'Tee off' : 'Start practising') : who === 'private' ? 'Create private room' : who === 'alone' ? (course ? (rules.bots.length ? 'Tee off' : 'Play alone') : 'Practise alone') : course ? `Play the ${route === 'full' ? 'eighteen' : 'nine'} with others` : 'Play on the public range'}
       </button>
       {!SOLO && <label className="code"><span>Have a room code?</span>
         <input value={code} maxLength={4} placeholder="····" autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => { setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); clear(); }} />

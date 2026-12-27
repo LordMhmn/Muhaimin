@@ -1,20 +1,21 @@
-/** Keeping score over nine holes. The server decides; the browser runs the same code to show it without waiting. */
-import { CARDS, COURSE_PAR, GIMME, PINS, RATING, edgeOf, greenSdf, fairLie, lineOfPlay, teeSpot } from './course';
+/** Keeping score over nine holes or eighteen. The server decides; the browser runs the same code to show it without waiting. */
+import { CARDS, GIMME, PINS, ROUTES, type Route, cardOf, edgeOf, greenSdf, fairLie, lineOfPlay, teeSpot } from './course';
 import type { ShotResult } from './physics';
 import type { Spot } from './protocol';
 
 export interface Round {
   hole: number; strokes: number;
   /** Where the next shot is played from. */ lie: Spot;
-  scores: (number | null)[]; done: boolean;
+  /** One place for each of the eighteen; those not on this route stay empty. */ scores: (number | null)[]; done: boolean;
+  route: Route;
   /** Scramble: has hit, and is waiting for the rest of the team. */ wait?: boolean;
 }
 export type Outcome = 'play' | 'holed' | 'water' | 'out';
-export const newRound = (slot: number): Round => ({ hole: 0, strokes: 0, lie: teeSpot(0, slot), scores: CARDS.map(() => null), done: false });
+export const newRound = (slot: number, route: Route = 'front'): Round => { const hole = ROUTES[route].first; return { hole, strokes: 0, lie: teeSpot(hole, slot), scores: CARDS.map(() => null), done: false, route }; };
 const finish = (r: Round, slot: number, score: number): Round => {
   const scores = [...r.scores]; scores[r.hole] = score;
-  const done = r.hole === CARDS.length - 1, hole = done ? r.hole : r.hole + 1;
-  return { hole, strokes: 0, lie: done ? r.lie : teeSpot(hole, slot), scores, done };
+  const done = r.hole === ROUTES[r.route].last, hole = done ? r.hole : r.hole + 1;
+  return { hole, strokes: 0, lie: done ? r.lie : teeSpot(hole, slot), scores, done, route: r.route };
 };
 /** Counts a shot and says where the next one is from. */
 export function afterShot(r: Round, slot: number, s: ShotResult): { round: Round; outcome: Outcome } {
@@ -41,19 +42,18 @@ export const scoreName = (score: number, par: number): string => score === 1 ? '
 
 // ---------------------------------------------------------------- handicap
 export const MAX_HANDICAP = 54;
-/** Strokes given over these nine holes: half the handicap index, adjusted for how hard the course is (World Handicap System). */
-export const courseHandicap = (index: number): number => Math.round((Math.round(index * 5) / 10) * (RATING.slope / 113) + (RATING.course - COURSE_PAR)) || 0;
-/** Holes from hardest to easiest. */
-const ORDER = CARDS.map((_, i) => i).sort((a, b) => CARDS[a].index - CARDS[b].index);
-/** Strokes received on each hole, the hardest first. A plus handicap gives them back, easiest first. */
-export function strokesGiven(index: number): number[] {
-  const n = courseHandicap(index), out = CARDS.map(() => Math.trunc(n / CARDS.length)), left = Math.abs(n) % CARDS.length;
-  for (let k = 0; k < left; k++) out[n > 0 ? ORDER[k] : ORDER[ORDER.length - 1 - k]] += Math.sign(n);
+/** Strokes given over these holes: the handicap index, halved for nine, adjusted for how hard the course is (World Handicap System). */
+export const courseHandicap = (index: number, route: Route = 'front'): number => { const c = cardOf(route); return Math.round((c.holes.length === 9 ? Math.round(index * 5) / 10 : index) * (c.slope / 113) + (c.rating - c.par)) || 0; };
+/** Strokes received on each of the eighteen, the hardest hole played first. A plus handicap gives them back, easiest first. */
+export function strokesGiven(index: number, route: Route = 'front'): number[] {
+  const n = courseHandicap(index, route), { first, holes } = cardOf(route), order = holes.map((_, i) => first + i).sort((a, b) => CARDS[a].index - CARDS[b].index), out = CARDS.map(() => 0), left = Math.abs(n) % order.length;
+  for (const h of order) out[h] = Math.trunc(n / order.length);
+  for (let k = 0; k < left; k++) out[n > 0 ? order[k] : order[order.length - 1 - k]] += Math.sign(n);
   return out;
 }
 /** Score after handicap, over the holes finished. */
-export const nettTotal = (r: Round, index: number) => { const g = strokesGiven(index); return r.scores.reduce<number>((s, v, i) => s + (v === null ? 0 : v - g[i]), 0); };
-export const nettToPar = (r: Round, index: number) => { const g = strokesGiven(index); return r.scores.reduce<number>((s, v, i) => s + (v === null ? 0 : v - g[i] - CARDS[i].par), 0); };
+export const nettTotal = (r: Round, index: number) => { const g = strokesGiven(index, r.route); return r.scores.reduce<number>((s, v, i) => s + (v === null ? 0 : v - g[i]), 0); };
+export const nettToPar = (r: Round, index: number) => { const g = strokesGiven(index, r.route); return r.scores.reduce<number>((s, v, i) => s + (v === null ? 0 : v - g[i] - CARDS[i].par), 0); };
 
 /** Where someone stands to play their next shot, and which way they look. */
 export function besideLie(r: Round, ok: (x: number, z: number) => boolean): { x: number; z: number; yaw: number } {

@@ -44,9 +44,9 @@ describe('driving', () => {
 
 describe('playing after dark', () => {
   it('has masts clear of play, paths and trees, and solid to walk into', () => {
-    expect(FLOODS.length).toBeGreaterThan(50); expect(FLOODS.length).toBeLessThan(120);
+    expect(FLOODS.length).toBeGreaterThan(100); expect(FLOODS.length).toBeLessThan(240);
     for (const f of FLOODS) { const d = -f.z; expect(fairwaySdf(f.x, d)).toBeGreaterThan(1); expect(greenSdf(f.x, d)).toBeGreaterThan(4); expect(bunkerSdf(f.x, d)).toBeGreaterThan(1); expect(pathSdf(f.x, d)).toBeGreaterThan(0.8); expect(TREES.some((t) => Math.hypot(t.x - f.x, t.z - f.z) < 1.5)).toBe(false); expect(canStand(COURSE, f.x, f.z)).toBe(false); expect(canStand(COURSE, f.x + 0.8, f.z) || canStand(COURSE, f.x - 0.8, f.z)).toBe(true); }
-    for (let i = 0; i < 10; i++) for (const v of [COURSE, RANGE]) { const p = v.start(i), c = v.parking(i); expect(canStand(v, p.x, p.z)).toBe(true); expect(cartFits(v, c.x, c.z, (c.yaw * Math.PI) / 180)).toBe(true); }
+    for (let i = 0; i < 10; i++) for (const [v, h] of [[COURSE, 0], [COURSE, 9], [RANGE, 0]] as const) { const p = v.start(i, h), c = v.parking(i, h); expect(canStand(v, p.x, p.z)).toBe(true); expect(cartFits(v, c.x, c.z, (c.yaw * Math.PI) / 180)).toBe(true); }
   });
   it('lights every tee, fairway and green, with no dark gaps', () => {
     CARDS.forEach((h, i) => { for (let a = 0; a <= h.length; a += 8) for (const s of [-9, 0, 9]) { const p = onHole(i, a, s); expect(litAt(FLOODS, p.x, -p.d), `hole ${h.n} at ${a}, ${s}`).toBeGreaterThan(0.2); } });

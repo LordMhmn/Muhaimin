@@ -30,8 +30,8 @@ export interface Venue extends Ground {
   /** Whether a peg may be used here. */
   peg(x: number, z: number): boolean;
   /** Where player `i` starts, and where their cart is parked. */
-  start(i: number): Stand;
-  parking(i: number): Stand;
+  /** Standing at the start, or by the tee of hole `h` on the course. */ start(i: number, h?: number): Stand;
+  parking(i: number, h?: number): Stand;
 }
 
 export const post = (x: number, z: number, r: number, top: number): Solid => ({ x, z, hx: 0, hz: 0, r, top, cos: 1, sin: 0 });

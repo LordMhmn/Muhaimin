@@ -49,7 +49,7 @@ describe('playing as a group', () => {
   it('match play: two sides, a winner or a half on every hole', () => {
     const room = open({ format: 'match', bots: [21] }), { m } = person(room, 'Ann'); through(room, [m]); const g = room.flight!.state;
     expect(Object.values(g.sides!).sort()).toEqual([0, 1]); const them = [...room.members.values()].find((o) => o.state.bot)!, mine = g.sides![m.state.id];
-    g.won.forEach((w, h) => { const a = m.state.round!.scores[h]!, b = them.state.round!.scores[h]!; expect(w).toBe(a === b ? 2 : a < b ? mine : 1 - mine); }); room.remove(m);
+    expect(g.won.filter((w) => w !== null)).toHaveLength(9); g.won.slice(0, 9).forEach((w, h) => { const a = m.state.round!.scores[h]!, b = them.state.round!.scores[h]!; expect(w).toBe(a === b ? 2 : a < b ? mine : 1 - mine); }); room.remove(m);
   }, 40_000);
 
   it('scramble: the team always has one score, and beats what each would have made alone', () => {

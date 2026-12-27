@@ -7,10 +7,11 @@ import type { Round } from './round';
 import type { GameState, Music, Rules, Tune } from './game';
 import type { VenueId } from './venue';
 import type { Hour } from './hours';
+import type { Route } from './course';
 import type { Wind } from './wind';
 import type { Bottom, FaceLook, Glasses, Hairstyle, Hat, Shoes, Top } from './wardrobe';
 
-export const PROTOCOL = 8;
+export const PROTOCOL = 9;
 export const EMOTES = ['clap', 'cheer', 'sad', 'crash'] as const;
 export type Emote = (typeof EMOTES)[number];
 /** Soonest one emote may follow another. */
@@ -79,7 +80,7 @@ export interface ShotEvent {
 export type JoinMode = 'quick' | 'create' | 'code' | 'alone';
 
 export type ClientMessage =
-  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The tee time wanted; a room joined by its code keeps its own. */ hour?: Hour; /** The kind of game, for whoever opens a private one. */ rules?: Rules }
+  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The tee time wanted; a room joined by its code keeps its own. */ hour?: Hour; /** Which holes, on the course. */ route?: Route; /** The kind of game, for whoever opens a private one. */ rules?: Rules }
   | { t: 'set'; club?: ClubId; aim?: number; hand?: Hand }
   /** Walking about, or standing over `ball`. The server checks it and answers with 'placed' if it disagrees. */
   | ({ t: 'move' } & Place)
@@ -103,7 +104,7 @@ export type ClientMessage =
   | { t: 'ping'; c: number };
 
 export type ServerMessage =
-  | { t: 'welcome'; you: string; token: string; room: string; venue: VenueId; hour: Hour; isPublic: boolean; /** Nobody else may join. */ alone: boolean; /** The day's wind, and how many seconds into the day it is. */ day: { seed: number; at: number }; players: PlayerState[]; live: ShotEvent[]; game: GameState | null }
+  | { t: 'welcome'; you: string; token: string; room: string; venue: VenueId; hour: Hour; route: Route; isPublic: boolean; /** Nobody else may join. */ alone: boolean; /** The day's wind, and how many seconds into the day it is. */ day: { seed: number; at: number }; players: PlayerState[]; live: ShotEvent[]; game: GameState | null }
   | { t: 'game'; game: GameState }
   | { t: 'music'; id: string; music: Music | null }
   /** Something everyone in the group should know. */

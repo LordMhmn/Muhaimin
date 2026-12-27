@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp } from '../../shared/math';
 import type { Profile } from '../../shared/protocol';
-import { pageCount, PAGE_H, PAGE_W, drawPage, type BookData, type PageMap } from './bookPages';
+import { holePage, pageCount, PAGE_H, PAGE_W, drawPage, type BookData, type PageMap } from './bookPages';
 import { Sculpt, clothMaterial, loft, rgb, shade } from './body';
 
 const W = 0.15, H = (W * PAGE_H) / PAGE_W;
@@ -60,7 +60,7 @@ export class YardageBook extends THREE.Group {
   get isOpen() { return this.want; }
   private place = '';
   /** Opens at the hole being played, unless it was left open somewhere else since. */
-  turnTo(data: BookData): void { const key = `${data.venue}${data.hole}`; if (key === this.place) return; if (data.hole !== null) this.page = data.hole + 1; else if (this.place.slice(0, 5) !== key.slice(0, 5)) this.page = 0; this.place = key; }
+  turnTo(data: BookData): void { const key = `${data.venue}${data.hole}`; if (key === this.place) return; if (data.hole !== null) this.page = holePage(data.hole); else if (this.place.slice(0, 5) !== key.slice(0, 5)) this.page = 0; this.place = key; }
   show(on: boolean, data?: BookData): void { this.want = on; if (on && data) { this.turn = 1; this.turning.visible = false; this.paint(0, this.page, data); this.visible = true; } }
 
   flip(step: number, data: BookData): void {

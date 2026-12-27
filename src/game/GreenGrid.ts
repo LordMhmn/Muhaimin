@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Spot } from '../../shared/protocol';
 import type { Target } from '../../shared/range';
+import { HOLE_RADIUS } from '../../shared/physics';
 import { floorOf, here } from './here';
 
 const STEP = 0.5;
@@ -15,15 +16,15 @@ const FLAT = 0.004;
  */
 export class GreenGrid {
   readonly group = new THREE.Group();
-  private key = ''; private time = { value: 0 }; private ballY = { value: 0 };
+  private key = ''; private time = { value: 0 }; private ballY = { value: 0 }; private hole = { value: new THREE.Vector3(0, 0, HOLE_RADIUS) };
   private sheet = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
-    uniforms: { uBall: this.ballY }, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    vertexShader: /* glsl */ `attribute vec2 cell; attribute float edge; varying vec2 vC; varying float vH, vE; uniform float uBall;
-      void main(){ vC = cell; vE = edge; vH = position.y - uBall; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    fragmentShader: /* glsl */ `varying vec2 vC; varying float vH, vE;
+    uniforms: { uBall: this.ballY, uHole: this.hole }, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: /* glsl */ `attribute vec2 cell; attribute float edge; varying vec2 vC, vP; varying float vH, vE; uniform float uBall;
+      void main(){ vP = position.xz; vC = cell; vE = edge; vH = position.y - uBall; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: /* glsl */ `varying vec2 vC, vP; varying float vH, vE; uniform vec3 uHole;
       vec3 ramp(float h){ float k = clamp(abs(h) / .32, 0., 1.); vec3 level = vec3(.93, .95, .80);
         return h > 0. ? (k < .5 ? mix(level, vec3(1., .74, .16), k * 2.) : mix(vec3(1., .74, .16), vec3(.93, .16, .07), k * 2. - 1.)) : (k < .5 ? mix(level, vec3(.18, .78, .88), k * 2.) : mix(vec3(.18, .78, .88), vec3(.09, .24, .92), k * 2. - 1.)); }
-      void main(){ vec2 f = abs(fract(vC - .5) - .5), w = fwidth(vC); vec2 l = 1. - smoothstep(w * .5, w * 1.6, f - .011); float line = max(l.x, l.y) * (1. - smoothstep(.25, .6, max(w.x, w.y)) * .7);
+      void main(){ if (distance(vP, uHole.xy) < uHole.z) discard; vec2 f = abs(fract(vC - .5) - .5), w = fwidth(vC); vec2 l = 1. - smoothstep(w * .5, w * 1.6, f - .011); float line = max(l.x, l.y) * (1. - smoothstep(.25, .6, max(w.x, w.y)) * .7);
         float rim = 1. - smoothstep(-.5, .15, vE); gl_FragColor = vec4(ramp(vH), rim * (.17 + .3 * line));
         #include <colorspace_fragment>
       }`,
@@ -49,7 +50,7 @@ export class GreenGrid {
   }
   /** The grid runs along the line from the ball to the hole. */
   private build(pin: Target, ball: Spot): void {
-    const v = here.venue, px = pin.x, pz = -pin.d, l = Math.hypot(px - ball.x, pz - ball.z) || 1, ux = (px - ball.x) / l, uz = (pz - ball.z) / l, reach = Math.ceil(Math.max(pin.rx, pin.rd) * 1.5) + 2, n = Math.round((reach * 2) / STEP) + 1;
+    this.hole.value.set(pin.x, -pin.d, HOLE_RADIUS); const v = here.venue, px = pin.x, pz = -pin.d, l = Math.hypot(px - ball.x, pz - ball.z) || 1, ux = (px - ball.x) / l, uz = (pz - ball.z) / l, reach = Math.ceil(Math.max(pin.rx, pin.rd) * 1.5) + 2, n = Math.round((reach * 2) / STEP) + 1;
     const pos: number[] = [], cell: number[] = [], edge: number[] = [], idx: number[] = [], at = (i: number, j: number) => { const a = -reach + i * STEP, b = -reach + j * STEP; return { a, b, x: px + ux * a - uz * b, z: pz + uz * a + ux * b }; };
     const sdf = new Float32Array(n * n), h = new Float32Array(n * n); this.ballY.value = floorOf(ball.x, ball.z);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const p = at(i, j), k = j * n + i; sdf[k] = v.greenSdf(p.x, -p.z); h[k] = floorOf(p.x, p.z); pos.push(p.x, h[k] + 0.018, p.z); cell.push(p.a, p.b); edge.push(sdf[k]); }

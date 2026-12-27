@@ -14,7 +14,7 @@ import { CART_REACH, CART_SPEED, drive, parkNear, parked, seatAt, stepOut, type 
 import { pickClub } from '../../shared/bot';
 import { mustWait, type Music, type Rules, type Tune } from '../../shared/game';
 import { Speaker } from './Speaker';
-import { CARDS, GIMME, PINS, lineOfPlay, nearestTee, poolAt } from '../../shared/course';
+import { CARDS, GIMME, PINS, ROUTES, lineOfPlay, nearestTee, poolAt } from '../../shared/course';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp, scoreName, type Outcome, type Round } from '../../shared/round';
 import { box, clearance, type VenueId } from '../../shared/venue';
 import { VENUES } from '../../shared/venues';
@@ -46,7 +46,7 @@ import { Post } from './Post';
 import { PUSHERS } from './world/Vegetation';
 import { World, type Kit } from './world/World';
 import { CartModel } from './CartModel';
-import { Marker } from './Marker';
+import { Marker, metresText } from './Marker';
 import { Pointer } from './Pointer';
 import { here, floorOf as groundHeight } from './here';
 
@@ -135,7 +135,7 @@ export class Game {
   private meId = '';
   private bay = 4;
   private round: Round | null = null; private cart: CartPose = { x: 0, z: 0, yaw: 0, v: 0, steer: 0 }; private cartModel!: CartModel; private cartYaw = 0; private cartSent = 0; private cartKey = ''; private bumped = 0;
-  private ping!: Marker; private lieMark!: Marker; private pinged: Extract<Reading, { at: unknown }> | null = null; private pickedFor = '';
+  private ping!: Marker; private lieMark!: Marker; /** Over the flag while the player looks at it. */ private pinMark!: Marker; private pinged: Extract<Reading, { at: unknown }> | null = null; private pickedFor = '';
   private wheel = 0; private wheelAt = 0;
   private counter = 0;
   private lastShotAt = -1e9;
@@ -167,6 +167,7 @@ export class Game {
   private estimates = new Map<string, number>();
 
   constructor(private canvas: HTMLCanvasElement) {
+    Marker.sheet = canvas.nextElementSibling as HTMLElement;
     const s = getState().settings;
     this.quality = QUALITY[s.quality === 'auto' ? detectQuality() : s.quality];
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.quality.post, powerPreference: 'high-performance' });
@@ -221,12 +222,12 @@ export class Game {
 
   // ------------------------------------------------------------ lifecycle
   async load(): Promise<void> {
-    await Promise.all(['600 60px "Barlow Condensed"', '500 30px Barlow', '600 30px Barlow', '400 60px Marcellus', '600 60px Caveat'].map((f) => document.fonts?.load(f))).catch(() => undefined);
+    await Promise.all(['600 60px "Barlow Condensed"', '500 30px Barlow', '600 30px Barlow', 'italic 700 60px Barlow', '400 60px Marcellus', '600 60px Caveat'].map((f) => document.fonts?.load(f))).catch(() => undefined);
     this.effects = new Effects(this.stage);
     this.book = new YardageBook(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
     this.landed = new LandedBalls(this.stage); this.guide = new AimGuide(this.stage); this.marker = new PlaceMarker(this.stage);
     this.grid = new GreenGrid(this.stage); this.ballCam = new BallCam(this.quality.level, (c) => this.onBallCam?.(c));
-    this.ping = new Marker(this.stage, '#ff8063'); this.lieMark = new Marker(this.stage, '#f5b549', 0.075);
+    this.ping = new Marker(this.stage, 'arrow'); this.lieMark = new Marker(this.stage, 'arrow', 0.9); this.pinMark = new Marker(this.stage, 'flag');
     this.tee = teePeg(); this.replay = new Replay(this.stage, teePeg(), this.res); this.contact = contactShadow();
     this.stage.add(this.book, this.view, this.ball, this.tee, this.contact, this.scars);
     await this.openVenue(getState().venue);
@@ -257,7 +258,7 @@ export class Game {
     await world.build((progress, label) => setState({ loading: { progress, label } }));
     this.staff?.dispose(); this.staff = new Staff(here.venue, this.quality.avatarShadows, this.audio); this.wild = new Wildlife(here.venue, this.audio, this.quality.level === 'low');
     world.scene.add(this.stage, this.staff.group, this.wild.group); this.world = world; this.nightfall();
-    const p = here.venue.start(this.bay); this.cam.position.set(p.x, here.venue.height(p.x, p.z) + 1.7, p.z); this.cam.rotation.set(-0.1, -p.yaw * DEG, 0); this.cam.updateMatrixWorld(); world.settle(this.cam);
+    const p = here.venue.start(this.bay, this.round ? ROUTES[this.round.route].first : 0); this.cam.position.set(p.x, here.venue.height(p.x, p.z) + 1.7, p.z); this.cam.rotation.set(-0.1, -p.yaw * DEG, 0); this.cam.updateMatrixWorld(); world.settle(this.cam);
     this.post?.prepare(world.scene, this.cam); if (!this.post) this.renderer.compile(world.scene, this.cam);
   }
   // ------------------------------------------------------------ feelings
@@ -290,6 +291,7 @@ export class Game {
   private yawOf(): number { const d = this.cam.getWorldDirection(LOOK); return Math.abs(d.y) > 0.97 ? -getState().aim * DEG : Math.atan2(-d.x, -d.z); }
 
   dispose(): void {
+    Marker.clear();
     this.disposed = true;
     this.renderer.setAnimationLoop(null); this.input.dispose(); this.pointer.dispose(); removeEventListener('wheel', this.onWheel); this.net.leave();
     this.sized.disconnect(); removeEventListener('keydown', this.onKey); removeEventListener('keyup', this.onKeyUp); removeEventListener('blur', this.letGo);
@@ -306,12 +308,12 @@ export class Game {
     this.dress(profile);
     this.rig.side = handSign(profile.hand);
     try {
-      if (mode !== 'solo') await this.net.join(mode, profile, venue, getState().hour, code, rules);
-      else if (rules && venue === 'course' && (rules.bots.length || rules.format !== 'stroke')) await this.net.joinLocal(profile, venue, getState().hour, rules);
-      else { here.venue = VENUES[venue]; this.setRound(venue === 'course' ? newRound(this.bay) : null); setState({ room: null, shots: 0, best: 0, roster: [] }); }
+      if (mode !== 'solo') await this.net.join(mode, profile, venue, getState().hour, getState().route, code, rules);
+      else if (rules && venue === 'course' && (rules.bots.length || rules.format !== 'stroke')) await this.net.joinLocal(profile, venue, getState().hour, getState().route, rules);
+      else { here.venue = VENUES[venue]; this.setRound(venue === 'course' ? newRound(this.bay, getState().route) : null); setState({ room: null, shots: 0, best: 0, roster: [] }); }
     } catch (e) { setState({ joining: false, menuError: (e as Error).message }); return; }
     if (this.disposed) return;
-    const at = here.venue.id, choice = mode === 'code' ? at : venue; persist('palmera.venue', choice);
+    const at = here.venue.id, choice = mode === 'code' ? at : venue; persist('palmera.venue', choice); persist('palmera.route', getState().route);
     try { await this.openVenue(at); } catch (e) { console.error(e); setState({ fatal: 'The scenery could not be built. Reload the page to try again.' }); return; }
     if (this.disposed) return;
     this.lastFrame = performance.now(); this.resize();
@@ -429,7 +431,7 @@ export class Game {
   /** Pencil a spot on the open map and work out the shot to it. */
   private markBook(hit: NonNullable<ReturnType<YardageBook['touch']>>): void {
     const { map, x, z } = hit, pin = map.pin, onFlag = pin && Math.hypot(pin.x - x, pin.z - z) * map.k < 20, p = onFlag ? { ...pin } : { x, z }, from = map.from, v = here.venue;
-    const metres = Math.hypot(p.x - from.x, p.z - from.z), rise = v.height(p.x, p.z) - v.height(from.x, from.z), plays = playsLike(metres, rise), on = map.tee ? 'tee' : v.surface(from.x, from.z), putt = on === 'green' && v.surface(p.x, p.z) === 'green';
+    const metres = Math.hypot(p.x - from.x, p.z - from.z), rise = v.height(p.x, p.z) - v.height(from.x, from.z), plays = playsLike(metres, rise, !!onFlag || v.surface(p.x, p.z) === 'green'), on = map.tee ? 'tee' : v.surface(from.x, from.z), putt = on === 'green' && v.surface(p.x, p.z) === 'green';
     let club: ClubId = 'PT', size = 1, short = 0;
     if (putt) size = clamp(puttSize(metres + 0.3), 0.05, 1);
     else {
@@ -666,7 +668,7 @@ export class Game {
         const me = m.players.find((p) => p.id === m.you)!; this.day = { seed: m.day.seed, dawn: performance.now() - m.day.at * 1000 };
         this.bay = me.bay; this.moveKey = ''; here.venue = VENUES[m.venue]; this.cart = { ...me.cart }; setState({ seat: me.seat === m.you ? 'me' : me.seat });
         this.pending = null; if (!this.up && (!this.mine || getState().phase === 'address')) this.setRound(me.round); else this.pending = me.round;
-        this.music = me.music; setState({ game: m.game, myId: m.you }); if (m.hour !== getState().hour) this.setHour(m.hour, false);
+        this.music = me.music; setState({ game: m.game, myId: m.you, route: m.route }); if (m.hour !== getState().hour) this.setHour(m.hour, false);
         if (getState().screen === 'playing') this.sendMove(true); else this.startAt(me.bay);
         for (const p of m.players) if (p.id !== m.you) this.addRemote(p);
         setState((s) => ({ room: m.room, isPublic: m.isPublic, shots: Math.max(s.screen === 'playing' ? s.shots : 0, me.shots), best: Math.max(s.screen === 'playing' ? s.best : 0, me.best) }));
@@ -813,10 +815,10 @@ export class Game {
   // ------------------------------------------------------------ scene upkeep
   /** On foot at a bay, facing down the range with the tee just ahead. */
   private startAt(bay: number): void {
-    this.bay = bay; const p = here.venue.start(bay), yaw = p.yaw * DEG;
+    this.bay = bay; const tee = this.round ? ROUTES[this.round.route].first : 0, p = here.venue.start(bay, tee), yaw = p.yaw * DEG;
     this.me = standing(p.x, p.z); this.bodyYaw = yaw; this.spot = this.round ? { ...this.round.lie } : { x: p.x, z: p.z - 1.2 };
     this.rig.walkYaw = yaw; this.rig.walkPitch = -0.12; this.rig.feet.set(p.x, floorAt(here.venue, p.x, p.z), p.z); this.rig.walk(); this.pickedFor = '';
-    if (this.net.status !== 'online') this.cart = parked(here.venue.parking(bay)); this.cartYaw = this.cart.yaw;
+    if (this.net.status !== 'online') this.cart = parked(here.venue.parking(bay, tee)); this.cartYaw = this.cart.yaw;
     this.setAim(p.yaw); this.focus(); this.placeBall();
   }
   private focus(): void {
@@ -856,7 +858,7 @@ export class Game {
     const h = CARDS[r.hole]; if (!this.net.send({ t: 'round', do: 'concede' })) this.setRound(concede(r, this.bay));
     this.audio.cup(); toast(`Putt given. ${scoreName(r.strokes + 1, h.par)} on hole ${h.n}`); this.refreshRoster();
   }
-  playAgain(): void { if (!this.round) return; if (this.net.send({ t: 'round', do: 'again' })) return; this.setRound(newRound(this.bay)); this.refreshRoster(); this.goToBall(); }
+  playAgain(): void { if (!this.round) return; if (this.net.send({ t: 'round', do: 'again' })) return; this.setRound(newRound(this.bay, this.round.route)); this.refreshRoster(); this.goToBall(); }
   /** The club most people would reach for from here. */
   private suggest(): void {
     const r = this.round; if (!r) return; const key = `${r.hole}|${r.strokes}`; if (key === this.pickedFor) return; this.pickedFor = key;
@@ -1053,7 +1055,7 @@ export class Game {
     if (key === this.planKey) return;
     this.planKey = key;
     const roll = s.club === 'PT' ? puttRoll(size) : 0, pin = this.round && this.pinSpot(), past = roll && pin ? roll - Math.hypot(pin.x - this.spot.x, pin.z - this.spot.z) : null;
-    const p = roll ? this.guide.putt(this.origin, s.aim, roll, size, past) : this.guide.plan(this.clean(size), this.origin, s.aim);
+    const p = roll ? this.guide.putt(this.origin, s.aim, roll) : this.guide.plan(this.clean(size), this.origin, s.aim);
     // Over a putt the eyes stay on the hole's distance, so the mark can be seen to fall short of it or run past.
     const eye = past === null ? p.land : { x: this.origin.x + Math.sin(s.aim * DEG) * (roll - past), y: -99, z: this.origin.z - Math.cos(s.aim * DEG) * (roll - past) };
     this.rig.aimPoint.set(eye.x, Math.max(eye.y, groundHeight(eye.x, eye.z)), eye.z);
@@ -1078,6 +1080,7 @@ export class Game {
     if (this.rig.mode === 'intro') return;
     let used = true;
     if (this.ballCam.stage === 'keep' && (k === 'KeyB' || k === 'KeyZ')) { once(() => { if (k === 'KeyB') void this.saveClip(); else this.closeClip(); }); e.preventDefault(); return; }
+    if (s.emoting && k === 'Escape') { setState({ emoting: false }); e.preventDefault(); return; }
     if (k === 'Tab') { once(() => { if (s.mode === 'walk' && s.tool === 'none') setState({ loose: !s.loose }); }); e.preventDefault(); return; }
     if (s.tool === 'book') {
       if (k === 'KeyE' || k === 'ArrowRight' || k === 'PageDown') once(() => this.turnPage(1));
@@ -1104,7 +1107,7 @@ export class Game {
       used = true;
       if (k === 'ArrowUp' || k === 'KeyQ') this.cycleClub(-1); else if (k === 'ArrowDown' || k === 'KeyE') this.cycleClub(1);
       else if (k === 'KeyY') once(() => this.setTool('book')); else if (k === 'KeyR') once(() => this.setTool('scope'));
-      else if (/^Digit[1-4]$/.test(k)) once(() => this.emote(EMOTES[+k[5] - 1])); else if (k === 'KeyT') once(() => { if (this.round) this.onCard?.(); else toast('The scorecard is for the course'); }); else if (k === 'KeyK' && canConcede(this.round)) once(() => this.concede()); else if (k === 'KeyV') once(() => this.toggleView()); else if (k === 'KeyM') once(() => { if (s.tunable) this.onMusic?.(); else toast('Get in a cart, or stand by your own, to choose the music'); }); else used = false;
+      else if (/^Digit[1-4]$/.test(k)) once(() => { this.emote(EMOTES[+k[5] - 1]); setState({ emoting: false }); }); else if (k === 'KeyH') once(() => { if (s.seat) toast('Get out of the cart first'); else setState({ emoting: !s.emoting }); }); else if (k === 'KeyT') once(() => { if (this.round) this.onCard?.(); else toast('The scorecard is for the course'); }); else if (k === 'KeyK' && canConcede(this.round)) once(() => this.concede()); else if (k === 'KeyV') once(() => this.toggleView()); else if (k === 'KeyM') once(() => { if (s.tunable) this.onMusic?.(); else toast('Get in a cart, or stand by your own, to choose the music'); }); else used = false;
     }
     if (used) e.preventDefault();
   };
@@ -1170,7 +1173,7 @@ export class Game {
     const { mode, out } = this.rig;
     this.view.visible = screen === 'playing' && !onFoot && out < 0.4 && mode !== 'watch' && mode !== 'scope';
     this.book.update(dt, this.cam, this.rig.side, this.clock);
-    this.ping.update(this.cam); this.lieMark.update(this.cam);
+    this.flagMark(); Marker.draw(this.cam, getState().tool !== 'book');
     if (this.body) {
       const b = this.body, { anim } = b, playing = screen === 'playing';
       b.visible = playing ? mode !== 'intro' : true;
@@ -1209,7 +1212,7 @@ export class Game {
     this.ballCam.offer(); if (this.ballCam.take) this.replay.load(this.ballCam.take);
   }
   /** Everything that belongs to the player's own eyes, which no other camera may see. */
-  private get privately(): THREE.Object3D[] { return [this.view, this.book, this.marker.mesh, this.ping.group, this.lieMark.group, this.grid.group, ...this.guide.parts]; }
+  private get privately(): THREE.Object3D[] { return [this.view, this.book, this.marker.mesh, this.ping.group, this.lieMark.group, this.pinMark.group, this.grid.group, ...this.guide.parts]; }
   private shootLive(w: number, h: number): void {
     const shown = this.privately.map((o) => [o, o.visible] as const), b = this.body, seen = b?.visible, part = b?.shown, f = this.up?.flight ?? this.lingering; for (const [o] of shown) o.visible = false;
     if (b) { b.visible = true; b.show('all'); b.tag(false); } f?.seenBy(this.ballCam.drone.cam, this.ballCam.size);
@@ -1306,6 +1309,10 @@ export class Game {
 
   get aim(): number { return getState().aim; }
 
+  private flagMark(): void {
+    const s = getState(), r = this.round; if (!r || r.done || !s.aiming || s.mode !== 'ball' || s.tool !== 'none') { this.pinMark.hide(); return; }
+    const p = this.pinSpot(), m = Math.hypot(p.x - this.spot.x, p.z - this.spot.z); this.pinMark.text(metresText(m)); this.pinMark.put(p.x, groundHeight(p.x, p.z) + PINS[r.hole].stick + 0.12, p.z);
+  }
   /** Where the hole being played is cut. */
   pinSpot(): Spot { const t = PINS[this.round?.hole ?? 0]; return { x: t.x, z: -t.d }; }
 

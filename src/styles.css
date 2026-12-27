@@ -365,3 +365,13 @@ kbd { font: 600 14px/1 var(--num); padding: 4px 6px; border-radius: 5px; border:
 /* The music, minimised: out of the way in the corner above the shot card where there is room for it. */
 .tube.is-small { width: 200px; } .tube.is-small .tube-box { width: 200px; } .tube.is-small header { height: 26px; font-size: 12px; gap: 5px; padding-left: 8px; } .tube.is-small header .icon { width: 26px; height: 26px; } .tube.is-small header svg { width: 13px; }
 @container app (min-height: 640px) and (min-width: 900px) { .tube.is-small { top: auto; right: calc(var(--safe-r) + 14px); bottom: calc(var(--safe-b) + 116px); } }
+/* Eighteen across: wider, and it slides under the names when it has to. */
+.paper.long { width: min(1180px, 100%); } .paper.long table { min-width: 1010px; } .paper.long th[scope=row] { position: sticky; left: 0; z-index: 2; background: #efe6cd; } .paper.long thead th[scope=row] { background: var(--print); } .paper.long .match td:last-child { font-size: 14px; }
+.past th small { margin-left: 3px; font-size: 12px; opacity: .7; }
+.tube { --tube-w: 280px; --tube-h: 234px; pointer-events: auto; } .tube.is-small { --tube-w: 200px; --tube-h: 226px; } .tube header { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; } .tube header:active { cursor: grabbing; }
+@container app (max-height: 480px) and (min-width: 560px) { .tube:not(.is-small) { --tube-w: 220px; } }
+.tool span kbd { margin-left: 5px; }
+.marks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; } .mark { position: absolute; left: 0; top: 0; will-change: transform; }
+/* While aiming the numbers stand at the marks themselves; how that shot is played is written just above the buttons, clear of the flag. */
+.plan, .on-course .plan { top: auto; bottom: calc(var(--safe-b) + 72px); display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 8px; max-width: 46cqw; white-space: normal; padding: 7px 13px; border-radius: 11px; background: var(--panel); text-shadow: none; } .plan b { font-size: 24px; } .plan b small { font-size: 16px; } .plan > small { flex-basis: 100%; }
+@container app (max-height: 480px) { .plan b { font-size: 20px; } .plan span { font-size: 14px; } .plan > small { display: none; } .plan, .on-course .plan { bottom: calc(var(--safe-b) + 58px); } }

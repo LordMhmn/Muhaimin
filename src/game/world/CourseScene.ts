@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { rng } from '../../../shared/math';
-import { BUSHES, BRIDGES, BRIDGE_HALF_WIDTH, CARDS, PINS, SEA, SIGNS, TEES, TREES, edgeOf, groundHeight, onHole, surfaceAt } from '../../../shared/course';
+import { capeSdf, BUSHES, BRIDGES, BRIDGE_HALF_WIDTH, CARDS, PINS, SEA, SIGNS, TEES, TREES, edgeOf, groundHeight, onHole, surfaceAt } from '../../../shared/course';
+import { HOLE_DEPTH, HOLE_RADIUS } from '../../../shared/physics';
 import { SEA_LEVEL } from '../../../shared/range';
 import type { Quality } from '../quality';
 import { buildClubhouse, housePlants } from './Clubhouse';
 import { AREA, Land, buildPools, courseMaps } from './CourseLand';
 import { Solids, WOOD, WOOD_DARK, box, cyl, islands, type Props } from './Props';
+import { LIGHT, SUN } from './Light';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
 import { turf, type TreeShadow } from './Terrain';
 import { canvas } from './textures';
@@ -13,6 +15,8 @@ import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddle
 import { buildSea } from './Water';
 
 type V = [number, number, number];
+/** Metres out to sea, for the colour of the water: pale over the sand, then deep. */
+const shelf = (x: number, d: number) => Math.max(0, Math.min(capeSdf(x, d), Math.max(-x - 250, d - 960, -d - 800)) + 20) * 1.6;
 export interface CourseScene extends Props { /** Follow a new tee time. */ shine(): void; update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number): void; settle(cam: THREE.PerspectiveCamera): void; /** Put away the water and show only light plants, for a reflection; null puts all back. */ mirrored(cam: THREE.PerspectiveCamera | null): void }
 
 /** A trunk one metre high and one metre across the base; instances stretch and lean it. */
@@ -74,9 +78,9 @@ function props(): Props {
   const group = new THREE.Group(), s = new Solids(), flags: THREE.Mesh[] = [];
   PINS.forEach((t) => {
     const z = -t.d, y = groundHeight(t.x, z), h = t.stick;
-    // Striped stick, a rim and the dark of the cup.
+    // Striped stick, standing on the floor of the hole.
+    s.add(cyl(0.011, 0.011, HOLE_DEPTH, 8), [0.6, 0.59, 0.55], t.x, y - HOLE_DEPTH / 2, z);
     for (let k = 0; k < 5; k++) s.add(cyl(0.011, 0.011, h / 5, 8), k % 2 ? [0.72, 0.09, 0.06] : [0.86, 0.85, 0.8], t.x, y + (k + 0.5) * (h / 5), z);
-    s.add(new THREE.CircleGeometry(0.057, 28), [0.008, 0.009, 0.007], t.x, y + 0.009, z, -Math.PI / 2); s.add(new THREE.RingGeometry(0.054, 0.062, 28), [0.8, 0.8, 0.77], t.x, y + 0.011, z, -Math.PI / 2);
     const g = new THREE.PlaneGeometry(0.62, 0.42, 10, 1).translate(0.31, 0, 0), f = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: t.color, side: THREE.DoubleSide }));
     f.position.set(t.x, y + h - 0.23, z); f.userData.base = Float32Array.from(g.attributes.position.array); f.userData.width = 0.62; flags.push(f); group.add(f);
   });
@@ -105,23 +109,42 @@ function props(): Props {
   return { group, flags };
 }
 
-/** The nine holes and the country round them. */
+/** What is down each hole: a lip of cut soil, the white liner, dimmer the deeper it goes, and the floor. The turf above it is cut away. */
+function cups(): THREE.Mesh {
+  const pos: number[] = [], col: number[] = [], idx: number[] = [], N = 40, R = HOLE_RADIUS, rings: [number, V][] = [[0.004, [0.05, 0.075, 0.02]], [-0.006, [0.075, 0.055, 0.03]], [-0.024, [0.055, 0.038, 0.022]], [-0.0245, [0.5, 0.49, 0.46]], [-0.07, [0.3, 0.295, 0.28]], [-HOLE_DEPTH, [0.07, 0.07, 0.068]]];
+  for (const t of PINS) {
+    const from = pos.length / 3;
+    for (const [down, c] of rings) for (let k = 0; k <= N; k++) {
+      // The side the sun reaches is lighter than the side it comes from.
+      const a = (k / N) * Math.PI * 2, x = t.x + Math.cos(a) * R, z = -t.d + Math.sin(a) * R, lit = 1 - 0.32 * Math.cos(a - Math.atan2(SUN.z, SUN.x)); pos.push(x, (down > -0.03 ? groundHeight(x, z) : groundHeight(t.x, -t.d)) + down, z); col.push(c[0] * lit, c[1] * lit, c[2] * lit);
+    }
+    for (let r = 0; r < rings.length - 1; r++) for (let k = 0; k < N; k++) { const a = from + r * (N + 1) + k, b = a + 1, c = a + N + 1; idx.push(a, b, c, b, c + 1, c); }
+    const mid = pos.length / 3; pos.push(t.x, groundHeight(t.x, -t.d) - HOLE_DEPTH, -t.d); col.push(0.035, 0.035, 0.034); const low = from + (rings.length - 1) * (N + 1); for (let k = 0; k < N; k++) idx.push(mid, low + k + 1, low + k);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.name = 'cups'; return m;
+}
+
+/** The two nines and the country round them. */
 export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit: { sky: { cube: THREE.CubeTexture }; grass: { map: THREE.Texture; mean: THREE.Color }; noise: THREE.Texture }, time: { value: number }, progress: (f: number, label: string) => void): Promise<CourseScene> {
   const pause = () => new Promise<void>((r) => setTimeout(r, 0)), group = new THREE.Group(), shadow: TreeShadow = { texture: { value: null }, matrix: { value: new THREE.Matrix4() } };
-  progress(0.25, 'Mowing nine fairways'); await pause();
-  const maps = await courseMaps(q.level === 'low' ? 1.8 : 1.25, async (f) => { progress(0.25 + f * 0.4, 'Mowing nine fairways'); await pause(); });
-  const land = new Land(q, turf(kit.grass, kit.noise, shadow, maps)); group.add(land.group);
+  progress(0.25, 'Mowing eighteen fairways'); await pause();
+  const maps = await courseMaps(q.level === 'low' ? 1.8 : 1.25, async (f) => { progress(0.25 + f * 0.4, 'Mowing eighteen fairways'); await pause(); });
+  const cup = { value: new THREE.Vector3(0, 0, HOLE_RADIUS) }, land = new Land(q, turf(kit.grass, kit.noise, shadow, maps), turf(kit.grass, kit.noise, shadow, maps, cup));
+  /** Only the hole nearest the eye is ever close enough to see into. */
+  const look = (cam: THREE.Camera) => { let best = Infinity; for (const p of PINS) { const d = (p.x - cam.position.x) ** 2 + (p.d + cam.position.z) ** 2; if (d < best) { best = d; cup.value.x = p.x; cup.value.y = -p.d; } } }; group.add(land.group);
   progress(0.68, 'Growing the rainforest'); await pause();
   const forest = plants(q, time); group.add(forest.group);
   progress(0.8, 'Letting the sun through'); await pause();
   const house = buildClubhouse(q.level); group.add(house.group);
-  const shine = () => { house.shine(); const all = forest.everything(); all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 2, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
+  const holes = cups(); group.add(holes);
+  const shine = () => { (holes.material as THREE.MeshBasicMaterial).color.setScalar(0.25 + 0.75 * LIGHT.day.value); house.shine(); const all = forest.everything(); all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 3, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
   progress(0.88, 'Filling the lakes'); await pause();
-  const p = props(), wet = [buildPools(kit.noise, kit.sky.cube, time), buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(-x - 250, -z - 960, z - 800) / 420)]; group.add(p.group, ...wet);
+  const p = props(), wet = [buildPools(kit.noise, kit.sky.cube, time), buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(x, -z) / 420)]; group.add(p.group, ...wet);
   return {
     group, shine, flags: [...p.flags, house.flag],
-    update(cam) { land.update(cam, 4); forest.update(cam); house.update(cam); },
-    drone(cam, budget) { if (cam) land.update(cam, budget); forest.second(cam); if (cam) house.update(cam); },
+    update(cam) { look(cam); land.update(cam, 4); forest.update(cam); house.update(cam); },
+    drone(cam, budget) { if (cam) { look(cam); land.update(cam, budget); } forest.second(cam); if (cam) house.update(cam); },
     mirrored(cam) { forest.second(cam, 'mirror', 0); for (const w of wet) w.visible = !cam; },
     settle(cam) { for (let i = 0; i < 12; i++) { land.update(cam, 400); if (!land.waiting) break; } forest.update(cam, true); },
   };

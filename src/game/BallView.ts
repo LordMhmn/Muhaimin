@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DEG } from '../../shared/math';
-import { BALL_RADIUS, BallSim, CALM, FLIGHT_PACE, STEP, type Environment, type BallEvent, type Launch } from '../../shared/physics';
+import { BALL_RADIUS, BallSim, CALM, FLIGHT_PACE, HOLE_DEPTH, HOLE_RADIUS, STEP, type Environment, type BallEvent, type Launch } from '../../shared/physics';
 import { floorOf as groundHeight, here } from './here';
 import type { Vec3 } from '../../shared/math';
 
@@ -156,14 +156,22 @@ export class Flight {
     const dist = camera.position.distanceTo(p), px = (dist * Math.tan((camera.fov * DEG) / 2) * 2) / res.y;
     const size = Math.max(1, (px * 1.9) / BALL_RADIUS);
     this.ball.scale.setScalar(size);
+    if (s.phase === 'holed') { this.sink(); return; }
     this.ball.position.copy(p);
     const floor = groundHeight(p.x, p.z) + BALL_RADIUS * size * 0.9;
     if (s.phase !== 'water') this.ball.position.y = Math.max(p.y, floor);
-    this.ball.visible = s.phase !== 'water' && s.phase !== 'holed';
+    this.ball.visible = s.phase !== 'water';
     this.tracer.uniforms.uRes.value.copy(res);
   }
+  /** Over the edge, down, one knock on the floor of the hole, and still, resting against the stick. */
+  private sink(): void {
+    const c = this.sim.pos, from = this.prev, dx = from.x - c.x, dz = from.z - c.z, l = Math.hypot(dx, dz) || 1, t = this.fade, top = groundHeight(c.x, c.z), deep = HOLE_DEPTH - BALL_RADIUS * 2;
+    const fall = Math.sqrt((2 * deep) / 9.8), hop = 0.13, across = Math.min(1, t / 0.12), side = 0.6 * HOLE_RADIUS;
+    const down = t < fall ? 4.9 * t * t : t < fall + hop ? deep - 0.022 * Math.sin((Math.PI * (t - fall)) / hop) : deep;
+    this.ball.scale.setScalar(1); this.ball.visible = true; const r = l + (side - l) * across; this.ball.position.set(c.x + (dx / l) * r, top + BALL_RADIUS - down, c.z + (dz / l) * r);
+  }
   /** Kept out of a picture it does not belong in. */
-  show(on: boolean): void { this.tracer.mesh.visible = on; this.ball.visible = on && this.sim.phase !== 'water' && this.sim.phase !== 'holed'; }
+  show(on: boolean): void { this.tracer.mesh.visible = on; this.ball.visible = on && this.sim.phase !== 'water'; }
   dispose(): void { this.scene.remove(this.ball, this.tracer.mesh); this.tracer.dispose(); }
 }
 

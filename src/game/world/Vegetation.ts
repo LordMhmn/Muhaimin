@@ -431,18 +431,18 @@ export function bakeTreeShadow(
 ): void {
   const cam = new THREE.OrthographicCamera();
   const centre = new THREE.Vector3((area.x[0] + area.x[1]) / 2, (area.y[0] + area.y[1]) / 2, (area.z[0] + area.z[1]) / 2);
-  cam.position.copy(centre).addScaledVector(SUN, 1200);
+  cam.position.copy(centre).addScaledVector(SUN, 1700);
   cam.up.set(0, 0, -1);
   cam.lookAt(centre);
   cam.updateMatrixWorld();
   const box = new THREE.Box3(), v = new THREE.Vector3();
   for (const x of area.x) for (const z of area.z) for (const y of area.y) box.expandByPoint(v.set(x, y, z).applyMatrix4(cam.matrixWorldInverse));
   cam.left = box.min.x; cam.right = box.max.x; cam.bottom = box.min.y; cam.top = box.max.y;
-  cam.near = 1; cam.far = 3000;
+  cam.near = 1; cam.far = 4000;
   cam.updateProjectionMatrix();
   const max = renderer.capabilities.maxTextureSize;
   const rt = new THREE.WebGLRenderTarget(Math.min(size / 2, max), Math.min(size, max), {
-    generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true,
+    generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, format: THREE.RedFormat, depthBuffer: false,
   });
   const scene = new THREE.Scene();
   const parent = vegetation.parent;

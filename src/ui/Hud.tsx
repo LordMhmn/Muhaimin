@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CLUBS, getClub } from '../../shared/clubs';
-import { CARDS } from '../../shared/course';
+import { CARDS, cardOf } from '../../shared/course';
 import { parText, played, strokesTotal, toPar } from '../../shared/round';
 import { BALL_RADIUS, simulateShot } from '../../shared/physics';
 import { CLUB_DISTANCE, LEVEL_GREEN, LIE_LOSS, measured } from '../../shared/swing';
@@ -65,7 +65,7 @@ function useHold(): string | null {
   const g = useStore((s) => s.game), id = useStore((s) => s.myId), round = useStore((s) => s.round), roster = useStore((s) => s.roster);
   return mustWait(g, id, round, (who) => roster.find((p) => p.id === who)?.name ?? 'someone else');
 }
-function useMatch() { const g = useStore((s) => s.game), id = useStore((s) => s.myId), side = g?.sides?.[id]; return g?.sides && side !== undefined ? { ...matchScore(g.won, side), side, sides: g.sides } : null; }
+function useMatch() { const g = useStore((s) => s.game), id = useStore((s) => s.myId), side = g?.sides?.[id]; return g?.sides && side !== undefined ? { ...matchScore(g.won, side, cardOf(g.route).holes.length), side, sides: g.sides } : null; }
 function Roster({ game }: { game: Game }) {
   const g = useStore((s) => s.game), myId = useStore((s) => s.myId), match = useMatch();
   const roster = useStore((s) => s.roster), net = useStore((s) => s.net), room = useStore((s) => s.room), pub = useStore((s) => s.isPublic), watching = useStore((s) => s.watching), privately = useStore((s) => s.privately);
@@ -105,23 +105,23 @@ function Roster({ game }: { game: Game }) {
 const FACES: Record<Emote, () => React.ReactNode> = { clap: Clap, cheer: Cheer, sad: Sad, crash: Crash };
 /** Clap, cheer, sulk or lose it: a small row that opens from one button. */
 function Emotes({ game }: { game: Game }) {
-  const [open, setOpen] = useState(false), seat = useStore((s) => s.seat), [touch] = useState(() => matchMedia('(pointer: coarse)').matches); if (seat) return null;
+  const open = useStore((s) => s.emoting), setOpen = (emoting: boolean) => setState({ emoting }), seat = useStore((s) => s.seat), [touch] = useState(() => matchMedia('(pointer: coarse)').matches); useEffect(() => () => setState({ emoting: false }), []); if (seat) return null;
   return (
     <div className="emotes">
       {open && <div className="emote-row panel" role="group" aria-label="Emotes">{EMOTES.map((e, i) => { const Icon = FACES[e]; return <button key={e} aria-label={EMOTE_NAMES[e]} onClick={() => { game.emote(e); setOpen(false); }}><Icon /><span>{EMOTE_NAMES[e]}</span>{!touch && <kbd>{i + 1}</kbd>}</button>; })}</div>}
-      <button className="tool" aria-expanded={open} aria-label="Emotes" title="Emotes (1 to 4)" onClick={() => setOpen(!open)}>{open ? <Close /> : <Smile />}<span>Emotes</span></button>
+      <button className="tool" aria-expanded={open} aria-label="Emotes" title="Emotes (H)" onClick={() => setOpen(!open)}>{open ? <Close /> : <Smile />}<span>Emotes{!touch && <kbd>H</kbd>}</span></button>
     </div>
   );
 }
 function Tools({ game }: { game: Game }) {
-  const tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), third = useStore((s) => s.settings.third);
+  const tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), third = useStore((s) => s.settings.third), [touch] = useState(() => matchMedia('(pointer: coarse)').matches);
   const btn = (id: 'book' | 'scope', label: string, key: string, icon: React.ReactNode) => (
-    <button className="tool" aria-pressed={tool === id} aria-label={label} title={`${label} (${key})`} onClick={() => game.setTool(id)}>{tool === id ? <Close /> : icon}<span>{tool === id ? 'Put away' : label}</span></button>
+    <button className="tool" aria-pressed={tool === id} aria-label={label} title={`${label} (${key})`} onClick={() => game.setTool(id)}>{tool === id ? <Close /> : icon}<span>{tool === id ? 'Put away' : label}{!touch && <kbd>{key}</kbd>}</span></button>
   );
   return (
     <>
       {phase !== 'swinging' && <div className="tools">{btn('book', 'Yardage book', 'Y', <Book />)}{btn('scope', 'Rangefinder', 'R', <Scope />)}
-        <button className="tool" aria-pressed={third} aria-label={third ? 'First person view' : 'Third person view'} title="First or third person (V)" onClick={() => game.toggleView()}><Person /><span>{third ? 'Third person' : 'First person'}</span></button>
+        <button className="tool" aria-pressed={third} aria-label={third ? 'First person view' : 'Third person view'} title="First or third person (V)" onClick={() => game.toggleView()}><Person /><span>{third ? 'Third person' : 'First person'}{!touch && <kbd>V</kbd>}</span></button>
         {tool === 'none' && <Emotes game={game} />}
       </div>}
       {tool === 'book' && (
@@ -146,7 +146,7 @@ function BookNote({ game }: { game: Game }) {
     <div className="book-note" aria-live="polite">
       <b>{far}<small> m</small></b>
       <span><strong>{n.short ? `${getClub(n.club).name}, ${Math.round(n.short)} m short` : `${getClub(n.club).name}, ${Math.round(n.size * 100)}% swing`}</strong>
-        <small>To {ON[n.surface] ?? 'there'}{n.mine ? '' : ' from the tee'}{adjust && !near ? `, plays ${Math.round(n.plays)} ${n.rise > 0 ? 'uphill' : 'downhill'}` : ''}{n.left !== null ? `. Leaves ${near || n.left < 10 ? n.left.toFixed(1) : Math.round(n.left)} m` : ''}</small></span>
+        <small>To {ON[n.surface] ?? 'there'}{n.mine ? '' : ' from the tee'}{adjust && !near ? `, plays ${Math.round(n.plays)} m${n.rise > 0.9 ? ' uphill' : n.rise < -0.9 ? ' downhill' : ' with the run'}` : ''}{n.left !== null ? `. Leaves ${near || n.left < 10 ? n.left.toFixed(1) : Math.round(n.left)} m` : ''}</small></span>
       {n.mine && <button className="act main" onClick={() => game.playMark()}><Target />Aim here</button>}
     </div>
   );
@@ -172,7 +172,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
     const start = round && !round.strokes, far = round && toBall > 3;
     const ride = seat ? <button className={`act ${far || !round ? '' : 'main'}`} aria-label="Get out of the cart" onClick={() => game.toggleCart()}><Cart />Get out{key('C')}</button>
       : near && <button className="act" aria-label={`Get in ${near.name}`} onClick={() => game.toggleCart()}><Cart />{near.id === 'me' ? 'Drive' : `Ride in ${near.name}`}{key('C')}</button>;
-    if (round?.done) return <div className="actions"><button className="act main" onClick={() => game.playAgain()}><Flag />Play the nine again</button>{ride}{tune}</div>;
+    if (round?.done) return <div className="actions"><button className="act main" onClick={() => game.playAgain()}><Flag />Play the {round.route === 'full' ? 'eighteen' : 'nine'} again</button>{ride}{tune}</div>;
     return (
       <>{waiting}<div className="actions">
         {concede}
@@ -186,7 +186,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
   return (
     <>
       {aiming && plan && club === 'PT' && <div className="plan" aria-live="off"><b>{plan.metres.toFixed(1)}<small> m</small></b><span>A {Math.round(plan.size * 100)}% stroke on a level green{plan.past === null ? '' : `, ${shortOrPast(plan.past)}`}</span></div>}
-      {aiming && plan && club !== 'PT' && <div className="plan" aria-live="off"><b>{Math.round(plan.metres)}<small> m</small></b><span>Carries here with a {Math.round(plan.size * 100)}%{shape === 'Straight' ? '' : ` ${shape.toLowerCase()}`} swing{plan.rise ? `, ${Math.abs(plan.rise)} m ${plan.rise < 0 ? 'downhill' : 'uphill'}` : ''}</span><small>Left and right turns the shot. Up and down changes the swing.</small></div>}
+      {aiming && plan && club !== 'PT' && <div className="plan" aria-live="off"><b>{Math.round(plan.metres)}<small> m</small></b><span>Lands here with a {Math.round(plan.size * 100)}%{shape === 'Straight' ? '' : ` ${shape.toLowerCase()}`} swing{plan.rise ? `, ${Math.abs(plan.rise)} m ${plan.rise < 0 ? 'downhill' : 'uphill'}` : ''}</span><small>Left and right turns the shot. Up and down changes the swing.</small></div>}
       {phase === 'address' && !practice && waiting}
       <div className="actions">
         {phase === 'address' && concede}
@@ -250,7 +250,7 @@ function Rangefinder({ game }: { game: Game }) {
       root.current.dataset.lock = r?.kind === 'flag' ? '1' : '0';
       value.current!.textContent = r && r.kind !== 'none' ? String(Math.round(r.distance)) : '- - -';
       status.current!.textContent = !r ? (touch ? 'Tap to measure' : 'Click to measure') : r.kind === 'flag' ? 'Pin locked' : r.kind === 'none' ? 'Out of range' : SURFACE[r.surface];
-      plays.current!.textContent = r && r.kind !== 'none' ? `Plays ${Math.round(r.plays)}` : '';
+      plays.current!.textContent = r && r.kind !== 'none' ? `Plays ${Math.round(r.plays)} m carry` : '';
     };
     game.onZoom = (t) => { if (times.current) times.current.textContent = `${t.toFixed(t < 9.95 ? 1 : 0)}×`; };
     game.zoomScope(1);

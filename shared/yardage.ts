@@ -1,12 +1,45 @@
 /** Everything a golfer would measure: used by the yardage book and the rangefinder, so they always agree. */
 import type { Surface, Target } from './range';
 import type { Venue } from './venue';
-import type { Vec3 } from './math';
+import { CLUBS, type ClubId } from './clubs';
+import { clamp, type Vec3 } from './math';
+import { BALL_RADIUS, BallSim, simulateShot, type Ground } from './physics';
+import { LEVEL_GREEN, evaluateSwing, pureSwing } from './swing';
 
 export interface GreenYardage { target: Target; flag: number; front: number; back: number; depth: number; width: number; rise: number; plays: number }
 
-/** Flat distance adjusted for height: downhill plays shorter, uphill longer, about a metre per metre. */
-export const playsLike = (flat: number, rise: number) => Math.max(0, flat + rise);
+/**
+ * How far each strike flies, worked out once from the ball's real flight: `card` is the carry printed on the club card, `falls[k]` how far
+ * out the ball is when it comes down through `LEVELS[k]` metres above or below where it was hit, `runs` what it does after landing on a green.
+ */
+interface Strike { card: number; falls: number[]; runs: number }
+const LEVELS = Array.from({ length: 25 }, (_, i) => i * 3 - 36), DROP = 60;
+/** A green, tilted toward the player as nearly all of them are. */
+const PITCH = 0.026, TILTED: Ground = { ...LEVEL_GREEN, height: (_, z) => -z * PITCH, normal: () => { const l = Math.hypot(1, PITCH); return { x: 0, y: 1 / l, z: PITCH / l }; } };
+const PIT: Ground = { ...LEVEL_GREEN, height: () => -DROP };
+let strikes: Strike[] | null = null;
+function table(): Strike[] {
+  if (strikes) return strikes; const start = { x: 0, y: BALL_RADIUS, z: 0 };
+  const one = (club: ClubId, length: number): Strike => {
+    const launch = evaluateSwing({ ...pureSwing(), length, speed: 2.2 + 2.4 * length }, club, 'right', 0).launch, flight = new BallSim(launch, start, PIT), falls: number[] = LEVELS.map(() => 0); let px = 0, py = BALL_RADIUS;
+    for (let i = 0; i < 5000 && flight.carry === null; i++) { flight.step(); const x = -flight.pos.z, y = flight.pos.y; if (y < py) LEVELS.forEach((l, k) => { if (py >= l && y < l) falls[k] = px + ((x - px) * (py - l)) / (py - y); }); px = x; py = y; }
+    const top = flight.apex; LEVELS.forEach((l, k) => { if (l >= top) falls[k] = 0; });
+    const card = falls[LEVELS.indexOf(0)], hill = simulateShot(launch, start, 0, TILTED); return { card, falls, runs: hill.total - hill.carry };
+  };
+  const full = CLUBS.filter((c) => c.kind !== 'putter').map((c) => one(c.id, 1)).sort((a, b) => a.card - b.card);
+  // Shorter than the shortest full swing is part of one.
+  strikes = [{ card: 0, falls: LEVELS.map(() => 0), runs: 0 }, ...[0.25, 0.4, 0.55, 0.7, 0.85].map((l) => one('SW', l)).filter((s) => s.card < full[0].card - 2), ...full]; return strikes;
+}
+const fallAt = (s: Strike, rise: number) => { const k = clamp((rise - LEVELS[0]) / 3, 0, LEVELS.length - 1.001), i = Math.floor(k), a = s.falls[i], b = s.falls[i + 1]; return a && b ? a + (b - a) * (k - i) : a && !b ? a - (k - i) * 9 : s.card ? s.card - rise * 2 : 0; };
+/**
+ * The carry to choose, as printed on the club card, for something `flat` metres away and `rise` metres higher. To `stop` there it has to
+ * land short and run; otherwise it is to come down right on it.
+ */
+export function playsLike(flat: number, rise: number, stop = false): number {
+  const t = table(), ends = (s: Strike) => fallAt(s, rise) + (stop ? s.runs : 0); let last = t[0], was = 0;
+  for (const s of t.slice(1)) { const e = ends(s); if (e >= flat && e > was) return last.card + ((s.card - last.card) * (flat - was)) / (e - was); if (e > was) { last = s; was = e; } }
+  return Math.max(0, flat - (fallAt(last, rise) - last.card)); // out of reach: only the hill counts
+}
 
 export function greenYardage(v: Venue, t: Target, from: { x: number; z: number }): GreenYardage {
   const dx = t.x - from.x, dd = t.d + from.z, flag = Math.max(0.01, Math.hypot(dx, dd)), ux = dx / flag, ud = dd / flag;
@@ -14,7 +47,7 @@ export function greenYardage(v: Venue, t: Target, from: { x: number; z: number }
   const front = flag - edge(t.x, t.d, -ux, -ud), back = flag + edge(t.x, t.d, ux, ud);
   const width = edge(t.x, t.d, ud, -ux) + edge(t.x, t.d, -ud, ux);
   const rise = v.height(t.x, -t.d) - v.height(from.x, from.z);
-  return { target: t, flag, front, back, depth: back - front, width, rise, plays: playsLike(flag, rise) };
+  return { target: t, flag, front, back, depth: back - front, width, rise, plays: playsLike(flag, rise, true) };
 }
 
 export type Reading =
@@ -27,7 +60,7 @@ const FLAG_TOLERANCE = 0.0065; // radians either side of the stick
 /** What a laser held at `eye` and pointed along unit vector `dir` would hit. Distances are from the ball at `ball`. */
 export function range(v: Venue, eye: Vec3, dir: Vec3, ball: Vec3): Reading {
   const flat = Math.hypot(dir.x, dir.z) || 1e-6;
-  const read = (x: number, y: number, z: number) => { const distance = Math.hypot(x - ball.x, z - ball.z); return { distance, plays: playsLike(distance, y - ball.y), at: { x, y, z } }; };
+  const read = (x: number, y: number, z: number, stop = false) => { const distance = Math.hypot(x - ball.x, z - ball.z); return { distance, plays: playsLike(distance, y - ball.y, stop), at: { x, y, z } }; };
   // Pin lock: a flag close to the crosshair wins over whatever is behind it.
   let best: Reading | null = null, off = Infinity;
   for (const t of v.targets) {
@@ -35,7 +68,7 @@ export function range(v: Venue, eye: Vec3, dir: Vec3, ball: Vec3): Reading {
     if (along <= 0) continue;
     const base = v.height(t.x, -t.d), y = eye.y + (dir.y / flat) * along, side = Math.abs(dx * dir.z - dz * dir.x) / flat;
     const over = Math.max(0, base - 0.4 - y, y - base - t.stick - 0.4), miss = Math.hypot(side, over) / along;
-    if (miss < FLAG_TOLERANCE + 0.25 / along && miss < off) { off = miss; best = { kind: 'flag', target: t, ...read(t.x, base, -t.d) }; }
+    if (miss < FLAG_TOLERANCE + 0.25 / along && miss < off) { off = miss; best = { kind: 'flag', target: t, ...read(t.x, base, -t.d, true) }; }
   }
   if (best) return best;
 
@@ -63,5 +96,5 @@ export function range(v: Venue, eye: Vec3, dir: Vec3, ball: Vec3): Reading {
   }
   if (hit === Infinity) return { kind: 'none' };
   const p = at(hit);
-  return { kind: 'ground', surface: palm ?? v.surface(p.x, p.z), ...read(p.x, p.y, p.z) };
+  return { kind: 'ground', surface: palm ?? v.surface(p.x, p.z), ...read(p.x, p.y, p.z, v.surface(p.x, p.z) === 'green') };
 }

@@ -1,7 +1,7 @@
 /** Accounts: who someone is, what they have played, and who their friends are. */
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { EMAIL, PASSWORD_MIN, USERNAME, cleanName, type Look } from '../shared/account';
-import { differential, handicapFrom, type PlayedRound } from '../shared/handicap';
+import { differential, handicapFrom, type Nine, type PlayedRound } from '../shared/handicap';
 import type { Post } from './mail';
 import type { Store } from './store';
 
@@ -128,9 +128,9 @@ export class Accounts {
   }
 
   /** Writes a finished nine into the record and works out the handicap again. */
-  finished(id: string, scores: number[], others: string[]): number | null {
+  finished(id: string, scores: number[], others: string[], nine: Nine = 'front'): number | null {
     const a = this.byId.get(id); if (!a) return null;
-    a.rounds.push({ id: randomUUID().slice(0, 8), at: Date.now(), scores, diff: differential(scores, a.index), with: others.slice(0, 9), index: a.index });
+    a.rounds.push({ id: randomUUID().slice(0, 8), at: Date.now(), nine, scores, diff: differential(scores, a.index, nine), with: others.slice(0, 9), index: a.index });
     if (a.rounds.length > KEEP) a.rounds.splice(0, a.rounds.length - KEEP); a.stats.rounds++; a.index = handicapFrom(a.rounds.slice(-40).map((r) => r.diff)); this.save(a); return a.index;
   }
   tally(id: string, shots: number, longest: number) { const a = this.byId.get(id); if (!a || !shots) return; a.stats.shots += shots; a.stats.longest = Math.max(a.stats.longest, Math.round(longest * 10) / 10); this.save(a); }

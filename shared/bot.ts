@@ -7,10 +7,11 @@ import type { Outfit, Spot } from './protocol';
 import { CLUB_DISTANCE, SHAPE_PATH, ballAt, evaluateSwing, fromLie, lieAt, pureSwing, puttSize, type SwingInput } from './swing';
 import { randomOutfit } from './wardrobe';
 import { STILL, weather, type Wind } from './wind';
+import { playsLike } from './yardage';
 
 /** The club most people would reach for from here, and how much of a swing it takes. */
 export function pickClub(hole: number, { x, z }: Spot): { club: ClubId; size: number } {
-  const pin = PINS[hole], far = Math.hypot(pin.x - x, pin.d + z), on = COURSE.surface(x, z), want = far + (COURSE.height(pin.x, -pin.d) - COURSE.height(x, z));
+  const pin = PINS[hole], far = Math.hypot(pin.x - x, pin.d + z), on = COURSE.surface(x, z), want = playsLike(far, COURSE.height(pin.x, -pin.d) - COURSE.height(x, z), true);
   const reach = (c: ClubId) => CLUB_DISTANCE[c] * (1 - (lieAt(COURSE, x, z, c)?.loss ?? 0) / 100);
   let id: ClubId = 'SW', gap = Infinity;
   if (on === 'green') id = 'PT'; else if (on === 'sand') id = far > 90 ? '9I' : 'SW';

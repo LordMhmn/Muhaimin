@@ -75,7 +75,7 @@ describe('handicaps', () => {
     expect(handicapFrom(Array(40).fill(5))).toBe(10); expect(handicapFrom(Array(6).fill(60))).toBe(54);
   });
   it('cap a disaster on one hole and allow for how hard the course is', () => {
-    const par = CARDS.map((c) => c.par), bad = [...par]; bad[0] = 30;
+    const par = CARDS.slice(0, 9).map((c) => c.par), bad = [...par]; bad[0] = 30;
     expect(counted(bad, null)).toBe(36 + 5); expect(counted(bad, 0)).toBe(36 + 2); expect(differential(par, null)).toBeCloseTo((113 / RATING.slope) * (36 - RATING.course), 2);
   });
 });
@@ -110,7 +110,7 @@ describe('accounts', () => {
     for (let i = 0; i < 9; i++) { g.send({ t: 'round', do: 'pickup' }); await g.next('round'); } await new Promise((r) => setTimeout(r, 100)); expect((await a.ask('me')).me.nines).toBe(0);
     g.send({ t: 'round', do: 'again' }); await g.next('moved'); let n = 0;
     for (let i = 0; i < 9; i++) { g.send({ t: 'round', do: 'go' }); const m = await g.next('moved'); g.send({ t: 'move', x: m.x, z: m.z, yaw: 0, lift: 0, ball: { x: m.round!.lie.x, z: m.round!.lie.z } }); g.send({ t: 'shot', n: ++n, club: 'SW', aim: 0, at: 0, swing: { ...pureSwing(), length: 0.3 } }); await g.next('shot'); await new Promise((r) => setTimeout(r, 1500)); g.send({ t: 'round', do: 'pickup' }); await g.next('round'); }
-    const p = await g.next('player'); expect(p.handicap).toBeNull(); const me = (await a.ask('me')).me; expect(me.nines).toBe(1); expect(me.rounds[0].scores).toEqual(CARDS.map((c) => c.par * 2)); g.send({ t: 'leave' }); await new Promise((r) => setTimeout(r, 100)); expect((await a.ask('me')).me.stats).toMatchObject({ shots: 9, rounds: 1 });
+    const p = await g.next('player'); expect(p.handicap).toBeNull(); const me = (await a.ask('me')).me; expect(me.nines).toBe(1); expect(me.rounds[0].scores).toEqual(CARDS.slice(0, 9).map((c) => c.par * 2)); g.send({ t: 'leave' }); await new Promise((r) => setTimeout(r, 100)); expect((await a.ask('me')).me.stats).toMatchObject({ shots: 9, rounds: 1 });
     expect((await a.ask('delete', { password: 'wrong wrong' })).status).toBe(401); await a.ask('delete', { password: 'correct horse' }); expect((await a.ask('signin', { username: 'solo', password: 'correct horse' })).status).toBe(401);
   }, 40000);
 });

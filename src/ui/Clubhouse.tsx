@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import type { Friend, LiveGame, Me, Whereabouts } from '../../shared/account';
-import { CARDS } from '../../shared/course';
+import { CARDS, ROUTES, cardOf, type Route } from '../../shared/course';
 import { NINES_NEEDED, indexText } from '../../shared/handicap';
 import { parText } from '../../shared/round';
 import type { Game } from '../game/Game';
@@ -64,21 +64,21 @@ const CodeField = ({ code, set }: { code: string; set: (c: string) => void }) =>
 
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 function History({ me }: { me: Me }) {
-  const left = NINES_NEEDED - me.nines, par = CARDS.reduce((s, c) => s + c.par, 0);
+  const left = NINES_NEEDED - me.nines, par = cardOf('front').par;
   return <>
     <dl className="figures">
       <div><dt>Handicap index</dt><dd>{indexText(me.index)}</dd></div><div><dt>Nines finished</dt><dd>{me.stats.rounds}</dd></div>
       <div><dt>Shots played</dt><dd>{me.stats.shots}</dd></div><div><dt>Longest shot</dt><dd>{me.stats.longest ? `${Math.round(me.stats.longest)} m` : 'None'}</dd></div>
     </dl>
     {left > 0 && <p className="soft">A handicap needs three rounds of 18 or six of nine. {left} more {left === 1 ? 'nine' : 'nines'} to go.</p>}
-    {me.rounds.length ? <div className="scroller"><table className="past"><thead><tr><th scope="col">Date</th>{CARDS.map((c) => <th scope="col" key={c.n}>{c.n}</th>)}<th scope="col">Total</th><th scope="col">With</th></tr></thead>
-      <tbody>{me.rounds.map((r) => { const t = r.scores.reduce((a, b) => a + b, 0); return <tr key={r.id}><th scope="row">{day(r.at)}</th>{r.scores.map((s, i) => <td key={i} className={s < CARDS[i].par ? 'under' : ''}>{s}</td>)}<td><b>{t}</b> {parText(t - par)}</td><td className="with">{r.with.join(', ') || 'Alone'}</td></tr>; })}</tbody></table></div>
-      : <p className="soft">Rounds you finish on the Mountain Nine while signed in are kept here. Play at least one shot on every hole.</p>}
+    {me.rounds.length ? <div className="scroller"><table className="past"><thead><tr><th scope="col">Date</th><th scope="col">Nine</th>{Array.from({ length: 9 }, (_, i) => <th scope="col" key={i}>{i + 1}<small>{i + 10}</small></th>)}<th scope="col">Total</th><th scope="col">With</th></tr></thead>
+      <tbody>{me.rounds.map((r) => { const t = r.scores.reduce((a, b) => a + b, 0), nine = ROUTES[r.nine ?? 'front']; return <tr key={r.id}><th scope="row">{day(r.at)}</th><td className="with">{nine.name.replace(' Nine', '')}</td>{r.scores.map((s, i) => <td key={i} className={s < CARDS[nine.first + i].par ? 'under' : ''}>{s}</td>)}<td><b>{t}</b> {parText(t - par)}</td><td className="with">{r.with.join(', ') || 'Alone'}</td></tr>; })}</tbody></table></div>
+      : <p className="soft">Rounds you finish while signed in are kept here, each nine on a line of its own. Play at least one shot on every hole.</p>}
   </>;
 }
 
-const venue = (v: string) => (v === 'course' ? 'Mountain Nine' : 'Driving range');
-const whereText = (w: Whereabouts) => { const p = w.playing; return !p ? (w.online ? 'Online' : 'Offline') : `${venue(p.venue)}${p.hole ? `, hole ${p.hole}` : ''}${p.kind === 'alone' ? ', alone' : p.kind === 'private' ? ', private game' : ''}`; };
+const venue = (v: string, r: Route) => (v === 'course' ? ROUTES[r].name : 'Driving range');
+const whereText = (w: Whereabouts) => { const p = w.playing; return !p ? (w.online ? 'Online' : 'Offline') : `${venue(p.venue, p.route)}${p.hole ? `, hole ${p.hole}` : ''}${p.kind === 'alone' ? ', alone' : p.kind === 'private' ? ', private game' : ''}`; };
 const Person = ({ f, children }: { f: Friend; children?: ReactNode }) => <li className={f.online ? 'on' : ''}><span><b>{f.name}</b><small>@{f.username} · {whereText(f)}</small></span><em>{f.index === null ? '' : indexText(f.index)}</em>{children}</li>;
 
 function Friends({ me, join }: { me: Me; join: (c: string) => void }) {
@@ -104,7 +104,7 @@ function Party({ me, join }: { me: Me; join: (c: string) => void }) {
   </>;
 }
 function Live({ games, join }: { games: LiveGame[]; join: (c: string) => void }) {
-  return games.length ? <ul className="people games">{games.map((g, i) => <li key={g.room ?? i} className="on"><span><b>{venue(g.venue)}</b><small>{g.players.map((p) => `${p.name} (${p.status})`).join(', ')}</small></span><em>{g.players.length}/10</em>{g.room ? <button className="btn primary" onClick={() => join(g.room!)}>Join</button> : <span className="soft">{g.full ? 'Full' : 'Private'}</span>}</li>)}</ul>
+  return games.length ? <ul className="people games">{games.map((g, i) => <li key={g.room ?? i} className="on"><span><b>{venue(g.venue, g.route)}</b><small>{g.players.map((p) => `${p.name} (${p.status})`).join(', ')}</small></span><em>{g.players.length}/10</em>{g.room ? <button className="btn primary" onClick={() => join(g.room!)}>Join</button> : <span className="soft">{g.full ? 'Full' : 'Private'}</span>}</li>)}</ul>
     : <p className="soft">Nobody is playing right now. Start a public game and others can find it here.</p>;
 }
 /** The address that gets a code when the password is forgotten. */

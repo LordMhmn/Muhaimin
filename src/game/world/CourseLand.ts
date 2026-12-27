@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { POOLS, SEA, STRIPS, bunkerSdf, greenSdf, groundHeight, layout, pathSdf, poolAt, teeSdf } from '../../../shared/course';
+import { PINS, POOLS, SEA, STRIPS, bunkerSdf, greenSdf, groundHeight, layout, pathSdf, poolAt, teeSdf } from '../../../shared/course';
 import { smoothstep } from '../../../shared/math';
 import type { Quality } from '../quality';
 import { SDF, type CourseMaps } from './Terrain';
@@ -39,7 +39,7 @@ export class Land {
   private finest: number; private split: number;
   /** Tiles still being waited for. */ waiting = 0;
 
-  constructor(q: Quality, private mat: THREE.Material) {
+  constructor(q: Quality, private mat: THREE.Material, /** For the few tiles with a hole in them. */ private cut: THREE.Material) {
     this.finest = q.level === 'high' ? 16 : 32; this.split = { low: 1.25, medium: 1.5, high: 1.75 }[q.level];
     const idx: number[] = [], row = N + 1;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * row + i, b = a + 1, c = a + row, e = c + 1; idx.push(a, b, e, a, e, c); }
@@ -65,7 +65,7 @@ export class Land {
     this.ring.forEach((a, i) => { const k = (row * row + i) * 3; for (let e = 0; e < 3; e++) { pos[k + e] = pos[a * 3 + e]; nor[k + e] = nor[a * 3 + e]; } pos[k + 1] -= step * 0.7 + 0.1; });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(this.index);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(n.x + n.size / 2, (low + high) / 2, -(n.d + n.size / 2)), Math.hypot(n.size * 0.71, (high - low) / 2) + 1);
-    n.mesh = new THREE.Mesh(g, this.mat); n.mesh.matrixAutoUpdate = false; n.mesh.receiveShadow = n.size <= 64; n.mesh.visible = false; n.mesh.name = 'terrain'; this.group.add(n.mesh); this.made.push(n);
+    n.mesh = new THREE.Mesh(g, n.size <= 128 && PINS.some((p) => p.x > n.x - 1 && p.x < n.x + n.size + 1 && p.d > n.d - 1 && p.d < n.d + n.size + 1) ? this.cut : this.mat); n.mesh.matrixAutoUpdate = false; n.mesh.receiveShadow = n.size <= 64; n.mesh.visible = false; n.mesh.name = 'terrain'; this.group.add(n.mesh); this.made.push(n);
   }
 
   /** Shows the right tiles for this view, spending at most `budget` milliseconds making new ones. */

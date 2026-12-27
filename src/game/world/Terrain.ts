@@ -42,10 +42,12 @@ export interface CourseMaps { a: THREE.Texture; b: THREE.Texture; x0: number; x1
 export interface TreeShadow { texture: { value: THREE.Texture | null }; matrix: { value: THREE.Matrix4 }; old?: THREE.WebGLRenderTarget }
 
 /** The turf: mown patterns, sand, paths, mud and jungle floor, all decided per pixel so edges stay sharp. */
-export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: THREE.Texture, shadow: TreeShadow, course?: CourseMaps): THREE.MeshStandardMaterial {
+export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: THREE.Texture, shadow: TreeShadow, course?: CourseMaps, cup?: { value: THREE.Vector3 }): THREE.MeshStandardMaterial {
   const R = course ?? SDF;
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, envMapIntensity: 0.55 });
+  mat.customProgramCacheKey = () => `turf ${course ? 'course' : 'range'} ${cup ? 'cup' : ''}`;
   mat.onBeforeCompile = (sh) => {
+    if (cup) sh.uniforms.uCup = cup;
     Object.assign(sh.uniforms, {
       uShape: { value: course ? course.a : shapeMap() }, uExtra: { value: course?.b ?? null }, uGrass: { value: grass.map }, uMean: { value: grass.mean }, uNoise: { value: noise },
       uTree: shadow.texture, uTreeM: shadow.matrix,
@@ -57,7 +59,7 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
       .replace('#include <common>', /* glsl */ `#include <common>
         varying vec3 vW;
         uniform sampler2D uShape, uExtra, uGrass, uNoise, uTree; uniform vec3 uMean; uniform mat4 uTreeM;
-        float gSand;
+        float gSand; ${cup ? 'uniform vec3 uCup;' : ''}
         vec2 mapAt(vec2 p){ return vec2((p.x - ${R.x0.toFixed(1)}) / ${(R.x1 - R.x0).toFixed(1)}, (-p.y - ${R.d0.toFixed(1)}) / ${(R.d1 - R.d0).toFixed(1)}); }
         vec4 shapes(vec2 p){
           vec2 uv = mapAt(p);
@@ -67,7 +69,7 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           vec4 c = uTreeM * vec4(vW, 1.);
           vec2 uv = c.xy * .5 + .5;
           vec2 f = smoothstep(vec2(0.), vec2(.02), uv) * smoothstep(vec2(0.), vec2(.02), 1. - uv);
-          vec2 e = vec2(${course ? '.00016, .0001' : '.0007, .00035'});
+          vec2 e = vec2(${course ? '.0001, .000065' : '.0007, .00035'});
           float s = texture2D(uTree, uv).r * .4 + (texture2D(uTree, uv + e).r + texture2D(uTree, uv - e).r
             + texture2D(uTree, uv + vec2(e.x, -e.y)).r + texture2D(uTree, uv + vec2(-e.x, e.y)).r) * .15;
           return mix(1., s, f.x * f.y);
@@ -75,6 +77,7 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
       .replace('#include <map_fragment>', /* glsl */ `
         {
           vec2 p = vW.xz; float d = -p.y;
+          ${cup ? '// The hole is really cut out of the ground; what is down it is a mesh of its own.\n          float lip = distance(p, uCup.xy); if (lip < uCup.z) discard;' : ''}
           float dist = distance(cameraPosition, vW);
           vec3 n1 = texture2D(uNoise, p * .021).rgb;
           vec3 n2 = texture2D(uNoise, p * .0043 + .37).rgb;
@@ -126,15 +129,16 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
 
           ${course ? `
           float wet = x.a * 16. - 4.; c = mix(c, vec3(.15,.125,.07) * (.7 + n1.g * .5), (1. - smoothstep(.15, 1.1, wet + (n1.r - .5) * .9)) * (1. - gSand));
-          float beach = 1. - smoothstep(1.6, 3.2, vW.y + (n1.r - .5) * 1.5);
+          float beach = 1. - smoothstep(1.1, 2., vW.y + (n1.r - .5) * .9); wild *= 1. - beach;
           // From afar the rainforest reads as a rough canopy, not a lawn.
           vec3 leaf = mix(vec3(.018,.048,.014), vec3(.055,.105,.026), smoothstep(.3, .75, texture2D(uNoise, p * .013).g * .6 + n2.g * .5)); c = mix(c, leaf, wild * smoothstep(70., 260., dist));
-          c = mix(c, sand * mix(.62, 1., smoothstep(0., .8, vW.y)), beach * step(.9, wild));` : `
+          c = mix(c, sand * mix(.62, 1., smoothstep(0., .8, vW.y)), beach);` : `
           float inRange = step(-20., d) * step(d, 345.) * step(abs(p.x), 66.);
           float pondBank = inRange * (1. - smoothstep(${(POND_LEVEL + 0.1).toFixed(2)}, ${(POND_LEVEL + 0.55).toFixed(2)}, vW.y));
           c = mix(c, vec3(.16,.135,.075) * (.7 + n1.g * .5), pondBank * (1. - gSand));
           float beach = (1. - inRange) * (1. - smoothstep(${(SEA_LEVEL + 1.6).toFixed(1)}, ${(SEA_LEVEL + 3.2).toFixed(1)}, vW.y + (n1.r - .5) * 1.5));
           c = mix(c, sand * mix(.62, 1., smoothstep(${SEA_LEVEL.toFixed(1)}, ${(SEA_LEVEL + 0.8).toFixed(1)}, vW.y)), beach);`}
+          ${cup ? 'c *= mix(.55, 1., smoothstep(uCup.z, uCup.z + .012, lip));' : ''}
           diffuseColor.rgb = c;
         }`)
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>

@@ -8,7 +8,8 @@ import { EMOTES, EMOTE_GAP_MS, type Emote,
 import { BAY_COUNT } from '../shared/range';
 import { CART_BOOST, CART_REACH, CART_SPEED, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp } from '../shared/round';
-import { teeOk } from '../shared/course';
+import { ROUTES, teeOk, type Route } from '../shared/course';
+import { NINES, type Nine } from '../shared/handicap';
 import { STILL, weather, windAt } from '../shared/wind';
 import type { Venue, VenueId } from '../shared/venue';
 import { VENUES } from '../shared/venues';
@@ -23,7 +24,7 @@ import { ballAt, evaluateSwing, fromLie, measured, sanitiseSwing, type Hand } fr
 export interface Socket { readonly readyState: number; readonly OPEN: number; send(text: string): void; close(code?: number, reason?: string): void }
 const randomUUID = () => globalThis.crypto.randomUUID();
 /** What a room tells the record books. */
-export interface Ledger { finished(account: string, scores: number[], others: string[]): number | null; tally(account: string, shots: number, longest: number): void }
+export interface Ledger { finished(account: string, scores: number[], others: string[], nine: Nine): number | null; tally(account: string, shots: number, longest: number): void }
 type Who = { id: string; index: number | null } | null;
 export interface Member {
   /** Whose account they are signed in to. */ account: string | null;
@@ -36,8 +37,8 @@ export interface Member {
   dropTimer: ReturnType<typeof setTimeout> | null;
   /** Metres this player may still cover, topped up with time: nobody can outrun a sprint. */
   stride: number; strideAt: number;
-  /** Picked up on a hole without playing a shot, so this nine is not a score. */ skipped?: boolean;
-  /** The card that has already been written into the record. */ recorded?: unknown;
+  /** Picked up on a hole of these nines without playing a shot, so they are not a score. */ skipped?: Nine[];
+  /** The nines of this round already written into the record. */ logged?: Nine[]; earned?: { index: number | null };
 }
 /** Steps saved up while messages are delayed. */
 const STRIDE_MAX = 14;
@@ -56,7 +57,7 @@ export class Room {
   private readonly seed = Math.floor(Math.random() * 1e6); private readonly dawn = Date.now();
   get second() { return Math.floor((Date.now() - this.dawn) / 1000); }
 
-  constructor(readonly code: string, readonly isPublic: boolean, readonly place: VenueId, private onEmpty: (r: Room) => void, private ledger: Ledger, readonly alone = false, rules: Rules = PLAIN_RULES, readonly hour: Hour = 'day') { this.venue = VENUES[place]; this.flight = place === 'course' ? new Flight(this, rules) : null; }
+  constructor(readonly code: string, readonly isPublic: boolean, readonly place: VenueId, private onEmpty: (r: Room) => void, private ledger: Ledger, readonly alone = false, rules: Rules = PLAIN_RULES, readonly hour: Hour = 'day', readonly route: Route = 'front') { this.venue = VENUES[place]; this.flight = place === 'course' ? new Flight(this, rules) : null; }
 
   get size() { return this.members.size; }
   get people() { return [...this.members.values()].filter((m) => !m.state.bot); }
@@ -74,7 +75,7 @@ export class Room {
   /** A computer golfer takes a place like anyone else, but nobody is listening at the other end. */
   addBot(name: string, outfit: Outfit, handicap: number): Member { const m = this.seatNew(null, { name, outfit, hand: 'right', cartColour: 'green' }, null); m.state.handicap = handicap; m.state.bot = true; return m; }
   private seatNew(ws: Socket | null, profile: Profile, who: Who): Member {
-    const bay = this.freeBay(), home = this.venue.start(bay);
+    const bay = this.freeBay(), tee = ROUTES[this.route].first, home = this.venue.start(bay, tee);
     const member: Member = {
       account: who?.id ?? null,
       stride: STRIDE_MAX, strideAt: Date.now(),
@@ -82,7 +83,7 @@ export class Room {
       state: {
         ...profile, handicap: who?.index ?? null, name: this.uniqueName(profile.name), id: randomUUID().slice(0, 8), bay,
         x: home.x, z: home.z, yaw: home.yaw, lift: 0, ball: null, club: '7I', aim: 0, shots: 0, best: 0, connected: true,
-        cart: parked(this.venue.parking(bay)), seat: null, round: this.place === 'course' ? newRound(bay) : null, music: null,
+        cart: parked(this.venue.parking(bay, tee)), seat: null, round: this.place === 'course' ? newRound(bay, this.route) : null, music: null,
       },
     };
     this.members.set(member.state.id, member); this.flight?.arrived(member);
@@ -113,7 +114,7 @@ export class Room {
     const now = Date.now();
     this.live = this.live.filter((l) => now - l.at < (l.event.result.duration / FLIGHT_PACE) * 1000 + 2000);
     send(m.socket, {
-      t: 'welcome', you: m.state.id, token: m.token, room: this.code, venue: this.place, hour: this.hour, isPublic: this.isPublic, alone: this.alone, day: { seed: this.seed, at: (Date.now() - this.dawn) / 1000 },
+      t: 'welcome', you: m.state.id, token: m.token, room: this.code, venue: this.place, hour: this.hour, route: this.route, isPublic: this.isPublic, alone: this.alone, day: { seed: this.seed, at: (Date.now() - this.dawn) / 1000 },
       players: [...this.members.values()].map((x) => x.state),
       live: this.live.map((l) => ({ ...l.event, elapsed: now - l.at })), game: this.flight?.state ?? null,
     });
@@ -202,8 +203,8 @@ export class Room {
   round(m: Member, what: unknown): void {
     const st = m.state; if (!st.round) return;
     if (what === 'again' && this.flight?.set) { if (!this.flight.again()) { send(m.socket, { t: 'say', text: 'Somebody is still playing' }); return; } }
-    else if (what === 'again') { st.round = newRound(st.bay); m.skipped = false; }
-    else if (what === 'pickup') { if (st.round.done) return; if (!st.round.strokes) m.skipped = true; st.round = pickUp(st.round, st.bay); st.ball = null; }
+    else if (what === 'again') { st.round = newRound(st.bay, this.route); m.skipped = m.logged = undefined; }
+    else if (what === 'pickup') { if (st.round.done) return; if (!st.round.strokes) (m.skipped ??= []).push(NINES[Math.floor(st.round.hole / 9)]); st.round = pickUp(st.round, st.bay); st.ball = null; }
     else if (what === 'concede') { if (!canConcede(st.round)) return; st.round = concede(st.round, st.bay); st.ball = null; }
     else if (what !== 'go' || st.round.done) return;
     if (what === 'pickup' || what === 'concede') { this.record(m); this.tellRound(m); this.flight?.ended(m); return; }
@@ -215,11 +216,14 @@ export class Room {
     this.broadcast({ t: 'moved', id: st.id, ...at, cart: st.cart, round: st.round });
   }
 
-  /** A nine just finished goes into the player's record, and may change their handicap. */
+  /** A nine just finished goes into the player's record, and may change their handicap. That waits for the end of the round to show. */
   private record(m: Member): void {
-    const r = m.state.round; if (!r?.done || !m.account || m.recorded === r.scores || this.flight?.state.format === 'scramble') return; m.recorded = r.scores; if (m.skipped) return;
-    const index = this.ledger.finished(m.account, r.scores as number[], [...this.members.values()].filter((o) => o !== m).map((o) => o.state.name));
-    m.state.handicap = index; this.broadcast({ t: 'player', id: m.state.id, handicap: index });
+    const r = m.state.round; if (!r || !m.account || this.flight?.state.format === 'scramble') return; const others = [...this.members.values()].filter((o) => o !== m).map((o) => o.state.name);
+    NINES.forEach((nine, k) => {
+      const scores = r.scores.slice(k * 9, k * 9 + 9); if (m.logged?.includes(nine) || scores.some((s) => s === null)) return; (m.logged ??= []).push(nine);
+      if (!m.skipped?.includes(nine)) m.earned = { index: this.ledger.finished(m.account!, scores as number[], others, nine) };
+    });
+    if (r.done && m.earned) { m.state.handicap = m.earned.index; m.earned = undefined; this.broadcast({ t: 'player', id: m.state.id, handicap: m.state.handicap }); }
   }
   tell(msg: ServerMessage): void { this.broadcast(msg); }
   tellRound(m: Member): void { if (m.state.round) this.broadcast({ t: 'round', id: m.state.id, round: m.state.round }); }

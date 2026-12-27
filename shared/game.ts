@@ -1,4 +1,5 @@
 /** How a group plays together: the kind of game, who goes when, and the music on the carts. */
+import type { Route } from './course';
 import type { Round } from './round';
 
 export const FORMATS = [['stroke', 'Stroke play', 'Everyone for themselves. Fewest strokes wins.'], ['match', 'Match play', 'Two sides. Win holes, not strokes.'], ['scramble', 'Scramble', 'One team. All hit, then all play the best ball.']] as const;
@@ -11,7 +12,7 @@ export interface Rules { format: Format; order: Order; bots: number[] }
 export const PLAIN_RULES: Rules = { format: 'stroke', order: 'ready', bots: [] };
 /** How the group stands, sent whenever it changes. */
 export interface GameState {
-  format: Format; order: Order;
+  format: Format; order: Order; /** The holes being played. */ route: Route;
   /** Everyone finishes a hole before anyone starts the next. */ together: boolean;
   hole: number; /** Whose shot it is; null when anyone may play. */ turn: string | null; /** In turn: a ball is still on its way. */ moving: boolean;
   /** Match play: who is on which side, and who won each hole. 2 is a half. */ sides: Record<string, 0 | 1> | null; won: (0 | 1 | 2 | null)[];
@@ -25,8 +26,8 @@ export function mustWait(g: GameState | null, id: string, r: Round | null, name:
   return null;
 }
 /** Match score as golfers say it, seen from one side. */
-export function matchScore(won: GameState['won'], side: 0 | 1): { up: number; left: number; over: boolean; text: string } {
-  let up = 0, left = won.length, over = false;
+export function matchScore(won: GameState['won'], side: 0 | 1, holes = won.length): { up: number; left: number; over: boolean; text: string } {
+  let up = 0, left = holes, over = false;
   for (const w of won) { if (w === null || over) continue; left--; if (w === side) up++; else if (w !== 2) up--; if (Math.abs(up) > left) over = true; }
   const n = Math.abs(up), ended = over || left === 0;
   return { up, left, over: ended, text: ended ? (n === 0 ? 'Match halved' : `${up > 0 ? 'Won' : 'Lost'} ${left ? `${n} & ${left}` : `${n} up`}`) : n === 0 ? 'All square' : `${n} ${up > 0 ? 'up' : 'down'}` };

@@ -1,4 +1,5 @@
 /** What the browser and the server tell each other about accounts, friends and parties. */
+import type { Route } from './course';
 import type { PlayedRound } from './handicap';
 import type { CartColour, Outfit } from './protocol';
 import type { Hand } from './swing';
@@ -6,10 +7,10 @@ import type { VenueId } from './venue';
 
 export interface Look { hand: Hand; outfit: Outfit; cartColour: CartColour }
 /** Where someone is right now. */
-export interface Whereabouts { online: boolean; playing: null | { venue: VenueId; kind: 'public' | 'private' | 'alone'; /** Room code, when you may join. */ room: string | null; hole: number | null; players: number } }
+export interface Whereabouts { online: boolean; playing: null | { venue: VenueId; route: Route; kind: 'public' | 'private' | 'alone'; /** Room code, when you may join. */ room: string | null; hole: number | null; players: number } }
 export interface Friend extends Whereabouts { username: string; name: string; index: number | null }
 export interface PartyView { id: string; leader: string; members: Friend[]; invited: string[] }
-export interface LiveGame { room: string | null; venue: VenueId; kind: 'public' | 'friends'; players: { name: string; status: string; friend: boolean }[]; full: boolean }
+export interface LiveGame { room: string | null; venue: VenueId; route: Route; kind: 'public' | 'friends'; players: { name: string; status: string; friend: boolean }[]; full: boolean }
 export interface Me {
   username: string; name: string; /** Confirmed address for a forgotten password, and one still waiting for its code. Only ever sent to its owner. */ email: string | null; emailWaiting: string | null; since: number; index: number | null; nines: number; rounds: PlayedRound[];
   stats: { shots: number; longest: number; rounds: number }; look: Look | null; settings: Record<string, unknown> | null;

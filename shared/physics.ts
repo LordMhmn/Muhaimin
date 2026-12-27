@@ -69,8 +69,10 @@ export type BallPhase = 'fly' | 'roll' | 'rest' | 'water' | 'holed';
 export interface BallEvent { type: 'bounce' | 'splash' | 'trunk' | 'leaves' | 'bush' | 'rest' | 'cup'; surface: Surface; speed: number; pos: Vec3 }
 
 const rpm = (Math.PI * 2) / 60;
-/** A cup is 54 mm in radius; a ball drops if enough of it is over the edge and it is not racing past. */
-const CUP_RADIUS = 0.062, CUP_SPEED = 1.75;
+/** A real hole is 54 mm in radius. This one is a little wider, because the game is for fun among friends. */
+export const HOLE_RADIUS = 0.07, HOLE_DEPTH = 0.2;
+/** A ball drops if enough of it is over the edge and it is not racing past. */
+const CUP_RADIUS = HOLE_RADIUS * 1.15, CUP_SPEED = 1.85;
 
 export class BallSim {
   pos: Vec3;

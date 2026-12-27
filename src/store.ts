@@ -1,7 +1,7 @@
 import { cleanHour, type Hour } from '../shared/hours';
 import { useSyncExternalStore } from 'react';
 import type { Me } from '../shared/account';
-import { CARDS } from '../shared/course';
+import { CARDS, cleanRoute, type Route } from '../shared/course';
 import type { ClubId } from '../shared/clubs';
 import type { Profile } from '../shared/protocol';
 import type { Hand } from '../shared/swing';
@@ -43,7 +43,7 @@ export interface UiState {
   aiming: boolean;
   /** The shot being planned: size of swing and where it would come down. */
   /** The curve the player means to put on it. */ shape: PlannedShape;
-  /** The tee time, chosen in the menu and then the room's. */ hour: Hour; /** Which place to play, chosen in the menu and then where they are. */ venue: VenueId;
+  /** The tee time, chosen in the menu and then the room's. */ hour: Hour; /** Which holes, the same way. */ route: Route; /** Which place to play, chosen in the menu and then where they are. */ venue: VenueId;
   /** The poor lie the next shot is played from. */ badLie: { name: string; lie: 'rough' | 'jungle' | 'sand' } | null;
   /** Putting: metres to the hole, how many centimetres higher it is, and whether the putt can be given. */ green: { m: number; rise: number; given: boolean } | null;
   /** On the course. */ round: Round | null;
@@ -68,7 +68,7 @@ export interface UiState {
   toast: { id: number; text: string } | null;
   /** The game the group is playing, and which player in it this is. */ game: GameState | null; myId: string;
   /** The cart whose music the player can choose. */ tunable: { id: string; name: string; own: boolean; music: Music | null } | null;
-  /** The cart whose music is loud enough to hear. */ heard: { key: string; name: string; own: boolean; music: Music } | null; tubeError: string | null; /** The music window is minimised. */ tubeSmall: boolean; /** Music the player has shut out. */ hushed: string;
+  /** The cart whose music is loud enough to hear. */ heard: { key: string; name: string; own: boolean; music: Music } | null; tubeError: string | null; /** The row of emotes is open. */ emoting: boolean; /** The music window is minimised. */ tubeSmall: boolean; /** Music the player has shut out. */ hushed: string;
 }
 
 const read = <T,>(k: string, fallback: T): T => {
@@ -80,11 +80,12 @@ export const persist = (k: string, v: unknown) => { try { localStorage.setItem(k
 let state: UiState = {
   screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null, upright: false,
   profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomGuest(), cartColour: 'white' }),
-  tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto' }),
+  emoting: false, tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto' }),
   account: null, lasting: true, mail: false, written: CARDS.map(() => null),
   net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
-  club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', venue: 'range', hour: 'day', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
+  club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
 };
+try { state.route = cleanRoute(JSON.parse(localStorage.getItem('palmera.route') ?? '"front"')); } catch { /* private mode */ }
 try { state.hour = cleanHour(JSON.parse(localStorage.getItem('palmera.hour') ?? '"day"')); } catch { /* private mode */ }
 try { if (localStorage.getItem('palmera.venue') === '"course"') state.venue = 'course'; } catch { /* private mode */ }
 // Outfits saved by earlier versions are brought up to the current wardrobe.
