@@ -172,7 +172,7 @@ export class Accounts {
     const was = a.balance?.values ?? {}, next: Record<string, unknown> = { ...was }; for (const [k, v] of Object.entries(change)) if (v === null) delete next[k]; else next[k] = v;
     const values = cleanValues(next), what = [...new Set([...Object.keys(was), ...Object.keys(values)])].flatMap((key) => { const base = knobOf(key)?.base ?? 0, from = was[key] ?? base, to = values[key] ?? base; return from === to ? [] : [{ key, from, to }]; });
     if (!what.length) throw new Refusal('Nothing was changed.'); const at = Date.now(), old = a.balance?.tours ?? [], v = Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith('tour:'))), first = old.filter((b) => b.at < at - 30 * 86_400_000).length - 1;
-    const tours = what.some((w) => w.key.startsWith('tour:')) ? [...old.slice(Math.max(0, first)), { at, v }].slice(-200) : old;
+    const tours = what.some((w) => w.key.startsWith('tour:')) ? [...old.slice(Math.max(0, first)).filter((b) => b.at !== at), { at, v }].slice(-200) : old;
     a.balance = { values, log: [...(a.balance?.log ?? []), { at, what: what.slice(0, 40), ...(what.length > 40 ? { more: what.length - 40 } : {}) }].slice(-60), ...(tours.length ? { tours } : {}) }; this.save(a); this.weigh(); return `Saved for everybody. ${what.length} ${what.length === 1 ? 'number' : 'numbers'} changed`;
   }
   /** The price is the shop's own, never the browser's. */

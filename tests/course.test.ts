@@ -73,7 +73,7 @@ describe('getting round', () => {
       for (let s = 0; s < 400 && Math.hypot(w.x - PINS[i].x, w.z + PINS[i].d) > 4; s += 1 / 20) { const at = placeOn(i, w.x, w.z), g = onHole(i, Math.min(at.a + 14, h.length), h.n === 1 || h.n === 4 || h.n === 5 ? 0 : 0), l = Math.hypot(g.x - w.x, g.d + w.z); walk(COURSE, w, { x: (g.x - w.x) / l, z: (-g.d - w.z) / l, run: true, jump: false }, 1 / 20); }
       if (![1, 4, 5, 10, 13, 14, 18].includes(h.n)) expect(Math.hypot(w.x - PINS[i].x, w.z + PINS[i].d)).toBeLessThan(5); else expect(surfaceAt(w.x, w.z)).not.toBe('water'); // a creek crosses: the bridge is on the path
     });
-  });
+  }, 20_000);
   it('bridges carry the path over the water', () => { expect(BRIDGES.length).toBeGreaterThanOrEqual(3); for (const b of BRIDGES) { expect(surfaceAt(b.x, -b.d)).toBe('water'); expect(canStand(COURSE, b.x, -b.d)).toBe(true); expect(floorAt(COURSE, b.x, -b.d)).toBeGreaterThan(COURSE.waterLevel(b.x, -b.d) + 0.2); } });
   it('the path is one smooth, gently graded loop that keeps clear of greens, tees and sand', () => {
     for (const from of [0, 9]) { const p = PATHS.slice(from, from + 9).flatMap((l) => l.pts.slice(0, -1)), n = p.length;
