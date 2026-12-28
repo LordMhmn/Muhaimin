@@ -1001,6 +1001,11 @@ export class Game {
     return [{ id: 'me', name: 'your cart', at: this.cart, full: false }, ...[...this.remotes.values()].filter((r) => !r.state.gone).map((r) => ({ id: r.state.id, name: `${r.state.name}’s cart`, at: r.cart.at, full: riders(r.state.id) }))];
   }
 
+  /** A rider's bag goes on the back of the cart they ride in, and is off their own until they get out. */
+  private loadBags(dt: number): void {
+    const me = this.meId ?? 'me', seat = getState().seat, all = [{ id: me, seat: seat === 'me' ? me : seat, kit: getState().profile.kit, stuff: getState().profile.stuff }, ...[...this.remotes.values()].map((r) => ({ id: r.state.id, seat: r.state.gone ? null : r.state.seat, kit: r.state.kit, stuff: r.state.stuff }))];
+    for (const o of all) (o.id === me ? this.cartModel : this.remotes.get(o.id)!.cart).carry(!o.seat || o.seat === o.id, all.find((p) => p !== o && p.seat === o.id) ?? null, dt);
+  }
   /** Carts fade out while they stand near a ball being addressed or between it and the target, and when the eyes are right up against one. Golfers who have driven home fade with theirs. */
   private clearView(dt: number): void {
     const s = getState(), over = s.screen === 'playing' && s.mode === 'ball', a = s.aim * DEG, eye = this.cam.position, on = s.screen === 'playing' && this.rig.mode !== 'intro';
@@ -1259,7 +1264,7 @@ export class Game {
       this.sizeRemoteBall(r);
       if (getState().watching === r.state.id) this.rig.watch(r.avatar.focusPoint(new THREE.Vector3()));
     }
-    this.clearView(dt);
+    this.loadBags(dt); this.clearView(dt);
     this.standAt(aim);
     this.showLook(); this.rig.show = !!this.body?.doing;
     for (const r of this.remotes.values()) if (r.avatar.doing && r.gait.speed > 0.6) r.avatar.perform(null);

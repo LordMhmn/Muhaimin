@@ -182,7 +182,7 @@ export class CartModel extends THREE.Group {
   private badge: THREE.Mesh; private title = 'PALMERA';
   /** Change the lettering on the front. */
   label(text: string): void { if (text === this.title) return; this.title = text; const v = this.fader.value; this.fader.set(1); this.badge.material = lettered(text); this.fader.set(v); }
-  private bag: BagModel; private seats: THREE.Mesh; private extra: THREE.Mesh[] = []; private look = '';
+  private bag: BagModel; private guest = new THREE.Group(); private theirs: BagModel; private guestLook = ''; private popped = { mine: 1, guest: 0 }; private seats: THREE.Mesh; private extra: THREE.Mesh[] = []; private look = '';
   constructor(color: CartColour, pose: CartPose, private shadows: boolean, kit?: Kit, stuff?: Stuff) {
     super(); const p = fixed(); this.at = { ...pose };
     this.body = new THREE.Mesh(bodyOf(CART_PAINT[color]), paintMat); const soft = new THREE.Mesh(p.soft, softMat), glass = new THREE.Mesh(new THREE.PlaneGeometry(1.03, 0.5), glassMat); glass.position.set(0, 1.192, -0.68); glass.rotation.x = 0.276; glass.renderOrder = 3;
@@ -194,6 +194,8 @@ export class CartModel extends THREE.Group {
     const box = new THREE.Group(); box.position.set(0.25, 1.035, -0.585); box.rotation.x = -0.12; this.add(box); box.add(new THREE.Mesh(BOX, softMat), new THREE.Mesh(LAMP, this.lamp));
     for (const x of [-0.085, 0.085]) { const k = new THREE.Mesh(CONE, softMat); k.position.set(x, 0, 0.056); this.cones.push(k); box.add(k); }
     this.seats = new THREE.Mesh(seatOf(null), softMat); this.bag = new BagModel(shadows); this.bag.position.set(0.16, 0.425, 0.965); this.bag.rotation.x = -0.09; this.add(this.seats, this.bag);
+    // Whoever rides along has a place for theirs beside it, with a rest and a strap of its own.
+    this.theirs = new BagModel(shadows); this.theirs.rotation.x = -0.09; this.guest.position.set(-0.205, 0.425, 0.965); this.guest.visible = false; this.guest.add(this.theirs, new THREE.Mesh(STRAP, softMat)); this.add(this.guest);
     this.traverse((o) => { if (o instanceof THREE.Mesh && o !== glass && o !== badge) { o.castShadow = shadows; o.receiveShadow = true; } }); this.recolor(color, kit, stuff);
   }
   private told: CartPose | null = null; private since = 0; readonly fader = new Fader(this);
@@ -205,6 +207,12 @@ export class CartModel extends THREE.Group {
     for (const o of this.extra) this.remove(o); this.extra = []; const add = (o: THREE.Mesh | null, cast = true) => { if (!o) return; o.castShadow = cast && this.shadows; o.receiveShadow = true; this.extra.push(o); this.add(o); };
     if (seat) add(printed(seat.style, seat.colour), false); if (cam) { let g = cameras.get(cam.colour); if (!g) cameras.set(cam.colour, (g = cameraOf(cam.colour))); add(new THREE.Mesh(g, softMat)); }
     if (cover) { add(new THREE.Mesh(coverOf(cover.colour), softMat)); const s = new THREE.Mesh(sheets(), vinylMat); s.renderOrder = 4; add(s, false); } this.fader.set(v);
+  }
+  /** The bags on the back: the owner's unless it is away on somebody else's cart, and that of whoever rides along. They pop up and drop away. */
+  carry(mine: boolean, rider: { kit?: Kit; stuff?: Stuff } | null, dt: number): void {
+    if (rider) { const key = JSON.stringify([rider.stuff?.bag, rider.kit]); if (key !== this.guestLook) { this.guestLook = key; const v = this.fader.value; this.fader.set(1); this.theirs.pack(rider.stuff?.bag, rider.kit); this.fader.set(v); } }
+    const pop = (o: THREE.Object3D, was: number, on: boolean): number => { const k = Math.max(0, Math.min(1, was + (on ? dt / 0.45 : -dt / 0.22))); if (k !== was) { o.visible = k > 0; o.scale.setScalar(Math.max(0.01, 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2)); } return k; };
+    this.popped.mine = pop(this.bag, this.popped.mine, mine); this.popped.guest = pop(this.guest, this.popped.guest, !!rider);
   }
   /** Moves toward `to`: at once for your own, smoothly for somebody else's. */
   follow(to: CartPose, dt: number, own: boolean): void {
@@ -232,6 +240,8 @@ export class CartModel extends THREE.Group {
   /** Where a seated golfer's origin goes. */
   seat(passenger: boolean, out: THREE.Vector3): THREE.Vector3 { return out.set(passenger ? 0.28 : -0.28, 0.24, 0.2).applyQuaternion(this.quaternion).add(this.position); }
 }
+/** For the bag of whoever rides along, measured from where it stands. */
+const STRAP = new Sculpt().add(soft3(0.24, 0.055, 0.035, 0.014), BLACK, [0, 0.62, -0.2]).add(new THREE.TorusGeometry(1, 0.05, 6, 40, Math.PI).scale(0.162, 0.178, 0.3), [0.05, 0.051, 0.056], [0, 0.605, -0.06], [Math.PI / 2 + 0.05, 0, 0]).geometry();
 const BOX = new Sculpt().add(soft3(0.36, 0.15, 0.1, 0.045, 5), [0.03, 0.034, 0.04]).add(pipe([[-0.12, 0.07, 0], [-0.1, 0.108, 0], [0.1, 0.108, 0], [0.12, 0.07, 0]], 0.008, 0.5), [0.5, 0.4, 0.2])
   .add(new THREE.TorusGeometry(0.058, 0.006, 8, 28), [0.5, 0.4, 0.2], [-0.085, 0, 0.051]).add(new THREE.TorusGeometry(0.058, 0.006, 8, 28), [0.5, 0.4, 0.2], [0.085, 0, 0.051]).geometry();
 const CONE = new Sculpt().add(new THREE.CylinderGeometry(0.05, 0.03, 0.012, 24).rotateX(Math.PI / 2), [0.075, 0.08, 0.088]).add(new THREE.SphereGeometry(0.018, 14, 10), [0.2, 0.2, 0.21], [0, 0, 0.004]).geometry();
