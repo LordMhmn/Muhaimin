@@ -42,10 +42,11 @@ export interface CourseMaps { a: THREE.Texture; b: THREE.Texture; x0: number; x1
 export interface TreeShadow { texture: { value: THREE.Texture | null }; matrix: { value: THREE.Matrix4 }; old?: THREE.WebGLRenderTarget }
 
 /** The turf: mown patterns, sand, paths, mud and jungle floor, all decided per pixel so edges stay sharp. */
-export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: THREE.Texture, shadow: TreeShadow, course?: CourseMaps, cup?: { value: THREE.Vector3 }, /** Cliffs over a cold sea instead of rainforest. */ links = false): THREE.MeshStandardMaterial {
+export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: THREE.Texture, shadow: TreeShadow, course?: CourseMaps, cup?: { value: THREE.Vector3 }, /** The ground of a rainforest, of cliffs over a cold sea, or of pine woods. */ kind: 'hills' | 'links' | 'pines' = 'hills'): THREE.MeshStandardMaterial {
+  const links = kind === 'links', pines = kind === 'pines';
   const R = course ?? SDF;
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, envMapIntensity: 0.55 });
-  mat.customProgramCacheKey = () => `turf ${course ? 'course' : 'range'} ${cup ? 'cup' : ''}${links ? 'links' : ''}`;
+  mat.customProgramCacheKey = () => `turf ${course ? 'course' : 'range'} ${cup ? 'cup' : ''}${kind}`;
   mat.onBeforeCompile = (sh) => {
     if (cup) sh.uniforms.uCup = cup;
     Object.assign(sh.uniforms, {
@@ -90,7 +91,7 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           vec3 detail = mix(blades, vec3(1.), smoothstep(6., 45., dist) * .75) * mix(vec3(1.), blades2, .4);
 
           float macro = n2.r * .7 + n1.r * .3;
-          vec3 rough = mix(vec3(.036,.086,.018), vec3(.068,.128,.028), macro) * mix(vec3(1.), detail, .9);
+          vec3 rough = mix(${pines ? 'vec3(.028,.090,.020), vec3(.048,.128,.028)' : 'vec3(.036,.086,.018), vec3(.068,.128,.028)'}, macro) * mix(vec3(1.), detail, .9);
           rough *= .72 + n1.g * .75;
           ${links ? `// Golden fescue through the green, more of it where the ground dries out.
           rough = mix(rough, vec3(.205,.158,.055) * (.62 + n1.g * .8) * mix(vec3(1.), detail, .8), smoothstep(.42, .7, n2.g * .55 + n1.r * .45) * .62 * smoothstep(1.2, 4., s.b));` : ''}
@@ -100,11 +101,11 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           rough = mix(mix(vec3(.052,.112,.022), vec3(.066,.134,.029), macro) * detail, rough, smoothstep(1.5 - w, 1.7 + w, s.b));
           // Jungle floor on the hills and berms.
           ${course ? `vec4 x = texture2D(uExtra, mapAt(p)); float wild = x.g, path = (x.r * 2. - 1.) * 4.; vec2 way = vec2((x.b - .5) * 100., 0.);` : 'float wild = smoothstep(16., 40., abs(p.x) - 44.); vec2 way = vec2(p.x, d);'}
-          rough = mix(rough, ${links ? 'mix(vec3(.072,.075,.028), vec3(.215,.165,.062), smoothstep(.35, .68, n2.r * .6 + n1.g * .4))' : 'vec3(.035,.075,.018)'} * (.6 + n1.r), wild * ${course ? '.9' : '.7'});
+          rough = mix(rough, ${links ? 'mix(vec3(.072,.075,.028), vec3(.215,.165,.062), smoothstep(.35, .68, n2.r * .6 + n1.g * .4))' : pines ? 'mix(vec3(.15,.072,.034), vec3(.30,.155,.075), smoothstep(.3, .72, n1.g * .5 + texture2D(uNoise, p * .31).b * .5)) * mix(vec3(1.), vec3(dot(detail, vec3(.333))), .5)' : 'vec3(.035,.075,.018)'} * (.6 + n1.r), wild * ${pines ? '1.' : course ? '.9' : '.7'});
 
           // Mown stripes: long down-range passes on the fairway, a tight checker on the greens.
           float stripe = smoothstep(-.12, .12, sin(way.x * .785 + sin(way.y * .012) * .8));
-          vec3 fair = mix(vec3(.060,.128,.026), vec3(.078,.160,.034), stripe);
+          vec3 fair = ${pines ? 'mix(vec3(.050,.138,.026), vec3(.055,.147,.028), stripe)' : 'mix(vec3(.060,.128,.026), vec3(.078,.160,.034), stripe)'};
           fair *= (.80 + macro * .42) * detail;
           ${course ? '' : 'float line = abs(mod(d + 25., 50.) - 25.); fair *= 1. + .20 * (1. - smoothstep(.35, .35 + w + .15, line)) * step(30., d);'}
 
@@ -116,13 +117,13 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           float ts = smoothstep(-.1, .1, sin(way.x * 1.57)); 
           vec3 tee = mix(vec3(.062,.128,.026), vec3(.075,.150,.031), ts) * detail * (.86 + macro * .28);
 
-          vec3 sand = ${links ? 'vec3(.80,.76,.665)' : 'vec3(.80,.715,.565)'} * (.90 + .14 * n1.g + .08 * (texture2D(uNoise, p * 1.7).b - .5));
+          vec3 sand = ${links ? 'vec3(.80,.76,.665)' : pines ? 'vec3(.93,.925,.90)' : 'vec3(.80,.715,.565)'} * (.90 + .14 * n1.g + .08 * (texture2D(uNoise, p * 1.7).b - .5));
           sand *= .93 + .09 * sin(d * 9. + n1.g * 26.) * (1. - smoothstep(8., 40., dist));
 
           vec3 c = mix(rough, fair, 1. - smoothstep(-w, w, s.b));
           c = mix(c, collar, 1. - smoothstep(-w, w, s.r - .9));
           c = mix(c, green, 1. - smoothstep(-w, w, s.r));
-          ${course ? `vec3 slab = vec3(.50,.475,.425) * (.9 + .16 * n1.g) * (.97 + .06 * texture2D(uNoise, p * vec2(.9, 2.3)).b); slab *= 1. - .16 * smoothstep(-.34, -.05, path) * (.6 + .4 * n1.g); c *= 1. - .34 * (1. - smoothstep(0., .34, abs(path))); c = mix(c, slab, 1. - smoothstep(-w, w, path));` : ''}
+          ${course ? `vec3 slab = ${pines ? 'vec3(.40,.335,.255)' : 'vec3(.50,.475,.425)'} * (.9 + .16 * n1.g) * (.97 + .06 * texture2D(uNoise, p * vec2(.9, 2.3)).b); slab *= 1. - .16 * smoothstep(-.34, -.05, path) * (.6 + .4 * n1.g); c *= 1. - .34 * (1. - smoothstep(0., .34, abs(path))); c = mix(c, slab, 1. - smoothstep(-w, w, path));` : ''}
           c = mix(c, tee, 1. - smoothstep(-w, w, s.a));
           // Shaded lip where turf rolls over into the bunker.
           c *= 1. - .35 * (1. - smoothstep(0., .55, abs(s.g - .05)));
@@ -130,10 +131,10 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           c = mix(c, sand, gSand);
 
           ${course ? `
-          float wet = x.a * 16. - 4.; c = mix(c, vec3(.15,.125,.07) * (.7 + n1.g * .5), (1. - smoothstep(.15, 1.1, wet + (n1.r - .5) * .9)) * (1. - gSand));
+          float wet = x.a * 16. - 4.; c = mix(c, ${pines ? 'vec3(.085,.10,.042)' : 'vec3(.15,.125,.07)'} * (.7 + n1.g * .5), (1. - ${pines ? 'smoothstep(-.35, .3, wet + (n1.r - .5) * .35)' : 'smoothstep(.15, 1.1, wet + (n1.r - .5) * .9)'}) * (1. - gSand));
           float beach = 1. - ${links ? 'smoothstep(1.3, 2.4, vW.y + (n1.r - .5) * .9)' : 'smoothstep(1.1, 2., vW.y + (n1.r - .5) * .9)'}; wild *= 1. - beach;
           // From afar the woods read as a rough canopy, not a lawn.
-          vec3 leaf = mix(${links ? 'vec3(.016,.036,.017), vec3(.088,.092,.036)' : 'vec3(.018,.048,.014), vec3(.055,.105,.026)'}, smoothstep(.3, .75, texture2D(uNoise, p * .013).g * .6 + n2.g * .5)); c = mix(c, leaf, wild * smoothstep(70., 260., dist));
+          vec3 leaf = mix(${links ? 'vec3(.016,.036,.017), vec3(.088,.092,.036)' : pines ? 'vec3(.020,.045,.018), vec3(.050,.086,.028)' : 'vec3(.018,.048,.014), vec3(.055,.105,.026)'}, smoothstep(.3, .75, texture2D(uNoise, p * .013).g * .6 + n2.g * .5)); c = mix(c, leaf, wild * smoothstep(70., 260., dist));
           ${links ? `// Bare rock wherever it is too steep for grass: bands of brown stone, darker and wet at the foot.
           { float steep = (1. - smoothstep(.80, .915, vUp + (n1.r - .5) * .16)) * smoothstep(3., 5., min(s.r, min(s.g, s.a))); float band = texture2D(uNoise, vec2(p.x * .03 + p.y * .021, vW.y * .19)).g, crack = texture2D(uNoise, vec2(p.x * .11 - p.y * .09, vW.y * .05)).b;
             vec3 stone = mix(vec3(.16,.118,.078), vec3(.47,.37,.25), smoothstep(.25, .75, band * .65 + crack * .35)) * (.72 + .5 * n1.b); stone *= mix(.42, 1., smoothstep(.3, 2.4, vW.y + n1.g)); c = mix(c, stone, steep); beach *= 1. - steep * .8; }` : ''}

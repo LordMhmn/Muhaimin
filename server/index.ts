@@ -219,7 +219,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
   });
 });
 
-courseOf(1); // laid out before the doors open, so no game waits for it
+courseOf(1); courseOf(2); // laid out before the doors open, so no game waits for it
 http.listen(PORT, () => console.log(`Concede server listening on http://localhost:${PORT}`));
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {

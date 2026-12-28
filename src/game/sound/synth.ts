@@ -7,7 +7,7 @@ import { rng } from '../../../shared/math';
 
 export type SoundName = 'driver' | 'wood' | 'iron' | 'wedge' | 'putter' | 'dull' | 'turf' | 'whoosh' | 'thud' | 'firm' | 'sand' | 'blast' | 'hardcourt' | 'trunk' | 'leaves' | 'bush' | 'splash' | 'cup' | 'stepGrass' | 'stepHard' | 'stepSand' | 'stepWater'
   | 'clap' | 'coin' | 'cheer' | 'aww' | 'grunt' | 'slam' | 'rake' | 'snip' | 'page' | 'pencil' | 'beep' | 'bump' | 'rattle'
-  | 'hornbill' | 'wings' | 'bulbul' | 'barbet' | 'robin' | 'dove' | 'gibbon' | 'cicada' | 'frog' | 'egret' | 'sealion' | 'gull' | 'sparrow' | 'quail' | 'jay' | 'cricket';
+  | 'hornbill' | 'wings' | 'bulbul' | 'barbet' | 'robin' | 'dove' | 'gibbon' | 'cicada' | 'frog' | 'egret' | 'sealion' | 'gull' | 'sparrow' | 'quail' | 'jay' | 'cricket' | 'cardinal' | 'mockingbird' | 'bluebird' | 'woodpecker' | 'katydid' | 'bullfrog' | 'goose' | 'squirrel';
 
 type Mode = [hz: number, seconds: number, gain: number];
 class Tape {
@@ -166,6 +166,15 @@ export function make(name: SoundName, sr: number, take = 0): Float32Array {
     case 'quail': { const t = T(1.9); for (let k = 0; k < 2; k++) for (const [d, f, s, g] of [[0, 830, 0.13, 0.6], [0.19, 1260, 0.26, 1], [0.52, 760, 0.13, 0.7]]) t.glide(k * 0.95 + d, s, f * j, f * j * 0.9, g, { rise: 0.02, buzz: 0.55, wob: 0.02, rate: 45 }); return t.done(0.28); }
     case 'jay': { const t = T(1.1); for (let i = 0; i < 2 + (take % 2); i++) t.glide(i * 0.32, 0.24, 1750 * j, 2350 * j, 0.8, { rise: 0.03, buzz: 0.95, wob: 0.05, rate: 78 }).air(i * 0.32, 0.24, 2600, 3400, 1.6, 0.4, { rise: 0.03 }); return t.done(0.26); }
     case 'cricket': { const t = T(3.4); for (let i = 0; i < 9; i++) for (let k = 0; k < 3; k++) t.glide(i * 0.36 + k * 0.034, 0.024, 4550 * j, 4500 * j, 0.7, { rise: 0.006 }); return t.done(0.11); }
+    // Cardinal: loud down-slurs, then quick ones. Mockingbird: everybody else's phrases, each said three times. Bluebird: a soft murmur.
+    case 'cardinal': { const t = T(2.6); let at = 0; for (let i = 0; i < 3 + (take % 2); i++) { t.glide(at, 0.34, 3900 * j, 1950 * j, 0.8, { rise: 0.03, fall: 0.06 }); at += 0.43; } for (let i = 0; i < 6 - (take % 3); i++) { t.glide(at, 0.1, 1750 * j, 2650 * j, 0.7, { rise: 0.02 }); at += 0.15; } return t.done(0.27); }
+    case 'mockingbird': { const t = T(4.2); let at = 0; for (let p = 0; p < 4; p++) { const f = t.rand(1500, 3300), to = f * t.rand(0.65, 1.55), s = t.rand(0.09, 0.2), n = 3 + Math.floor(t.rand(0, 2)), buzz = p % 3 === 1 ? 0.5 : 0; for (let i = 0; i < n && at < 3.9; i++) { t.glide(at, s, f, to, 0.75, { rise: 0.015, buzz, wob: 0.02, rate: 45 }); at += s + 0.06; } at += 0.16; } return t.done(0.24); }
+    case 'bluebird': { const t = T(1.4); let at = 0; for (const [f, g, s] of [[2300, 1900, 0.22], [2600, 2050, 0.16], [2150, 1750, 0.28]]) { t.glide(at, s, f * j, g * j, 0.6, { rise: 0.04, buzz: 0.25, wob: 0.03, rate: 28 }); at += s + 0.12; } return t.done(0.2); }
+    case 'woodpecker': { const t = T(1.4); for (let i = 0; i < 17; i++) t.ring(i * 0.055 + i * i * 0.0006, m([[860 * j, 0.03, 1], [1630 * j, 0.02, 0.5], [2900 * j, 0.008, 0.3]]), 1 - i * 0.045); return t.done(0.3, 1.2); }
+    case 'katydid': { const t = T(1.5); for (let i = 0; i < 3; i++) t.air(i * 0.32, 0.2, 5200, 5600, 4, 0.8, { rise: 0.02, rough: 0.8 }); return t.done(0.12); }
+    case 'bullfrog': { const t = T(1.5); for (let i = 0; i < 2; i++) t.glide(i * 0.68, 0.52, 118 * j, 104 * j, 1, { rise: 0.06, fall: 0.16, buzz: 1, wob: 0.03, rate: 24 }).air(i * 0.68, 0.5, 420, 330, 3, 0.35, { rise: 0.06 }); return t.done(0.34); }
+    case 'goose': { const t = T(1.7); let at = 0; for (let i = 0; i < 3 + (take % 2); i++) { const s = t.rand(0.13, 0.2); t.glide(at, s, 390 * j, 610 * j, 0.9, { rise: 0.02, fall: 0.05, buzz: 0.95, wob: 0.03, rate: 40 }).air(at, s, 1300, 1700, 2, 0.35, { rise: 0.02 }); at += s + t.rand(0.1, 0.22); } return t.done(0.42, 1.2); }
+    case 'squirrel': { const t = T(1.2); for (let i = 0; i < 7; i++) t.glide(i * 0.13, 0.06, 1500 * j, 1050 * j, 0.7, { rise: 0.006, buzz: 0.9, wob: 0.05, rate: 90 }).air(i * 0.13, 0.05, 3000, 2000, 1.4, 0.4); return t.done(0.2); }
     case 'egret': return T(0.4).glide(0, 0.28, 520, 390, 0.8, { rise: 0.02, buzz: 1, wob: 0.16, rate: 62 }).air(0, 0.28, 1500, 1100, 1.4, 0.5, { rise: 0.02, rough: 0.3 }).done(0.32, 1.5);
   }
 }

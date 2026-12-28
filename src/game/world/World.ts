@@ -81,7 +81,7 @@ export class World {
       this.wet = buildWater(noise, sky.cube, this.time); scene.add(this.wet);
     }
     if (q.mirror) {
-      const sheets: Sheet[] = this.venue.id === 'course' ? courseOf(this.venue.site ?? 0).POOLS.filter((p) => p.kind === 'lake').flatMap((p) => p.pts.map((k) => ({ x: k.x, z: -k.d, r: k.r + 6, y: k.y }))) : [{ x: POND.x, z: -POND.d, r: Math.max(POND.rx, POND.rd), y: POND_LEVEL }];
+      const sheets: Sheet[] = this.venue.id === 'course' ? courseOf(this.venue.site ?? 0).POOLS.filter((p) => p.kind === 'lake').flatMap((p) => (p.shape ? p.pts.slice(0, 1) : p.pts).map((k) => ({ x: k.x, z: -k.d, r: k.r + 6, y: k.y }))) : [{ x: POND.x, z: -POND.d, r: Math.max(POND.rx, POND.rd), y: POND_LEVEL }];
       this.mirror = new Mirror(renderer, sheets, q.mirror.every, q.mirror.scale);
     }
     this.floods = new Floods(this.venue); this.floods.shine(); scene.add(rooted(this.floods.group));

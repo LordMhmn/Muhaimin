@@ -12,7 +12,7 @@ export interface Stand { x: number; z: number; /** degrees, 0 looks down -z */ y
 export interface Solid { x: number; z: number; hx: number; hz: number; r: number; top: number; cos: number; sin: number }
 
 export interface Venue extends Ground {
-  id: VenueId; /** Which course it is, where there is a choice. */ site?: 0 | 1;
+  id: VenueId; /** Which course it is, where there is a choice. */ site?: 0 | 1 | 2;
   targets: Target[];
   greenSdf(x: number, d: number): number;
   bunkerSdf(x: number, d: number): number;

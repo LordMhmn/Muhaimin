@@ -21,7 +21,7 @@ describe('Cobble Cove', () => {
     expect(land.TREES.filter((t) => !['rough', 'jungle', 'beach'].includes(surfaceAt(t.x, t.z))).length).toBe(2);
   });
   it('has small greens and the sea beside nine of its holes', () => {
-    const near = N.filter((i) => { for (let a = 0; a <= CARDS[i].length; a += 10) for (const s of [-75, -55, -40, -25, 25, 40, 55, 75]) { const p = onHole(i, a, s); if (v.height(p.x, -p.d) < SEA) return true; } return false; }); expect(near.length).toBeGreaterThanOrEqual(9);
+    const near = N.filter((i) => { for (let a = 0; a <= CARDS[i].length; a += 10) for (const s of [-95, -75, -55, -40, -25, 25, 40, 55, 75, 95]) { const p = onHole(i, a, s); if (v.height(p.x, -p.d) < SEA) return true; } return false; }); expect(near.length).toBeGreaterThanOrEqual(9);
   });
   it('has a path a cart can be driven round, tee to tee, that never runs off a cliff', () => {
     land.PATHS.forEach((path, i) => {

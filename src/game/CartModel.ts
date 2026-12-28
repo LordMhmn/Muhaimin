@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SITES } from '../../shared/course';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { cartFloor, type CartPose } from '../../shared/cart';
@@ -159,7 +160,7 @@ function bodyOf(color: string): THREE.BufferGeometry {
 }
 /** The plate on the nose. The game's own name in the manner of the real thing: no real maker's badge is copied. */
 /** What the plate on the front reads: the name of the place, whichever nine is being played. */
-export const cartTitle = (v: Venue): string => (v.id === 'range' ? 'DRIVING RANGE' : v.site ? 'COBBLE COVE' : 'PALMERA');
+export const cartTitle = (v: Venue): string => (v.id === 'range' ? 'DRIVING RANGE' : SITES[v.site ?? 0].name.toUpperCase());
 const plates = new Map<string, THREE.MeshStandardMaterial>(); let plateShape: THREE.PlaneGeometry | null = null;
 function lettered(text: string): THREE.MeshStandardMaterial {
   const had = plates.get(text); if (had) return had; const c = document.createElement('canvas'); c.width = 512; c.height = 168; const g = c.getContext('2d')!;

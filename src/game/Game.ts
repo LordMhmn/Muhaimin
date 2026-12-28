@@ -49,6 +49,7 @@ import { Gallery } from './world/Gallery';
 import { Staff } from './world/Staff';
 import { Wildlife, type Animals } from './world/Wildlife';
 import { HeadLife } from './world/HeadLife';
+import { PineLife } from './world/PineLife';
 import type { Around } from './sound/Audio';
 import { Post } from './Post';
 import { PUSHERS } from './world/Vegetation';
@@ -342,12 +343,12 @@ export class Game {
     here.venue = venueOf(id, this.round?.route ?? getState().route);
     if (this.world !== this.lounge && this.world?.venue === here.venue) return;
     if (this.out?.venue === here.venue) { const { hour, sky } = getState(); this.out.scene.add(this.stage); this.world = this.out; this.out.setHour(hour, sky, true); this.nightfall(); return; }
-    setState({ screen: 'loading', loading: { progress: 0.02, label: here.venue.site ? 'Heading for the cliffs' : id === 'course' ? 'Heading for the hills' : 'Warming up' } });
+    setState({ screen: 'loading', loading: { progress: 0.02, label: here.venue.site === 1 ? 'Heading for the cliffs' : here.venue.site === 2 ? 'Heading for the pines' : id === 'course' ? 'Heading for the hills' : 'Warming up' } });
     this.pack(); this.wipe(); await this.construct((progress, label) => setState({ loading: { progress, label } }));
   }
   private async construct(progress: (f: number, label: string) => void): Promise<void> {
     const world = new World(this.renderer, this.quality, here.venue, this.kit); await world.build(progress);
-    this.staff = new Staff(here.venue, this.quality.avatarShadows, this.audio); this.wild = here.venue.site ? new HeadLife(here.venue, this.audio, this.quality.level === 'low') : new Wildlife(here.venue, this.audio, this.quality.level === 'low');
+    this.staff = new Staff(here.venue, this.quality.avatarShadows, this.audio); this.wild = here.venue.site === 2 ? new PineLife(here.venue, this.audio, this.quality.level === 'low') : here.venue.site ? new HeadLife(here.venue, this.audio, this.quality.level === 'low') : new Wildlife(here.venue, this.audio, this.quality.level === 'low');
     world.scene.add(this.stage, this.staff.group, this.wild.group); this.world = this.out = world; this.nightfall();
     if (!this.regrading) { const p = here.venue.start(this.bay, this.round ? ROUTES[this.round.route].first : 0); this.cam.position.set(p.x, here.venue.height(p.x, p.z) + 1.7, p.z); this.cam.rotation.set(-0.1, -p.yaw * DEG, 0); this.cam.updateMatrixWorld(); } world.settle(this.cam);
     this.recast(); this.post?.prepare(world.scene, this.cam); if (!this.post) this.renderer.compile(world.scene, this.cam); this.lightenAll(Infinity); this.warm();
@@ -375,7 +376,7 @@ export class Game {
   private listen(): void {
     const c = this.cam.position; if (this.clock > this.aroundNext) {
       this.aroundNext = this.clock + 0.6; const v = here.venue; let sea = 1e3; for (const r of [25, 60, 120, 220, 360]) for (let a = 0; a < 6.2 && sea > r; a += 0.785) if (v.height(c.x + Math.sin(a) * r, c.z + Math.cos(a) * r) < (v.id === 'course' ? 0 : -15)) sea = r;
-      this.around = v === LOUNGE ? { water: 1e3, sea: this.lounge.room === 'porch' ? 130 : 1e3, wind: 0, trees: 0 } : { water: v.id === 'course' ? poolAt(c.x, -c.z)?.sdf ?? 1e3 : Math.hypot(c.x - POND.x, c.z + POND.d) - Math.min(POND.rx, POND.rd), sea, wind: this.windNow().speed, trees: Math.min(1, v.trunksNear(c.x, c.z).length / 5), head: v.site === 1 };
+      this.around = v === LOUNGE ? { water: 1e3, sea: this.lounge.room === 'porch' ? 130 : 1e3, wind: 0, trees: 0 } : { water: v.id === 'course' ? poolAt(c.x, -c.z)?.sdf ?? 1e3 : Math.hypot(c.x - POND.x, c.z + POND.d) - Math.min(POND.rx, POND.rd), sea, wind: this.windNow().speed, trees: Math.min(1, v.trunksNear(c.x, c.z).length / 5), place: v.site ?? 0 };
     }
     this.audio.listen(c.x, c.z, -this.yawOf(), this.around);
   }

@@ -18,6 +18,8 @@ import { rooted } from '../still';
 import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddlePlant, palmCrown, shrub as bushShape, solid, treeMaterial } from './Vegetation';
 import { buildSea } from './Water';
 import { headPlants } from './HeadPlants';
+import { pinePlants } from './PinePlants';
+import { stoneBridge } from './StoneBridge';
 import { bayHills, rocks, tide } from './Rocks';
 
 type V = [number, number, number];
@@ -72,12 +74,13 @@ function plants({ TREES, BUSHES, edgeOf, groundHeight, ...course }: Course, q: Q
   ]);
 }
 
-function holeSign(h: HoleCard): THREE.CanvasTexture {
+/** Magnolia National keeps to plain white boards with dark green lettering. */
+function holeSign(h: HoleCard, white = false): THREE.CanvasTexture {
   const [c, g] = canvas(512, 384), font = (w: number, s: number) => `${w} ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`;
-  g.fillStyle = '#12382f'; g.fillRect(0, 0, 512, 384); g.strokeStyle = '#d9b566'; g.lineWidth = 6; g.strokeRect(14, 14, 484, 356);
-  g.fillStyle = '#fbf6ea'; g.textAlign = 'left'; g.font = font(700, 250); g.fillText(String(h.n), h.n > 9 ? 34 : 44, 226, 160);
-  g.font = font(600, 78); g.fillText(`PAR ${h.par}`, 208, 122); g.fillStyle = '#e6c679'; g.font = font(600, 72); g.fillText(farText(h.length), 208, 200);
-  g.fillStyle = '#fbf6ea'; g.font = font(500, 46); g.fillText(h.name, 44, 296, 430); g.fillStyle = '#b9c9bd'; g.font = font(500, 38); g.fillText(`Stroke index ${h.index}`, 44, 344);
+  const ink = white ? '#0d4a2c' : '#fbf6ea'; g.fillStyle = white ? '#f7f5ec' : '#12382f'; g.fillRect(0, 0, 512, 384); g.strokeStyle = white ? '#0d4a2c' : '#d9b566'; g.lineWidth = 6; g.strokeRect(14, 14, 484, 356);
+  g.fillStyle = ink; g.textAlign = 'left'; g.font = font(700, 250); g.fillText(String(h.n), h.n > 9 ? 34 : 44, 226, 160);
+  g.font = font(600, 78); g.fillText(`PAR ${h.par}`, 208, 122); g.fillStyle = white ? '#0d4a2c' : '#e6c679'; g.font = font(600, 72); g.fillText(farText(h.length), 208, 200);
+  g.fillStyle = ink; g.font = font(500, 46); g.fillText(h.name, 44, 296, 430); g.fillStyle = white ? '#4d6b58' : '#b9c9bd'; g.font = font(500, 38); g.fillText(`Stroke index ${h.index}`, 44, 344);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
@@ -87,7 +90,7 @@ function props({ BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight, onHole
     const z = -t.d, y = groundHeight(t.x, z), h = t.stick;
     // Striped stick, standing on the floor of the hole.
     s.add(cyl(0.011, 0.011, HOLE_DEPTH, 8), [0.6, 0.59, 0.55], t.x, y - HOLE_DEPTH / 2, z);
-    for (let k = 0; k < 5; k++) s.add(cyl(0.011, 0.011, h / 5, 8), k % 2 ? [0.72, 0.09, 0.06] : [0.86, 0.85, 0.8], t.x, y + (k + 0.5) * (h / 5), z);
+    for (let k = 0; k < 5; k++) s.add(cyl(0.011, 0.011, h / 5, 8), plan.site === 2 ? [0.86, 0.68, 0.1] : k % 2 ? [0.72, 0.09, 0.06] : [0.86, 0.85, 0.8], t.x, y + (k + 0.5) * (h / 5), z);
     const g = new THREE.PlaneGeometry(0.62, 0.42, 10, 1).translate(0.31, 0, 0), f = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: t.color, side: THREE.DoubleSide }));
     f.position.set(t.x, y + h - 0.23, z); f.userData.base = Float32Array.from(g.attributes.position.array); f.userData.width = 0.62; flags.push(f); group.add(f);
   });
@@ -96,9 +99,10 @@ function props({ BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight, onHole
   SIGNS.forEach((p, i) => {
     const y = groundHeight(p.x, p.z), ry = (-p.yaw * Math.PI) / 180, at = (side: number, f = 0): [number, number] => [p.x + Math.cos(ry) * side + Math.sin(ry) * f, p.z - Math.sin(ry) * side + Math.cos(ry) * f];
     for (const k of [-0.68, 0.68]) { const [x, z] = at(k); s.add(box(0.09, 1.55, 0.09), WOOD, x, y + 0.72, z, 0, ry); } s.add(box(1.36, 1.02, 0.07), WOOD_DARK, p.x, y + 1.02, p.z, 0, ry);
-    const b = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 0.96), new THREE.MeshStandardMaterial({ map: holeSign(HOLES[i]), roughness: 0.6, envMapIntensity: 0.6 })), [x, z] = at(0, 0.041); b.position.set(x, y + 1.02, z); b.rotation.y = ry; b.userData.sign = () => holeSign(HOLES[i]); group.add(b);
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 0.96), new THREE.MeshStandardMaterial({ map: holeSign(HOLES[i], plan.site === 2), roughness: 0.6, envMapIntensity: 0.6 })), [x, z] = at(0, 0.041); b.position.set(x, y + 1.02, z); b.rotation.y = ry; b.userData.sign = () => holeSign(HOLES[i], plan.site === 2); group.add(b);
   });
-  for (const b of BRIDGES) {
+  for (const b of plan.site === 2 ? BRIDGES : []) stoneBridge(s, b, plan.arch!, (x, d) => groundHeight(x, -d));
+  for (const b of plan.site === 2 ? [] : BRIDGES) {
     const n = Math.ceil((b.half * 2) / 0.24), hump = (v: number) => b.y0 + ((b.y1 - b.y0) * (v + b.half)) / (2 * b.half) + 0.28 * (1 - (v / b.half) ** 2), at = (v: number, u: number): [number, number] => [b.x + Math.sin(b.hd) * v + Math.cos(b.hd) * u, -(b.d + Math.cos(b.hd) * v - Math.sin(b.hd) * u)];
     for (let k = 0; k < n; k++) { const v = -b.half + ((k + 0.5) / n) * b.half * 2, [x, z] = at(v, 0), t = 0.8 + ((k * 37) % 10) * 0.04; s.add(box(BRIDGE_HALF_WIDTH * 2, 0.07, 0.215), [0.34 * t, 0.215 * t, 0.12 * t], x, hump(v) - 0.035, z, 0, -b.hd); }
     for (const u of [-1, 1]) {
@@ -110,7 +114,7 @@ function props({ BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight, onHole
     }
   }
   // White stakes mark out of bounds.
-  HOLES.forEach((h, i) => { for (let a = 10; a < h.length; a += 24) for (const side of [-1, 1]) { const p = onHole(i, a, side * 41.6); if (Math.abs(edgeOf(p.x, p.d) + 0.4) < 0.3 && surfaceAt(p.x, -p.d) !== 'water') s.add(box(0.06, 1, 0.06), [0.86, 0.86, 0.84], p.x, groundHeight(p.x, -p.d) + 0.4, -p.d); } });
+  HOLES.forEach((h, i) => { for (let a = 10; a < h.length; a += 24) for (const side of [-1, 1]) { const p = onHole(i, a, side * ((plan.walk ?? 42) - 0.4)); if (Math.abs(edgeOf(p.x, p.d) + 0.4) < 0.3 && surfaceAt(p.x, -p.d) !== 'water') s.add(box(0.06, 1, 0.06), [0.86, 0.86, 0.84], p.x, groundHeight(p.x, -p.d) + 0.4, -p.d); } });
   const solids = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMapIntensity: 0.55, side: THREE.DoubleSide })); solids.castShadow = solids.receiveShadow = true; group.add(inSquares(solids, 60));
   if (!plan.site) { const far = islands(); far.position.y = SEA - SEA_LEVEL; group.add(far); }
   return { group, flags };
@@ -134,22 +138,22 @@ function cups({ PINS, groundHeight }: Course): THREE.Mesh {
 
 /** One course, both its nines, and the country round them. */
 export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit: { sky: { cube: THREE.CubeTexture }; grass: { map: THREE.Texture; mean: THREE.Color }; noise: THREE.Texture }, time: { value: number }, progress: (f: number, label: string) => void, course: Course): Promise<CourseScene> {
-  const head = course.plan.site === 1, AREA = areaOf(course), { PINS } = course;
+  const head = course.plan.site === 1, pines = course.plan.site === 2, kind = head ? 'links' : pines ? 'pines' : 'hills', AREA = areaOf(course), { PINS } = course;
   const pause = () => new Promise<void>((r) => setTimeout(r, 0)), group = new THREE.Group(), shadow: TreeShadow = { texture: { value: null }, matrix: { value: new THREE.Matrix4() } };
   progress(0.25, 'Mowing eighteen fairways'); await pause();
   const maps = await courseMaps(course, q.level === 'low' ? 1.8 : 1.25, async (f) => { progress(0.25 + f * 0.4, 'Mowing eighteen fairways'); await pause(); });
-  const cup = { value: new THREE.Vector3(0, 0, HOLE_RADIUS) }, land = new Land(course, q, turf(kit.grass, kit.noise, shadow, maps, undefined, head), turf(kit.grass, kit.noise, shadow, maps, cup, head));
+  const cup = { value: new THREE.Vector3(0, 0, HOLE_RADIUS) }, land = new Land(course, q, turf(kit.grass, kit.noise, shadow, maps, undefined, kind), turf(kit.grass, kit.noise, shadow, maps, cup, kind));
   /** Only the hole nearest the eye is ever close enough to see into. */
   const look = (cam: THREE.Camera) => { let best = Infinity; for (const p of PINS) { const d = (p.x - cam.position.x) ** 2 + (p.d + cam.position.z) ** 2; if (d < best) { best = d; cup.value.x = p.x; cup.value.y = -p.d; } } }; group.add(land.group);
-  progress(0.68, head ? 'Bending the cypresses' : 'Growing the rainforest'); await pause();
-  const forest = head ? headPlants(course, AREA, q, time) : plants(course, q, time); group.add(forest.group);
+  progress(0.68, head ? 'Bending the cypresses' : pines ? 'Waking the azaleas' : 'Growing the rainforest'); await pause();
+  const forest = head ? headPlants(course, AREA, q, time) : pines ? pinePlants(course, AREA, q, time) : plants(course, q, time); group.add(forest.group);
   progress(0.8, 'Letting the sun through'); await pause();
-  const house = head ? null : buildClubhouse(q.level); if (house) group.add(house.group);
+  const house = head || pines ? null : buildClubhouse(q.level); if (house) group.add(house.group);
   const holes = cups(course), pits = inSquares(holes, 60); group.add(pits);
   const shine = () => { (holes.material as THREE.MeshBasicMaterial).color.setScalar(0.25 + 0.75 * LIGHT.day.value); house?.shine(); const all = forest.everything(); if (house) all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 3, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
-  progress(0.88, head ? 'Letting the tide in' : 'Filling the lakes'); await pause();
-  const low = q.level === 'low', p = props(course), wet = [inSquares(buildPools(course, kit.noise, kit.sky.cube, time), 120), head ? buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(0, course.capeSdf(x, -z)) / 260, { x: 3900, z: 260, rings: low ? 70 : 110, seg: low ? 160 : 260, deep: new THREE.Color(0.006, 0.07, 0.15), shallow: new THREE.Color(0.045, 0.27, 0.28) }) : buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(course, x, -z) / 420)]; group.add(p.group, ...wet);
-  const boats = head ? null : buildBoats(q.level); if (boats) { group.add(boats.group); boats.update(0); } else group.add(rooted(rocks(course, q.level)), rooted(bayHills())); for (const o of [land.group, forest.group, pits, p.group, ...wet]) rooted(o);
+  progress(0.88, head ? 'Letting the tide in' : pines ? 'Filling the ponds' : 'Filling the lakes'); await pause();
+  const low = q.level === 'low', p = props(course), wet = [inSquares(buildPools(course, kit.noise, kit.sky.cube, time), 120), ...(pines ? [] : [head ? buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(0, course.capeSdf(x, -z)) / 260, { x: 3900, z: 260, rings: low ? 70 : 110, seg: low ? 160 : 260, deep: new THREE.Color(0.006, 0.07, 0.15), shallow: new THREE.Color(0.045, 0.27, 0.28) }) : buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(course, x, -z) / 420)])]; group.add(p.group, ...wet);
+  const boats = head || pines ? null : buildBoats(q.level); if (boats) { group.add(boats.group); boats.update(0); } else if (head) group.add(rooted(rocks(course, q.level)), rooted(bayHills())); for (const o of [land.group, forest.group, pits, p.group, ...wet]) rooted(o);
   const spare = { low: 2, medium: 3, high: 4 }[q.level];
   return {
     group, shine() { shine(); boats?.shine(); }, flags: house ? [...p.flags, house.flag] : p.flags,

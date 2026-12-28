@@ -12,7 +12,7 @@ export function areaOf(c: Course): Area { let x0 = 1e9, x1 = -1e9, d0 = 1e9, d1 
 
 /** Works out what every patch of ground is, a few rows at a time so the loading screen keeps moving. */
 export async function courseMaps(course: Course, metres: number, breathe: (f: number) => Promise<void>): Promise<CourseMaps> {
-  const { bunkerSdf, greenSdf, layout, pathSdf, poolAt, teeSdf } = course, { x0, x1, d0, d1 } = areaOf(course), w = Math.ceil((x1 - x0) / metres), h = Math.ceil((d1 - d0) / metres), a = new Uint8Array(w * h * 4), b = new Uint8Array(w * h * 4);
+  const floor = course.plan.floor, { bunkerSdf, greenSdf, layout, pathSdf, poolAt, teeSdf } = course, { x0, x1, d0, d1 } = areaOf(course), w = Math.ceil((x1 - x0) / metres), h = Math.ceil((d1 - d0) / metres), a = new Uint8Array(w * h * 4), b = new Uint8Array(w * h * 4);
   const byte = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255))), enc = (s: number) => byte((s / SDF.range) * 0.5 + 0.5);
   let stamp = performance.now();
   for (let j = 0; j < h; j++) {
@@ -21,7 +21,7 @@ export async function courseMaps(course: Course, metres: number, breathe: (f: nu
       const x = x0 + ((i + 0.5) / w) * (x1 - x0), k = (j * w + i) * 4, l = layout(x, d);
       if (l.edge > 6) { a[k] = a[k + 1] = a[k + 2] = a[k + 3] = b[k] = b[k + 1] = b[k + 3] = 255; continue; }
       a[k] = enc(greenSdf(x, d)); a[k + 1] = enc(bunkerSdf(x, d)); a[k + 2] = enc(l.fairway); a[k + 3] = enc(teeSdf(x, d));
-      b[k] = enc(pathSdf(x, d)); b[k + 1] = byte(smoothstep(-15, 0, l.edge)); b[k + 2] = byte(l.across / 100 + 0.5); b[k + 3] = byte(((poolAt(x, d)?.sdf ?? 12) + 4) / 16);
+      b[k] = enc(pathSdf(x, d)); b[k + 1] = byte(floor ? floor(x, d) : smoothstep(-15, 0, l.edge)); b[k + 2] = byte(l.across / 100 + 0.5); b[k + 3] = byte(((poolAt(x, d)?.sdf ?? 12) + 4) / 16);
     }
     if (performance.now() - stamp > 60) { await breathe(j / h); stamp = performance.now(); }
   }
@@ -49,7 +49,7 @@ export class Land {
     const ring: number[] = []; for (let i = 0; i < N; i++) ring.push(i); for (let j = 0; j < N; j++) ring.push(j * row + N); for (let i = N; i > 0; i--) ring.push(N * row + i); for (let j = N; j > 0; j--) ring.push(j * row);
     const base = row * row; ring.forEach((a, k) => { const m = (k + 1) % ring.length; idx.push(a, base + k, ring[m], ring[m], base + k, base + m); });
     this.ring = ring; this.index = new THREE.BufferAttribute(new Uint16Array(idx), 1);
-    const [x0, x1, d0, d1] = c.plan.site ? [1536, 6144, -2048, 2560] : [-1024, 2560, -1536, 2048]; for (let x = x0; x < x1; x += 512) for (let d = d0; d < d1; d += 512) this.roots.push(this.node(x, d, 512));
+    const [x0, x1, d0, d1] = c.plan.site === 2 ? [-6144, -1536, -2048, 2560] : c.plan.site ? [1536, 6144, -2048, 2560] : [-1024, 2560, -1536, 2048]; for (let x = x0; x < x1; x += 512) for (let d = d0; d < d1; d += 512) this.roots.push(this.node(x, d, 512));
   }
   private ring: number[];
   private node(x: number, d: number, size: number): Node { return { x, d, size, mesh: null, kids: null, low: -20, high: 60, used: 0, empty: false }; }
@@ -108,10 +108,10 @@ export class Land {
 const FRUSTUM = new THREE.Frustum(), M = new THREE.Matrix4(), SPHERE = new THREE.Sphere();
 
 /** Lakes and creeks: water only where the banks hold it, at the level the ball will find it. */
-export function buildPools({ POOLS, poolAt }: Course, noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }): THREE.Mesh {
+export function buildPools({ POOLS, poolAt, plan }: Course, noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }): THREE.Mesh {
   const pos: number[] = [], shore: number[] = [], idx: number[] = [];
   for (const p of POOLS) {
-    const creek = p.kind === 'creek', step = creek ? 0.8 : 2, big = Math.max(...p.pts.map((q) => q.r)) + 4, ids = new Map<number, number>();
+    const creek = p.kind === 'creek', step = creek ? 0.8 : plan.site === 2 ? 1.2 : 2, big = Math.max(...p.pts.map((q) => q.r)) + 4, ids = new Map<number, number>();
     const x0 = Math.min(...p.pts.map((q) => q.x)) - big, x1 = Math.max(...p.pts.map((q) => q.x)) + big, d0 = Math.min(...p.pts.map((q) => q.d)) - big, d1 = Math.max(...p.pts.map((q) => q.d)) + big, nx = Math.ceil((x1 - x0) / step);
     const at = (i: number, j: number) => {
       const key = j * (nx + 2) + i, had = ids.get(key); if (had !== undefined) return had;
@@ -124,5 +124,5 @@ export function buildPools({ POOLS, poolAt }: Course, noise: THREE.Texture, sky:
     }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('shore', new THREE.Float32BufferAttribute(shore, 1)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, waterMaterial(noise, sky, time, 0.05, new THREE.Color(0.015, 0.09, 0.095), new THREE.Color(0.05, 0.17, 0.13))); (m.material as THREE.ShaderMaterial).side = THREE.DoubleSide; return m;
+  const m = new THREE.Mesh(g, waterMaterial(noise, sky, time, 0.05, ...(plan.site === 2 ? [new THREE.Color(0.01, 0.036, 0.034), new THREE.Color(0.036, 0.082, 0.056)] : [new THREE.Color(0.015, 0.09, 0.095), new THREE.Color(0.05, 0.17, 0.13)]) as [THREE.Color, THREE.Color], plan.site === 2 ? 0.42 : 1)); (m.material as THREE.ShaderMaterial).side = THREE.DoubleSide; return m;
 }

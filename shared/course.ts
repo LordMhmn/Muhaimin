@@ -1,11 +1,12 @@
 /**
  * The courses of the game, and which holes a round is played over. Holes are numbered straight through all of them: 0 to 17 are
- * Palmera (`palmera.ts`), 18 to 35 Cobble Cove (`headland.ts`). Each is a place of its own, far from the other in the same
+ * Palmera (`palmera.ts`), 18 to 35 Cobble Cove (`headland.ts`), 36 to 53 Magnolia National (`magnolia.ts`). Each is a place of its own, far from the others in the same
  * world, so anything that asks about a spot on the ground or about a hole gets its answer from the right one.
  *
- * The second course is only laid out when somebody asks for it.
+ * The second and third are only laid out when somebody asks for it.
  */
 import { HOLES as HEADLAND_HOLES, headland } from './headland';
+import { HOLES as MAGNOLIA_HOLES, magnolia } from './magnolia';
 import type { Course, HoleCard, HoleSpec } from './layout';
 import { HOLES as PALMERA_HOLES, PALMERA } from './palmera';
 import type { Target } from './range';
@@ -14,12 +15,13 @@ import type { Venue } from './venue';
 export { BRIDGE_HALF_WIDTH, GIMME, MARKERS, PATH_HALF, SEA, TEE_DEPTH, TEE_WIDTH, TWO_CLUBS, type Course, type HoleCard, type HoleSpec, type Pool, type Strip, type Tree } from './layout';
 export { CLUBHOUSE, PALMERA } from './palmera';
 
-export const HOLES: HoleSpec[] = [...PALMERA_HOLES, ...HEADLAND_HOLES];
+export const HOLES: HoleSpec[] = [...PALMERA_HOLES, ...HEADLAND_HOLES, ...MAGNOLIA_HOLES];
 export const CARDS: HoleCard[] = HOLES;
 /** Which holes a round is played over. */
 export const ROUTES = {
   full: { name: '18 holes', first: 0, last: 17 }, front: { name: 'Mountain Nine', first: 0, last: 8 }, back: { name: 'Ocean Nine', first: 9, last: 17 },
   head: { name: 'Cobble Cove', first: 18, last: 35 }, headout: { name: 'Clifftop Nine', first: 18, last: 26 }, headin: { name: 'Headland Nine', first: 27, last: 35 },
+  pines: { name: 'Magnolia National', first: 36, last: 53 }, pinesout: { name: 'Pinewood Nine', first: 36, last: 44 }, pinesin: { name: 'Creekside Nine', first: 45, last: 53 },
 } as const;
 export type Route = keyof typeof ROUTES;
 export const cleanRoute = (v: unknown): Route => (typeof v === 'string' && Object.hasOwn(ROUTES, v) ? (v as Route) : 'front');
@@ -27,21 +29,23 @@ export const cleanRoute = (v: unknown): Route => (typeof v === 'string' && Objec
 /**
  * The clubs. How hard each nine plays from the blue tees is half of an eighteen-hole rating, as nobody publishes one for a nine:
  * for Palmera the 72.2 and slope 126 that 18Birdies lists for Damai (other listings differ by up to a stroke), for Cobble Cove
- * the 75.1 and slope 145 that GolfAdvisor lists for the links it follows (others say 74.3 and 144).
+ * the 75.1 and slope 145 that GolfAdvisor lists for the links it follows (others say 74.3 and 144), for Magnolia National the 78.1 and slope 137 that Golf Digest once estimated for the club it follows,
+ * which has never been rated officially.
  */
 export const SITES = [
   { name: 'Palmera', club: 'Palmera Golf Club, Sarawak', first: 0, eighteen: 'full', nines: ['front', 'back'], rating: 36.1, slope: 126, about: 'Rainforest hills, then holes along a warm sea.' },
-  { name: 'Cobble Cove', club: 'Cobble Cove Golf Links', first: 18, eighteen: 'head', nines: ['headout', 'headin'], rating: 37.55, slope: 145, about: 'Cliffs, small greens and wind off a cold ocean. The harder of the two.' },
+  { name: 'Cobble Cove', club: 'Cobble Cove Golf Links', first: 18, eighteen: 'head', nines: ['headout', 'headin'], rating: 37.55, slope: 145, about: 'Cliffs, small greens and wind off a cold ocean. Hard when it blows.' },
+  { name: 'Magnolia National', club: 'Magnolia National Golf Club', first: 36, eighteen: 'pines', nines: ['pinesout', 'pinesin'], rating: 39.05, slope: 137, about: 'Tall pines, azaleas and the quickest greens. The hardest of the three.' },
 ] as const satisfies { name: string; club: string; first: number; eighteen: Route; nines: readonly Route[]; rating: number; slope: number; about: string }[];
-export type SiteId = 0 | 1;
-export const siteOf = (hole: number): SiteId => (hole < 18 ? 0 : 1);
+export type SiteId = 0 | 1 | 2;
+export const siteOf = (hole: number): SiteId => (hole < 18 ? 0 : hole < 36 ? 1 : 2);
 export const siteOn = (route: Route): SiteId => siteOf(ROUTES[route].first);
 export const isEighteen = (route: Route): boolean => ROUTES[route].last - ROUTES[route].first === 17;
 
-/** Between the two courses there is nothing but sea. */
-const BETWEEN = 1900;
-export const courseOf = (site: SiteId): Course => (site ? headland() : PALMERA);
-const at = (x: number) => (x > BETWEEN ? headland() : PALMERA), of = (hole: number) => courseOf(siteOf(hole));
+/** East of the first course there is nothing but sea until the second; the third lies far to the west. */
+const EAST = 1900, WEST = -2200;
+export const courseOf = (site: SiteId): Course => (site === 1 ? headland() : site === 2 ? magnolia() : PALMERA);
+const at = (x: number) => (x > EAST ? headland() : x < WEST ? magnolia() : PALMERA), of = (hole: number) => courseOf(siteOf(hole));
 
 export const onHole = (hole: number, a: number, s: number) => of(hole).onHole(hole % 18, a, s);
 export const placeOn = (hole: number, x: number, z: number) => of(hole).placeOn(hole % 18, x, z);
@@ -73,7 +77,7 @@ export const cardOf = (route: Route) => {
   return { name, first, last, holes, par: holes.reduce((s, h) => s + h.par, 0), length: holes.reduce((s, h) => s + h.length, 0), rating: (rating * holes.length) / 9, slope };
 };
 
-const A = PALMERA.COURSE, on = (x: number): Venue => (x > BETWEEN ? headland().COURSE : A);
+const A = PALMERA.COURSE, on = (x: number): Venue => (x > EAST ? headland().COURSE : x < WEST ? magnolia().COURSE : A);
 /** Every course as one place to play. */
 export const COURSE: Venue = {
   id: 'course', wade: (x, z) => on(x).wade!(x, z), height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: (x, z) => on(x).waterLevel!(x, z),

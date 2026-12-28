@@ -49,7 +49,7 @@ export interface PathLine { pts: (Spot2 & { y: number })[] }
 export interface Along { strip: Strip; u: number; s: number; /** Metres from the line, also past its ends. */ off: number }
 export interface Pad { x: number; d: number; hd: number; level: number; hole: number; tee: 'blue' | 'white' | 'red' }
 /** Water as it lies in the world. A lake is level; a creek steps down with the land. */
-export interface Pool { kind: 'lake' | 'creek'; hole: number; pts: { x: number; d: number; r: number; y: number }[] }
+export interface Pool { kind: 'lake' | 'creek'; hole: number; pts: { x: number; d: number; r: number; y: number }[]; /** Its outline, if it is mapped. */ shape?: Shape }
 /** Wooden bridges wherever a path meets water. */
 export interface Bridge { x: number; d: number; hd: number; half: number; y0: number; y1: number }
 export type Tree = Palm;
@@ -65,7 +65,7 @@ export interface Garden {
 /** The clubhouse as the ground knows it. */
 export interface House { x: number; d: number; level: number; ground: number; solids: Solid[]; levelled(x: number, z: number): number; inView(x: number, z: number): boolean; floor(x: number, z: number): number | null }
 export interface Plan {
-  /** Which of the courses this is. */ site: 0 | 1;
+  /** Which of the courses this is. */ site: 0 | 1 | 2;
   holes: HoleSpec[]; /** The part of the world the holes cover: x0, x1, d0, d1. */ box: [number, number, number, number];
   /** Holes that make a round trip, with one cart path right round them, and how much that path is smoothed at the end. */ loops: { from: number; to: number; ease: number }[];
   /** A short way between the first two loops. */ across?(a: PathLine[], b: PathLine[]): PathLine; pathSide?: number; /** How far the path stays from the edge of the land. */ keepOff?: number;
@@ -76,6 +76,8 @@ export interface Plan {
   /** Real land, if there is a survey of it: then heights along the holes and the slopes of the greens come from it too. */ land?: Survey;
   /** Real outlines of the greens (one to a hole), the bunkers and the fairways, in place of ovals and strips. */ shapes?: { greens: number[][]; sands: [number, number[]][]; fairways: number[][][] };
   /** Cart paths already routed, one from each tee to the next, as x and d in turn. */ lanes?: number[][];
+  /** Ponds by their outline and streams by their middle and half width (x, d and r in turn), for a hole counted from nought. */ waters?: ['lake' | 'creek', number, number[]][];
+  /** Metres from the middle of a hole to out of bounds, 42 if not said. */ walk?: number; /** How much the ground is forest floor, 0 to 1, where the woods are mapped. */ floor?(x: number, d: number): number; /** Rise in the middle of a bridge. */ arch?: number; /** Colour of the flags. */ flag?: string;
   grow(g: Garden): void; house: House | null;
 }
 export type Course = ReturnType<typeof makeCourse>;
@@ -112,10 +114,10 @@ function surveyed(h: HoleSpec, k0: number): Strip {
 }
 
 export function makeCourse(plan: Plan) {
-const land = plan.land;
+const land = plan.land, WALK = plan.walk ?? 42;
 const HOLES = plan.holes, house = plan.house, away = (x: number, d: number) => (house ? Math.hypot(x - house.x, d - house.d) : Infinity);
 function strip(h: HoleSpec, k0: number): Strip {
-  if (h.line) { const c = surveyed(h, k0); if (land) c.y = relax(c.x.map((x, i) => land.height(x, c.d[i])), 2); return c; }
+  if (h.line) { const c = surveyed(h, k0); if (land) c.y = relax(c.x.map((x, i) => land.height(x, c.d[i])), 2); c.walk = WALK; return c; }
   const n = Math.round((h.length + LEAD * 2) / STEP), step = (h.length + LEAD * 2) / n, x: number[] = [], d: number[] = [], hd: number[] = [], y: number[] = [], tilt: number[] = [];
   const turned = (a: number) => { let t = 0, at = 0; for (const [l, b] of h.bends) { t += b * clamp((a - at) / l, 0, 1); at += l; } return h.heading + t; };
   let px = h.start[0] - Math.sin(h.heading * DEG) * LEAD, pd = h.start[1] - Math.cos(h.heading * DEG) * LEAD;
@@ -259,7 +261,7 @@ const FALLS: [number, number][] = greens.map((g, i) => {
   for (let k = 0; k < 12; k++) { const a = (k / 6) * Math.PI, u = Math.cos(a) * r, v = Math.sin(a) * r, h = land.height(g.x + u * c + v * s, g.d - u * s + v * c); up += h * v; over += h * u; n += v * v; }
   const back = (up / n) * 100, side = (-over / n) * 100; RAW[i] = [back, side]; const steep = Math.hypot(back, side), k = steep > 1.4 ? (1.4 + 2.1 * (1 - Math.exp((1.4 - steep) / 3))) / steep : 1; return [back * k, side * k];
 });
-const PINS: Target[] = HOLES.map((h, i) => { const g = greens[i], p = g.s ? { x: g.x + h.green.pin[0], d: g.d + h.green.pin[1] } : onHole(i, h.length + h.green.pin[1], h.green.pin[0]); return { id: `h${h.n}`, distance: i + 1, x: p.x, d: p.d, rx: g.rx, rd: g.rd, rot: g.rot, color: '#e4573d', stick: 2.6 }; });
+const PINS: Target[] = HOLES.map((h, i) => { const g = greens[i], p = g.s ? { x: g.x + h.green.pin[0], d: g.d + h.green.pin[1] } : onHole(i, h.length + h.green.pin[1], h.green.pin[0]); return { id: `h${h.n}`, distance: i + 1, x: p.x, d: p.d, rx: g.rx, rd: g.rd, rot: g.rot, color: plan.flag ?? '#e4573d', stick: 2.6 }; });
 const GREENS: Ellipse[] = greens;
 const TEES: Pad[] = HOLES.flatMap((h, i) => ([['blue', h.length], ['white', h.tees[0]], ['red', h.tees[1]]] as const).map(([tee, l]) => {
   const a = h.length - l, p = onHole(i, a, 0); return { x: p.x, d: p.d, hd: headingAt(i, a) * DEG, level: heightAt(holeStrips[i], (a + LEAD) / holeStrips[i].step) + (land ? 0.35 : 0.5), hole: i, tee };
@@ -272,6 +274,12 @@ const POOLS: Pool[] = HOLES.flatMap((h, i) => h.water.map((w) => {
   if (w.kind === 'lake') { const y = Math.min(...pts.map((p) => p.y)); for (const p of pts) p.y = y; }
   return { kind: w.kind, hole: i, pts };
 }));
+for (const [kind, hole, v] of plan.waters ?? []) {
+  if (kind === 'lake') { const s = shape(v, 1), l = s.line; let y = Infinity; for (let k = 0; k < l.length; k += 8) y = Math.min(y, land!.height(l[k], l[k + 1])); const p = { x: s.x, d: s.d, r: Math.max(s.x1 - s.x0, s.d1 - s.d0) / 2, y: y - 0.15 }; POOLS.push({ kind, hole, pts: [p, { ...p, x: p.x + 0.01 }], shape: s }); continue; }
+  const pts = Array.from({ length: v.length / 3 }, (_, k) => ({ x: v[k * 3], d: v[k * 3 + 1], r: v[k * 3 + 2], y: land!.height(v[k * 3], v[k * 3 + 1]) - 0.3 })), down = pts[0].y > pts[pts.length - 1].y; if (!down) pts.reverse();
+  for (let k = 1; k < pts.length; k++) pts[k].y = Math.min(pts[k].y, pts[k - 1].y); const soft = relax(pts.map((p) => p.y), 3); pts.forEach((p, k) => { p.y = Math.min(p.y, soft[k]); }); // water never runs uphill
+  POOLS.push({ kind, hole, pts });
+}
 
 /** How far outside a tee's rounded edge a point is. */
 const padSdf = (t: Pad, x: number, d: number) => {
@@ -344,7 +352,7 @@ function poolAt(x: number, d: number): { sdf: number; level: number; r: number; 
   let best: { sdf: number; level: number; r: number; creek: boolean } | null = null;
   for (const { pool, k } of near.pool.at(x, d)) {
     const p = pool.pts[k], q = pool.pts[k + 1], bx = q.x - p.x, bd = q.d - p.d, t = clamp(((x - p.x) * bx + (d - p.d) * bd) / (bx * bx + bd * bd), 0, 1), r = lerp(p.r, q.r, t), creek = pool.kind === 'creek';
-    const sdf = Math.hypot(x - p.x - bx * t, d - p.d - bd * t) - r + noise2(x * 0.09, d * 0.09) * (creek ? 0.5 : 1.8);
+    const sdf = pool.shape ? pool.shape.sdf(x, d) : Math.hypot(x - p.x - bx * t, d - p.d - bd * t) - r + noise2(x * 0.09, d * 0.09) * (creek ? 0.5 : 1.8);
     if (!best || sdf < best.sdf) best = { sdf, level: lerp(p.y, q.y, t), r, creek };
   }
   return best;
@@ -374,14 +382,14 @@ function layout(x: number, d: number): { fairway: number; edge: number; across: 
   }
   if (mown) f = mownSdf(x, d);
   if (f < 12 && plan.site) f = Math.max(f, wildSide(x, d));
-  if (plan.lanes && e > -5) e = Math.min(e, pathSdf(x, d) - 6);
+  if (plan.lanes && e > -5) { const w = pathSdf(x, d); if (w < FAR) e = Math.min(e, w - 6); }
   return { fairway: f, edge: Math.min(e, away(x, d) - 34), across: s };
 }
 /** Metres beyond the playable corridor of the closest hole or path; negative inside. */
 function edgeOf(x: number, d: number): number {
   let m = Infinity;
   for (const n of cellAt(x, d)) { const r = along(n, x, d); m = Math.min(m, r.off - r.strip.walk); }
-  if (plan.lanes && m > -5) m = Math.min(m, pathSdf(x, d) - 6); // the road between holes is part of the course
+  if (plan.lanes && m > -5) { const w = pathSdf(x, d); if (w < FAR) m = Math.min(m, w - 6); } // the road between holes is part of the course
   return Math.min(m, away(x, d) - 34);
 }
 
@@ -474,7 +482,7 @@ for (const l of PATHS) {
 for (const b of BRIDGES) near.bridge.add(b, b.x, b.d, b.half + 3);
 const onBridge = (b: Bridge, x: number, d: number): number | null => {
   const s = Math.sin(b.hd), c = Math.cos(b.hd), v = (x - b.x) * s + (d - b.d) * c, u = (x - b.x) * c - (d - b.d) * s;
-  return Math.abs(v) <= b.half && Math.abs(u) <= BRIDGE_HALF_WIDTH ? lerp(b.y0, b.y1, (v + b.half) / (2 * b.half)) + 0.28 * Math.max(0, 1 - (v / b.half) ** 2) : null;
+  return Math.abs(v) <= b.half && Math.abs(u) <= BRIDGE_HALF_WIDTH ? lerp(b.y0, b.y1, (v + b.half) / (2 * b.half)) + (plan.arch ?? 0.28) * Math.max(0, 1 - (v / b.half) ** 2) : null;
 };
 
 // ---------------------------------------------------------------- the forest
