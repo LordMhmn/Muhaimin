@@ -50,6 +50,12 @@ const CROWN: ((r: () => number, few: boolean) => Cloud[])[] = [
   // Oak: a low heavy heap, wider than it is high, nearly to the ground.
   (r, few) => { const l: Cloud[] = [[0, 0.46, 0, 0.5, 0.3]], o = r() * 6, n = few ? 4 : 7; for (let i = 0; i < n; i++) { const a = o + (i / n) * 6.283, k = 0.6 + r() * 0.16; l.push([Math.cos(a) * k, (r() - 0.5) * 0.3 - 0.02, Math.sin(a) * k, 0.42 * (0.85 + r() * 0.3), 0.3 * (0.85 + r() * 0.35)]); } if (!few) for (let i = 0; i < 3; i++) { const a = o + i * 2.1 + 0.6; l.push([Math.cos(a) * 0.34, 0.3, Math.sin(a) * 0.34, 0.4, 0.26]); } return l; },
 ];
+/** The same shapes in the fewest masses, for far off. */
+const PLAIN: Cloud[][] = [
+  [[0.04, 0.34, 0, 0.5, 0.16], [0.6, 0.35, -0.04, 0.52, 0.14], [-0.38, 0.13, 0.06, 0.44, 0.13]],
+  [[0.02, 0.68, 0, 0.42, 0.23], [0.4, 0.24, 0.26, 0.5, 0.22], [-0.46, 0.14, 0.06, 0.5, 0.22], [0.1, 0.02, -0.52, 0.48, 0.2]],
+  [[0, 0.44, 0, 0.56, 0.33], [0.5, 0.02, 0.26, 0.52, 0.34], [-0.5, -0.02, 0.2, 0.52, 0.34], [0, 0, -0.56, 0.52, 0.34]],
+];
 const LEAF: [V, V][] = [[[0.026, 0.066, 0.027], [0.098, 0.142, 0.041]], [[0.03, 0.074, 0.032], [0.105, 0.17, 0.056]], [[0.04, 0.066, 0.026], [0.118, 0.142, 0.052]]];
 const CELLS = [SPRAY, NEEDLES, OAK], BARK: V[] = [[0.27, 0.245, 0.215], [0.17, 0.115, 0.085], [0.18, 0.165, 0.14]];
 
@@ -78,7 +84,7 @@ export function headPlants({ TREES, BUSHES, edgeOf, groundHeight, capeSdf, shore
   const near = { low: 26, medium: 38, high: 55 }[q.level];
   const crown = (f: number, i: number, cards: number, size: number): PlantKind => {
     const wood = i >= 10, make = (few: boolean, c: number, z: number) => broadleaf(131 + f, 'round', c, z, LEAF[f][0], LEAF[f][1], few, { clouds: CROWN[f](rng(17 + f), few), cell: CELLS[f], bark: BARK[f], thick: [0.05, 0.034, 0.055][f] }), far = make(true, wood ? 40 : low ? 44 : 70, 0.6);
-    return { near: wood ? far : make(false, low ? Math.round(cards * 0.55) : cards, low ? size * 1.2 : size), far, material: tree, plants: lists[i], detail: wood ? 0 : near, reach: wood ? 2100 : 1500, last: { shape: blobs(141 + i, 'round', LEAF[f][0], LEAF[f][1], CROWN[f](rng(17 + f), true)), beyond: { low: 55, medium: 130, high: 340 }[q.level] } };
+    return { near: wood ? far : make(false, low ? Math.round(cards * 0.55) : cards, low ? size * 1.2 : size), far, material: tree, plants: lists[i], detail: wood ? 0 : near, reach: wood ? 2100 : 1500, last: { shape: blobs(141 + i, 'round', LEAF[f][0], LEAF[f][1], low || wood ? PLAIN[f] : CROWN[f](rng(17 + f), true)), beyond: { low: 55, medium: 130, high: 340 }[q.level] } };
   };
   const plant = (i: number, a: THREE.BufferGeometry, b: THREE.BufferGeometry, c?: [V, V]): PlantKind => ({ near: a, far: b, material: bush, plants: lists[4 + i], detail: near * 0.7, reach: { low: 90, medium: 165, high: 250 }[q.level], shades: false, last: c && { shape: blobs(161 + i, 'bush', c[0], c[1]), beyond: { low: 15, medium: 40, high: 120 }[q.level] } });
   const mound = (seed: number, leaf: Cell, base: V, tip: V, size: number, flower?: V, bloom?: Cell, share?: number): [THREE.BufferGeometry, THREE.BufferGeometry] => [shrub(seed, 'dome', low ? 54 : 104, size * (low ? 1.2 : 1), base, tip, flower, { leaf, bloom, share }), shrub(seed, 'dome', 24, size * 1.7, base, tip, flower, { leaf, bloom, share })];
