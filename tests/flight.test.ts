@@ -114,8 +114,8 @@ describe('the speaker in the cart', () => {
 describe('guests and members', () => {
   it('only members bring clothes from the wardrobe', () => {
     const look = { name: 'Zed', hand: 'left', cartColour: 'navy', outfit: { figure: 'female', shirt: '#e8b33f', trousers: '#4a5a3a', top: 'sweater', bottom: 'baggy', hat: 'beanie', hairstyle: 'afro', glasses: 'round', face: 'mad' } };
-    expect(cleanProfile(look, true).outfit).toMatchObject({ top: 'sweater', bottom: 'baggy', hat: 'beanie', hairstyle: 'afro', glasses: 'round', face: 'mad', shirt: '#e8b33f' }); const g = cleanProfile(look, false); expect(g).toMatchObject({ name: 'Zed', hand: 'left', cartColour: 'white' }); expect(g.outfit).toMatchObject({ figure: 'female', top: 'polo', bottom: 'skirt', hat: 'visor', hairstyle: 'ponytail' });
-    expect(cleanProfile({ outfit: { figure: 'male', bottom: 'skirt', hat: 'crown', top: 7 } }, true).outfit).toMatchObject({ bottom: 'trousers', hat: 'flat', top: 'polo' });
+    expect(cleanProfile(look, ['*']).outfit).toMatchObject({ top: 'sweater', bottom: 'baggy', hat: 'beanie', hairstyle: 'afro', glasses: 'round', face: 'mad', shirt: '#e8b33f' }); const g = cleanProfile(look, null); expect(g).toMatchObject({ name: 'Zed', hand: 'left', cartColour: 'white' }); expect(g.outfit).toMatchObject({ figure: 'female', top: 'tee', shirt: '#f6f5f1', hat: 'none', glasses: 'none', glove: 'none', shoes: 'derby' }); expect(cleanProfile(look, []).outfit).toMatchObject({ hairstyle: 'afro', face: 'mad', top: 'tee', bottom: 'trousers', hat: 'none', glasses: 'none' });
+    expect(cleanProfile({ outfit: { figure: 'male', bottom: 'skirt', hat: 'crown', top: 7 } }, ['*']).outfit).toMatchObject({ bottom: 'trousers', hat: 'flat', top: 'polo' });
   });
   const _g: GameState | null = null; void _g;
 });

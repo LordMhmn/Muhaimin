@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Gift } from '../../shared/account';
 import { botPerson, newSeed } from '../../shared/bot';
 import { BOTS_MAX, PLAYERS_MAX, FORMATS, ORDERS, cleanRules, type Rules } from '../../shared/game';
 import { ROUTES, cardOf, type Route } from '../../shared/course';
@@ -6,25 +7,28 @@ import { HOURS, type Hour } from '../../shared/hours';
 import { indexText } from '../../shared/handicap';
 import type { Figure, JoinMode, Profile } from '../../shared/protocol';
 import type { Game } from '../game/Game';
-import { keep, lookOf } from '../net/account';
-import { plain } from '../outfits';
+import { ask, keep, lookOf } from '../net/account';
+import { starter } from '../outfits';
 import { getState, persist, setState, useStore } from '../store';
 import { GolferSheet, Keep } from './Golfers';
 import { Clubhouse } from './Clubhouse';
-import { Locker } from './Locker';
+import { Garage, Locker, MyBag } from './Locker';
+import { SOLO, itemText } from './Goods';
+import { Owner } from './Owner';
+import { Shop } from './Shop';
 import { coinText } from './Goals';
 import { goalsOf, today, type Daily } from '../../shared/rewards';
-import { Close, Coin, Hanger, Person, Plus, Shuffle, Star } from './icons';
+import { Bag, Cart, Close, Coin, Crown, Flag, Hanger, Person, Plus, Shopping, Shuffle, Star } from './icons';
 
-/** Set by `npm run build:solo`: a server-less preview, so multiplayer is not offered rather than left broken. */
-const SOLO = import.meta.env.VITE_SOLO === '1';
+type View = 'door' | 'lobby' | 'golfer' | 'bag' | 'cart' | 'shop' | 'owner';
+const TABS: [View, string, () => React.JSX.Element][] = [['lobby', 'Play', Flag], ['golfer', 'Golfer', Hanger], ['bag', 'Bag', Bag], ['cart', 'Cart', Cart], ['shop', 'Shop', Shopping], ['owner', 'Owner', Crown]];
 const PLACES: [Route | 'range', string, string][] = [['front', ROUTES.front.name, `Holes 1 to 9, par ${cardOf('front').par}`], ['back', ROUTES.back.name, `Holes 10 to 18, par ${cardOf('back').par}`], ['full', ROUTES.full.name, `Both nines, par ${cardOf('full').par}`], ['range', 'Driving range', 'Ten bays by the sea']];
 type Who = 'public' | 'private' | 'alone' | 'watch';
 /** Places the computer golfers may take. */
 const botsFor = (w: Who) => (w === 'watch' ? PLAYERS_MAX : BOTS_MAX);
 /** Guests are asked once, not every time they come back from a round. */
 let asGuest = false;
-const guest = (p: Profile, figure: Figure = p.outfit.figure): Profile => ({ ...p, cartColour: 'white', outfit: plain(figure, p.outfit.shirt, p.outfit.skin) });
+const guest = (p: Profile, figure: Figure = p.outfit.figure): Profile => ({ ...p, cartColour: 'white', kit: {}, stuff: {}, outfit: starter(figure, p.outfit.skin) });
 const lastGame = (): { who: Who; rules: Rules } => { try { const v = JSON.parse(localStorage.getItem('palmera.game') ?? '{}'), who: Who = ['public', 'private', 'alone', 'watch'].includes(v.who) ? v.who : 'public'; return { who, rules: cleanRules(v.rules, botsFor(who)) }; } catch { return { who: 'public', rules: cleanRules(null) }; } };
 
 const reached = (d: Daily) => { const t = today(d, Date.now()); return goalsOf(t.day).filter((g, i) => t.done[i] >= g.need).length; };
@@ -32,21 +36,34 @@ const reached = (d: Daily) => { const t = today(d, Date.now()); return goalsOf(t
 export function Menu({ game }: { game: Game }) {
   const saved = useStore((s) => s.profile), me = useStore((s) => s.account);
   const invited = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 4);
-  const [p, set] = useState<Profile>(saved), [view, setView] = useState<'door' | 'lobby' | 'locker'>(asGuest || SOLO ? 'lobby' : 'door'), [house, setHouse] = useState<'in' | 'new' | 'club' | 'goals' | null>(null), [asked, setAsked] = useState<number | null>(null);
+  const [p, set] = useState<Profile>(saved), [view, setView] = useState<View>(asGuest || SOLO ? 'lobby' : 'door'), [house, setHouse] = useState<'in' | 'new' | 'club' | 'goals' | null>(null), [asked, setAsked] = useState<number | null>(null);
   // The golfer standing on the tee tries everything on straight away.
-  const setP = (n: Profile) => { set(n); game.preview(n); keep({ look: lookOf(n) }); };
+  const setP = (n: Profile) => { set(n); game.preview(n); if (me || SOLO) { setState({ profile: n }); persist('palmera.profile', n); } keep({ look: lookOf(n) }); };
   useEffect(() => { set(saved); }, [saved]); // signing in brings the account's own clothes and name
   useEffect(() => { if (!me && !SOLO) { const n = guest(p); set(n); game.preview(n); if (!asGuest) setView('door'); } else if (me) setView((v) => (v === 'door' ? 'lobby' : v)); }, [!me]);
   const play = (mode: JoinMode | 'solo', code: string, rules?: Rules, watch = false) => { const n = { ...p, name: p.name.trim() || 'Golfer' }; persist('palmera.profile', n); void game.play(mode, n, getState().venue, code, rules, watch); };
-  const wardrobe = !!me || SOLO, at = view === 'locker' && wardrobe ? 'locker' : view === 'door' && !me && !SOLO ? 'door' : 'lobby';
+  const member = !!me || SOLO, at: View = view === 'door' && !member ? 'door' : view === 'shop' || (member && view !== 'door' && (view !== 'owner' || me?.owner)) ? view : 'lobby', shop = () => setView('shop'), last = useRef(at);
+  // Whatever was only being tried on goes back on the shelf.
+  useEffect(() => { if (last.current === 'shop' && at !== 'shop') game.preview(p); last.current = at; }, [at]);
   return (
     <div className={`menu at-${at}`}>
+      {at !== 'door' && <nav className="menu-bar" aria-label="Menu">{TABS.filter(([k]) => (k === 'owner' ? me?.owner : member || k === 'lobby' || k === 'shop')).map(([k, name, Icon]) => <button type="button" key={k} aria-current={at === k ? 'page' : undefined} onClick={() => setView(k)}><Icon /><span>{name}</span></button>)}{me && <button type="button" className="bar-coins" aria-label={`${coinText(me.coins)} coins. Goals of the day`} onClick={() => setHouse('goals')}><Coin /><span>{coinText(me.coins)}</span></button>}</nav>}
       {at === 'door' && <Door invited={invited} guest={() => { asGuest = true; setP(guest(p)); setView('lobby'); }} sign={(w) => setHouse(w)} />}
-      {at === 'lobby' && <Lobby game={game} asked={asked} took={() => setAsked(null)} p={p} name={(name) => set({ ...p, name })} figure={wardrobe ? null : (f) => setP(guest(p, f))} invited={invited} play={play} setHour={(h) => game.setHour(h)} clubhouse={() => setHouse(me ? 'club' : 'in')} goals={() => setHouse('goals')} locker={wardrobe ? () => setView('locker') : null} back={me || SOLO ? null : () => { asGuest = false; setView('door'); }} />}
-      {at === 'locker' && <Locker game={game} p={p} set={setP} done={() => { setState({ profile: p }); persist('palmera.profile', p); setView('lobby'); }} />}
+      {at === 'lobby' && <Lobby game={game} asked={asked} took={() => setAsked(null)} p={p} name={(name) => set({ ...p, name })} figure={member ? null : (f) => setP(guest(p, f))} invited={invited} play={play} setHour={(h) => game.setHour(h)} clubhouse={() => setHouse(me ? 'club' : 'in')} goals={() => setHouse('goals')} back={member ? null : () => { asGuest = false; setView('door'); }} />}
+      {at === 'golfer' && <Locker game={game} p={p} set={setP} shop={shop} />}
+      {at === 'bag' && <MyBag game={game} p={p} set={setP} shop={shop} />}
+      {at === 'cart' && <Garage game={game} p={p} set={setP} shop={shop} />}
+      {at === 'shop' && <Shop game={game} p={p} set={setP} sign={() => setHouse('in')} />}
+      {at === 'owner' && <Owner />}
+      {!!me?.gifts?.length && !house && <Gifts gifts={me.gifts} />}
       {house && <Clubhouse game={game} way={house === 'club' ? 'in' : house} close={() => setHouse(null)} bring={(seed) => { setHouse(null); setView('lobby'); setAsked(seed); }} join={(c, watch) => { setHouse(null); play('code', c, undefined, watch); }} />}
     </div>
   );
+}
+/** What the owner of the game has sent, until it has been seen. */
+function Gifts({ gifts }: { gifts: Gift[] }) {
+  const coins = gifts.reduce((n, g) => n + g.coins, 0), items = gifts.flatMap((g) => g.items);
+  return <div className="scrim gift-scrim"><div className="sheet panel gift" role="dialog" aria-label="A gift for you"><h2>A gift for you</h2>{coins > 0 && <p className="gift-coins"><Coin />{coinText(coins)} coins</p>}{items.length > 0 && <ul>{items.slice(0, 8).map((i) => <li key={i}>{itemText(i)}</li>)}{items.length > 8 && <li>{items.length - 8} more</li>}</ul>}{gifts.filter((g) => g.note).map((g) => <p key={g.at} className="soft">{g.note}</p>)}<button type="button" className="btn primary" onClick={() => void ask('me', { thanks: true }).catch(() => undefined)}>Thank you</button></div></div>;
 }
 
 function Door({ invited, guest, sign }: { invited: string; guest: () => void; sign: (w: 'in' | 'new') => void }) {
@@ -62,8 +79,8 @@ function Door({ invited, guest, sign }: { invited: string; guest: () => void; si
   );
 }
 
-interface LobbyProps { game: Game; /** A computer golfer asked along from the clubhouse. */ asked: number | null; took: () => void; p: Profile; name: (n: string) => void; figure: ((f: Figure) => void) | null; invited: string; play: (m: JoinMode | 'solo', code: string, rules?: Rules, watch?: boolean) => void; clubhouse: () => void; goals: () => void; locker: (() => void) | null; setHour: (h: Hour) => void; back: (() => void) | null }
-function Lobby({ game, asked, took, p, name, figure, invited, play, clubhouse, goals, locker, setHour, back }: LobbyProps) {
+interface LobbyProps { game: Game; /** A computer golfer asked along from the clubhouse. */ asked: number | null; took: () => void; p: Profile; name: (n: string) => void; figure: ((f: Figure) => void) | null; invited: string; play: (m: JoinMode | 'solo', code: string, rules?: Rules, watch?: boolean) => void; clubhouse: () => void; goals: () => void; setHour: (h: Hour) => void; back: (() => void) | null }
+function Lobby({ game, asked, took, p, name, figure, invited, play, clubhouse, goals, setHour, back }: LobbyProps) {
   const joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), route = useStore((s) => s.route), course = venue === 'course', hour = useStore((s) => s.hour);
   const [last] = useState(lastGame), [who, setWho] = useState<Who>(SOLO && last.who !== 'watch' ? 'alone' : last.who), [rules, setRules] = useState<Rules>(last.rules), [code, setCode] = useState(invited), calls = me ? me.asking.length + me.invites.length : 0;
   const choose = (w: Who, r: Rules) => {
@@ -87,7 +104,6 @@ function Lobby({ game, asked, took, p, name, figure, invited, play, clubhouse, g
         <label className="field"><span>Your name</span><input value={p.name} maxLength={16} placeholder="Golfer" autoComplete="nickname" onChange={(e) => name(e.target.value)} /></label>
         {figure && <Seg label="Golfer" value={p.outfit.figure} options={[['male', 'Male'], ['female', 'Female']]} pick={figure} />}
       </div>}
-      {locker && <button type="button" className="btn dressing" onClick={locker}><Hanger />Dress your golfer</button>}
 
       <div className="field places" role="radiogroup" aria-label="Where to play">
         {PLACES.map(([v, title, sub]) => (

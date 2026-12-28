@@ -4,7 +4,7 @@ import { clamp, smoothstep } from '../../shared/math';
 import type { Outfit } from '../../shared/protocol';
 import { Sculpt, loft, rgb, shade, smooth, type RGB, type Ring } from './body';
 
-const WHITE: RGB = [0.82, 0.82, 0.8], BLACK: RGB = [0.012, 0.012, 0.014], STEEL: RGB = [0.55, 0.5, 0.36];
+const WHITE: RGB = [0.82, 0.82, 0.8], BLACK: RGB = [0.012, 0.012, 0.014];
 type P3 = [number, number, number];
 /** Worn by the course staff only. */
 export type StaffHat = 'field' | 'garden' | 'club';
@@ -140,9 +140,9 @@ function wrap(): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
   const f = g.toNonIndexed(); f.computeVertexNormals(); return f;
 }
-function glassesOn(s: Sculpt, kind: Outfit['glasses'], n: number): void {
-  if (kind === 'none') return; if (kind === 'wrap') { s.add(wrap(), BLACK, [0, 0.002, 0], [0, 0, 0], [1, 1.12, n > 0.97 ? 1 : 0.96]); return; }
-  const thick = kind === 'square', c = thick ? BLACK : STEEL, r = thick ? 0.0029 : 0.0016, z0 = 0.0325 * n, h = kind === 'square' ? 0.0165 : kind === 'round' ? 0.0185 : 0.018, w = kind === 'round' ? 0.0168 : 0.0205;
+function glassesOn(s: Sculpt, kind: Outfit['glasses'], n: number, frame: P3): void {
+  if (kind === 'none') return; if (kind === 'wrap') { s.add(wrap(), (_x, y) => (y > 0.012 ? frame : [frame[0] * 0.3 + 0.012, frame[1] * 0.3 + 0.014, frame[2] * 0.3 + 0.02]), [0, 0.002, 0], [0, 0, 0], [1, 1.12, n > 0.97 ? 1 : 0.96]); return; }
+  const thick = kind === 'square', c = frame, r = thick ? 0.0029 : 0.0016, z0 = 0.0325 * n, h = kind === 'square' ? 0.0165 : kind === 'round' ? 0.0185 : 0.018, w = kind === 'round' ? 0.0168 : 0.0205;
   const out = (y: number, z: number): P3 => [skin3(0.004, z * 0.92, n) + 0.0125 - Math.max(0, Math.abs(z) - 0.03) * 0.15, y, z];
   for (const k of [-1, 1]) {
     const rim = Array.from({ length: 22 }, (_, i): P3 => { const a = (i / 22) * Math.PI * 2, e = kind === 'square' ? 4 : 2, co = Math.cos(a), si = Math.sin(a), u = Math.sign(co) * Math.abs(co) ** (2 / e) * w, v = Math.sign(si) * Math.abs(si) ** (2 / e) * h; return out(0.002 + v * (kind === 'aviator' && v < 0 ? 1.28 : 1), k * z0 + u * (kind === 'aviator' ? 1 + v * 6 : 1)); });
@@ -201,5 +201,5 @@ function hatOn(s: Sculpt, hat: Outfit['hat'] | StaffHat, c: RGB, big: boolean): 
 
 export function buildHead(o: Outfit, staff?: StaffHat): Sculpt {
   const n = o.figure === 'female' ? 0.94 : 1, skin = rgb(o.skin), hair = rgb(o.hair), hat = staff ?? o.hat, look = staff ? { ...o, hat: 'cap' as const, hairstyle: staff === 'field' && o.hairstyle !== 'short' ? 'braid' as const : o.hairstyle } : o, s = face(o, n, skin, hair);
-  hairOn(s, look, hair, n); glassesOn(s, o.glasses, n); hatOn(s, hat, rgb(o.cap), !['bald', 'buzz', 'short'].includes(o.hairstyle)); return s;
+  hairOn(s, look, hair, n); glassesOn(s, o.glasses, n, rgb(o.frame)); hatOn(s, hat, rgb(o.cap), !['bald', 'buzz', 'short'].includes(o.hairstyle)); return s;
 }

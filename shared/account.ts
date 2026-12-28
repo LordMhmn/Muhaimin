@@ -1,21 +1,28 @@
 /** What the browser and the server tell each other about accounts, friends and parties. */
 import type { Route } from './course';
+import type { Kit } from './gear';
+import type { Stuff } from './stuff';
 import type { PlayedRound } from './handicap';
 import type { CartColour, Outfit } from './protocol';
 import type { Bests, Daily } from './rewards';
 import type { Hand } from './swing';
 import type { VenueId } from './venue';
 
-export interface Look { hand: Hand; outfit: Outfit; cartColour: CartColour }
+export interface Look { hand: Hand; outfit: Outfit; cartColour: CartColour; kit?: Kit; stuff?: Stuff }
 /** Where someone is right now. */
 export interface Whereabouts { online: boolean; playing: null | { venue: VenueId; route: Route; kind: 'public' | 'private' | 'alone'; /** Room code, when you may join. */ room: string | null; hole: number | null; players: number } }
 export interface Friend extends Whereabouts { username: string; name: string; index: number | null }
 export interface PartyView { id: string; leader: string; members: Friend[]; invited: string[] }
 export interface LiveGame { room: string | null; venue: VenueId; route: Route; kind: 'public' | 'friends'; players: { name: string; status: string; friend: boolean }[]; full: boolean }
+/** Something the owner of the game gave. */
+export interface Gift { at: number; coins: number; items: string[]; note: string }
+/** A player as the owner sees them. No address, no password. */
+export interface Known { username: string; name: string; since: number; coins: number; items: string[]; rounds: number; index: number | null; online: boolean }
+export interface Office { players: Known[]; log: { at: number; to: string; coins: number; items: string[]; taken: boolean; note: string }[] }
 export interface Me {
   username: string; name: string; /** Confirmed address for a forgotten password, and one still waiting for its code. Only ever sent to its owner. */ email: string | null; emailWaiting: string | null; since: number; index: number | null; nines: number; rounds: PlayedRound[];
   stats: { shots: number; longest: number; rounds: number }; look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved; null when they never have. */ golfers?: number[] | null;
-  coins: number; bests: Bests; daily: Daily;
+  coins: number; bests: Bests; daily: Daily; /** Bought or given: ids from `shop.ts`. */ items?: string[]; /** The owner of the game. */ owner?: boolean; /** Gifts not looked at yet. */ gifts?: Gift[];
   friends: Friend[]; asking: { username: string; name: string }[]; asked: { username: string; name: string }[];
   party: PartyView | null; invites: { id: string; from: string }[]; live: LiveGame[];
 }

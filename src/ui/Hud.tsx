@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { brandOf, modelOf } from '../../shared/gear';
 import { CLUBS, getClub } from '../../shared/clubs';
 import { CARDS, cardOf } from '../../shared/course';
 import { parText, played, strokesTotal, toPar } from '../../shared/round';
 import { BALL_RADIUS, simulateShot } from '../../shared/physics';
-import { CLUB_DISTANCE, LEVEL_GREEN, LIE_LOSS, LOFT_MAX, LOFT_MIN, carryAt, flightAt, launchAngle, measured } from '../../shared/swing';
+import { LEVEL_GREEN, LIE_LOSS, LOFT_MAX, LOFT_MIN, carryAt, distanceOf, flightAt, launchAngle, measured } from '../../shared/swing';
 import { EMOTE_NAMES, type Game } from '../game/Game';
 import type { CamState } from '../game/BallCam';
 import { isTurned, setState, toast, useStore, type ShotCard } from '../store';
@@ -180,7 +181,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
   const watcher = useStore((s) => s.spectating);
   const why = useHold(), bots = useStore((s) => s.roster.every((p) => p.you || p.bot)), tunable = useStore((s) => s.tunable);
   const mode = useStore((s) => s.mode), tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), practice = useStore((s) => s.practice), aiming = useStore((s) => s.aiming), problem = useStore((s) => s.placeProblem), plan = useStore((s) => s.plan), club = useStore((s) => s.club);
-  const round = useStore((s) => s.round), toBall = useStore((s) => s.toBall), seat = useStore((s) => s.seat), beside = useStore((s) => s.cartNear), shape = useStore((s) => s.shape), loft = useStore((s) => s.loft), [tilting, setTilting] = useState(false);
+  const round = useStore((s) => s.round), toBall = useStore((s) => s.toBall), seat = useStore((s) => s.seat), beside = useStore((s) => s.cartNear), shape = useStore((s) => s.shape), loft = useStore((s) => s.loft), kit = useStore((s) => s.profile.kit), [tilting, setTilting] = useState(false);
   const given = useStore((s) => s.green?.given ?? false), alone = useStore((s) => s.roster.every((p) => p.you || p.bot));
   const last = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => () => game.setAimHeld(false), [game]);
@@ -222,7 +223,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
               onPointerMove={(e) => { const p = at(e), l = last.current; if (!l) return; last.current = p; game.aimBy((p.x - l.x) * (touch ? 2 : 1), (p.y - l.y) * (touch ? 2 : 1)); }}
               onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} onContextMenu={(e) => e.preventDefault()}><Target />{aiming ? 'Drag to aim' : 'Hold to aim'}{key('Space')}</button>
             {club !== 'PT' && <button className="act shape" aria-label={`Shot shape: ${shape}`} aria-pressed={shape !== 'Straight'} onClick={() => game.cycleShape()}><Curve /><span className="lbl">{shape}</span>{key('X')}</button>}
-            {club !== 'PT' && <button className="act angle" aria-label={`Launch angle ${degrees(launchAngle(club, loft))}`} aria-expanded={tilting} aria-pressed={loft !== 1} onClick={() => setTilting(!tilting)}><Loft /><span>{degrees(launchAngle(club, loft))}</span>{key('U J')}</button>}
+            {club !== 'PT' && <button className="act angle" aria-label={`Launch angle ${degrees(launchAngle(club, loft, kit))}`} aria-expanded={tilting} aria-pressed={loft !== 1} onClick={() => setTilting(!tilting)}><Loft /><span>{degrees(launchAngle(club, loft, kit))}</span>{key('U J')}</button>}
             {!concede && <button className="act rehearse" aria-pressed={practice} aria-label={practice ? 'Back to the ball' : 'Practice swing'} onClick={() => game.setPractice(!practice)}><Rehearse /><span className="lbl">{practice ? 'Back to the ball' : 'Practice'}</span>{key('P')}</button>}
           </>
           : (alone || phase === 'result') && <button className="act main" onClick={() => game.nextBall()}><Ball />{phase === 'flight' ? 'Skip to the end' : round ? 'Carry on' : 'Next ball'}{key('N')}</button>}
@@ -402,7 +403,7 @@ function Sight() {
 /** The launch angle, set by hand: drag along the scale, or a degree at a time. */
 function Angle({ game, close }: { game: Game; close: () => void }) {
   const club = useStore((s) => s.club), loft = useStore((s) => s.loft), bar = useRef<HTMLButtonElement>(null), held = useRef(false);
-  const own = getClub(club).launchDeg, lo = own * LOFT_MIN, hi = own * LOFT_MAX, now = launchAngle(club, loft), f = flightAt(club, loft), part = (d: number) => ((d - lo) / (hi - lo)) * 100;
+  const kit = useStore((s) => s.profile.kit), own = getClub(club, kit).launchDeg, lo = own * LOFT_MIN, hi = own * LOFT_MAX, now = launchAngle(club, loft, kit), f = flightAt(club, loft, kit), part = (d: number) => ((d - lo) / (hi - lo)) * 100;
   const go = (e: React.PointerEvent) => { const b = bar.current!.getBoundingClientRect(), side = isTurned(), k = Math.min(1, Math.max(0, ((side ? e.clientY - b.top : e.clientX - b.left) - 12) / ((side ? b.height : b.width) - 24))), d = Math.round((lo + (hi - lo) * k) * 2) / 2; game.setAngle(Math.abs(part(d) - part(own)) < 2.5 ? own : d); };
   const drop = () => { held.current = false; };
   return (
@@ -423,13 +424,13 @@ function Angle({ game, close }: { game: Game; close: () => void }) {
 }
 
 function ClubCard({ game, open }: { game: Game; open: () => void }) {
-  const loft = useStore((s) => s.loft), id = useStore((s) => s.club), c = getClub(id), bad = useStore((s) => s.badLie), loss = bad ? LIE_LOSS[bad.lie][id] : 0;
+  const loft = useStore((s) => s.loft), id = useStore((s) => s.club), kit = useStore((s) => s.profile.kit), c = getClub(id), maker = modelOf(kit?.[c.kind]), bad = useStore((s) => s.badLie), loss = bad ? LIE_LOSS[bad.lie][id] : 0;
   return (
     <section className="club panel" aria-label="Selected club">
       <button className="icon" aria-label="Longer club" onClick={() => game.cycleClub(-1)}><Left /></button>
       <button className="club-main" onClick={open} aria-label={`${c.name}. Open bag`}>
-        <span className="club-name">{c.name}</span>
-        <span className="club-dist">{Math.round(far(carryAt(id, loft) * (1 - loss / 100)))}<small> {farUnit()} {c.kind === 'putter' ? 'roll' : 'carry'}</small></span>
+        <span className="club-name">{c.name}</span>{maker && <span className="club-make">{brandOf(maker.brand).name}</span>}
+        <span className="club-dist">{Math.round(far(carryAt(id, loft, kit) * (1 - loss / 100)))}<small> {farUnit()} {c.kind === 'putter' ? 'roll' : 'carry'}</small></span>
         {loss > 0 && <span className="club-lie">{bad!.name}, {loss}% shorter</span>}
       </button>
       <button className="icon" aria-label="Shorter club" onClick={() => game.cycleClub(1)}><Right /></button>
@@ -438,7 +439,7 @@ function ClubCard({ game, open }: { game: Game; open: () => void }) {
 }
 
 function Bag({ game, close }: { game: Game; close: () => void }) {
-  const selected = useStore((s) => s.club), bad = useStore((s) => s.badLie);
+  const selected = useStore((s) => s.club), bad = useStore((s) => s.badLie), kit = useStore((s) => s.profile.kit);
   const ref = useDialog(close, game);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
@@ -449,8 +450,8 @@ function Bag({ game, close }: { game: Game; close: () => void }) {
             <li key={c.id}>
               <button aria-pressed={c.id === selected} onClick={() => { game.setClub(c.id); close(); }}>
                 <b>{c.short}</b>
-                <span><strong>{c.name}</strong><small>{c.trait}</small></span>
-                <em>{Math.round(far(CLUB_DISTANCE[c.id] * (1 - (bad ? LIE_LOSS[bad.lie][c.id] : 0) / 100)))}<small> {farUnit()}</small></em>
+                <span><strong>{c.name}</strong><small>{modelOf(kit?.[c.kind])?.name ?? c.trait}</small></span>
+                <em>{Math.round(far(distanceOf(c.id, kit) * (1 - (bad ? LIE_LOSS[bad.lie][c.id] : 0) / 100)))}<small> {farUnit()}</small></em>
               </button>
             </li>
           ))}

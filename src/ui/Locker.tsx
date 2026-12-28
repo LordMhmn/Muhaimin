@@ -1,37 +1,53 @@
 import { useEffect, useState } from 'react';
-import { CART_COLOURS, type Outfit, type Profile } from '../../shared/protocol';
-import { CART_PAINT } from '../game/CartModel';
+import { KINDS, brandOf, modelOf } from '../../shared/gear';
+import type { Outfit, Profile } from '../../shared/protocol';
+import { owns } from '../../shared/shop';
 import type { Game } from '../game/Game';
-import { BOTTOMS, FACES, GLASSES, HAIRSTYLES, HAIR_COLOURS, HATS, HAT_COLOURS, PANTS, SHIRTS, SHOES, SHOE_COLOURS, SHOE_STYLES, SKINS, TOPS, dressed, randomOutfit } from '../outfits';
+import { FACES, HAIRSTYLES, HAIR_COLOURS, SHOE_COLOURS, SKINS, dressed, randomOutfit } from '../outfits';
+import { Card, StatBars, inUse, useOwned, using, waresOf, without, type Place } from './Goods';
 import { Seg } from './Menu';
 import { Shuffle } from './icons';
 
-const TABS = [['face', 'Face'], ['hair', 'Hair'], ['hat', 'Hat'], ['glasses', 'Glasses'], ['top', 'Top'], ['bottom', 'Bottom'], ['shoes', 'Shoes'], ['cart', 'Cart']] as const;
-type Tab = (typeof TABS)[number][0];
-const CLOSE: Tab[] = ['face', 'hair', 'hat', 'glasses'];
+type Tab = 'face' | 'hair' | Place;
+interface Props { game: Game; p: Profile; set: (p: Profile) => void; shop: () => void }
+const GOLFER: [Tab, string][] = [['face', 'Face'], ['hair', 'Hair'], ['hat', 'Hat'], ['glasses', 'Glasses'], ['top', 'Top'], ['bottom', 'Bottom'], ['glove', 'Gloves'], ['shoes', 'Shoes']];
+const BAG: [Tab, string][] = [...KINDS.map(([k, name]): [Tab, string] => [k, name]), ['bag', 'Bag'], ['ball', 'Ball'], ['tee', 'Tee']];
+const CART: [Tab, string][] = [['paint', 'Colour'], ['seat', 'Seats'], ['rim', 'Rims'], ['camera', 'Camera'], ['cover', 'Cover']];
+/** What stands there when nothing of one's own does. Tops, bottoms and shoes always have something. */
+const OWN: Partial<Record<Tab, [string, string]>> = { hat: ['No hat', ''], glasses: ['No glasses', ''], glove: ['No glove', ''], bag: ['Club bag', 'Plain black'], ball: ['White', 'What everybody starts with'], tee: ['Plain wood', 'What everybody starts with'], paint: ['White', 'What every cart starts with'], seat: ['Cream', 'What every cart starts with'], rim: ['Standard', 'What every cart starts with'], camera: ['No camera', ''], cover: ['No cover', ''] };
 
-/** The wardrobe: everything a member's golfer can wear, tried on as it is picked. */
-export function Locker({ game, p, set, done }: { game: Game; p: Profile; set: (p: Profile) => void; done: () => void }) {
-  const [tab, setTab] = useState<Tab>('top'), o = p.outfit, wear = (c: Partial<Outfit>) => set({ ...p, outfit: dressed({ ...o, ...c }) });
-  useEffect(() => { game.closeUp = CLOSE.includes(tab) ? 'face' : tab === 'shoes' ? 'feet' : null; return () => { game.closeUp = null; }; }, [game, tab]);
+/** The wardrobe, the golf bag and the garage: what is owned, used as it is picked. */
+function Closet({ game, p, set, shop, title, tabs, first }: Props & { title: string; tabs: [Tab, string][]; first: Tab }) {
+  const [tab, setTab] = useState<Tab>(first), items = useOwned(), o = p.outfit, wear = (c: Partial<Outfit>) => set({ ...p, outfit: dressed({ ...o, ...c }) }), at = tab as Place, golfer = tabs === GOLFER, club = KINDS.find(([k]) => k === tab);
+  useEffect(() => { game.showcase(golfer ? null : tabs === CART ? 'cart' : 'bag', at, p); if (golfer) game.closeUp = ['face', 'hair', 'hat', 'glasses'].includes(tab) ? 'face' : tab === 'shoes' ? 'feet' : tab === 'glove' ? 'hands' : null; }, [tab, p]);
+  useEffect(() => { game.raise(true); return () => { game.showcase(null); game.closeUp = null; game.raise(false); }; }, [game]);
+  const now = tab === 'face' || tab === 'hair' ? null : inUse(p, at), wares = tab === 'face' || tab === 'hair' ? [] : waresOf(at, o).map((w) => ({ ...w, colours: w.colours.filter((c) => owns(items, w.id(c))) })).filter((w) => (w.model ? owns(items, w.id(null)) : w.colours.length)), own = OWN[tab], held = club ? modelOf(p.kit?.[club[0]]) : undefined;
+  const shuffle = () => {
+    const pick = <T,>(l: T[]) => l[Math.floor(Math.random() * l.length)]; let n: Profile = { ...p, outfit: { ...randomOutfit(Math.random, o.figure), ...Object.fromEntries((['top', 'shirt', 'bottom', 'trousers', 'shoes', 'shoeColour', 'shoeTrim'] as const).map((k) => [k, o[k]])), hat: 'none', glasses: 'none', glove: 'none' } as Outfit };
+    for (const s of ['top', 'bottom', 'shoes', 'hat', 'glasses', 'glove'] as const) { const all = waresOf(s, o).flatMap((w) => w.colours.map((c) => w.id(c))).filter((id) => owns(items, id)); if (all.length && (['top', 'bottom', 'shoes'].includes(s) || Math.random() < 0.6)) n = using(n, pick(all)); } set({ ...n, outfit: dressed(n.outfit) });
+  };
   return (
-    <div className="menu-card locker">
-      <header><h2>Your golfer</h2><button type="button" className="btn" onClick={() => wear(randomOutfit(Math.random, o.figure))}><Shuffle />Surprise me</button></header>
-      <nav role="tablist" aria-label="Wardrobe">{TABS.map(([k, name]) => <button type="button" key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{name}</button>)}</nav>
-      <div className="locker-body" role="tabpanel" aria-label={TABS.find(([k]) => k === tab)![1]}>
-        {tab === 'face' && <><Seg label="Golfer" value={o.figure} options={[['male', 'Male'], ['female', 'Female']]} pick={(figure) => wear({ figure })} /><Choices label="Expression" options={FACES} value={o.face} pick={(face) => wear({ face })} /><Colours label="Skin" options={SKINS} value={o.skin} pick={(skin) => wear({ skin })} /></>}
+    <div className="menu-card wide locker">
+      <header><h2>{title}</h2>{golfer && <button type="button" className="btn" onClick={shuffle}><Shuffle />Surprise me</button>}</header>
+      <nav role="tablist" aria-label={title}>{tabs.map(([k, name]) => <button type="button" key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{name}</button>)}</nav>
+      <div className="locker-body" role="tabpanel" aria-label={tabs.find(([k]) => k === tab)![1]}>
+        {tab === 'face' && <><Seg label="Golfer" value={o.figure} options={[['male', 'Male'], ['female', 'Female']]} pick={(figure) => wear({ figure })} /><Seg label="Plays" value={p.hand} options={[['right', 'Right-handed'], ['left', 'Left-handed']]} pick={(hand) => set({ ...p, hand })} /><Choices label="Expression" options={FACES} value={o.face} pick={(face) => wear({ face })} /><Colours label="Skin" options={SKINS} value={o.skin} pick={(skin) => wear({ skin })} /></>}
         {tab === 'hair' && <><Choices label="Hairstyle" options={HAIRSTYLES} value={o.hairstyle} pick={(hairstyle) => wear({ hairstyle })} />{o.hairstyle !== 'bald' && <Colours label="Hair colour" options={HAIR_COLOURS} value={o.hair} pick={(hair) => wear({ hair })} />}</>}
-        {tab === 'hat' && <><Choices label="Hat" options={HATS} value={o.hat} pick={(hat) => wear({ hat })} />{o.hat !== 'none' && <Colours label="Hat colour" options={HAT_COLOURS} value={o.cap} pick={(cap) => wear({ cap })} />}</>}
-        {tab === 'glasses' && <Choices label="Glasses" options={GLASSES} value={o.glasses} pick={(glasses) => wear({ glasses })} />}
-        {tab === 'top' && <><Choices label="Top" options={TOPS} value={o.top} pick={(top) => wear({ top })} /><Colours label="Top colour" options={SHIRTS} value={o.shirt} pick={(shirt) => wear({ shirt })} /></>}
-        {tab === 'bottom' && <><Choices label="Bottom" options={BOTTOMS.filter(([k]) => k !== 'skirt' || o.figure === 'female')} value={o.bottom} pick={(bottom) => wear({ bottom })} /><Colours label="Bottom colour" options={PANTS} value={o.trousers} pick={(trousers) => wear({ trousers })} /></>}
-        {tab === 'shoes' && <>{SHOE_STYLES.map(([style, kinds]) => <Choices key={style} label={style} options={SHOES.filter(([k]) => (kinds as readonly string[]).includes(k))} value={o.shoes} pick={(shoes) => wear({ shoes })} />)}<Colours label="Shoe colour" options={SHOE_COLOURS} value={o.shoeColour} pick={(shoeColour) => wear({ shoeColour })} /><Colours label="Second colour" options={SHOE_COLOURS} value={o.shoeTrim} pick={(shoeTrim) => wear({ shoeTrim })} /></>}
-        {tab === 'cart' && <Colours label="Your golf cart" options={CART_COLOURS.map((c) => CART_PAINT[c])} value={CART_PAINT[p.cartColour]} pick={(c) => set({ ...p, cartColour: CART_COLOURS.find((k) => CART_PAINT[k] === c)! })} />}
+        {tab !== 'face' && tab !== 'hair' && <>
+          {(own || club) && <button type="button" className="plain" aria-pressed={now === null} onClick={() => set(without(p, at))}><b>{own ? own[0] : `The club's own ${club![2].toLowerCase()}`}</b><small>{own ? own[1] : 'Average at everything, and free'}</small></button>}
+          {wares.length > 0 && <div className="wares">{wares.map((w) => <Card key={tab + w.key + w.colours.length} game={game} ware={w} outfit={o} items={items} now={now} picked={now} pick={(id) => set(using(p, id))} />)}</div>}
+          {held && <div className="held"><p><b>{brandOf(held.brand).name}</b> {brandOf(held.brand).sells}.</p><StatBars model={held} against={undefined} /></div>}
+          {tab === 'shoes' && <Colours label="Second colour" options={SHOE_COLOURS} value={o.shoeTrim} pick={(shoeTrim) => wear({ shoeTrim })} />}
+          <button type="button" className="textlink" onClick={shop}>{wares.length ? 'More in the shop' : 'See what the shop has'}</button>
+        </>}
       </div>
-      <button type="button" className="btn primary big" onClick={done}>Done</button>
     </div>
   );
 }
+export const Locker = (q: Props) => <Closet {...q} title="Your golfer" tabs={GOLFER} first="top" />;
+export const MyBag = (q: Props) => <Closet {...q} title="Your bag" tabs={BAG} first="driver" />;
+export const Garage = (q: Props) => <Closet {...q} title="Your cart" tabs={CART} first="paint" />;
+
 function Choices<T extends string>({ label, options, value, pick }: { label: string; options: readonly (readonly [T, string])[]; value: T; pick: (v: T) => void }) {
   return <div className="field"><span>{label}</span><div className="choices" role="radiogroup" aria-label={label}>{options.map(([k, name]) => <button type="button" key={k} role="radio" aria-checked={value === k} onClick={() => pick(k)}>{name}</button>)}</div></div>;
 }

@@ -58,7 +58,7 @@ export class NetClient {
       this.close();
       this.ws = ws;
       const timer = window.setTimeout(() => { fail('The multiplayer server did not respond.'); ws.close(); }, 8000);
-      ws.onopen = () => this.raw({ t: 'join', v: PROTOCOL, mode, venue: this.venue, hour: this.hour, route: this.route, code, token, profile: this.profile, rules: this.rules, watch: this.watching || undefined });
+      ws.onopen = () => this.raw({ t: 'join', v: PROTOCOL, mode, venue: this.venue, hour: this.hour, route: this.route, code, token, profile: this.profile, rules: this.rules, watch: this.watching || undefined, hybrid: true });
       ws.onmessage = (e) => {
         if (this.ws !== ws) return;
         this.lastSeen = performance.now();

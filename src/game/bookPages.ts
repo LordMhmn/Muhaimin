@@ -4,13 +4,14 @@ import { clamp } from '../../shared/math';
 import { BRIDGES, CARDS, CLUBHOUSE, COURSE, GREENS, PATHS, PINS, SANDS, STRIPS, TEES, TREES, bunkerSdf as courseSand, fairwaySdf, greenSdf as courseGreen, groundHeight as courseHeight, groundNormal as courseNormal, onHole, cardOf, placeOn, poolAt, shoreAt, SEA, teeSdf } from '../../shared/course';
 import { RANGE, type VenueId } from '../../shared/venue';
 import { BUNKERS, PALMS, POND, TARGETS, bunkerSdf, fairwayHalfWidth, greenSdf, groundNormal, type Ellipse } from '../../shared/range';
-import { CLUB_DISTANCE } from '../../shared/swing';
+import type { Kit } from '../../shared/gear';
+import { distanceOf } from '../../shared/swing';
 import { greenYardage, type GreenYardage } from '../../shared/yardage';
 
 export const PAGE_W = 1024, PAGE_H = 1420;
 export interface OwnDistance { average: number; shots: number }
 /** `from` is where the distances are measured from: the ball, or the player's feet. */
-export interface BookData { venue: VenueId; /** The hole being played, 0 to 17. */ hole: number | null; from: { x: number; z: number }; atBall: boolean; own: Partial<Record<ClubId, OwnDistance>>; /** The spot tapped on a map. */ mark?: Spot | null }
+export interface BookData { venue: VenueId; /** The hole being played, 0 to 17. */ hole: number | null; from: { x: number; z: number }; atBall: boolean; own: Partial<Record<ClubId, OwnDistance>>; /** The spot tapped on a map. */ mark?: Spot | null; /** Whose clubs they are. */ kit?: Kit }
 type Spot = { x: number; z: number };
 /** A map on the page, so a tap on the paper can be turned into a place on the ground. */
 export interface PageMap { x: number; y: number; w: number; h: number; /** Page pixels in a metre. */ k: number; at(px: number, py: number): Spot; /** Where its distances start, and the flag it is about. */ from: Spot; tee: boolean; pin: Spot | null }
@@ -178,7 +179,7 @@ export function suggestClub(plays: number, data: BookData): { id: ClubId; distan
   let id: ClubId = 'SW', distance = Infinity, gap = Infinity;
   for (const c of CLUBS) {
     if (c.id === 'PT') continue;
-    const own = data.own[c.id], d = own && own.shots >= 3 ? own.average : CLUB_DISTANCE[c.id];
+    const own = data.own[c.id], d = own && own.shots >= 3 ? own.average : distanceOf(c.id, data.kit);
     if (Math.abs(d - plays) < gap) { gap = Math.abs(d - plays); id = c.id; distance = d; }
   }
   return { id, distance };
@@ -213,10 +214,10 @@ function clubs(g: G, data: BookData): void {
   let y = 236;
   for (const c of CLUBS) {
     g.fillStyle = 'rgba(35,35,29,.25)'; g.fillRect(56, y + 20, PAGE_W - 112, 2);
-    text(g, c.name, 60, y, SANS(41, 500)); text(g, m(CLUB_DISTANCE[c.id]), 640, y, SANS(47, 600), INK, 'right');
+    text(g, c.name, 60, y, SANS(41, 500)); text(g, m(distanceOf(c.id, data.kit)), 640, y, SANS(47, 600), INK, 'right');
     const own = data.own[c.id];
     if (own) text(g, m(own.average), 936, y + 4, HAND(68), PENCIL, 'right');
-    y += 79;
+    y += 73;
   }
   text(g, Object.keys(data.own).length ? 'Pencil marks are your good full swings.' : 'Hit some good full swings and', 60, y + 4, HAND(44), PENCIL);
   if (!Object.keys(data.own).length) text(g, 'your averages get pencilled in here.', 60, y + 48, HAND(44), PENCIL);

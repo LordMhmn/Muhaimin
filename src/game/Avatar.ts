@@ -6,6 +6,7 @@ import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
 import type { Emote, Figure, Look, PlayerState } from '../../shared/protocol';
 import { ClubModel, lieAngle } from './ClubModel';
 import { Fader } from './fade';
+import { glovesOn, type Glove } from './gloves';
 import { LEAD_WRIST, TRAIL_WRIST, buildHands } from './hands';
 import { Sculpt, bone, clothMaterial, orient, rgb, shade, smooth, solveJoint, type RGB } from './body';
 import { SPREAD, restBones, tailor, type Build } from './tailor';
@@ -16,13 +17,12 @@ import { buildHead, tailOf, type StaffHat } from './head';
 /** What the course staff wear to work, on top of an ordinary outfit. No player can put it on. */
 export interface Uniform { hat: StaffHat; over: 'pockets' | 'apron' | 'waistcoat'; /** Bright vest for whoever drives a machine. */ bright?: boolean }
 
-const BUILDS: Record<Figure, Build> = {
+export const BUILDS: Record<Figure, Build> = {
   male: { thigh: 0.41, shin: 0.4, upper: 0.29, fore: 0.258, chest: 0.455, shoulder: 0.174, hip: 0.09, stand: 0.952 },
   female: { thigh: 0.395, shin: 0.385, upper: 0.27, fore: 0.243, chest: 0.42, shoulder: 0.143, hip: 0.08, stand: 0.92 },
 };
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const OUT = v3(1, 0, 0);
-const WHITE: RGB = [0.82, 0.82, 0.8];
 
 /** How far ahead of the hips each foot lands. A full cycle covers about four of these. */
 export const strideLength = (speed: number) => 0.2 + 0.1 * speed + 0.13 * smoothstep(3, 5.4, speed);
@@ -134,20 +134,20 @@ export class Avatar extends THREE.Group {
   /** `self` makes the player's own body: a shadow on the grass, their feet when they look down, and all of it in third person. */
   constructor(p: PlayerState, shadows: boolean, private self = false, uniform?: Uniform) {
     super();
-    const o = p.outfit, skin = rgb(o.skin), her = o.figure === 'female', b = this.b = BUILDS[o.figure]; this.her = her;
+    const o = p.outfit, skin = rgb(o.skin), gloves = glovesOn(o, p.hand), her = o.figure === 'female', b = this.b = BUILDS[o.figure]; this.her = her;
     const wear = (m: THREE.Mesh) => { m.castShadow = shadows; m.receiveShadow = true; this.rig.add(m); return m; }, mesh = (s: Sculpt) => wear(new THREE.Mesh(s.geometry(), this.mat)), pair = (f: (side: 0 | 1) => Sculpt) => [mesh(f(0)), mesh(f(1))];
     const joint = () => { const j = new THREE.Bone(); this.rig.add(j); return j; }; this.pelvis = joint(); this.torso = joint(); this.upper = [joint(), joint()]; this.fore = [joint(), joint()]; this.thigh = [joint(), joint()]; this.shin = [joint(), joint()]; this.cap = [joint(), joint()];
 
     this.head = mesh(buildHead(o, uniform?.hat)); this.head.scale.set(1.08, 1.05, 1.22);
     const tail = uniform?.hat === 'field' ? null : tailOf(o); if (tail) this.tail = mesh(tail); this.tailAt = uniform || o.hat !== 'none' ? 0 : 0.05;
-    this.palms = pair((side) => openHand(side === 0 ? WHITE : skin, her ? 0.82 : 1.05)); const size = her ? 0.82 : 1.05; this.handSize = [size, size]; this.flat = this.palms.map((p) => p.geometry); this.shut = [0, 1].map((side) => closedHand(side === 0 ? WHITE : skin, size).geometry());
+    this.palms = pair((side) => openHand(gloves[side], skin, her ? 0.82 : 1.05)); const size = her ? 0.82 : 1.05; this.handSize = [size, size]; this.flat = this.palms.map((p) => p.geometry); this.shut = [0, 1].map((side) => closedHand(gloves[side], skin, size).geometry());
     { const boot: RGB = [0.2, 0.105, 0.045]; this.shoe = pair(() => buildShoe({ shoes: uniform ? 'derby' : o.shoes, colour: uniform ? boot : rgb(o.shoeColour), trim: uniform ? shade(boot, 0.8) : rgb(o.shoeTrim), her })); }
     // Everything they wear below the neck: two pieces of cloth over one skeleton.
-    const cloth = tailor(o, b, uniform), bones = [this.pelvis, this.torso, this.head, ...this.upper, ...this.fore, ...this.thigh, ...this.shin, ...this.shoe, ...this.cap] as THREE.Bone[], frame = new THREE.Skeleton(bones, restBones(b).map((m) => m.invert()));
+    const cloth = tailor(o, b, uniform, gloves), bones = [this.pelvis, this.torso, this.head, ...this.upper, ...this.fore, ...this.thigh, ...this.shin, ...this.shoe, ...this.cap] as THREE.Bone[], frame = new THREE.Skeleton(bones, restBones(b).map((m) => m.invert()));
     [this.top, this.bottom] = [cloth.upper, cloth.lower].map((g) => { const m = new THREE.SkinnedMesh(g, this.mat); m.bind(frame, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(v3(0, 1, 0), 1.7); wear(m); return m; }); this.frame = frame;
 
-    this.hands = new THREE.Mesh(buildHands(o.skin, false), this.mat);
-    this.club = new ClubModel(shadows);
+    this.hands = new THREE.Mesh(buildHands(o.skin, false, gloves), this.mat);
+    this.club = new ClubModel(shadows, p.kit);
     this.club.add(this.hands);
     this.rig.add(this.club);
     this.add(this.rig);
@@ -592,21 +592,21 @@ function place(o: THREE.Object3D, butt: THREE.Vector3, dir: THREE.Vector3, toe: 
 }
 
 /** A relaxed hand hanging from the wrist at the origin, fingers down. */
-function openHand(c: RGB, a: number): Sculpt {
-  const s = new Sculpt().add(smooth([[0.016, 0.0215, 0.0235], [0, 0.0246, 0.0245], [-0.024, 0.0305, 0.0195], [-0.06, 0.0345, 0.0165], [-0.088, 0.032, 0.014]], 14), c, [0, 0, 0], [0, 0, 0], [a, a, a]);
+export function openHand(glove: Glove | null, skin: RGB, a: number): Sculpt {
+  const c: RGB | ((x: number, y: number, z: number) => RGB) = glove ? (x, y, z) => glove.at(0.016 - y, x, y, z) : skin, tips = shade(glove?.base ?? skin, 0.97), s = new Sculpt().add(smooth([[0.016, 0.0215, 0.0235], [0, 0.0246, 0.0245], [-0.024, 0.0305, 0.0195], [-0.06, 0.0345, 0.0165], [-0.088, 0.032, 0.014]], 14), c, [0, 0, 0], [0, 0, 0], [a, a, a]);
   for (let i = 0; i < 4; i++) {
     const x = (i - 1.5) * 0.0165, l = [0.05, 0.062, 0.058, 0.043][i];
-    s.add(new THREE.CapsuleGeometry(0.0078, l, 3, 8), shade(c, 0.97), [x * a, (-0.088 - l * 0.45) * a, 0.007], [0.28, 0, x * 1.4], [a, a, a]);
+    s.add(new THREE.CapsuleGeometry(0.0078, l, 3, 8), tips, [x * a, (-0.088 - l * 0.45) * a, 0.007], [0.28, 0, x * 1.4], [a, a, a]);
   }
-  return s.add(new THREE.CapsuleGeometry(0.009, 0.045, 3, 8), c, [0.036 * a, -0.052 * a, 0.01], [0.2, 0, 0.45], [a, a, a]);
+  return s.add(new THREE.CapsuleGeometry(0.009, 0.045, 3, 8), glove?.base ?? skin, [0.036 * a, -0.052 * a, 0.01], [0.2, 0, 0.45], [a, a, a]);
 }
 
 const M4 = new THREE.Matrix4();
 /** The same hand closed round something: a bar as thick as a steering wheel, running across the fingers `GRIP` from the wrist. */
 const GRIP = { y: 0.098, z: 0.027 };
-function closedHand(c: RGB, a: number): Sculpt {
-  const s = new Sculpt().add(smooth([[0.016, 0.0215, 0.0235], [0, 0.0246, 0.0245], [-0.024, 0.0305, 0.0205], [-0.06, 0.0345, 0.0185], [-0.088, 0.032, 0.015]], 14), c, [0, 0, 0], [0, 0, 0], [a, a, a]);
-  const bend = (pts: [number, number, number][], r: number) => s.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => v3(...p).multiplyScalar(a))), 12, r * a, 8), shade(c, 0.97)).add(new THREE.SphereGeometry(r * a, 8, 6), shade(c, 0.97), pts[pts.length - 1].map((q) => q * a) as [number, number, number]);
+function closedHand(glove: Glove | null, skin: RGB, a: number): Sculpt {
+  const c: RGB | ((x: number, y: number, z: number) => RGB) = glove ? (x, y, z) => glove.at(0.016 - y, x, y, z) : skin, tips = shade(glove?.base ?? skin, 0.97), s = new Sculpt().add(smooth([[0.016, 0.0215, 0.0235], [0, 0.0246, 0.0245], [-0.024, 0.0305, 0.0205], [-0.06, 0.0345, 0.0185], [-0.088, 0.032, 0.015]], 14), c, [0, 0, 0], [0, 0, 0], [a, a, a]);
+  const bend = (pts: [number, number, number][], r: number) => s.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => v3(...p).multiplyScalar(a))), 12, r * a, 8), tips).add(new THREE.SphereGeometry(r * a, 8, 6), tips, pts[pts.length - 1].map((q) => q * a) as [number, number, number]);
   for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.0165, r = i === 0 || i === 3 ? 0.0082 : 0.0088; bend([[x, -0.082, 0.002], [x, -0.108, 0], [x, -0.125, -0.02], [x, -0.117, -0.044], [x, -0.096, -0.052], [x, -0.079, -0.046]], r); }
   bend([[0.03, -0.034, 0], [0.041, -0.056, -0.009], [0.04, -0.072, -0.026], [0.03, -0.08, -0.043]], 0.0096); return s;
 }

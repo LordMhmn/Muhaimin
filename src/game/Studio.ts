@@ -1,0 +1,66 @@
+/** Small pictures of everything the shop sells, taken of the very models used in the game, a couple between frames. */
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { modelOf } from '../../shared/gear';
+import { putOn } from '../../shared/shop';
+import type { ClubId } from '../../shared/clubs';
+import type { Outfit } from '../../shared/protocol';
+import { BUILDS, openHand } from './Avatar';
+import { BagModel } from './BagModel';
+import { ballMesh, teePeg } from './BallView';
+import { CartModel } from './CartModel';
+import { ClubModel } from './ClubModel';
+import { clothMaterial, rgb } from './body';
+import { glovesOn } from './gloves';
+import { buildHead } from './head';
+import { buildShoe } from './shoes';
+import { tailor } from './tailor';
+
+const W = 300, H = 220, BACK = '#16413a';
+type View = { at: [number, number, number]; from: [number, number, number]; up?: [number, number, number]; fov?: number };
+const SAMPLE: Record<string, ClubId> = { driver: 'DR', wood: '3W', hybrid: '4H', iron: '7I', wedge: 'SW', putter: 'PT' };
+
+export class Studio {
+  private done = new Map<string, HTMLCanvasElement>(); private waiting = new Map<string, { take: () => [THREE.Object3D, View]; show: Set<HTMLCanvasElement> }>(); private scene: THREE.Scene | null = null; private cam = new THREE.PerspectiveCamera(24, W / H, 0.02, 30); private cloth = clothMaterial();
+  constructor(private r: THREE.WebGLRenderer) {}
+  /** Draws the item on `canvas`, now if there is a picture of it already. `o` is who would wear it. */
+  picture(id: string, o: Outfit, canvas: HTMLCanvasElement): () => void {
+    canvas.width = W; canvas.height = H; const wear = /^(hat|glasses|top|bottom)/.test(id), key = id + (wear ? `${o.figure}${o.skin}${/^(hat|glasses)/.test(id) ? o.hair + o.hairstyle : ''}${id.startsWith('top') ? '' : ''}` : id.startsWith('glove') ? o.skin : ''), had = this.done.get(key);
+    if (had) { canvas.getContext('2d')!.drawImage(had, 0, 0); return () => undefined; }
+    let w = this.waiting.get(key); if (!w) this.waiting.set(key, (w = { take: () => this.pose(id, o), show: new Set() })); w.show.add(canvas); return () => { w.show.delete(canvas); if (!w.show.size) this.waiting.delete(key); };
+  }
+  /** Takes what has been asked for, for a few milliseconds. The canvas is painted over by the frame that follows. */
+  work(): void {
+    if (!this.waiting.size) return; const until = performance.now() + 9; const r = this.r;
+    if (!this.scene) { this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(BACK); const p = new THREE.PMREMGenerator(r), room = new RoomEnvironment(); this.scene.environment = p.fromScene(room, 0.04).texture; this.scene.environmentIntensity = 0.62; p.dispose(); const key = new THREE.DirectionalLight(0xfff1dc, 2.1), fill = new THREE.DirectionalLight(0xbfdcff, 0.7); key.position.set(-1.2, 2, 2); fill.position.set(2, 0.5, 1); this.scene.add(key, fill); }
+    const size = r.getDrawingBufferSize(new THREE.Vector2()), ratio = r.getPixelRatio(), k = Math.min(2, size.x / W, size.y / H), w = Math.floor(W * k), h = Math.floor(H * k), light = r.toneMappingExposure, auto = r.shadowMap.autoUpdate; r.toneMappingExposure = 0.95; r.shadowMap.autoUpdate = false; r.setRenderTarget(null); r.setViewport(0, 0, w / ratio, h / ratio); r.setScissor(0, 0, w / ratio, h / ratio); r.setScissorTest(true);
+    for (const [key, job] of this.waiting) {
+      this.waiting.delete(key); const [o, v] = job.take(); this.scene.add(o); this.cam.fov = v.fov ?? 24; this.cam.up.set(...(v.up ?? [0, 1, 0])); this.cam.position.set(...v.from); this.cam.lookAt(...v.at); this.cam.updateProjectionMatrix(); r.render(this.scene, this.cam); this.scene.remove(o);
+      const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(r.domElement, 0, size.y - h, w, h, 0, 0, W, H); if (this.done.size > 400) this.done.delete(this.done.keys().next().value!); this.done.set(key, c); for (const s of job.show) { s.getContext('2d')!.drawImage(c, 0, 0); s.dataset.ready = '1'; }
+      if (o.userData.own) o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); if (performance.now() > until) break;
+    }
+    r.setScissorTest(false); r.setViewport(0, 0, size.x / ratio, size.y / ratio); r.toneMappingExposure = light; r.shadowMap.autoUpdate = auto;
+  }
+  private mesh(...gs: THREE.BufferGeometry[]): THREE.Group { const o = new THREE.Group(); for (const g of gs) o.add(new THREE.Mesh(g, g.groups.length ? [this.cloth, this.cloth] : this.cloth)); o.userData.own = true; return o; }
+  private pose(id: string, who: Outfit): [THREE.Object3D, View] {
+    const [slot, style, colour] = id.split(':');
+    if (slot === 'club') {
+      const m = modelOf(style)!, c = new ClubModel(false, { [m.kind]: m.id }); c.set(SAMPLE[m.kind]); c.position.y = c.length; const wood = ['driver', 'wood', 'hybrid'].includes(m.kind), k = m.kind === 'driver' ? 1 : m.kind === 'wood' ? 0.86 : 0.74;
+      // Woods show the sole, irons the back, putters are seen over the golfer's shoulder.
+      if (wood) return [c, { at: [0.012, 0.02, 0.028], from: [0.012 + 0.16 * k, 0.02 - 0.4 * k, 0.028 + 0.2 * k], up: [0, 0, 1] }]; return [c, m.kind === 'putter' ? { at: [0.022, 0.045, 0.02], from: [0.14, 0.32, 0.42] } : { at: [0.034, 0.045, 0.01], from: [0.09, 0.09, 0.46] }];
+    }
+    if (slot === 'bag') { const b = new BagModel(false, true); b.pack(id, {}, false); b.userData.own = true; b.rotation.y = -0.42; return [b, { at: [0, 0.37, 0], from: [0, 0.75, 2.15], fov: 26 }]; }
+    if (slot === 'ball') { const b = ballMesh(colour); return [b, { at: [0, 0, 0], from: [0.03, 0.05, 0.16], fov: 28 }]; }
+    if (slot === 'tee') { const g = new THREE.Group(); for (const [x, z, a] of [[-0.016, 0, 0.25], [0, 0.006, 0], [0.017, -0.002, -0.3]]) { const t = teePeg(colour); t.position.set(x, -0.008, z); t.rotation.z = a; g.add(t); } return [g, { at: [0, 0.004, 0], from: [0.02, 0.07, 0.2], fov: 24 }]; }
+    if (['paint', 'seat', 'rim', 'camera', 'cover'].includes(slot)) {
+      const c = new CartModel('white', { x: 0, z: 0, yaw: 0, v: 0, steer: 0 }, false, {}, { [slot]: id });
+      c.userData.own = true; return [c, slot === 'seat' ? { at: [0, 0.9, 0.4], from: [-1.5, 1.72, -1.9], fov: 24 } : slot === 'rim' ? { at: [-0.62, 0.235, -0.83], from: [-1.75, 0.42, -1.25], fov: 24 } : slot === 'camera' ? { at: [0.02, 1.17, -0.6], from: [-0.22, 1.42, 0.3], fov: 26 } : { at: [0, 0.96, 0], from: [-3.9, 2.0, -3.9], fov: 25 }];
+    }
+    const o = { ...who, ...putOn(slot as 'hat', style, colour) } as Outfit, her = o.figure === 'female';
+    if (slot === 'hat' || slot === 'glasses') { if (slot === 'glasses') o.hat = 'none'; const g = this.mesh(buildHead(o).geometry()); g.scale.set(1.08, 1.05, 1.22); return [g, slot === 'hat' ? { at: [0, 0.03, 0], from: [0.72, 0.16, 0.42], fov: 26 } : { at: [0.02, 0, 0], from: [0.62, 0.05, 0.3], fov: 21 }]; }
+    if (slot === 'shoes') { const l = { shoes: o.shoes, colour: rgb(colour), trim: rgb(colour === '#17181b' ? '#17181b' : who.shoeTrim), her }, a = buildShoe(l).geometry(), b = buildShoe(l).geometry(); a.translate(0, 0, -0.07); b.translate(0.03, 0, 0.07); return [this.mesh(a, b), { at: [0.05, -0.02, 0], from: [0.5, 0.42, 0.62], fov: 28 }]; }
+    if (slot === 'glove') { const [on] = style.split('.'), hands = glovesOn({ ...o }, 'right'), g = new THREE.Group(); (on === 'both' ? [0, 1] : [on === 'left' ? 0 : 1]).forEach((i, n, all) => { const m = new THREE.Mesh(openHand(hands[i], rgb(o.skin), 1).geometry(), this.cloth); m.position.set(all.length > 1 ? (n ? 0.055 : -0.055) : 0, 0.062, 0); m.rotation.set(Math.PI, 0, 0); m.position.y = -0.062; m.scale.x = i ? -1 : 1; g.add(m); }); g.userData.own = true; return [g, { at: [0, 0, 0], from: [0.04, 0.05, 0.62], fov: 24 }]; }
+    const g = tailor(o, BUILDS[o.figure]), m = this.mesh(slot === 'top' ? g.upper : g.lower); (slot === 'top' ? g.lower : g.upper).dispose(); const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3()), tall = box.max.y - box.min.y;
+    return [m, { at: [c.x, c.y + (slot === 'top' ? tall * 0.06 : 0), 0], from: [c.x + tall * 2.35, c.y + tall * 0.25, tall * 0.9], fov: slot === 'top' ? 21 : 25 }];
+  }
+}

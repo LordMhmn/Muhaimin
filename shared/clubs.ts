@@ -1,5 +1,7 @@
-export type ClubId = 'DR' | '3W' | '5W' | '4I' | '5I' | '6I' | '7I' | '8I' | '9I' | 'PW' | 'SW' | 'PT';
-export type ClubKind = 'driver' | 'wood' | 'iron' | 'wedge' | 'putter';
+import { modelOf, tuned, type Kit } from './gear';
+
+export type ClubId = 'DR' | '3W' | '5W' | '4H' | '4I' | '5I' | '6I' | '7I' | '8I' | '9I' | 'PW' | 'SW' | 'PT';
+export type ClubKind = 'driver' | 'wood' | 'hybrid' | 'iron' | 'wedge' | 'putter';
 
 export interface Club {
   id: ClubId;
@@ -19,12 +21,14 @@ export interface Club {
   /** Height the ball is teed above the grass. */
   tee: number;
   trait: string;
+  /** Set by the model in the bag: how much more or less it curves, and what pace a poor putt keeps. */ bend?: number; pace?: number;
 }
 
 export const CLUBS: Club[] = [
   { id: 'DR', name: 'Driver', short: 'DR', kind: 'driver', ballSpeed: 73, launchDeg: 11.5, backspin: 2500, forgiveness: 0.1, length: 1.14, loft: 10, tee: 0.045, trait: 'Longest club, least forgiving' },
   { id: '3W', name: '3 Wood', short: '3W', kind: 'wood', ballSpeed: 65.5, launchDeg: 11.6, backspin: 3500, forgiveness: 0.26, length: 1.09, loft: 15, tee: 0.02, trait: 'Long and penetrating' },
   { id: '5W', name: '5 Wood', short: '5W', kind: 'wood', ballSpeed: 62, launchDeg: 13, backspin: 4200, forgiveness: 0.34, length: 1.07, loft: 18, tee: 0.015, trait: 'Long with a softer landing' },
+  { id: '4H', name: '4 Hybrid', short: '4H', kind: 'hybrid', ballSpeed: 60.2, launchDeg: 14.2, backspin: 4500, forgiveness: 0.42, length: 1.02, loft: 21, tee: 0.012, trait: 'Easy out of the rough' },
   { id: '4I', name: '4 Iron', short: '4i', kind: 'iron', ballSpeed: 58.5, launchDeg: 13.6, backspin: 4700, forgiveness: 0.36, length: 0.98, loft: 23, tee: 0, trait: 'Low, running long iron' },
   { id: '5I', name: '5 Iron', short: '5i', kind: 'iron', ballSpeed: 55.8, launchDeg: 14.8, backspin: 5300, forgiveness: 0.42, length: 0.965, loft: 26, tee: 0, trait: 'Long iron, flat flight' },
   { id: '6I', name: '6 Iron', short: '6i', kind: 'iron', ballSpeed: 53, launchDeg: 16.4, backspin: 6100, forgiveness: 0.47, length: 0.95, loft: 30, tee: 0, trait: 'Balanced distance and height' },
@@ -38,4 +42,9 @@ export const CLUBS: Club[] = [
 
 const byId = new Map(CLUBS.map((c) => [c.id, c]));
 export const isClubId = (v: unknown): v is ClubId => typeof v === 'string' && byId.has(v as ClubId);
-export const getClub = (id: ClubId): Club => byId.get(id)!;
+const fits = new Map<string, Club>();
+/** The club, as made by whoever made the one in this bag. */
+export function getClub(id: ClubId, kit?: Kit): Club {
+  const c = byId.get(id)!, m = kit && modelOf(kit[c.kind]); if (!m) return c;
+  const key = id + m.id; let f = fits.get(key); if (!f) fits.set(key, (f = tuned(c, m))); return f;
+}

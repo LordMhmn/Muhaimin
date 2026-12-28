@@ -15,7 +15,7 @@ import { api, tokenOf } from './api';
 import { cleanProfile } from './clean';
 import { Post } from './mail';
 import { PLAYERS_MAX, cleanRules, type Rules } from '../shared/game';
-import { Room, dispatch, send, type Ledger, type Member, type SavedRoom } from './room';
+import { Room, dispatch, oldPages, send, type Ledger, type Member, type SavedRoom } from './room';
 import { Social } from './social';
 import { openShelf, openStore } from './store';
 
@@ -62,7 +62,7 @@ function bestPublicRoom(venue: VenueId, hour: Hour, route: Route): Room | null {
 }
 
 // ---------------------------------------------------------------- accounts
-const accounts = new Accounts(openStore<Account>(process.env.DATABASE_URL, process.env.DATA_FILE ?? join(DIST, '..', 'data', 'accounts.json')), new Post(process.env.MAIL_URL));
+const accounts = new Accounts(openStore<Account>(process.env.DATABASE_URL, process.env.DATA_FILE ?? join(DIST, '..', 'data', 'accounts.json')), new Post(process.env.MAIL_URL), process.env.OWNER_ID);
 await accounts.open();
 { let left = 12; const t = setInterval(() => { accounts.catchUp().catch(() => undefined); if (--left <= 0) clearInterval(t); }, Number(process.env.CATCH_UP_MS ?? 15_000)); t.unref(); }
 const social = new Social(accounts, rooms);
@@ -169,7 +169,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
   });
   const join = (msg: Extract<ClientMessage, { t: 'join' }>, code: string, token: string | undefined) => {
       if (closing) { ws.close(1012, 'server restarting'); return; }
-      const who = account && accounts.byId.has(account.id) ? account : null, profile = cleanProfile(msg.profile, !!who); if (who) profile.name = who.name;
+      const who = account && accounts.byId.has(account.id) ? account : null, profile = cleanProfile(msg.profile, who && accounts.belongings(who)); if (msg.hybrid !== true) oldPages.add(ws); if (who) profile.name = who.name;
       const known = rooms.get(code);
       const returning = known?.byToken(token);
       if (known && returning) {

@@ -1,3 +1,5 @@
+import { botGear } from '../shared/bot';
+import { dressed } from '../shared/wardrobe';
 import { isClubId, type ClubId } from '../shared/clubs';
 import { clamp } from '../shared/math';
 import { FLIGHT_PACE, simulateShot } from '../shared/physics';
@@ -54,8 +56,10 @@ const SETTLE_MS = 9000;
 const STRIDE_MAX = 14;
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+/** Pages opened before there was a hybrid in the bag: they are told it is the wood next to it. */
+export const oldPages = new WeakSet<Socket>(), forPage = (ws: Socket, text: string) => (oldPages.has(ws) ? text.replaceAll('"4H"', '"5W"') : text);
 export const send = (ws: Socket | null, msg: ServerMessage) => {
-  if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+  if (ws && ws.readyState === ws.OPEN) ws.send(forPage(ws, JSON.stringify(msg)));
 };
 
 export class Room {
@@ -78,7 +82,7 @@ export class Room {
   static unpack(s: SavedRoom, onEmpty: (r: Room) => void, ledger: Ledger): Room | null {
     if (s.v !== SAVED) return null; const r = new Room(s.code, s.isPublic, s.place, onEmpty, ledger, s.alone, s.rules, s.hour, s.route); r.seed = s.seed; r.dawn = s.dawn; r.shotCounter = s.shots; r.live = s.live;
     for (const m of s.members) {
-      const back: Member = { ...m, socket: null, dropTimer: null }; r.members.set(m.state.id, back); if (m.state.bot) continue;
+      m.state.outfit = dressed(m.state.outfit); const back: Member = { ...m, socket: null, dropTimer: null }; r.members.set(m.state.id, back); if (m.state.bot) continue;
       // For the others nobody has left, unless they are still missing in a few seconds.
       back.dropTimer = setTimeout(() => { back.state.connected = false; r.broadcast({ t: 'player', id: m.state.id, connected: false }); r.flight?.settle(); back.dropTimer = setTimeout(() => r.remove(back), RECONNECT_GRACE_MS); }, SETTLE_MS);
     }
@@ -102,7 +106,7 @@ export class Room {
     const member = this.seatNew(ws, profile, who, this.place === 'course' && (watch || this.full)); this.flight?.invite(); this.flight?.settle(); this.welcome(member); return member;
   }
   /** A computer golfer takes a place like anyone else, but nobody is listening at the other end. */
-  addBot(name: string, outfit: Outfit, handicap: number, seed?: number): Member { const m = this.seatNew(null, { name, outfit, hand: 'right', cartColour: 'green' }, null); m.state.handicap = handicap; m.state.bot = true; if (seed !== undefined) m.state.seed = seed; return m; }
+  addBot(name: string, outfit: Outfit, handicap: number, seed?: number): Member { const m = this.seatNew(null, { name, outfit, hand: 'right', cartColour: 'green', ...(seed === undefined ? {} : botGear(seed)) }, null); m.state.handicap = handicap; m.state.bot = true; if (seed !== undefined) m.state.seed = seed; return m; }
   private seatNew(ws: Socket | null, profile: Profile, who: Who, watcher = false): Member {
     const bay = this.freeBay(watcher), tee = ROUTES[this.route].first, home = this.venue.start(bay, tee), others = [...this.members.values()].map((o) => o.state.cart), spot = parked(this.venue.parking(bay, tee));
     const cart = this.place === 'range' || (cartFits(this.venue, spot.x, spot.z, spot.yaw) && others.every((o) => cartGap(spot, o) > 0.3)) ? spot : parkNear(this.venue, home, (home.yaw * Math.PI) / 180, others) ?? spot;
@@ -134,7 +138,7 @@ export class Room {
     member.stride = 1000; // they kept walking while the line was down
     member.state.connected = true;
     member.state.hand = profile.hand;
-    member.state.outfit = profile.outfit; member.account = who?.id ?? null; member.state.handicap = who?.index ?? null; member.state.cartColour = profile.cartColour;
+    if (who) { member.state.outfit = profile.outfit; member.state.kit = profile.kit; member.state.stuff = profile.stuff; } member.account = who?.id ?? null; member.state.handicap = who?.index ?? null; member.state.cartColour = profile.cartColour;
     if (profile.name !== member.state.name) member.state.name = this.uniqueName(profile.name, member);
     this.broadcast({ t: 'joined', player: member.state }, member); // "joined" is an upsert on the client
     this.flight?.settle(); this.welcome(member, heard);
@@ -342,7 +346,7 @@ export class Room {
     const st = m.state;
     st.club = club;
     st.aim = wrapAim(aim);
-    const grade = evaluateSwing(swing, club, st.hand, st.aim, cleanLoft(tall));
+    const grade = evaluateSwing(swing, club, st.hand, st.aim, cleanLoft(tall), st.bot ? undefined : st.kit);
     grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club);
     // The browser says which second it swung in, so that both feel the same wind; a second or two of delay is all it may differ by.
     const second = this.second, wind = this.place === 'course' ? windAt(this.seed, num(at) ? clamp(at, second - 4, second + 2) : second) : STILL;
@@ -365,7 +369,7 @@ export class Room {
   private broadcast(msg: ServerMessage, except?: Member): void {
     const text = JSON.stringify(msg);
     for (const m of this.members.values()) {
-      if (m !== except && m.socket && m.socket.readyState === m.socket.OPEN) m.socket.send(text);
+      if (m !== except && m.socket && m.socket.readyState === m.socket.OPEN) m.socket.send(forPage(m.socket, text));
     }
   }
 

@@ -4,6 +4,7 @@
  *
  * Drawn standing with the hips at the origin, front +X, right +Z, arms held a little out from the sides.
  */
+import { cuffOf, type Glove } from './gloves';
 import * as THREE from 'three';
 import { clamp, lerp, smoothstep } from '../../shared/math';
 import type { Outfit } from '../../shared/protocol';
@@ -76,7 +77,7 @@ export function restBones(b: Build): THREE.Matrix4[] {
   return out;
 }
 
-export function tailor(o: Outfit, b: Build, kit?: StaffKit): { upper: THREE.BufferGeometry; lower: THREE.BufferGeometry } {
+export function tailor(o: Outfit, b: Build, kit?: StaffKit, gloves: [Glove | null, Glove | null] = [null, null]): { upper: THREE.BufferGeometry; lower: THREE.BufferGeometry } {
   const her = o.figure === 'female', shirt = rgb(o.shirt), trousers = rgb(o.trousers), skin = rgb(o.skin), cut = o.bottom, bare = cut === 'skirt' || cut === 'shorts';
   const long = o.top === 'longpolo' || o.top === 'longtee' || o.top === 'sweater', knit = o.top === 'sweater' || o.top === 'vest', collared = o.top === 'polo' || o.top === 'longpolo', tucked = !!kit || collared || cut === 'skirt';
   const pale = shirt[0] + shirt[1] + shirt[2] > 1.5, under: RGB = pale ? [0.05, 0.07, 0.16] : WHITE, c = b.chest, knee = -HIP_DROP - b.thigh, ankle = knee - b.shin;
@@ -224,7 +225,7 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit): { upper: THREE.Buff
     up.sheet([ring(cloth, end), ring(cloth, end, -0.003), ring(cloth, end - 0.02, long ? -0.006 : -0.0085)], shade(sleeve, 0.5), () => elbow(end), { flip: k < 0 });
     if (o.top === 'vest') up.solid(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hole.map((h, j) => new THREE.Vector3(h[0] + face[j][0] * 0.0008, h[1] + face[j][1] * 0.0008, h[2] + face[j][2] * 0.0008)), true), 56, 0.004, 6, true), shade(shirt, 0.74), () => [[BONES.torso, 1]]);
     const from = long ? U + F - 0.05 : U * 0.42; up.sheet(span(from, U + F + 0.004, long ? 3 : 18).map((d) => ring(arm, d)), skin, (_p, r) => elbow(from + ((U + F + 0.004 - from) * r) / (long ? 3 : 18)), { flip: k < 0 });
-    if (i === 0) { const w = [U + F - 0.03, U + F - 0.028, U + F + 0.006]; up.sheet([ring(arm, w[0], 0.0004), ring(arm, w[1], 0.0022), ring(arm, w[2], 0.0022)], WHITE, () => elbow(U + F), { flip: k < 0 }); } // glove
+    if (gloves[i]) { const w = [U + F - 0.03, U + F - 0.028, U + F + 0.006]; up.sheet([ring(arm, w[0], 0.0004), ring(arm, w[1], 0.0022), ring(arm, w[2], 0.0022)], cuffOf(gloves[i]!), () => elbow(U + F), { flip: k < 0 }); } // glove
   }
 
   const pg = pelvis.geometry(), lg = leg.geometry(), all = join(pg, lg); all.addGroup(0, pelvis.size, 0); all.addGroup(pelvis.size, leg.size, 1); pg.dispose(); lg.dispose();

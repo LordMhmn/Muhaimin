@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rgb, type RGB } from './body';
+import type { Glove } from './gloves';
 
 /**
  * Two hands in an overlapping grip, for a right-hander: the lead hand above with its thumb down the top of the shaft, the
@@ -91,14 +92,14 @@ function skin(h: Hand, cell: number): { pos: Float32Array; nor: Float32Array; id
 
 const made = new Map<string, ReturnType<typeof skin>>();
 /** `fine` for the player's own hands, seen close up. */
-export function buildHands(flesh: string, fine: boolean): THREE.BufferGeometry {
-  const cell = fine ? 0.0032 : 0.0056, glove: RGB = [0.82, 0.82, 0.79];
-  return mergeGeometries(([[LEAD, glove, 'l'], [TRAIL, rgb(flesh), 't']] as const).map(([h, c, id]) => {
+export function buildHands(flesh: string, fine: boolean, gloves: [Glove | null, Glove | null]): THREE.BufferGeometry {
+  const cell = fine ? 0.0032 : 0.0056, bare = rgb(flesh);
+  return mergeGeometries(([[LEAD, gloves[0], 'l'], [TRAIL, gloves[1], 't']] as const).map(([h, glove, id]) => {
     const key = id + cell; let s = made.get(key); if (!s) made.set(key, (s = skin(h, cell)));
     const g = new THREE.BufferGeometry(), col = new Float32Array(s.pos.length);
     for (let i = 0; i < col.length; i += 3) {
       // Skin creases between the fingers sit in shade.
-      const x = s.pos[i], y = s.pos[i + 1], z = s.pos[i + 2], out = 0.0045, open = Math.min(1, Math.max(0, toHand(x + s.nor[i] * out, y + s.nor[i + 1] * out, z + s.nor[i + 2] * out, h) / out)), m = 0.62 + 0.38 * open;
+      const x = s.pos[i], y = s.pos[i + 1], z = s.pos[i + 2], out = 0.0045, open = Math.min(1, Math.max(0, toHand(x + s.nor[i] * out, y + s.nor[i + 1] * out, z + s.nor[i + 2] * out, h) / out)), m = 0.62 + 0.38 * open, c: RGB = glove ? glove.at(Math.hypot(x - h.wrist[0], y - h.wrist[1], z - h.wrist[2]), x, y, z) : bare;
       col[i] = c[0] * m; col[i + 1] = c[1] * m * (0.96 + 0.04 * open); col[i + 2] = c[2] * m * (0.93 + 0.07 * open);
     }
     g.setAttribute('position', new THREE.BufferAttribute(s.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(s.nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(s.idx);

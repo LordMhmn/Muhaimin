@@ -1,3 +1,4 @@
+import { partsOf } from '../../shared/stuff';
 import * as THREE from 'three';
 import { DEG } from '../../shared/math';
 import { BALL_RADIUS, BallSim, CALM, FLIGHT_PACE, HOLE_DEPTH, HOLE_RADIUS, STEP, type Environment, type BallEvent, type Launch } from '../../shared/physics';
@@ -59,11 +60,16 @@ export class Tracer {
 }
 
 const ballGeo = new THREE.IcosahedronGeometry(BALL_RADIUS, 4);
-let ballMat: THREE.MeshStandardMaterial | null = null;
+const balls = new Map<string, THREE.MeshStandardMaterial>(), pegs = new Map<string, THREE.MeshStandardMaterial>(); let dimples: THREE.Texture | null = null, glow = 0;
 
-/** White ball with real dimples from a small bump map. */
-export function ballMaterial(): THREE.MeshStandardMaterial {
-  if (ballMat) return ballMat;
+const WHITE_BALL = '#fafaf7';
+/** A ball with real dimples from a small bump map, white unless it was bought in another colour. */
+function ballMaterial(colour: string): THREE.MeshStandardMaterial {
+  let m = balls.get(colour); if (!m) { m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.32, bumpMap: (dimples ??= dimpled()), bumpScale: 1.6, envMapIntensity: 0.75 }); m.emissive.set(colour).multiplyScalar(glow); balls.set(colour, m); } return m;
+}
+/** Under the floodlights every ball shines a little by itself. */
+export function shineBalls(k: number): void { glow = k; for (const [c, m] of balls) m.emissive.set(c).multiplyScalar(k); }
+function dimpled(): THREE.Texture {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const g = c.getContext('2d')!;
   g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 256);
@@ -80,10 +86,18 @@ export function ballMaterial(): THREE.MeshStandardMaterial {
     }
   }
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
-  ballMat = new THREE.MeshStandardMaterial({ color: 0xfafaf7, roughness: 0.32, bumpMap: t, bumpScale: 1.6, envMapIntensity: 0.75 });
-  return ballMat;
+  return t;
 }
-export const makeBall = () => { const m = new THREE.Mesh(ballGeo, ballMaterial()); m.castShadow = true; return m; };
+/** `item` is the ball, or the tee, as the shop knows it. */
+const tint = (item: string | undefined, own: string) => partsOf(item)?.colour ?? own;
+export const ballMesh = (colour: string) => new THREE.Mesh(ballGeo, ballMaterial(colour));
+export function dyeBall(ball: THREE.Mesh, item?: string): void { ball.material = ballMaterial(tint(item, WHITE_BALL)); }
+const pegMaterial = (c: string) => { let m = pegs.get(c); if (!m) pegs.set(c, (m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, side: THREE.DoubleSide }))); return m; };
+export function dyeTee(tee: THREE.Mesh, item?: string): void { tee.material = pegMaterial(tint(item, '#e8e0cc')); }
+export function teePeg(colour = '#e8e0cc'): THREE.Mesh {
+  return new THREE.Mesh(new THREE.LatheGeometry([[0.0022, -0.02], [0.0024, 0.028], [0.0062, 0.0385], [0.0066, 0.042], [0.005, 0.0405]].map(([x, y]) => new THREE.Vector2(x, y)), 14), pegMaterial(colour));
+}
+export const makeBall = (item?: string) => { const m = new THREE.Mesh(ballGeo, ballMaterial(tint(item, WHITE_BALL))); m.castShadow = true; return m; };
 
 /** How many times its true size a ball is drawn: true size up close, and never less than a couple of pixels from far away. */
 export const ballSize = (at: THREE.Vector3, camera: THREE.PerspectiveCamera, res: THREE.Vector2): number => Math.max(1, (((camera.position.distanceTo(at) * Math.tan((camera.fov * DEG) / 2) * 2) / res.y) * 1.9) / BALL_RADIUS);
@@ -101,8 +115,8 @@ export class Flight {
   finished = false;
   onRest?: () => void;
 
-  constructor(private scene: THREE.Object3D, launch: Launch, origin: Vec3, color: string, width: number, private onEvent: (e: BallEvent) => void, private env: Environment = CALM, /** The golfer's own ball, when it is one to be played again from where it stops. */ ball?: THREE.Mesh) {
-    this.lent = !!ball; this.ball = ball ?? makeBall(); this.ball.visible = true;
+  constructor(private scene: THREE.Object3D, launch: Launch, origin: Vec3, color: string, width: number, private onEvent: (e: BallEvent) => void, private env: Environment = CALM, /** The golfer's own ball, when it is one to be played again from where it stops. */ ball?: THREE.Mesh, /** What a new one looks like. */ item?: string) {
+    this.lent = !!ball; this.ball = ball ?? makeBall(item); this.ball.visible = true;
     this.sim = new BallSim(launch, origin, here.venue, env); this.lofted = launch.launchDeg > 1;
     this.sim.onEvent = onEvent;
     this.prev = { ...origin };
@@ -179,6 +193,7 @@ export class Flight {
   dispose(): void { this.scene.remove(this.tracer.mesh); if (!this.lent) this.scene.remove(this.ball); else if (!this.free) this.ball.visible = false; this.tracer.dispose(); }
 }
 
+const TINT = new THREE.Color();
 /** Balls already hit stay out on the range, like the real thing. */
 export class LandedBalls {
   private mesh: THREE.InstancedMesh;
@@ -189,7 +204,8 @@ export class LandedBalls {
     scene.add(this.mesh);
   }
   clear(): void { this.n = 0; this.mesh.count = 0; }
-  add(p: Vec3): void {
+  add(p: Vec3, item?: string): void {
+    this.mesh.setColorAt(this.n % this.cap, TINT.set(tint(item, '#ffffff'))); this.mesh.instanceColor!.needsUpdate = true;
     this.mesh.setMatrixAt(this.n % this.cap, new THREE.Matrix4().makeTranslation(p.x, p.y + BALL_RADIUS * 0.5, p.z));
     this.n++;
     this.mesh.count = Math.min(this.n, this.cap);

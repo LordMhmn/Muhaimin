@@ -57,11 +57,11 @@ export function eased(rings: Ring[], steps = 4): Ring[] {
 
 export class Sculpt {
   private parts: THREE.BufferGeometry[] = [];
-  add(g: THREE.BufferGeometry, c: RGB | ((x: number, y: number, z: number) => RGB), p: [number, number, number] = [0, 0, 0], r: [number, number, number] = [0, 0, 0], s: [number, number, number] = [1, 1, 1]): this {
+  add(g: THREE.BufferGeometry, c: RGB | ((x: number, y: number, z: number) => RGB) | null, p: [number, number, number] = [0, 0, 0], r: [number, number, number] = [0, 0, 0], s: [number, number, number] = [1, 1, 1]): this {
     const n = g.index ? g.toNonIndexed() : g;
     n.deleteAttribute('uv');
-    const a = new Float32Array(n.attributes.position.count * 3);
-    const at = n.attributes.position.array; for (let i = 0; i < a.length; i += 3) { const k = typeof c === 'function' ? c(at[i], at[i + 1], at[i + 2]) : c; a[i] = k[0]; a[i + 1] = k[1]; a[i + 2] = k[2]; }
+    const a = c ? new Float32Array(n.attributes.position.count * 3) : n.attributes.color.array as Float32Array; // null: it brings its own colours
+    const at = n.attributes.position.array; for (let i = 0; c && i < a.length; i += 3) { const k = typeof c === 'function' ? c(at[i], at[i + 1], at[i + 2]) : c; a[i] = k[0]; a[i + 1] = k[1]; a[i + 2] = k[2]; }
     n.setAttribute('color', new THREE.BufferAttribute(a, 3));
     n.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...s)));
     this.parts.push(n);

@@ -42,8 +42,12 @@ export function api(accounts: Accounts, social: Social, renamed: (a: Account) =>
       switch (what) {
         case 'POST /api/me': {
           if (b.name !== undefined) { const n = cleanName(b.name); if (!n) throw new Refusal('Write a name to play under.'); if (n !== a.name) { a.name = n; renamed(a); } }
-          if (b.look !== undefined) a.look = cleanLook(b.look); if (b.settings !== undefined) a.settings = cleanSettings(b.settings); if (b.golfers !== undefined) a.golfers = cleanGolfers(b.golfers); accounts.save(a); break;
+          if (b.look !== undefined) a.look = cleanLook(b.look, accounts.belongings(a)); if (b.thanks === true) a.gifts = []; if (b.settings !== undefined) a.settings = cleanSettings(b.settings); if (b.golfers !== undefined) a.golfers = cleanGolfers(b.golfers); accounts.save(a); break;
         }
+        case 'POST /api/shop': said = accounts.buy(a, b.item); break;
+        // For the owner of the game. Anybody else is told there is nothing here.
+        case 'GET /api/office': out(res, 200, { office: social.office(a) }); return;
+        case 'POST /api/office': if (!accounts.isOwner(a)) throw new Refusal('Nothing here.', 404); said = b.do === 'say' ? social.announce(a, b.text) : accounts.hand(a, other(), b.coins, b.give, b.take, b.note); out(res, 200, { me: social.me(a), said, office: social.office(a) }); return;
         case 'POST /api/password': enter(await accounts.changePassword(a, b.old, b.next)); return;
         case 'POST /api/email': switch (b.do) {
           case 'set': said = await accounts.setEmail(ip, a, b.email, b.password); break; case 'confirm': said = accounts.confirm(a, b.code); break; case 'remove': await accounts.dropEmail(a, b.password); break; default: throw new Refusal('Unknown request.');

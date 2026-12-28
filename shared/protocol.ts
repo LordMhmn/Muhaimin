@@ -10,7 +10,9 @@ import type { Hour } from './hours';
 import type { Route } from './course';
 import type { Wind } from './wind';
 import type { Daily, Earned } from './rewards';
-import type { Bottom, FaceLook, Glasses, Hairstyle, Hat, Shoes, Top } from './wardrobe';
+import type { Kit } from './gear';
+import type { Stuff } from './stuff';
+import type { Bottom, FaceLook, Glasses, Glove, GloveStyle, Hairstyle, Hat, Shoes, Top } from './wardrobe';
 
 export const PROTOCOL = 10;
 export const EMOTES = ['clap', 'cheer', 'sad', 'crash'] as const;
@@ -31,13 +33,13 @@ export const CART_COLOURS = ['white', 'green', 'navy'] as const;
 export type CartColour = (typeof CART_COLOURS)[number];
 export type Figure = 'male' | 'female';
 /** What a golfer wears. `trousers` is the colour of whatever is on the legs, `cap` of whatever is on the head. */
-export interface Outfit { figure: Figure; shirt: string; trousers: string; cap: string; skin: string; hair: string; top: Top; bottom: Bottom; hat: Hat; hairstyle: Hairstyle; glasses: Glasses; face: FaceLook; shoes: Shoes; shoeColour: string; shoeTrim: string }
+export interface Outfit { figure: Figure; shirt: string; trousers: string; cap: string; skin: string; hair: string; top: Top; bottom: Bottom; hat: Hat; hairstyle: Hairstyle; glasses: Glasses; face: FaceLook; shoes: Shoes; shoeColour: string; shoeTrim: string; /** Frames of the glasses. */ frame: string; /** The hand or hands it is worn on. */ glove: Glove; gloveStyle: GloveStyle; gloveColour: string }
 /** A ball on the ground. */
 export interface Spot { x: number; z: number }
 /** Where someone is. `yaw` is in degrees like aim; `lift` is their height above the floor in a jump. */
 export interface Place { x: number; z: number; yaw: number; lift: number; ball: Spot | null }
 /** `name` is the one shown in the game, never the username; `cartColour` the colour of their golf cart. */
-export interface Profile { name: string; hand: Hand; outfit: Outfit; cartColour: CartColour }
+export interface Profile { name: string; hand: Hand; outfit: Outfit; cartColour: CartColour; /** Whose clubs are in the bag; the house set where nothing is said. */ kit?: Kit; /** Bag, ball, tee and what has been done to the cart. */ stuff?: Stuff }
 
 export interface PlayerState extends Profile, Place {
   id: string;
@@ -89,7 +91,7 @@ export interface ShotEvent {
 export type JoinMode = 'quick' | 'create' | 'code' | 'alone';
 
 export type ClientMessage =
-  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The tee time wanted; a room joined by its code keeps its own. */ hour?: Hour; /** Which holes, on the course. */ route?: Route; /** The kind of game, for whoever opens a private one. */ rules?: Rules; /** Only to watch. */ watch?: boolean }
+  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The tee time wanted; a room joined by its code keeps its own. */ hour?: Hour; /** Which holes, on the course. */ route?: Route; /** The kind of game, for whoever opens a private one. */ rules?: Rules; /** Only to watch. */ watch?: boolean; /** This page knows the hybrid; older ones are told it is a wood. */ hybrid?: boolean }
   | { t: 'set'; club?: ClubId; aim?: number; hand?: Hand }
   /** Walking about, or standing over `ball`. The server checks it and answers with 'placed' if it disagrees. */
   | ({ t: 'move' } & Place)

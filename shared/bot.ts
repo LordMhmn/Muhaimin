@@ -5,6 +5,9 @@ import { DEG, clamp } from './math';
 import { simulateShot, type ShotResult } from './physics';
 import type { Outfit, Spot } from './protocol';
 import { CLUB_DISTANCE, SHAPE_PATH, ballAt, evaluateSwing, fromLie, lieAt, pureSwing, puttSize, type SwingInput } from './swing';
+import { BRANDS, KINDS, type Kit } from './gear';
+import { SHELF, itemId } from './shop';
+import type { Stuff } from './stuff';
 import { randomOutfit } from './wardrobe';
 import { STILL, weather, type Wind } from './wind';
 import { playsLike } from './yardage';
@@ -28,6 +31,11 @@ export function botPerson(seed: number): BotPerson {
   // About a third each of good players, club golfers and people still learning.
   const handicap = Math.round((u < 0.33 ? r() * 9 : u < 0.68 ? 10 + r() * 10 : 21 + r() * 15) * 10) / 10;
   return { name, handicap, outfit: randomOutfit(r, figure) };
+}
+/** The brand they swear by, in their bag and on it, and the colour of their cart. All for show: they play like anybody else with the club's own. */
+export function botGear(seed: number): { kit: Kit; stuff: Stuff } {
+  const r = dice(seed ^ 0x51ab), any = <T,>(l: readonly T[]) => l[Math.floor(r() * l.length)], own = any(BRANDS).id, cut = r() < 0.6 ? 'max' : 'tour', kit: Kit = {}; for (const [k] of KINDS) if (r() < 0.75) kit[k] = `${r() < 0.75 ? own : any(BRANDS).id}-${k}-${cut}`;
+  return { kit, stuff: { ...(r() < 0.7 ? { bag: itemId('bag', `${own}-${r() < 0.5 ? 'staff' : 'stand'}`, any(SHELF.bag.colours)) } : {}), paint: itemId('paint', 'paint', any(SHELF.paint.colours)), ...(r() < 0.35 ? { ball: itemId('ball', 'ball', any(SHELF.ball.colours)) } : {}), ...(r() < 0.3 ? { rim: itemId('rim', any(SHELF.rim.styles)[0], any(SHELF.rim.colours)) } : {}), ...(r() < 0.2 ? { seat: itemId('seat', any(SHELF.seat.styles)[0], any(SHELF.seat.colours)) } : {}) } };
 }
 /** Players keep these numbers to meet the same people again, so nothing above may change who a number stands for. */
 export const GOLFERS_MAX = 24;

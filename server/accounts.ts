@@ -1,10 +1,13 @@
 /** Accounts: who someone is, what they have played, and who their friends are. */
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
-import { EMAIL, PASSWORD_MIN, USERNAME, cleanName, type Look } from '../shared/account';
+import { type Gift, type Office, EMAIL, PASSWORD_MIN, USERNAME, cleanName, type Look } from '../shared/account';
 import { differential, handicapFrom, type Nine, type PlayedRound } from '../shared/handicap';
 import { advance, today, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
 import { CARDS, ROUTES } from '../shared/course';
 import type { Post } from './mail';
+import { EVERYTHING, allowed, allowedKit, allowedStuff, cleanStuff, isFirst, itemId, itemOf, owns, wearing } from '../shared/shop';
+import { dressed } from '../shared/wardrobe';
+import { OLD_PAINT } from './clean';
 import type { Store } from './store';
 
 export interface Account {
@@ -15,6 +18,7 @@ export interface Account {
   look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved. */ golfers?: number[];
   /** Newest last. */ rounds: PlayedRound[]; stats: { shots: number; longest: number; rounds: number }; index: number | null;
   /** Won by playing; accounts from before there were any have none. */ coins?: number; /** Best to par over nine holes and eighteen. */ bests?: Bests; daily?: Daily;
+  /** What they bought or were given. Accounts from before there was a shop have none until `belongings` has seen them. */ items?: string[]; gifts?: Gift[]; /** What the owner of the game has handed out, newest last. */ handed?: Office['log'];
   friends: string[]; /** Ids of people who asked to be friends. */ asking: string[];
 }
 const SESSION_MS = 90 * 86_400_000, KEEP = 200;
@@ -41,7 +45,7 @@ export class Accounts {
   readonly byId = new Map<string, Account>(); private byUser = new Map<string, Account>(); private byToken = new Map<string, Account>();
   private wrong = new Tries(10); private fresh = new Tries(12); private asked = new Tries(3); private askedFrom = new Tries(10);
   /** Codes sent out and not used yet, by account. Kept in memory only, and only as hashes. */ private confirms = new Map<string, Code>(); private resets = new Map<string, Code>();
-  constructor(readonly store: Store<Account>, readonly post: Post) {}
+  constructor(readonly store: Store<Account>, readonly post: Post, private owner?: string) {}
   async open() { for (const a of await this.store.load()) { this.byId.set(a.id, a); this.byUser.set(a.username, a); for (const t of Object.keys(a.sessions)) this.byToken.set(t, a); } }
   /** While a new version of the server takes over, the old one still saves for a moment. Picks up what it wrote. */
   async catchUp() { for (const n of await this.store.news()) { const a = this.byId.get(n.id); if (a) { for (const t of Object.keys(a.sessions)) this.byToken.delete(t); Object.assign(a, n); } const now = a ?? n; if (!a) { if (this.byUser.has(n.username)) continue; this.byId.set(n.id, n); this.byUser.set(n.username, n); } for (const t of Object.keys(now.sessions)) this.byToken.set(t, now); } }
@@ -68,7 +72,7 @@ export class Accounts {
     this.fresh.check(ip); const user = typeof username === 'string' ? username.trim().toLowerCase() : '';
     if (!USERNAME.test(user)) throw new Refusal('A username is 3 to 20 letters, numbers, dots or underscores.');
     const pass = await this.seal(this.check(password)); if (this.byUser.has(user)) throw new Refusal('That username is taken. Try another.', 409);
-    const a: Account = { id: randomUUID(), username: user, name: cleanName(name) || user.slice(0, 16), since: Date.now(), pass, sessions: {}, look: null, settings: null, rounds: [], stats: { shots: 0, longest: 0, rounds: 0 }, index: null, friends: [], asking: [] };
+    const a: Account = { id: randomUUID(), username: user, name: cleanName(name) || user.slice(0, 16), since: Date.now(), pass, sessions: {}, look: null, settings: null, rounds: [], stats: { shots: 0, longest: 0, rounds: 0 }, index: null, items: [], friends: [], asking: [] };
     this.fresh.count(ip); this.byId.set(a.id, a); this.byUser.set(user, a); return this.start(a);
   }
   async signIn(ip: string, username: unknown, password: unknown): Promise<string> {
@@ -144,6 +148,26 @@ export class Accounts {
     for (const d of deeds) { const n = advance(daily, d); daily = n.daily; items.push(...n.paid); }
     if (best) { const k = best.eighteen ? 1 : 0; bests[k] = Math.min(bests[k] ?? Infinity, best.par); }
     a.daily = daily; a.coins = (a.coins ?? 0) + items.reduce((s, i) => s + i.coins, 0); if (!items.length && !best && JSON.stringify(daily.done) === was) return null; this.save(a); return { items, coins: a.coins, daily };
+  }
+  /** What an account owns. Whoever dressed their golfer before there was a shop keeps what they were wearing. */
+  belongings(a: Account): string[] { return (a.items ??= a.look ? [...wearing(dressed(a.look.outfit)), ...(a.look.cartColour === 'green' || a.look.cartColour === 'navy' ? [itemId('paint', 'paint', OLD_PAINT[a.look.cartColour])] : [])] : []); }
+  /** The price is the shop's own, never the browser's. */
+  buy(a: Account, id: unknown): string {
+    const item = itemOf(id), items = this.belongings(a); if (!item) throw new Refusal('The shop does not have that.', 404); if (owns(items, item.id)) throw new Refusal('You already have that.', 409);
+    const left = (a.coins ?? 0) - item.price; if (left < 0) throw new Refusal(`That is ${-left} coins more than you have.`, 402); a.coins = left; items.push(item.id); this.save(a); return `${item.name} is yours`;
+  }
+
+  // ------------------------------------------------------------ the owner of the game
+  /** One account, by its id: the name alone would pass to whoever took it next. */
+  isOwner(a: Account | null): boolean { return !!a && !!this.owner && a.id === this.owner; }
+  hand(by: Account, to: Account, coins: unknown, given: unknown, taken: unknown, note: unknown): string {
+    if (!this.isOwner(by)) throw new Refusal('Nothing here.', 404);
+    const n = coins === undefined || coins === null || coins === '' ? 0 : Number(coins); if (!Number.isSafeInteger(n) || Math.abs(n) > 1_000_000) throw new Refusal('Give a whole number of coins, a million at most.');
+    const ids = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).filter((i): i is string => i === EVERYTHING || itemOf(i) !== null))], had = this.belongings(to), more = ids(given).filter((i) => !had.includes(i) && !isFirst(i)), less = ids(taken).filter((i) => had.includes(i)); if (!n && !more.length && !less.length) throw new Refusal('Choose something to give.');
+    const words = typeof note === 'string' ? [...note.replace(/[\p{C}]/gu, ' ').trim()].slice(0, 120).join('') : '', was = to.coins ?? 0; to.coins = Math.max(0, was + n); to.items = [...had.filter((i) => !less.includes(i)), ...more]; if (less.length && to.look) to.look = { ...to.look, outfit: allowed(dressed(to.look.outfit), to.items), kit: allowedKit(to.look.kit ?? {}, to.items), stuff: allowedStuff(cleanStuff(to.look.stuff), to.items) };
+    if (n > 0 || more.length) to.gifts = [...(to.gifts ?? []), { at: Date.now(), coins: Math.max(0, n), items: more, note: words }].slice(-20);
+    const at = Date.now(), log = (coins: number, items: string[], gone: boolean) => { if (coins || items.length) (by.handed ??= []).push({ at, to: to.username, coins, items, taken: gone, note: words }); }; log(Math.max(0, n), more, false); log(Math.max(0, was - to.coins), less, true); by.handed = by.handed?.slice(-100);
+    this.save(to); if (by !== to) this.save(by); return `${to.name} now has ${to.coins} coins`;
   }
   tally(id: string, shots: number, longest: number) { const a = this.byId.get(id); if (!a || !shots) return; a.stats.shots += shots; a.stats.longest = Math.max(a.stats.longest, Math.round(longest * 10) / 10); this.save(a); }
 

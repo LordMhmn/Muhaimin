@@ -1,6 +1,6 @@
 /** Parties, and who is where. Kept only in memory: a party lasts an evening, not a lifetime. */
 import { randomUUID } from 'node:crypto';
-import type { Friend, LiveGame, Me, PartyView, Whereabouts } from '../shared/account';
+import type { Office, Friend, LiveGame, Me, PartyView, Whereabouts } from '../shared/account';
 import { CARDS } from '../shared/course';
 import { today } from '../shared/rewards';
 import { Refusal, type Account, type Accounts } from './accounts';
@@ -47,10 +47,21 @@ export class Social {
     return out.sort((x, y) => y.players.length - x.players.length).slice(0, 40);
   }
   games() { return this.live(null); }
+  /** Everybody with an account, for the owner of the game alone. */
+  office(a: Account): Office {
+    if (!this.accounts.isOwner(a)) throw new Refusal('Nothing here.', 404);
+    const players = [...this.accounts.byId.values()].map((p) => ({ username: p.username, name: p.name, since: p.since, coins: p.coins ?? 0, items: this.accounts.belongings(p), rounds: p.rounds.length, index: p.index, online: this.where(p.id, a.id).online }));
+    return { players: players.sort((x, y) => Number(y.online) - Number(x.online) || y.since - x.since).slice(0, 2000), log: [...(a.handed ?? [])].reverse() };
+  }
+  /** Tells everybody who is playing something. */
+  announce(a: Account, text: unknown): string {
+    if (!this.accounts.isOwner(a)) throw new Refusal('Nothing here.', 404); const t = typeof text === 'string' ? [...text.replace(/[\p{C}]/gu, ' ').trim()].slice(0, 140).join('') : ''; if (!t) throw new Refusal('Write something to say.');
+    let n = 0; for (const r of this.rooms.values()) { r.tell({ t: 'say', text: t }); n += r.people.length; } return n ? `Shown to ${n} ${n === 1 ? 'player' : 'players'}` : 'Nobody is playing just now';
+  }
   me(a: Account): Me {
     const small = (id: string) => { const b = this.accounts.byId.get(id); return b ? [{ username: b.username, name: b.name }] : []; };
     return {
-      username: a.username, name: a.name, email: a.email ?? null, emailWaiting: this.accounts.waitingEmail(a), since: a.since, index: a.index, nines: a.rounds.length, rounds: a.rounds.slice(-40).reverse(), stats: a.stats, look: a.look, settings: a.settings, golfers: a.golfers ?? null, coins: a.coins ?? 0, bests: this.accounts.bests(a), daily: today(a.daily, Date.now()),
+      username: a.username, name: a.name, email: a.email ?? null, emailWaiting: this.accounts.waitingEmail(a), since: a.since, index: a.index, nines: a.rounds.length, rounds: a.rounds.slice(-40).reverse(), stats: a.stats, look: a.look, settings: a.settings, golfers: a.golfers ?? null, coins: a.coins ?? 0, items: this.accounts.belongings(a), gifts: a.gifts ?? [], ...(this.accounts.isOwner(a) ? { owner: true } : {}), bests: this.accounts.bests(a), daily: today(a.daily, Date.now()),
       friends: a.friends.flatMap((id) => this.person(id, a.id)).sort((x, y) => Number(!!y.playing) - Number(!!x.playing) || Number(y.online) - Number(x.online) || x.name.localeCompare(y.name)),
       asking: a.asking.flatMap(small), asked: [...this.accounts.byId.values()].filter((b) => b.asking.includes(a.id)).map((b) => ({ username: b.username, name: b.name })),
       party: this.party(a), invites: [...this.parties.values()].filter((p) => p.invited.includes(a.id)).map((p) => ({ id: p.id, from: this.accounts.byId.get(p.leader)?.name ?? 'A friend' })), live: this.live(a),

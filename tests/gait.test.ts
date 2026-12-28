@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { Avatar, strideLength } from '../src/game/Avatar';
-import { plain } from '../shared/wardrobe';
+import { starter } from '../shared/wardrobe';
 import { GRAVITY, JUMP_SPEED, RUN_SPEED, WALK_SPEED } from '../shared/walk';
 
 // Name tags are drawn on a canvas, which does not exist here.
@@ -9,7 +9,7 @@ beforeAll(() => { const pen: unknown = new Proxy({}, { get: (_, k) => (k === 'me
 
 type Inside = { shoe: THREE.Object3D[]; pelvis: THREE.Object3D; head: THREE.Object3D; palms: THREE.Object3D[]; thigh: THREE.Object3D[] };
 const cam = new THREE.PerspectiveCamera(), DT = 1 / 60;
-const golfer = (figure: 'male' | 'female') => { const a = new Avatar({ id: 'x', name: 'x', club: '7I', hand: 'right', aim: 0, connected: true, outfit: plain(figure) } as never, false); return { a, in: a as unknown as Inside, g: { speed: 0, stride: 0, lift: 0 } }; };
+const golfer = (figure: 'male' | 'female') => { const a = new Avatar({ id: 'x', name: 'x', club: '7I', hand: 'right', aim: 0, connected: true, outfit: starter(figure) } as never, false); return { a, in: a as unknown as Inside, g: { speed: 0, stride: 0, lift: 0 } }; };
 /** The lowest point of a shoe, taking its toe and heel at ground level. */
 const sole = (s: THREE.Object3D) => Math.min(...[-0.055, 0.16].map((x) => new THREE.Vector3(x, -0.092, 0).applyQuaternion(s.quaternion).add(s.position).y));
 

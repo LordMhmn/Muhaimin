@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { glovesOn } from './gloves';
 import { clamp, lerp } from '../../shared/math';
 import type { Profile } from '../../shared/protocol';
 import { holePage, pageCount, PAGE_H, PAGE_W, drawPage, type BookData, type PageMap } from './bookPages';
@@ -46,13 +47,13 @@ export class YardageBook extends THREE.Group {
   }
 
   setProfile(p: Profile): void {
-    const skin = rgb(p.outfit.skin), k = p.hand === 'right' ? 1 : -1, s = new Sculpt();
+    const glove = glovesOn(p.outfit, p.hand)[0], flesh = rgb(p.outfit.skin), skin = glove?.base ?? flesh, k = p.hand === 'right' ? 1 : -1, s = new Sculpt();
     // The free hand grips the outer edge: palm and fingers behind, thumb resting on the page.
     s.add(new THREE.SphereGeometry(1, 20, 14), skin, [W / 2 + 0.012, -0.052, -0.022], [0, 0.35, -0.3], [0.03, 0.045, 0.019]);
     for (let i = 0; i < 4; i++) s.add(new THREE.CapsuleGeometry(0.0085, 0.05, 5, 10), shade(skin, 0.94), [W / 2 - 0.02, -0.02 - i * 0.0185, -0.0145], [0, 0, Math.PI / 2 - 0.12]);
     s.add(new THREE.CapsuleGeometry(0.0098, 0.03, 6, 12), skin, [W / 2 + 0.004, -0.045, 0.0075], [0, 0.25, 0.75]).add(new THREE.CapsuleGeometry(0.0108, 0.024, 6, 12), skin, [W / 2 + 0.021, -0.063, -0.002], [0.35, 0.5, 0.95]);
-    s.add(new THREE.SphereGeometry(1, 10, 8), shade(skin, 1.25), [W / 2 - 0.0095, -0.0335, 0.0155], [0, 0.25, 0.75], [0.0058, 0.0078, 0.0024]);
-    s.add(loft([[0, 0.027, 0.02], [-0.05, 0.029, 0.024], [-0.2, 0.039, 0.037], [-0.36, 0.044, 0.043]], 18), skin, [W / 2 + 0.024, -0.075, -0.03], [0.5, 0, 0.32]);
+    s.add(new THREE.SphereGeometry(1, 10, 8), glove ? skin : shade(skin, 1.25), [W / 2 - 0.0095, -0.0335, 0.0155], [0, 0.25, 0.75], [0.0058, 0.0078, 0.0024]);
+    s.add(loft([[0, 0.027, 0.02], [-0.05, 0.029, 0.024], [-0.2, 0.039, 0.037], [-0.36, 0.044, 0.043]], 18), flesh, [W / 2 + 0.024, -0.075, -0.03], [0.5, 0, 0.32]);
     this.hand.geometry?.dispose(); this.hand.geometry = s.geometry();
     this.hand.scale.x = this.cover.scale.x = k; // mirrored for left-handers
   }
