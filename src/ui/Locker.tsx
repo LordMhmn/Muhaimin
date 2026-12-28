@@ -7,10 +7,10 @@ import { useStore } from '../store';
 import { far, farUnit } from '../units';
 import type { Outfit, Profile } from '../../shared/protocol';
 import { itemId, itemOf, owns } from '../../shared/shop';
-import { PART_COLOURS } from '../../shared/stuff';
+import { PART_COLOURS, isPrinted } from '../../shared/stuff';
 import type { Game } from '../game/Game';
 import { FACES, HAIRSTYLES, HAIR_COLOURS, SKINS, dressed, randomOutfit } from '../outfits';
-import { BagParts, Card, Dots, Plain, Sections, Shelves, StatBars, TwoTone, sectionsOf, twoTone, inUse, useOwned, using, wareWith, waresOf, without, type Place } from './Goods';
+import { BagParts, BallTone, Card, Dots, Plain, Sections, Shelves, StatBars, TwoTone, sectionsOf, twoTone, inUse, useOwned, using, wareWith, waresOf, without, type Place } from './Goods';
 import { Seg } from './Menu';
 import { Room } from './Room';
 import { Shuffle } from './icons';
@@ -20,9 +20,9 @@ type Tab = 'face' | 'hair' | 'set' | Place;
 interface Props { game: Game; p: Profile; set: (p: Profile) => void; shop: (at: Place) => void }
 const GOLFER: [Tab, string][] = [['face', 'Face'], ['hair', 'Hair'], ['hat', 'Hat'], ['glasses', 'Glasses'], ['top', 'Top'], ['bottom', 'Bottom'], ['glove', 'Gloves'], ['shoes', 'Shoes']];
 const BAG: [Tab, string][] = [['set', 'My 14 clubs'], ...KINDS.map(([k, name]): [Tab, string] => [k, name]), ['grip', 'Grips'], ['shaft', 'Shafts'], ['bag', 'Bag'], ['headdriver', 'Driver cover'], ['headwood', 'Wood covers'], ['headhybrid', 'Hybrid covers'], ['headputter', 'Putter cover'], ['ball', 'Ball'], ['tee', 'Tee']];
-const CART: [Tab, string][] = [['paint', 'Colour'], ['seat', 'Seats'], ['rim', 'Rims'], ['camera', 'Camera'], ['radio', 'Radio'], ['cover', 'Cover']];
+const CART: [Tab, string][] = [['paint', 'Colour'], ['seat', 'Seats'], ['rim', 'Rims'], ['camera', 'Camera'], ['radio', 'Radio'], ['tv', 'TV'], ['cover', 'Cover']];
 /** What stands there when nothing of one's own does. Tops, bottoms and shoes always have something. */
-const OWN: Partial<Record<Tab, [string, string]>> = { hat: ['No hat', ''], glasses: ['No glasses', ''], glove: ['No glove', ''], bag: ['Club bag', 'Plain black'], headdriver: ['No cover', ''], headwood: ['No covers', ''], headhybrid: ['No covers', ''], headputter: ['No cover', ''], ball: ['White ball', 'Standard'], grip: ['Black grips', 'Standard'], shaft: ['As made', 'Steel or black'], tee: ['Plain wood', 'Standard'], paint: ['White', 'Standard'], seat: ['Cream seats', 'Standard'], rim: ['Standard rims', 'Silver'], camera: ['No camera', ''], radio: ['No radio', 'Standard'], cover: ['No cover', ''] };
+const OWN: Partial<Record<Tab, [string, string]>> = { hat: ['No hat', ''], glasses: ['No glasses', ''], glove: ['No glove', ''], bag: ['Club bag', 'Plain black'], headdriver: ['No cover', ''], headwood: ['No covers', ''], headhybrid: ['No covers', ''], headputter: ['No cover', ''], ball: ['White ball', 'Standard'], grip: ['Black grips', 'Standard'], shaft: ['As made', 'Steel or black'], tee: ['Plain wood', 'Standard'], paint: ['White', 'Standard'], seat: ['Cream seats', 'Standard'], rim: ['Standard rims', 'Silver'], camera: ['No camera', ''], radio: ['No radio', 'Standard'], tv: ['No TV', 'Standard'], cover: ['No cover', ''] };
 
 /** The wardrobe, the golf bag and the garage: what is owned, used as it is picked. */
 function Closet({ game, p, set, shop, title, tabs, first }: Props & { title: string; tabs: [Tab, string][]; first: Tab }) {
@@ -40,7 +40,7 @@ function Closet({ game, p, set, shop, title, tabs, first }: Props & { title: str
       side={golfer && (tab === 'face' || tab === 'hair') ? <button type="button" className="textlink" onClick={shuffle}><Shuffle />Surprise me</button> : <button type="button" className="textlink" onClick={() => shop(tab === 'set' ? 'driver' : at)}>{label === 'Bag' ? 'Shop for bags' : tab === 'set' ? 'Shop for clubs' : 'Shop for more'}</button>}
       foot={now && using_ ? <>
         <div className="foot-words">{held && <small className="maker">{brandOf(held.brand).name}</small>}<b>{using_.slot === 'grip' || using_.slot === 'shaft' ? `${used?.name} ${using_.slot}s` : using_.name}</b>{held && <p>{brandOf(held.brand).sells}.</p>}</div>
-        {used && twoTone(at) ? <TwoTone at={at} o={o} ware={used} picked={now} pick={(id) => set(using(p, id))} dye={wear} /> : used && used.colours.length > 1 && <Dots ware={used} name={tab === 'bag' ? 'Bag' : undefined} picked={now} pick={(id) => set(using(p, id))} />}
+        {used && tab === 'ball' && isPrinted(now) ? <BallTone ware={used} picked={now} pick={(id) => set(using(p, id))} shell={p.stuff?.shell} dip={(id) => { const { shell: _, ...stuff } = p.stuff ?? {}; set({ ...p, stuff: id ? { ...stuff, shell: id } : stuff }); }} /> : used && twoTone(at) ? <TwoTone at={at} o={o} ware={used} picked={now} pick={(id) => set(using(p, id))} dye={wear} /> : used && used.colours.length > 1 && <Dots ware={used} name={tab === 'bag' ? 'Bag' : undefined} picked={now} pick={(id) => set(using(p, id))} />}
         {tab === 'bag' && <BagParts p={p} bag={using_.style} items={items} colours={(s) => PART_COLOURS.filter((c) => owns(items, itemId(s, using_.style, c)))} pick={(id) => set(using(p, id))} made={(s) => set(without(p, s))} />}
         {held && (isOwners(held) ? <Tuner model={held} /> : <StatBars model={held} against={undefined} />)}
       </> : undefined}>

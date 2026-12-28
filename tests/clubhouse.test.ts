@@ -1,37 +1,49 @@
 import { describe, expect, it } from 'vitest';
 import { CART_BOOST, CART_SPEED, cartFits, drive, type CartPose } from '../shared/cart';
-import { FURNITURE, GALLERY, HALF, HOUSE, LOUNGE, PATIO, STAIR, fromHouse, toHouse } from '../shared/clubhouse';
+import { FURNITURE, HOUSE, PATIO, ROOMS, SEATS, SEAT_REACH, STEPS, VERANDA, cleanSeat, fromHouse, toHouse } from '../shared/clubhouse';
 import { COURSE, TREES, fairLie, groundHeight } from '../shared/course';
-import { RANGE } from '../shared/venue';
+import { RANGE, clearance } from '../shared/venue';
 import { FLOODS, CARDS, PINS, TEES, bunkerSdf, fairwaySdf, greenSdf, onHole, pathSdf } from '../shared/course';
 import { cleanHour, litAt } from '../shared/hours';
 import { Room } from '../server/room';
-import { canStand, clearAt, floorAt, standing, walk, type Walker } from '../shared/walk';
+import { BODY_RADIUS, canStand, clearAt, floorAt, standing, walk, type Walker } from '../shared/walk';
 
 /** Walks to each place in turn, given in the house's own axes; false if it gets stuck. */
 const route = (w: Walker, stops: [number, number][], each?: (w: Walker) => void) => stops.every(([u, v]) => { const to = fromHouse(u, v); for (let i = 0; i < 900; i++) { const dx = to.x - w.x, dz = to.z - w.z, l = Math.hypot(dx, dz); if (l < 0.25) return true; walk(COURSE, w, { x: dx / l, z: dz / l, run: l > 1.5, jump: false }, 1 / 30); each?.(w); } return false; });
 const stand = (u: number, v: number) => { const p = fromHouse(u, v); return standing(p.x, p.z); };
 
 describe('the clubhouse', () => {
-  it('can be walked: over the patio, up the stairs and all the way round the gallery, with no jumps in the floor', () => {
-    const w = stand(0, 19); let y = floorAt(COURSE, w.x, w.z), jump = 0; const um = (STAIR.u0 + STAIR.u1) / 2;
-    const ok = route(w, [[0, 15], [um, 14.4], [um, 9.4], [um, 0], [-12.9, 0], [-12.9, 2.4], [-8.4, 2.4], [-8.3, 6.6], [8.3, 6.6], [8.4, 2.3], [13.1, 2.3], [13.1, -8.4], [13.1, 1.8], [8.4, 2.4], [8.3, 6.6], [-8.3, 6.6]], (p) => { const f = floorAt(COURSE, p.x, p.z); jump = Math.max(jump, Math.abs(f - y)); y = f; expect(canStand(COURSE, p.x, p.z)).toBe(true); });
-    expect(ok, JSON.stringify(toHouse(w.x, w.z))).toBe(true); expect(y).toBe(GALLERY); expect(jump).toBeLessThan(0.3);
+  it('can be walked: over the patio, up either steps and round the veranda, with no jumps in the floor', () => {
+    const w = stand(0, 19); let y = floorAt(COURSE, w.x, w.z), jump = 0; const sv = (STEPS.side.v0 + STEPS.side.v1) / 2, G = VERANDA.y;
+    const ok = route(w, [[0, 14.2], [0, 9], [0, 5.6], [5.9, 5.7], [8.6, 5.7], [8.6, 2.3], [8.2, 0.6], [8.3, -2.6], [8.2, 0.6], [8.6, 2.3], [8.6, 5.7], [0, 5.6], [-8.6, 5.7], [-9, sv], [-11.5, sv], [-9, sv], [-8.6, 5.7], [0, 5.6], [0, 2.5]], (p) => { const f = floorAt(COURSE, p.x, p.z); jump = Math.max(jump, Math.abs(f - y)); y = f; expect(canStand(COURSE, p.x, p.z)).toBe(true); });
+    expect(ok, JSON.stringify(toHouse(w.x, w.z))).toBe(true); expect(y).toBe(G); expect(jump).toBeLessThan(0.3);
   });
-  it('lets nobody through its walls, over its rails or into the empty rooms', () => {
-    for (const [u, v, tu, tv] of [[0, 10.6, 0, 0], [-9, 11, -9, 5], [14.8, 0, 5, 0], [0, -11, 0, 0], [0, 6.8, 0, 14], [12.5, 3, 18, 3], [0, 5.4, 0, -4], [-15.4, 0, -15.4, -6], [-18, 4, -15, 4]] as const) {
-      const w = stand(u, v), high = floorAt(COURSE, w.x, w.z) === GALLERY; if (!canStand(COURSE, w.x, w.z)) throw new Error(`cannot start at ${u} ${v}`); const to = fromHouse(tu, tv);
-      for (let i = 0; i < 240; i++) { const dx = to.x - w.x, dz = to.z - w.z, l = Math.hypot(dx, dz) || 1; walk(COURSE, w, { x: dx / l, z: dz / l, run: true, jump: i % 20 === 0 }, 1 / 30); const p = toHouse(w.x, w.z); expect(floorAt(COURSE, w.x, w.z) === GALLERY, `${u},${v} got to ${p.u.toFixed(1)},${p.v.toFixed(1)}`).toBe(high); expect(Math.abs(p.u) < LOUNGE.u && p.v < LOUNGE.v1 && p.v > -HALF.v).toBe(false); }
+  it('lets nobody through its walls or over its rails', () => {
+    for (const [u, v, tu, tv] of [[0, 2.4, 0, -2], [0, -6, 0, 0], [12, 1, 4, 1], [-12, -2, -4, -2], [6, 5.6, 6, 12], [8.4, 2.2, 12, 2.2], [8.3, -2.6, 8.3, -8]] as const) {
+      const w = stand(u, v), high = floorAt(COURSE, w.x, w.z) === VERANDA.y; if (!canStand(COURSE, w.x, w.z)) throw new Error(`cannot start at ${u} ${v}`); const to = fromHouse(tu, tv);
+      for (let i = 0; i < 240; i++) { const dx = to.x - w.x, dz = to.z - w.z, l = Math.hypot(dx, dz) || 1; walk(COURSE, w, { x: dx / l, z: dz / l, run: true, jump: i % 20 === 0 }, 1 / 30); const p = toHouse(w.x, w.z); expect(floorAt(COURSE, w.x, w.z) === VERANDA.y, `${u},${v} got to ${p.u.toFixed(1)},${p.v.toFixed(1)}`).toBe(high); expect(Math.abs(p.u) < ROOMS.u && p.v < ROOMS.v1 && p.v > VERANDA.v0).toBe(false); }
     }
   });
   it('stands on level ground with its furniture inside, and nothing grows through it', () => {
-    for (let u = PATIO.u0; u <= PATIO.u1; u += 1.7) for (let v = -HALF.v; v <= PATIO.v1; v += 1.7) { const p = fromHouse(u, v); expect(Math.abs(groundHeight(p.x, p.z) - HOUSE.ground)).toBeLessThan(0.12); }
-    for (const t of TREES) { const p = toHouse(t.x, t.z); expect(Math.abs(p.u) < 18 && Math.abs(p.v) < 18).toBe(false); }
-    for (const f of FURNITURE) { if (f.up) expect(Math.abs(f.u) < HALF.u && Math.abs(f.v) < HALF.v).toBe(true); else expect(f.v).toBeLessThan(PATIO.v1); }
+    for (let u = STEPS.side.u; u <= VERANDA.u; u += 1.3) for (let v = VERANDA.v0; v <= PATIO.v1; v += 1.3) { const p = fromHouse(u, v); expect(Math.abs(groundHeight(p.x, p.z) - HOUSE.ground)).toBeLessThan(0.12); }
+    for (const t of TREES) { const p = toHouse(t.x, t.z); expect(Math.abs(p.u) < 13 && p.v > -7 && p.v < 17).toBe(false); }
+    for (const f of FURNITURE) if (f.up) expect(Math.abs(f.u) < VERANDA.u - 0.3 && f.v > VERANDA.v0 && f.v < VERANDA.v1 - 0.3 && !(Math.abs(f.u) < ROOMS.u && f.v < ROOMS.v1)).toBe(true); else expect(f.v > VERANDA.v1 && f.v < PATIO.v1 && Math.abs(f.u) < PATIO.u).toBe(true);
   });
-  it('gives a clear view of the first tee from the rail', () => { const a = fromHouse(0, 8.5); for (let t = 0; t <= 1; t += 0.02) { const x = a.x * (1 - t), z = a.z * (1 - t); if (t > 0.45) expect(clearAt(COURSE, x, z, 0.4, 2), `${x.toFixed(0)},${z.toFixed(0)}`).toBe(true); } });
+  it('has seats that can be reached from the floor, two never in one place, and those by the rail look at the first tee', () => {
+    expect(SEATS.length).toBeGreaterThan(30); const legs = 0.02;
+    SEATS.forEach((q, i) => { let found = false; for (let a = 0; a < 6.3 && !found; a += 0.2) for (const d of [0.7, 0.9, 1.1, 1.25]) { const x = q.x + Math.sin(a) * d, z = q.z + Math.cos(a) * d; if (!COURSE.solidsNear(x, z).some((s) => clearance(s, x, z).gap < BODY_RADIUS + legs) && Math.abs(floorAt(COURSE, x, z) - q.y) < 0.25 && d < SEAT_REACH) { found = true; break; } } expect(found, `seat ${i}`).toBe(true); for (let k = 0; k < i; k++) expect(Math.hypot(SEATS[k].x - q.x, SEATS[k].z - q.z)).toBeGreaterThan(0.6); });
+    const rail = SEATS.filter((q) => Math.abs(toHouse(q.x, q.z).v - 6.95) < 0.01); expect(rail.length).toBe(8); for (const q of rail) { const away = Math.atan2(TEES[0].x - q.x, TEES[0].d + q.z) - q.yaw; expect(Math.abs(Math.atan2(Math.sin(away), Math.cos(away)))).toBeLessThan(0.25); }
+    expect([cleanSeat(0), cleanSeat(-1), cleanSeat(1.5), cleanSeat('0'), cleanSeat(SEATS.length)]).toEqual([0, null, null, null, null]);
+  });
+  it('seats one golfer to a chair, shows everybody, and lets them up when they walk off', () => {
+    type Said = { t: string; id?: string; chair?: number | null }; const r = new Room('SEAT', false, 'course', () => undefined, { finished: () => null, tally: () => undefined, did: () => null }), said: Said[][] = [[], []];
+    const [a, b] = said.map((l) => r.join({ readyState: 1, OPEN: 1, send: (s: string) => l.push(JSON.parse(s)), close: () => undefined, on: () => undefined } as never, { name: 'A', hand: 'right', cartColour: 'white', outfit: {} } as never)!), q = SEATS[0];
+    r.rest(a, 0); expect(a.state.chair ?? null, 'from the tee').toBe(null); for (const m of [a, b]) Object.assign(m.state, { x: q.x + 0.9, z: q.z }); r.rest(a, 0); expect(a.state.chair).toBe(0); expect(said[1].some((m) => m.t === 'rest' && m.id === a.state.id && m.chair === 0)).toBe(true);
+    r.rest(b, 0); expect(b.state.chair ?? null).toBe(null); Object.assign(b.state, { x: SEATS[1].x, z: SEATS[1].z + 0.9 }); r.rest(b, 1); expect(b.state.chair).toBe(1); r.rest(b, null); expect(b.state.chair).toBe(null); r.round(a, 'go'); expect(a.state.chair).toBe(null); expect(said[1].filter((m) => m.t === 'rest' && m.id === a.state.id).at(-1)!.chair).toBe(null); for (const m of [...r.members.values()]) r.remove(m);
+  });
+  it('gives a clear view of the first tee from the rail', () => { const a = fromHouse(0, 8.2); for (let t = 0; t <= 1; t += 0.02) { const x = a.x * (1 - t), z = a.z * (1 - t); if (t > 0.45) expect(clearAt(COURSE, x, z, 0.4, 2), `${x.toFixed(0)},${z.toFixed(0)}`).toBe(true); } });
   it('keeps carts and balls out', () => {
-    for (const [u, v] of [[0, 14], [-15.5, 5], [0, 5]] as const) { const p = fromHouse(u, v); expect(cartFits(COURSE, p.x, p.z, 0)).toBe(false); const l = fairLie(8, p.x, p.z); expect(COURSE.deck(l.x, l.z)).toBeNull(); expect(canStand(COURSE, l.x, l.z)).toBe(true); }
+    for (const [u, v] of [[0, 12], [-9.9, 4.4], [0, 5]] as const) { const p = fromHouse(u, v); expect(cartFits(COURSE, p.x, p.z, 0)).toBe(false); const l = fairLie(8, p.x, p.z); expect(COURSE.deck(l.x, l.z)).toBeNull(); expect(canStand(COURSE, l.x, l.z)).toBe(true); }
   });
 });
 describe('driving', () => {

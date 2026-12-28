@@ -53,6 +53,7 @@ export interface UiState {
   /** The poor lie the next shot is played from. */ badLie: { name: string; lie: 'rough' | 'jungle' | 'sand' } | null;
   /** Putting: metres to the hole, how many centimetres higher it is, and whether the putt can be given. */ green: { m: number; rise: number; given: boolean } | null;
   /** On the course. */ round: Round | null;
+  /** A seat of the clubhouse close enough to sit in, and whether they are sitting in one. */ chairNear: number | null; resting: boolean;
   /** Whose cart they sit in: 'me', another player's id, or null. */ seat: string | null; /** A cart close enough to get into, and whose. */ cartNear: { id: string; name: string } | null;
   /** Metres from the player to where their next shot is, on the course. */ toBall: number; /** From there to the flag, and how much higher it is. */ pin: { m: number; rise: number } | null;
   /** On the course: how strong it blows, which way from where the player faces (0 is straight away from them), and that in words. */ wind: { mph: number; turn: number; words: string } | null;
@@ -76,7 +77,7 @@ export interface UiState {
   /** On the course only to watch. */ spectating: boolean; /** Coins won since this round began, shown until put away. */ earned: Earned[] | null; /** Computer golfers saved, and those met lately. */ golfers: { saved: number[]; met: number[] }; /** The day's goals and the purse, as the server last told them. */ daily: Daily | null; coins: number; /** Goes up when the owner has changed prices or clubs. */ balance: number;
   /** The game the group is playing, and which player in it this is. */ game: GameState | null; myId: string;
   /** The cart whose music the player can choose. */ tunable: { id: string; name: string; own: boolean; music: Music | null } | null;
-  /** The cart whose music is loud enough to hear. */ heard: { key: string; name: string; own: boolean; music: Music } | null; tubeError: string | null; /** The row of emotes is open. */ emoting: boolean; /** The music window is minimised. */ tubeSmall: boolean; /** Music the player has shut out. */ hushed: string;
+  /** The cart whose music is loud enough to hear. */ heard: { key: string; name: string; own: boolean; music: Music } | null; /** Sitting in the cart whose TV shows the video: the window keeps out of the way until they get out. */ tubeAboard: boolean; tubeError: string | null; /** The row of emotes is open. */ emoting: boolean; /** The music window is minimised. */ tubeSmall: boolean; /** Music the player has shut out. */ hushed: string;
 }
 
 const read = <T,>(k: string, fallback: T): T => {
@@ -88,11 +89,11 @@ export const persist = (k: string, v: unknown) => { try { localStorage.setItem(k
 let state: UiState = {
   screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null, upright: false,
   profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomGuest(), cartColour: 'white' }),
-  emoting: false, tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, crowd: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto', units: 'm' }),
+  emoting: false, tubeAboard: false, tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, crowd: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto', units: 'm' }),
   notes: [], account: null, lasting: true, mail: false, written: CARDS.map(() => null),
   net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
   skyWanted: 'sunny', sky: 'sunny',
-  club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', loft: 1, spectating: false, tour: null, earned: null, profileOf: null, golfers: read('palmera.golfers', { saved: [] as number[], met: [] as number[] }), daily: null, coins: 0, balance: 0, venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
+  club: '7I', aim: 0, line: 0, mode: 'walk', chairNear: null, resting: false, aiming: false, shape: 'Straight', loft: 1, spectating: false, tour: null, earned: null, profileOf: null, golfers: read('palmera.golfers', { saved: [] as number[], met: [] as number[] }), daily: null, coins: 0, balance: 0, venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
 };
 try { state.route = cleanRoute(JSON.parse(localStorage.getItem('palmera.route') ?? '"front"')); } catch { /* private mode */ }
 try { state.skyWanted = cleanSky(JSON.parse(localStorage.getItem('palmera.sky') ?? '"sunny"')); state.sky = state.skyWanted === 'any' ? 'sunny' : state.skyWanted; } catch { /* private mode */ }

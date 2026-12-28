@@ -58,13 +58,13 @@ const barOf = (colour: string) => once(`roof${colour}`, () => {
 const screenShape = new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), stripShape = slab(BAR - 0.1, 0.006, 0.005, 0.0025, 2);
 const FRAMES = 6, faces = new Map<string, THREE.CanvasTexture[]>();
 /** What the screen shows: the station over bars that jump, or a sleeping screen. */
-function faceOf(label: string | null, colour: string): THREE.CanvasTexture[] {
-  const key = `${label}|${colour}`, had = faces.get(key); if (had) return had; const all: THREE.CanvasTexture[] = [];
+function faceOf(label: string | null, colour: string, head = 'CART RADIO'): THREE.CanvasTexture[] {
+  const key = `${label}|${colour}|${head}`, had = faces.get(key); if (had) return had; const all: THREE.CanvasTexture[] = [];
   for (let n = 0; n < (label ? FRAMES : 1); n++) {
     const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d')!, font = (w: number, px: number) => { g.font = `${w} ${px}px "Barlow", sans-serif`; };
     const sky = g.createLinearGradient(0, 0, 320, 180); sky.addColorStop(0, label ? '#0f2a24' : '#07090a'); sky.addColorStop(1, label ? '#07100f' : '#0b0e0f'); g.fillStyle = sky; g.fillRect(0, 0, 320, 180); g.textBaseline = 'alphabetic';
     if (label) {
-      g.fillStyle = '#9fb8ae'; font(600, 17); g.fillText('CART RADIO', 20, 34); g.fillStyle = colour; g.beginPath(); g.arc(292, 28, 6, 0, 7); g.fill();
+      g.fillStyle = '#9fb8ae'; font(600, 17); g.fillText(head, 20, 34); g.fillStyle = colour; g.beginPath(); g.arc(292, 28, 6, 0, 7); g.fill();
       g.fillStyle = '#ffffff'; font(700, 31); while (g.measureText(label).width > 280) font(700, parseInt(g.font.split(' ')[1]) - 1); g.fillText(label, 20, 72);
       for (let i = 0; i < 24; i++) { const h = 8 + 58 * Math.abs(Math.sin(i * 1.7 + n * 2.1) * Math.cos(i * 0.43 - n * 1.3)); g.fillStyle = i % 6 === n ? '#ffffff' : colour; g.globalAlpha = 0.92; g.beginPath(); g.roundRect(20 + i * 11.8, 160 - h, 7.5, h, 3); g.fill(); } g.globalAlpha = 1;
     } else { g.textAlign = 'center'; g.fillStyle = '#4c5a57'; font(600, 26); g.fillText('CONCEDE', 160, 96); }
@@ -86,4 +86,24 @@ export class CartRadio extends THREE.Group {
     for (const c of this.cones) c.position.z = beat * 0.0042; this.strip.color.set(this.colour).multiplyScalar(label ? 0.8 + beat * 0.6 : 0.06);
   }
   dispose(): void { this.screen.dispose(); this.strip.dispose(); }
+}
+
+/** The screen hung under the front of the roof, between the seats and above the road. */
+const TV = { w: 0.352, h: 0.198, at: [0, 1.688, -0.262] as P3, lean: 0.32 }, tvShape = new THREE.PlaneGeometry(TV.w, TV.h);
+const tvOf = (colour: string) => once(`tv${colour}`, () => {
+  const u = unit(), trim = rgb(colour); u.shell.add(slab(TV.w + 0.022, TV.h + 0.024, 0.024, 0.011, 5), CASE).add(slab(TV.w + 0.008, TV.h + 0.008, 0.004, 0.0015, 2), FACE, [0, 0.0015, 0.0112]).add(slab(0.16, 0.11, 0.016, 0.007, 4), CASE, [0, 0, -0.018]);
+  u.metal.add(bead(TV.w + 0.0165, TV.h + 0.0185, 0.0085, 0.0017), trim, [0, 0, 0.0108]);
+  // A collar and an arm up to a plate on the roof.
+  u.metal.add(new THREE.CylinderGeometry(0.0095, 0.0095, 0.12, 18), STEEL, [0, 0.112, -0.05], [-0.42, 0, 0]).add(new THREE.SphereGeometry(0.0155, 18, 12), STEEL, [0, 0.06, -0.026]); u.shell.add(slab(0.1, 0.012, 0.06, 0.005, 3), CASE, [0, 0.172, -0.066], [-TV.lean, 0, 0]);
+  u.cones.add(slab(0.07, 0.003, 0.003, 0.001, 1), [0.2, 0.2, 0.21], [0, -TV.h / 2 - 0.0062, 0.0122]); return u;
+});
+const DARK = new THREE.Color(0, 0, 0), LIT = new THREE.Color(1, 1, 1);
+export class CartTv extends THREE.Group {
+  private glass = new THREE.MeshBasicMaterial({ map: null }); private face = new THREE.Mesh(tvShape, this.glass);
+  /** The video itself is laid over the glass by the page. */ covered = false;
+  constructor(private colour: string, shadows: boolean) { super(); const b = tvOf(colour); this.position.set(...TV.at); this.rotation.x = TV.lean; this.face.position.set(0, 0.0015, 0.0138); this.add(new THREE.Mesh(b.shell, shellMat), new THREE.Mesh(b.metal, metalMat), new THREE.Mesh(b.cones, rubberMat), this.face); this.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = shadows; o.receiveShadow = true; } }); this.play(null, 0); }
+  play(label: string | null, clock: number): void { const f = faceOf(label, label && this.colour === '#17181b' ? '#62d08c' : this.colour, 'NOW PLAYING'), map = f[Math.floor(clock * 7) % f.length]; if (this.glass.map !== map) { const first = !this.glass.map; this.glass.map = map; if (first) this.glass.needsUpdate = true; } this.glass.color.copy(this.covered ? DARK : LIT); }
+  /** The corners of the glass in the world: left top, right top, right bottom, left bottom, as seen from the seats. */
+  corners(out: THREE.Vector3[]): THREE.Vector3[] { this.updateWorldMatrix(true, false); this.face.updateWorldMatrix(false, false); [[-1, 1], [1, 1], [1, -1], [-1, -1]].forEach(([x, y], i) => out[i].set((x * TV.w) / 2, (y * TV.h) / 2, 0).applyMatrix4(this.face.matrixWorld)); return out; }
+  dispose(): void { this.glass.dispose(); }
 }

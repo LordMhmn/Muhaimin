@@ -6,12 +6,12 @@ import type { ClubId, ClubKind } from '../../shared/clubs';
 import { HOUSE, MODELS, OWNER_MODELS, brandOf, isOwners, modelOf, statsFor, statsOf, type Model } from '../../shared/gear';
 import type { Outfit, Profile } from '../../shared/protocol';
 import { SHELF, TRIM_OF, clubItem, itemId, itemOf, owns, putOn, takeOff, worn, type Slot, type Wear } from '../../shared/shop';
-import { BAG_PARTS, HEAD_GROUPS, PUTTER_GROUPS, STUFF, bagOf, makerOf, paintName, partsOf, type MakerId, type StuffSlot } from '../../shared/stuff';
+import { BAG_PARTS, ballOf, HEAD_GROUPS, PUTTER_GROUPS, STUFF, bagOf, makerOf, paintName, partsOf, type MakerId, type StuffSlot } from '../../shared/stuff';
 import { GLOVE_COLOURS, HAT_COLOURS, PANTS, SHIRTS, SHOE_COLOURS, SHOE_STYLES, garment, isSkirt } from '../../shared/wardrobe';
 import type { Game } from '../game/Game';
 import { dressed } from '../outfits';
 import { useStore } from '../store';
-import { Check, Coin, None } from './icons';
+import { Check, Coin, None, Right } from './icons';
 import { coinText } from './Goals';
 
 export const SOLO = import.meta.env.VITE_SOLO === '1';
@@ -27,7 +27,10 @@ export function using(p: Profile, id: string): Profile {
   const i = itemOf(id); if (!i) return p; if (i.slot === 'club') { const m = modelOf(i.style)!; return { ...p, kit: { ...p.kit, [m.kind]: m.id } }; }
   // A second colour goes with the garment it was chosen for, and stays when only the first one changes.
   const part = isWear(i.slot) && i.slot !== 'shoes' && i.slot !== 'glasses' ? TRIM_OF[i.slot] : null, same = isWear(i.slot) && itemOf(worn(p.outfit, i.slot))?.style === i.style;
-  if (isWear(i.slot)) return { ...p, outfit: dressed({ ...p.outfit, ...(part && !same ? { [part]: undefined } : {}), ...putOn(i.slot, i.style, i.colour!), ...(i.slot === 'shoes' && p.outfit.shoeTrim === p.outfit.shoeColour ? { shoeTrim: i.colour! } : {}) }) }; return { ...p, stuff: { ...p.stuff, [i.slot]: id }, ...(i.slot === 'paint' ? { cartColour: 'white' as const } : {}) };
+  if (isWear(i.slot)) return { ...p, outfit: dressed({ ...p.outfit, ...(part && !same ? { [part]: undefined } : {}), ...putOn(i.slot, i.style, i.colour!), ...(i.slot === 'shoes' && p.outfit.shoeTrim === p.outfit.shoeColour ? { shoeTrim: i.colour! } : {}) }) }; 
+  // So does the colour of the ball under a print.
+  if (i.slot === 'ball') { const { shell, ...stuff } = p.stuff ?? {}; return { ...p, stuff: { ...stuff, ball: id, ...(shell && itemOf(stuff.ball)?.style === i.style ? { shell } : {}) } }; }
+  return { ...p, stuff: { ...p.stuff, [i.slot]: id }, ...(i.slot === 'paint' ? { cartColour: 'white' as const } : {}) };
 }
 /** Back to the club's own, or to nothing. */
 export function without(p: Profile, at: Place): Profile {
@@ -38,13 +41,13 @@ export interface Ware { key: string; name: string; colours: string[]; id: (colou
 export function waresOf(at: Place, o: Outfit): Ware[] {
   if (!isWear(at) && !isStuff(at)) return [...OWNER_MODELS, ...MODELS].filter((m) => m.kind === at).map((m) => ({ key: m.id, name: m.name, colours: [], id: () => clubItem(m.id), model: m }));
   if (at === 'grip' || at === 'shaft') return SHELF[at].colours.map((c) => ({ key: c, name: paintName(at, c), colours: [c], id: () => itemId(at, at, c) }));
-  return SHELF[at].styles.filter(([k]) => at !== 'bottom' || !isSkirt(k) || o.figure === 'female').map(([k, name]) => ({ key: k, name, colours: [...SHELF[at].colours], id: (c) => itemId(at, k, c ?? SHELF[at].colours[0]), maker: at === 'bag' ? bagOf(k)?.brand : at === 'top' || at === 'bottom' || at === 'hat' ? garment(k, at).maker ?? undefined : undefined }));
+  return SHELF[at].styles.filter(([k]) => at !== 'bottom' || !isSkirt(k) || o.figure === 'female').map(([k, name]) => ({ key: k, name, colours: SHELF[at].colours.filter((c) => at !== 'ball' || k !== 'ball' || c !== '#ffffff'), id: (c) => itemId(at, k, c ?? SHELF[at].colours[0]), maker: at === 'bag' ? bagOf(k)?.brand : at === 'top' || at === 'bottom' || at === 'hat' ? garment(k, at).maker ?? undefined : undefined }));
 }
 
 const CUT_NAMES: Partial<Record<Place, [string, string[]][]>> = {
   top: [['Polos', ['polo']], ['Long-sleeve polos', ['longpolo']], ['T-shirts', ['tee']], ['Long sleeves', ['longtee']], ['Sweaters', ['sweater']], ['Quarter zips', ['zip']], ['Knit vests', ['vest']], ['Mock necks', ['mock']]],
   bottom: [['Trousers', ['trousers', 'skinny', 'baggy']], ['Joggers', ['joggers']], ['Shorts', ['shorts']], ['Skirts', ['skirt']]],
-  hat: [['Caps', ['cap', 'club']], ['Rope hats', ['rope']], ['Trucker caps', ['trucker']], ['Visors', ['visor']], ['Bucket and straw hats', ['bucket', 'straw']], ['Beanies', ['beanie']], ['Flat caps', ['flat']]],
+  hat: [['Caps', ['cap', 'club']], ['Rope hats', ['rope']], ['Trucker caps', ['trucker']], ['Visors', ['visor']], ['Bucket hats', ['bucket']], ['Straw hats', ['straw']], ['Beanies', ['beanie']], ['Flat caps', ['flat']]],
   shoes: SHOE_STYLES.map(([n, l]) => [n, [...l]]), glove: [['Left hand', ['left']], ['Right hand', ['right']], ['Both hands', ['both']]], bag: [['Tour bags', ['staff']], ['Stand bags', ['stand']]],
 };
 /** A shelf by kind of thing: the plain ones and everybody's designs of the same cut together. Empty where there is nothing to divide. */
@@ -52,14 +55,19 @@ export function sectionsOf(at: Place, wares: Ware[]): [string, Ware[]][] {
   const heads = at === 'headputter' ? PUTTER_GROUPS : at.startsWith('head') ? HEAD_GROUPS : null, groups: [string, string[]][] = heads ? heads.map(([n, l]) => [n, l.map(([k]) => k)]) : CUT_NAMES[at] ?? [], kind = (w: Ware) => (at === 'top' || at === 'bottom' || at === 'hat' ? garment(w.key, at).cut : at === 'glove' ? w.key.split('.')[0] : at === 'bag' ? w.key.split('-')[1] : w.key);
   return groups.map(([n, l]): [string, Ware[]] => [n, wares.filter((w) => l.includes(kind(w))).sort((a, b) => (at === 'top' || at === 'bottom' || at === 'hat' ? l.indexOf(kind(a)) - l.indexOf(kind(b)) : 0))]).filter(([, l]) => l.length);
 }
-/** The sections of a shelf in a row, to go straight to one. */
+/** The sections of a shelf in a row, to go straight to one. The row slides: by hand, with the wheel, or with the arrows at its ends. */
 export function Sections({ all, part, go }: { all: [string, Ware[]][]; part: string; go: (part: string) => void }) {
-  if (all.length < 2) return null; return <div className="sections" role="radiogroup" aria-label="Section"><button type="button" role="radio" aria-checked={!part} onClick={() => go('')}>All</button>{all.map(([n, l]) => <button type="button" key={n} role="radio" aria-checked={part === n} onClick={(e) => { e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' }); go(n); }}>{n}<small>{l.length}</small></button>)}</div>;
+  const row = useRef<HTMLDivElement>(null), [ends, setEnds] = useState([false, false]), look = () => { const r = row.current; if (r) setEnds((e) => { const n = [r.scrollLeft > 4, r.scrollLeft < r.scrollWidth - r.clientWidth - 4]; return n[0] === e[0] && n[1] === e[1] ? e : n; }); }, names = all.map(([n]) => n).join();
+  useEffect(() => { const r = row.current; if (!r) return; r.scrollLeft = 0; look(); const o = new ResizeObserver(look), wheel = (e: WheelEvent) => { if (r.scrollWidth <= r.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; e.preventDefault(); r.scrollLeft += e.deltaY; }; o.observe(r); r.addEventListener('wheel', wheel, { passive: false }); return () => { o.disconnect(); r.removeEventListener('wheel', wheel); }; }, [names]);
+  if (all.length < 2) return null; const slide = (k: number) => row.current?.scrollBy({ left: k * row.current.clientWidth * 0.7, behavior: 'smooth' });
+  return <div className={`section-row${ends[0] ? ' more-left' : ''}${ends[1] ? ' more-right' : ''}`}><div ref={row} className="sections" role="radiogroup" aria-label="Section" onScroll={look}><button type="button" role="radio" aria-checked={!part} onClick={() => go('')}>All</button>{all.map(([n, l]) => <button type="button" key={n} role="radio" aria-checked={part === n} onClick={(e) => { e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); go(n); }}>{n}<small>{l.length}</small></button>)}</div>
+    {ends[0] && <button type="button" className="slide left" aria-label="Earlier sections" onClick={() => slide(-1)}><Right /></button>}{ends[1] && <button type="button" className="slide right" aria-label="More sections" onClick={() => slide(1)}><Right /></button>}</div>;
 }
-/** The shelf itself, under a heading for each section. `first` stands before everything. */
+/** The shelf itself, under a heading for each section; a few things of many kinds stand together without. `first` stands before everything. */
 export function Shelves({ all, wares, part, first, card }: { all: [string, Ware[]][]; wares: Ware[]; part: string; first?: ReactNode; card: (w: Ware) => ReactNode }) {
-  if (all.length < 2) return <div className="wares">{first}{wares.map(card)}</div>;
-  return <>{first && !part && <div className="wares">{first}</div>}{all.filter(([n]) => !part || n === part).map(([n, l]) => <Fragment key={n}><h3 className="shelf">{n}</h3><div className="wares">{l.map(card)}</div></Fragment>)}</>;
+  if (all.length < 2) return <div className="wares">{first}{wares.map(card)}</div>; const shown = all.filter(([n]) => !part || n === part);
+  if (part || wares.length / all.length < 4) return <div className="wares">{!part && first}{shown.flatMap(([, l]) => l).map(card)}</div>;
+  return <>{first && <div className="wares">{first}</div>}{shown.map(([n, l]) => <Fragment key={n}><h3 className="shelf">{n}</h3><div className="wares">{l.map(card)}</div></Fragment>)}</>;
 }
 const TRIM_COLOURS = { hat: HAT_COLOURS, top: SHIRTS, bottom: PANTS, glove: GLOVE_COLOURS, shoes: SHOE_COLOURS };
 /** Both colours of what is worn there, one palette at a time. The second is that of collars, cuffs, stripes and prints, and costs nothing. */
@@ -68,11 +76,19 @@ export function TwoTone({ at, o, ware, picked, pick, dye, items }: { at: Place; 
   return <div className="dots two"><div className="which" role="radiogroup" aria-label="Which colour">{([[false, 'Main', main], [true, 'Second', on]] as const).map(([v, name, c]) => <button type="button" key={name} role="radio" aria-checked={second === v} onClick={() => setSecond(v)}><i className={c ? '' : 'as-made'} style={{ background: c }} /><span>{name}<small>{c ? colourName(c) : 'As made'}</small></span></button>)}</div>
     <div role="radiogroup" aria-label={second ? 'Second colour' : `${ware.name} colours`}>{second && at !== 'shoes' && <button type="button" role="radio" aria-checked={!on} aria-label="As made" title="As made" className="as-made" onClick={() => dye({ [k]: undefined })} />}{options.map((c) => { const mine = !second && !!items && owns(items, ware.id(c)); return <button type="button" key={c} role="radio" aria-checked={c === chosen} aria-label={`${colourName(c)}${mine ? ', yours' : ''}`} title={colourName(c)} className={mine ? 'mine' : ''} style={{ background: c }} onClick={() => (second ? dye({ [k]: c }) : pick(ware.id(c)))} />; })}</div></div>;
 }
+/** A printed ball: the colour of the ball and that of what is on it, one palette at a time. */
+export function BallTone({ ware, picked, pick, shell, dip, items }: { ware: Ware; picked: string | null; pick: (id: string) => void; /** An item, or nothing for white. */ shell: string | undefined; dip: (id: string | undefined) => void; items?: readonly string[] }) {
+  const [print, setPrint] = useState(false), ink = ware.colours.find((c) => ware.id(c) === picked), base = partsOf(shell)?.colour;
+  return <div className="dots two"><div className="which" role="radiogroup" aria-label="Which colour">{([[false, 'Ball', base ?? (ink === '#ffffff' ? '#1f3a63' : '#ffffff')], [true, 'Print', ink]] as const).map(([v, name, c]) => <button type="button" key={name} role="radio" aria-checked={print === v} onClick={() => setPrint(v)}><i style={{ background: c }} /><span>{name}<small>{c ? colourName(c) : ''}</small></span></button>)}</div>
+    <div role="radiogroup" aria-label={print ? 'Print colour' : 'Ball colour'}>{(print ? ware.colours : [...SHELF.shell.colours]).map((c) => { const mine = print && !!items && owns(items, ware.id(c)), on = print ? c === ink : c === (base ?? '#ffffff'); return <button type="button" key={c} role="radio" aria-checked={on} aria-label={`${colourName(c)}${mine ? ', yours' : ''}`} title={colourName(c)} className={mine ? 'mine' : ''} style={{ background: c }} onClick={() => (print ? pick(ware.id(c)) : dip(c === '#ffffff' ? undefined : itemId('shell', 'shell', c)))} />; })}</div></div>;
+}
 export const twoTone = (at: Place): boolean => at in TRIM_COLOURS;
 
 export function Picture({ game, id, outfit }: { game: Game; id: string; outfit: Outfit }) {
   // A putter's cover is cut to the putter in the bag.
-  const putter = useStore((s) => s.profile.kit?.putter); if (id.startsWith('headputter:')) id += `:${putter ?? ''}`; const ref = useRef<HTMLCanvasElement>(null), { figure, skin, hair, hairstyle } = outfit;
+  const putter = useStore((s) => s.profile.kit?.putter); if (id.startsWith('headputter:')) id += `:${putter ?? ''}`;
+  const dressedBall = useStore((s) => ballOf(s.profile.stuff)); if (id.startsWith('ball:') && dressedBall?.startsWith(`${id}:`)) id = dressedBall;
+  const ref = useRef<HTMLCanvasElement>(null), { figure, skin, hair, hairstyle } = outfit;
   useEffect(() => game.studio.picture(id, outfit, ref.current!), [game, id, figure, skin, hair, hairstyle]);
   return <canvas ref={ref} aria-hidden="true" />;
 }
@@ -107,7 +123,7 @@ export function Card({ game, ware, outfit, items, now, picked, pick, price }: { 
 }
 /** What stands there when nothing of one's own does. */
 export function Plain({ game, at, name, says, outfit, on, pick }: { game: Game; at: Place; name: string; says: string; outfit: Outfit; on: boolean; pick: () => void }) {
-  return <button type="button" className="ware plain" aria-pressed={on} onClick={pick}><span className="snap">{['hat', 'glasses', 'glove', 'camera', 'radio', 'cover'].includes(at) || at.startsWith('head') ? <None /> : <Picture game={game} id={`own:${at}`} outfit={outfit} />}{on && <i><Check /></i>}</span><b>{name}</b><span className="ware-more"><small>{says}</small></span></button>;
+  return <button type="button" className="ware plain" aria-pressed={on} onClick={pick}><span className="snap">{['hat', 'glasses', 'glove', 'camera', 'radio', 'tv', 'cover'].includes(at) || at.startsWith('head') ? <None /> : <Picture game={game} id={`own:${at}`} outfit={outfit} />}{on && <i><Check /></i>}</span><b>{name}</b><span className="ware-more"><small>{says}</small></span></button>;
 }
 /** Bars for what a club is good at, with a notch where the one in the bag stands. */
 export function StatBars({ model, against }: { model: Model; against: Model | undefined }) {

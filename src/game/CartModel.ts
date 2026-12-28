@@ -8,7 +8,7 @@ import { partsOf, type Stuff } from '../../shared/stuff';
 import { BagModel } from './BagModel';
 import type { VenueId } from '../../shared/venue';
 import { Fader } from './fade';
-import { CartRadio } from './radio';
+import { CartRadio, CartTv } from './radio';
 import { here } from './here';
 import { Sculpt, rgb, shade, type RGB } from './body';
 
@@ -176,7 +176,7 @@ function nameplate(text: string): THREE.Mesh {
 
 /** A two-seat golf cart. Local -Z is forward, the origin is on the ground between the axles. */
 export class CartModel extends THREE.Group {
-  private notes: THREE.Sprite[] = []; private radio: CartRadio | null = null;
+  private notes: THREE.Sprite[] = []; private radio: CartRadio | null = null; tv: CartTv | null = null;
   private wheels: THREE.Group[] = []; private helm = new THREE.Group(); private roll = 0; private tilt = new THREE.Quaternion(); private fresh = true; private body: THREE.Mesh; private shake = 0;
   /** Where it is drawn, easing toward where the server says for other people's. */
   readonly at: CartPose;
@@ -205,6 +205,7 @@ export class CartModel extends THREE.Group {
     for (const o of this.extra) this.remove(o); this.extra = []; const add = (o: THREE.Mesh | null, cast = true) => { if (!o) return; o.castShadow = cast && this.shadows; o.receiveShadow = true; this.extra.push(o); this.add(o); };
     if (seat) add(printed(seat.style, seat.colour), false); if (cam) { let g = cameras.get(cam.colour); if (!g) cameras.set(cam.colour, (g = cameraOf(cam.colour))); add(new THREE.Mesh(g, softMat)); }
     const set = partsOf(stuff.radio); if (this.radio) { this.remove(this.radio); this.radio.dispose(); this.radio = null; } if (set) { this.radio = new CartRadio(set.style, set.colour, this.shadows); this.add(this.radio); }
+    const tv = partsOf(stuff.tv); if (this.tv) { this.remove(this.tv); this.tv.dispose(); this.tv = null; } if (tv) { this.tv = new CartTv(tv.colour, this.shadows); this.add(this.tv); }
     if (cover) { add(new THREE.Mesh(coverOf(cover.colour), softMat)); const s = new THREE.Mesh(sheets(), vinylMat); s.renderOrder = 4; add(s, false); } this.fader.set(v);
   }
   /** The bags on the back: the owner's unless it is away on somebody else's cart, and that of whoever rides along. They pop up and drop away. */
@@ -232,7 +233,7 @@ export class CartModel extends THREE.Group {
   }
   /** What the radio is playing, or null. A few notes drift up past the roof. */
   play(label: string | null, clock: number): void {
-    const on = !!label && !!this.radio; this.radio?.play(label, clock);
+    const on = !!label && !!(this.radio || this.tv); this.radio?.play(label, clock); this.tv?.play(label, clock);
     if (on && !this.notes.length) for (let i = 0; i < 3; i++) { const s = new THREE.Sprite(noteMaterial(i)); this.notes.push(s); this.add(s); }
     this.notes.forEach((s, i) => { const u = (clock * 0.32 + i / 3) % 1; s.visible = on; s.position.set(0.62 + Math.sin(clock * 1.3 + i * 2.1) * 0.1, 1.15 + u * 1.25, -0.5 + i * 0.1); s.scale.setScalar(0.17 * Math.sin(Math.min(1, u * 1.15) * Math.PI)); });
   }

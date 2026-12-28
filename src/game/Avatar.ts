@@ -15,7 +15,8 @@ import { printed } from './print';
 import { SPREAD, restBones, tailor, type Build } from './tailor';
 import { SwingAnimator, handsAhead } from './SwingAnimator';
 import { handheld } from './handheld';
-import { buildHead, type StaffHat } from './head';
+import { buildHead } from './head';
+import type { StaffHat } from './hats';
 import { tailOf } from './hair';
 
 /** What the course staff wear to work, on top of an ordinary outfit. No player can put it on. */
@@ -186,12 +187,12 @@ export class Avatar extends THREE.Group {
     this.gait = g;
     if (g) { this.rotation.y = this.rig.scale.x * (Math.PI / 2) - yaw; this.label.position.x = 0; } else this.label.position.x = this.rig.scale.x * -0.8;
   }
-  /** Sitting in a cart: `steer` turns the driver's hands, null for a passenger. */
-  sit(at: THREE.Vector3, tilt: THREE.Quaternion, steer: number | null): void {
-    this.riding = { steer }; this.gait = null; this.position.copy(at); this.quaternion.copy(tilt).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.rig.scale.x * (Math.PI / 2))); this.label.position.x = 0;
+  /** Sitting in a cart: `steer` turns the driver's hands, null for a passenger. On a `chair` both feet are flat on the floor. */
+  sit(at: THREE.Vector3, tilt: THREE.Quaternion, steer: number | null, chair = false): void {
+    this.riding = { steer, chair }; this.gait = null; this.position.copy(at); this.quaternion.copy(tilt).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.rig.scale.x * (Math.PI / 2))); this.label.position.x = 0;
   }
   private flat: THREE.BufferGeometry[]; private shut: THREE.BufferGeometry[]; private handSize: number[];
-  private riding: { steer: number | null } | null = null;
+  private riding: { steer: number | null; chair: boolean } | null = null;
   /** Back on their feet. */
   stand(): void { if (!this.riding) return; this.riding = null; this.palms.forEach((p, i) => { p.geometry = this.flat[i]; }); this.rotation.set(0, this.rotation.y, 0); }
   setConnected(on: boolean) { this.label.material.opacity = on ? 1 : 0.4; }
@@ -424,7 +425,7 @@ export class Avatar extends THREE.Group {
     this.torso.position.copy(P); orient(this.torso, spine, f);
     const C = P.clone().addScaledVector(spine, b.chest + breath), right = v3(0, 0, 1);
     this.head.position.copy(C).addScaledVector(spine, b.chest * 0.445).add(v3(0.03, 0.045, 0)); orient(this.head, v3(0.02, 1, 0), v3(1, 0, (steer ?? 0) * 0.3 * this.rig.scale.x).normalize());
-    for (let i = 0; i < 2; i++) { const side = i ? 1 : -1; this.leg(i, P.clone().addScaledVector(right, side * b.hip).add(v3(0.02, -0.02, 0)), v3(0.56 + (i ? 0.03 : 0), 0.19, side * 0.13), v3(1, 0, side * 0.12).normalize(), -0.12, v3(0.3, 1, side * 0.12)); }
+    for (let i = 0; i < 2; i++) { const side = i ? 1 : -1; this.leg(i, P.clone().addScaledVector(right, side * b.hip).add(v3(0.02, -0.02, 0)), this.riding?.chair ? v3(0.47 + (i ? 0.05 : 0), 0.09, side * 0.12) : v3(0.56 + (i ? 0.03 : 0), 0.19, side * 0.13), v3(1, 0, side * 0.12).normalize(), this.riding?.chair ? 0 : -0.12, v3(0.3, 1, side * 0.12)); }
     const sh = [-1, 1].map((k) => C.clone().addScaledVector(right, k * b.shoulder)), turn = -(steer ?? 0) * WHEEL_TURN * this.rig.scale.x, c = Math.cos(WHEEL.lean), n = Math.sin(WHEEL.lean);
     // The driver's hands close round the rim and go with it: clockwise, as the driver sees it, for a right turn. A passenger's lie on the thighs.
     const away = v3(c, -n, 0), wrists: THREE.Vector3[] = [];

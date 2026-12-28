@@ -4,13 +4,13 @@ import { KINDS, MODELS, brandOf, isOwners, makers, modelOf, type Kit, type Model
 import type { Outfit } from './protocol';
 import { BOTTOMS, GLASSES, GLASS_COLOURS, GLOVES, GLOVE_COLOURS, GLOVE_STYLES, HATS, HAT_COLOURS, PANTS, SHIRTS, SHOES, SHOE_COLOURS, TOPS, garment, starter } from './wardrobe';
 
-import { BAGS, BALL_COLOURS, GRIP_COLOURS, HEADS, HEAD_COLOURS, PART_COLOURS, PUTTER_HEADS, SHAFT_COLOURS, PRINTS, CAMERAS, CAMERA_COLOURS, RADIOS, RADIO_COLOURS, COVERS, COVER_COLOURS, PAINTS, RIMS, RIM_COLOURS, SEATS, SEAT_COLOURS, STUFF, TEE_COLOURS, type Stuff, type StuffSlot } from './stuff';
+import { BAGS, BALL_COLOURS, GRIP_COLOURS, HEADS, HEAD_COLOURS, PART_COLOURS, PUTTER_HEADS, SHAFT_COLOURS, PRINTS, CAMERAS, CAMERA_COLOURS, TVS, TV_COLOURS, RADIOS, RADIO_COLOURS, COVERS, COVER_COLOURS, PAINTS, RIMS, RIM_COLOURS, SEATS, SEAT_COLOURS, STUFF, TEE_COLOURS, type Stuff, type StuffSlot } from './stuff';
 
 export type Wear = 'hat' | 'glasses' | 'top' | 'bottom' | 'shoes' | 'glove';
 export type Slot = Wear | StuffSlot;
 export const SLOTS: readonly (readonly [Wear, string, string])[] = [['hat', 'Headwear', 'Hats'], ['glasses', 'Glasses', 'Glasses'], ['top', 'Tops', 'Tops'], ['bottom', 'Bottoms', 'Bottoms'], ['shoes', 'Footwear', 'Shoes'], ['glove', 'Gloves', 'Gloves']];
 /** `[slot, name of the shelf, name of the club's own]`. */
-export const STUFF_SLOTS: readonly (readonly [StuffSlot, string, string])[] = [['bag', 'Golf bags', 'Club bag'], ['ball', 'Golf balls', 'White'], ['tee', 'Tees', 'Plain wood'], ['paint', 'Cart colours', 'White'], ['seat', 'Seat covers', 'Cream'], ['rim', 'Rims', 'Standard'], ['camera', 'Camera', 'None'], ['cover', 'Weather cover', 'None'], ['panel', 'Bag second colours', 'As made'], ['trim', 'Bag trim colours', 'As made'], ['headdriver', 'Driver covers', 'None'], ['headwood', 'Wood covers', 'None'], ['headhybrid', 'Hybrid covers', 'None'], ['headputter', 'Putter covers', 'None'], ['grip', 'Grips', 'Black'], ['shaft', 'Shafts', 'As made'], ['radio', 'Radios', 'None']];
+export const STUFF_SLOTS: readonly (readonly [StuffSlot, string, string])[] = [['bag', 'Golf bags', 'Club bag'], ['ball', 'Golf balls', 'White'], ['tee', 'Tees', 'Plain wood'], ['paint', 'Cart colours', 'White'], ['seat', 'Seat covers', 'Cream'], ['rim', 'Rims', 'Standard'], ['camera', 'Camera', 'None'], ['cover', 'Weather cover', 'None'], ['panel', 'Bag second colours', 'As made'], ['trim', 'Bag trim colours', 'As made'], ['headdriver', 'Driver covers', 'None'], ['headwood', 'Wood covers', 'None'], ['headhybrid', 'Hybrid covers', 'None'], ['headputter', 'Putter covers', 'None'], ['grip', 'Grips', 'Black'], ['shaft', 'Shafts', 'As made'], ['radio', 'Radios', 'None'], ['tv', 'Cart TV', 'None']];
 /**
  * What things cost, set against what golfers earn (`shared/rewards.ts`). A day of one or two nines brings a casual player about
  * 350 to 450 coins, and 100 to 200 more for making the cut in a tournament: an outfit, or a club. A good player fills a bag of all
@@ -21,7 +21,7 @@ const PRICE: Record<Slot, Record<string, number>> = {
   hat: { visor: 50, cap: 60, beanie: 60, bucket: 70, flat: 80, straw: 90, rope: 75, trucker: 65 }, glasses: { round: 70, square: 70, wrap: 85, aviator: 100 },
   top: { tee: 60, longtee: 75, polo: 90, longpolo: 100, vest: 110, sweater: 130, zip: 140, mock: 85 }, bottom: { shorts: 65, skirt: 75, trousers: 80, skinny: 80, baggy: 80, joggers: 90 },
   shoes: { derby: 100, court: 100, saddle: 110, runner: 120, loafer: 120, brogue: 130, wingtip: 130, kiltie: 140, tour: 160, dial: 190 }, glove: { left: 30, right: 30, both: 50 },
-  bag: { stand: 750, staff: 1350 }, panel: PARTS, trim: PARTS, headdriver: HEAD, headwood: HEAD, headhybrid: HEAD, headputter: HEAD, ball: PRINT, tee: { tee: 25 }, paint: { paint: 1500 }, seat: { plain: 1100, stripe: 1500, quilt: 1900, palm: 1900 }, rim: { five: 1500, mesh: 2100, dish: 2400, turbine: 3000 }, camera: { dash: 2600 }, cover: { full: 3750 }, grip: { grip: 60 }, shaft: { shaft: 90 }, radio: { dash: 900, roof: 2600 },
+  bag: { stand: 750, staff: 1350 }, panel: PARTS, trim: PARTS, headdriver: HEAD, headwood: HEAD, headhybrid: HEAD, headputter: HEAD, ball: PRINT, tee: { tee: 25 }, paint: { paint: 1500 }, seat: { plain: 1100, stripe: 1500, quilt: 1900, palm: 1900 }, rim: { five: 1500, mesh: 2100, dish: 2400, turbine: 3000 }, camera: { dash: 2600 }, cover: { full: 3750 }, grip: { grip: 60 }, shaft: { shaft: 90 }, radio: { dash: 900, roof: 2600 }, shell: { shell: 0 }, tv: { screen: 3200 },
 };
 const CLUB_PRICE: Record<ClubKind, number> = { driver: 600, wood: 450, hybrid: 300, iron: 830, wedge: 370, putter: 450 }, TIER: Record<Tier, number> = { value: 0.75, tour: 1, premium: 1.3 };
 const clubPrice = (m: Model) => Math.round((CLUB_PRICE[m.kind] * TIER[brandOf(m.brand).tier]) / 10) * 10;
@@ -30,7 +30,7 @@ export const SHELF: Record<Slot, Shelf> = {
   hat: { styles: HATS.slice(1), colours: HAT_COLOURS }, glasses: { styles: GLASSES.slice(1), colours: GLASS_COLOURS }, top: { styles: TOPS, colours: SHIRTS }, bottom: { styles: BOTTOMS, colours: PANTS }, shoes: { styles: SHOES, colours: SHOE_COLOURS },
   glove: { styles: GLOVES.slice(1).flatMap(([hand, on]) => GLOVE_STYLES.map(([s, name]) => [`${hand}.${s}`, `${name}, ${on.toLowerCase()}`] as const)), colours: GLOVE_COLOURS },
   bag: { styles: BAGS, colours: PART_COLOURS }, panel: { styles: BAGS, colours: PART_COLOURS }, trim: { styles: BAGS, colours: PART_COLOURS }, headdriver: { styles: HEADS, colours: HEAD_COLOURS }, headwood: { styles: HEADS, colours: HEAD_COLOURS }, headhybrid: { styles: HEADS, colours: HEAD_COLOURS }, headputter: { styles: PUTTER_HEADS, colours: HEAD_COLOURS }, grip: { styles: [['grip', 'Grips']], colours: GRIP_COLOURS }, shaft: { styles: [['shaft', 'Shafts']], colours: SHAFT_COLOURS }, ball: { styles: PRINTS, colours: BALL_COLOURS }, tee: { styles: [['tee', 'Tees']], colours: TEE_COLOURS }, paint: { styles: [['paint', 'Cart paint']], colours: PAINTS },
-  seat: { styles: SEATS, colours: SEAT_COLOURS }, rim: { styles: RIMS, colours: RIM_COLOURS }, camera: { styles: CAMERAS, colours: CAMERA_COLOURS }, cover: { styles: COVERS, colours: COVER_COLOURS }, radio: { styles: RADIOS, colours: RADIO_COLOURS },
+  seat: { styles: SEATS, colours: SEAT_COLOURS }, rim: { styles: RIMS, colours: RIM_COLOURS }, camera: { styles: CAMERAS, colours: CAMERA_COLOURS }, cover: { styles: COVERS, colours: COVER_COLOURS }, radio: { styles: RADIOS, colours: RADIO_COLOURS }, tv: { styles: TVS, colours: TV_COLOURS }, shell: { styles: [['shell', 'Ball colour']], colours: BALL_COLOURS },
 };
 /** `top:polo:#1b2850`, or `club:tight-iron-tour`. */
 export const itemId = (slot: Slot, style: string, colour: string): string => `${slot}:${style}:${colour.toLowerCase()}`;
@@ -77,15 +77,17 @@ export const takeOff = (slot: Wear): Partial<Outfit> | null => (slot === 'hat' ?
 /** Where the second colour of a garment is kept. It is free with the garment. */
 export const TRIM_OF = { hat: 'capTrim', top: 'shirtTrim', bottom: 'trouserTrim', glove: 'gloveTrim', shoes: 'shoeTrim' } as const satisfies Partial<Record<Wear, keyof Outfit>>;
 /** Everybody has these from the start. */
+/** Comes with something else and costs nothing: the colour of the ball under a print. */
+const isFree = (id: string): boolean => id.startsWith('shell:');
 const FIRST = new Set((['top', 'bottom', 'shoes'] as const).map((s) => worn(starter('male'), s)!));
 export const isFirst = (id: string): boolean => FIRST.has(id);
 /** The owner's own clubs: not on sale, not to be given away. */
 export const isPrivate = (id: string): boolean => id.startsWith('club:owner-');
 /** Stands for everything in the shop, now and later. */
 export const EVERYTHING = '*';
-export const owns = (items: readonly string[], id: string): boolean => FIRST.has(id) || items.includes(id) || (items.includes(EVERYTHING) && !isPrivate(id) && itemOf(id) !== null);
+export const owns = (items: readonly string[], id: string): boolean => FIRST.has(id) || (isFree(id) && itemOf(id) !== null) || items.includes(id) || (items.includes(EVERYTHING) && !isPrivate(id) && itemOf(id) !== null);
 /** Everything somebody is wearing or carrying that they did not have from the start. */
-export const wearing = (o: Outfit, kit: Kit = {}, stuff: Stuff = {}): string[] => [...SLOTS.flatMap(([s]) => worn(o, s) ?? []), ...Object.values(stuff), ...makers(kit).map(clubItem)].filter((id) => !FIRST.has(id));
+export const wearing = (o: Outfit, kit: Kit = {}, stuff: Stuff = {}): string[] => [...SLOTS.flatMap(([s]) => worn(o, s) ?? []), ...Object.values(stuff), ...makers(kit).map(clubItem)].filter((id) => !FIRST.has(id) && !isFree(id));
 /** The outfit with anything they do not own put back on the shelf. */
 export function allowed(o: Outfit, items: readonly string[]): Outfit {
   const first = starter(o.figure); let out = o; for (const [s] of SLOTS) { const id = worn(o, s); if (!id || owns(items, id)) continue; out = { ...out, ...(takeOff(s) ?? (s === 'top' ? { top: first.top, shirt: first.shirt } : s === 'bottom' ? { bottom: first.bottom, trousers: first.trousers } : { shoes: first.shoes, shoeColour: first.shoeColour, shoeTrim: first.shoeTrim })) }; } return out;

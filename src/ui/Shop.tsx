@@ -2,23 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import { BRANDS, KINDS, brandOf, isOwners, modelOf, type Model, type Tier } from '../../shared/gear';
 import type { Outfit, Profile } from '../../shared/protocol';
 import { clubItem, itemId, itemOf, owns, priceFor, priceOf } from '../../shared/shop';
-import { PART_COLOURS, bagOf, makerOf, type MakerId, type Stuff } from '../../shared/stuff';
+import { PART_COLOURS, bagOf, isPrinted, makerOf, type MakerId, type Stuff } from '../../shared/stuff';
 import type { Game } from '../game/Game';
 import { ask } from '../net/account';
 import { useStore } from '../store';
-import { BagParts, Card, Dots, SOLO, Sections, Shelves, StatBars, TwoTone, Versus, twoTone, sectionsOf, inUse, useOwned, using, wareWith, waresOf, type Place, type Ware } from './Goods';
+import { BagParts, BallTone, Card, Dots, SOLO, Sections, Shelves, StatBars, TwoTone, Versus, twoTone, sectionsOf, inUse, useOwned, using, wareWith, waresOf, type Place, type Ware } from './Goods';
 import { coinText } from './Goals';
 import { Room, type Group } from './Room';
 import { Check, Coin } from './icons';
 
 const AISLES: Group<Place>[] = [
   { name: 'Clubs', kinds: [...KINDS.map(([k, name]) => [k, name] as const), ['grip', 'Grips'], ['shaft', 'Shafts']] }, { name: 'Golf bags', kinds: [['bag', 'Bags'], ['headdriver', 'Driver covers'], ['headwood', 'Wood covers'], ['headhybrid', 'Hybrid covers'], ['headputter', 'Putter covers']] }, { name: 'Balls and tees', kinds: [['ball', 'Balls'], ['tee', 'Tees']] },
-  { name: 'Clothes', kinds: [['hat', 'Headwear'], ['glasses', 'Glasses'], ['top', 'Tops'], ['bottom', 'Bottoms'], ['shoes', 'Footwear'], ['glove', 'Gloves']] }, { name: 'Golf cart', kinds: [['paint', 'Colours'], ['seat', 'Seat covers'], ['rim', 'Rims'], ['camera', 'Dash camera'], ['radio', 'Radio'], ['cover', 'Weather cover']] },
+  { name: 'Clothes', kinds: [['hat', 'Headwear'], ['glasses', 'Glasses'], ['top', 'Tops'], ['bottom', 'Bottoms'], ['shoes', 'Footwear'], ['glove', 'Gloves']] }, { name: 'Golf cart', kinds: [['paint', 'Colours'], ['seat', 'Seat covers'], ['rim', 'Rims'], ['camera', 'Dash camera'], ['radio', 'Radio'], ['tv', 'TV'], ['cover', 'Weather cover']] },
 ];
 const TITLES = Object.fromEntries(AISLES.flatMap((a) => a.kinds)) as Record<Place, string>;
 const USE: Partial<Record<Place, string>> = { hat: 'Wear it', glasses: 'Wear them', top: 'Wear it', bottom: 'Wear them', shoes: 'Wear them', glove: 'Wear it', bag: 'Use this bag', headdriver: 'Put it on', headwood: 'Put them on', headhybrid: 'Put them on', headputter: 'Put it on', ball: 'Play this ball', tee: 'Use these', grip: 'Fit them', shaft: 'Fit them', paint: 'Paint the cart', seat: 'Fit them', rim: 'Fit them', camera: 'Fit it', radio: 'Fit it', cover: 'Fit it' };
 
 const TIERS: [Tier, string][] = [['value', 'First sets'], ['tour', 'Tour makers'], ['premium', 'Premium']];
+const withShell = (p: Profile, id: string | undefined): Profile => { const { shell: _, ...stuff } = p.stuff ?? {}; return { ...p, stuff: id ? { ...stuff, shell: id } : stuff }; };
 /** The most that fit beside one's own. */ const RIVALS = 3;
 /** Everything on sale, tried on or held up as it is looked at. */
 export function Shop({ game, p, set, sign, first }: { game: Game; p: Profile; set: (p: Profile) => void; sign: () => void; first: Place }) {
@@ -26,7 +27,7 @@ export function Shop({ game, p, set, sign, first }: { game: Game; p: Profile; se
   // Colours for the parts of a bag are looked at on the bag they belong to, all of them together.
   const picking = itemOf(picked)!, bag = at === 'bag' ? picking.style : null, now = inUse(p, picking.slot === 'club' ? at : picking.slot), item = picking, model = item.slot === 'club' ? modelOf(item.style) : undefined, mine = owns(items, picked), cost = priceFor(items, picked), short = cost - (me?.coins ?? 0), all = waresOf(at, p.outfit).filter((w) => !isOwners(w.model)), ware = bag ? all.find((w) => w.key === bag) : wareWith(all, picked), hasBag = !!bag && PART_COLOURS.some((c) => owns(items, itemId('bag', bag, c)));
   // The bag as it would be with everything that is being tried on it.
-  const base = (q: Profile): Profile => { if (!bag) return q; const mine = q.stuff?.bag?.startsWith(`bag:${bag}:`) ? q.stuff.bag : itemId('bag', bag, PART_COLOURS.find((c) => owns(items, itemId('bag', bag, c))) ?? PART_COLOURS[0]); return { ...q, stuff: { ...q.stuff, bag: mine } }; }, fit = (q: Profile): Profile => { const n = using(q, picked); return Object.keys(trim).length ? { ...n, outfit: { ...n.outfit, ...trim } } : n; }, shown = (): Profile => { const b = base(p); return fit(bag ? { ...b, stuff: { ...b.stuff, ...tried } } : b); }, body = tried.bag ?? base(p).stuff?.bag ?? null, view = shown();
+  const base = (q: Profile): Profile => { if (!bag) return q; const mine = q.stuff?.bag?.startsWith(`bag:${bag}:`) ? q.stuff.bag : itemId('bag', bag, PART_COLOURS.find((c) => owns(items, itemId('bag', bag, c))) ?? PART_COLOURS[0]); return { ...q, stuff: { ...q.stuff, bag: mine } }; }, fit = (q: Profile): Profile => { const n = using(q, picked); if (at === 'ball') { const { shell, ...stuff } = { ...n.stuff, ...tried }; return { ...n, stuff: shell ? { ...stuff, shell } : stuff }; } return Object.keys(trim).length ? { ...n, outfit: { ...n.outfit, ...trim } } : n; }, shown = (): Profile => { const b = base(p); return fit(bag ? { ...b, stuff: { ...b.stuff, ...tried } } : b); }, body = tried.bag ?? base(p).stuff?.bag ?? null, view = shown();
   useEffect(() => { game.preview(view); game.showcase(picked, at, view); }, [picked, at, p, tried, trim]);
   useEffect(() => { game.closeUp = at === 'hat' || at === 'glasses' ? 'face' : at === 'shoes' ? 'feet' : at === 'glove' ? 'hands' : null; }, [at]);
   useEffect(() => { game.raise(true); return () => { game.showcase(null); game.closeUp = null; game.raise(false); }; }, [game]);
@@ -34,7 +35,7 @@ export function Shop({ game, p, set, sign, first }: { game: Game; p: Profile; se
   useStore((s) => s.balance);
   // Comparing: every club that is tapped takes a column, the oldest giving way.
   const tap = (id: string) => { const m = modelOf(itemOf(id)?.style); pick(id); if (versus && m) setVersus(versus.some((v) => v.id === m.id) ? versus : [...versus, m].slice(-RIVALS)); };
-  const pick = (id: string) => { const i = itemOf(id)!; if (at === 'bag' && i.slot !== 'club') setTried(i.style === bag ? { ...tried, [i.slot]: id } : { [i.slot]: id }); else setTried({}); if (i.style !== picking.style || i.slot !== picking.slot) setTrim({}); setPicked(id); setSure(false); setSaid(null); }, whose = (w: Ware): MakerId | 'none' => w.model?.brand ?? w.maker ?? 'none', of = (l: Ware[], b: string) => (b && l.some((w) => whose(w) === b) ? l.filter((w) => whose(w) === b) : l);
+  const pick = (id: string) => { const i = itemOf(id)!; if (at === 'bag' && i.slot !== 'club') setTried(i.style === bag ? { ...tried, [i.slot]: id } : { [i.slot]: id }); else if (at !== 'ball' || i.style !== picking.style) setTried({}); if (i.style !== picking.style || i.slot !== picking.slot) setTrim({}); setPicked(id); setSure(false); setSaid(null); }, whose = (w: Ware): MakerId | 'none' => w.model?.brand ?? w.maker ?? 'none', of = (l: Ware[], b: string) => (b && l.some((w) => whose(w) === b) ? l.filter((w) => whose(w) === b) : l);
   // Only the makers of what hangs here are listed, and picking one leaves nothing else on the shelf.
   const makers = [...all.reduce((m, w) => m.set(whose(w), (m.get(whose(w)) ?? 0) + 1), new Map<MakerId | 'none', number>())], by = brand && makers.some(([m]) => m === brand) ? brand : '', wares = of(all, by), sections = sectionsOf(at, wares), open = sections.some(([n]) => n === part) ? part : '', top = () => list.current?.scrollTo(0, 0);
   const aisle = (k: Place) => AISLES.find((a) => a.kinds.some(([n]) => n === k)), go = (k: Place) => { const by = aisle(k) === aisle(at) ? brand : ''; setBrand(by); /* a maker of clubs is not what they came to the clothes for */ setAt(k); setVersus(null); setPart(''); const l = of(waresOf(k, p.outfit).filter((w) => !isOwners(w.model)), by), first = sectionsOf(k, l)[0]?.[1][0] ?? l[0]; pick(first.id(null)); top(); }, only = (b: typeof brand) => { setBrand(b); setPart(''); const l = of(all, b); if (!l.includes(ware!)) pick((sectionsOf(at, l)[0]?.[1][0] ?? l[0]).id(null)); top(); }, turnTo = (n: string) => { setPart(n); const l = sections.find(([s]) => s === n)?.[1]; if (l && !l.includes(ware!)) pick(l[0].id(null)); top(); };
@@ -54,7 +55,7 @@ export function Shop({ game, p, set, sign, first }: { game: Game; p: Profile; se
         {mine ? <button type="button" className={`btn ${now === picked ? '' : 'primary'}`} disabled={now === picked} onClick={() => { set(fit(picking.slot === 'panel' || picking.slot === 'trim' ? base(p) : p)); setTrim({}); }}>{now === picked ? <><Check />In use</> : picking.slot === 'panel' || picking.slot === 'trim' ? 'Use it' : USE[at] ?? 'Put in my bag'}</button>
           : !me ? <button type="button" className="btn primary" onClick={sign}>Sign in to buy</button>
           : <button type="button" className="btn primary" disabled={busy || short > 0} onClick={() => void buy()}>{busy ? 'Buying…' : short > 0 ? `${coinText(short)} coins short` : sure ? 'Yes, buy it' : <>Buy<Coin />{coinText(cost)}</>}</button>}
-        {ware && twoTone(at) ? <TwoTone at={at} o={view.outfit} ware={ware} picked={picked} pick={pick} dye={dye} items={items} /> : ware && ware.colours.length > 1 && <Dots ware={ware} name={hasBag ? 'Bag' : undefined} picked={bag ? body : picked} pick={pick} items={items} />}
+        {ware && at === 'ball' && isPrinted(picked) ? <BallTone ware={ware} picked={picked} pick={pick} shell={view.stuff?.shell} dip={(shell) => (now === picked ? set(withShell(p, shell)) : setTried({ shell }))} items={items} /> : ware && twoTone(at) ? <TwoTone at={at} o={view.outfit} ware={ware} picked={picked} pick={pick} dye={dye} items={items} /> : ware && ware.colours.length > 1 && <Dots ware={ware} name={hasBag ? 'Bag' : undefined} picked={bag ? body : picked} pick={pick} items={items} />}
         {bag && hasBag && <BagParts p={view} bag={bag} items={items} colours={() => PART_COLOURS} pick={pick} made={(s) => { const { [s]: _, ...rest } = tried; setTried(rest); if (picking.slot === s) setPicked(body!); if (p.stuff?.[s]) { const { [s]: _gone, ...stuff } = p.stuff; set({ ...p, stuff }); } }} />}
         {model && versus && <><Versus mine={modelOf(p.kit?.[model.kind]) ?? null} others={versus} picked={model.id} pick={(m) => pick(clubItem(m.id))} drop={(m) => { const l = versus.filter((v) => v.id !== m.id); setVersus(l.length ? l : null); }} price={(m) => (owns(items, clubItem(m.id)) ? 'Yours' : <><Coin />{coinText(priceOf(clubItem(m.id)))}</>)} />{versus.length < 2 && <p className="soft">Tap more clubs on the shelf to compare them.</p>}</>}
         {model && !versus && <StatBars model={model} against={modelOf(p.kit?.[model.kind])} />}

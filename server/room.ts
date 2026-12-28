@@ -1,4 +1,5 @@
 import { botGear } from '../shared/bot';
+import { playsMusic } from '../shared/stuff';
 import { carried, weighed } from '../shared/gear';
 import { garment } from '../shared/wardrobe';
 import { dressed } from '../shared/wardrobe';
@@ -10,6 +11,7 @@ import { EMOTES, EMOTE_GAP_MS, type Emote,
   wrapAim, type Place, type PlayerState, type Profile, type ServerMessage, type ShotEvent,
 } from '../shared/protocol';
 import { BAY_COUNT } from '../shared/range';
+import { SEATS, SEAT_REACH, cleanSeat } from '../shared/clubhouse';
 import { loadBag, CART_BOOST, CART_REACH, CART_SPEED, cartFits, cartGap, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp, toPar, type Round } from '../shared/round';
 import { CARDS, ROUTES, teeOk, type Route } from '../shared/course';
@@ -151,7 +153,7 @@ export class Room {
     member.stride = 1000; // they kept walking while the line was down
     member.state.connected = true;
     member.state.hand = profile.hand;
-    if (who) { member.state.outfit = profile.outfit; member.state.kit = weighed(profile.kit ?? {}, member.state.kit); member.state.stuff = profile.stuff; if (!profile.stuff?.radio) member.state.music = null; } member.account = who?.id ?? null; member.state.handicap = who?.index ?? null; member.state.cartColour = profile.cartColour;
+    if (who) { member.state.outfit = profile.outfit; member.state.kit = weighed(profile.kit ?? {}, member.state.kit); member.state.stuff = profile.stuff; if (!playsMusic(profile.stuff)) member.state.music = null; } member.account = who?.id ?? null; member.state.handicap = who?.index ?? null; member.state.cartColour = profile.cartColour;
     if (profile.name !== member.state.name) member.state.name = this.uniqueName(profile.name, member);
     this.broadcast({ t: 'joined', player: member.state }, member); // "joined" is an upsert on the client
     this.flight?.settle(); this.welcome(member, heard);
@@ -220,11 +222,18 @@ export class Room {
       const why = same || st.round ? null : Math.hypot(spot.x - x, spot.z - z) > PLACE_REACH + 0.3 ? 'Too far away' : placeProblem(v, spot.x, spot.z, others);
       if (why) { st.ball = null; return refuse(why); }
     }
-    m.stride = Math.min(m.stride - far, STRIDE_MAX);
+    m.stride = Math.min(m.stride - far, STRIDE_MAX); if (far > 0.05 || spot) this.getUp(m);
     Object.assign(st, { x, z, yaw: wrapAim(yaw), lift: clamp(lift, 0, 1), ball: spot });
     this.broadcast({ t: 'move', id: st.id, x: st.x, z: st.z, yaw: st.yaw, lift: st.lift, ball: st.ball }, m);
   }
 
+  /** Into a free seat at the clubhouse, or up out of it. They get up where they sat down from. */
+  rest(m: Member, chair: unknown): void {
+    const st = m.state, n = cleanSeat(chair); if (n === null) { this.getUp(m); return; }
+    if (this.place !== 'course' || st.seat || st.ball || Math.hypot(SEATS[n].x - st.x, SEATS[n].z - st.z) > SEAT_REACH + 1.2 || [...this.members.values()].some((o) => o !== m && o.state.chair === n)) { send(m.socket, { t: 'rest', id: st.id, chair: st.chair ?? null }); return; }
+    st.chair = n; this.broadcast({ t: 'rest', id: st.id, chair: n }, m);
+  }
+  private getUp(m: Member): void { if (m.state.chair == null) return; m.state.chair = null; this.broadcast({ t: 'rest', id: m.state.id, chair: null }, m); }
   /** Into a cart with a free seat within reach, or out of the one they are in. */
   seat(m: Member, cart: unknown, must = false): void {
     const st = m.state, was = st.seat, tell = () => this.broadcast({ t: 'seat', id: st.id, cart: st.seat });
@@ -239,7 +248,7 @@ export class Room {
     const owner = typeof cart === 'string' ? this.members.get(cart)?.state : undefined, own = owner?.id === st.id;
     const taken = owner && !own && [...this.members.values()].some((o) => o !== m && o.state.seat === owner.id && o.state.id !== owner.id);
     if (!owner || was || taken || Math.hypot(owner.cart.x - st.x, owner.cart.z - st.z) > CART_REACH + 1.5) { send(m.socket, { t: 'seat', id: st.id, cart: was }); return; }
-    st.seat = owner.id; st.ball = null; loadBag([...this.members.values()].map((o) => o.state), st.id, owner.id); tell();
+    this.getUp(m); st.seat = owner.id; st.ball = null; loadBag([...this.members.values()].map((o) => o.state), st.id, owner.id); tell();
   }
   drive(m: Member, p: Partial<CartPose>): void {
     const { x, z, yaw, v, steer } = p, st = m.state, c = st.cart; if (st.seat !== st.id || !num(x) || !num(z) || !num(yaw) || !num(v) || !num(steer)) return;
@@ -272,7 +281,7 @@ export class Room {
     const st = m.state, r = who.state.round!, near = r.done ? who.state : r.lie, yaw = besideLie(r, () => true).yaw, a = (yaw * Math.PI) / 180;
     for (const d of [7, 9, 11, 14, 5]) for (const t of [2.2, -2.2, 2.6, -2.6, 1.8, -1.8, Math.PI]) {
       const x = near.x + Math.sin(a + t) * d, z = near.z - Math.cos(a + t) * d; if (!canStand(this.venue, x, z) || [...this.members.values()].some((o) => o !== m && Math.hypot(o.state.x - x, o.state.z - z) < 1)) continue;
-      for (const o of this.members.values()) if (o.state.seat === st.id && o !== m) this.seat(o, null, true); st.seat = null; m.stride = STRIDE_MAX; const face = (Math.atan2(near.x - x, z - near.z) * 180) / Math.PI; Object.assign(st, { x, z, yaw: wrapAim(face), lift: 0 });
+      for (const o of this.members.values()) if (o.state.seat === st.id && o !== m) this.seat(o, null, true); this.getUp(m); st.seat = null; m.stride = STRIDE_MAX; const face = (Math.atan2(near.x - x, z - near.z) * 180) / Math.PI; Object.assign(st, { x, z, yaw: wrapAim(face), lift: 0 });
       st.cart = parkNear(this.venue, { x, z }, a, this.carts(m)) ?? st.cart; this.broadcast({ t: 'moved', id: st.id, x, z, yaw: st.yaw, cart: st.cart, round: null }); return;
     }
   }
@@ -287,7 +296,7 @@ export class Room {
     if (what === 'pickup' || what === 'concede') { this.reward(m, was, [], what === 'pickup'); this.record(m); this.scored(m); this.tellRound(m); this.flight?.ended(m); return; }
     // Taken to the next shot, cart and all. Anyone riding along is let out where they are.
     for (const o of this.members.values()) if (o.state.seat === st.id && o !== m) this.seat(o, null, true);
-    st.seat = null; st.ball = null; m.stride = STRIDE_MAX;
+    this.getUp(m); st.seat = null; st.ball = null; m.stride = STRIDE_MAX;
     const at = besideLie(st.round, (x, z) => canStand(this.venue, x, z)); Object.assign(st, at, { lift: 0 });
     st.cart = parkNear(this.venue, st.round.lie, (at.yaw * Math.PI) / 180, this.carts(m)) ?? st.cart;
     this.broadcast({ t: 'moved', id: st.id, ...at, cart: st.cart, round: st.round });
@@ -339,14 +348,14 @@ export class Room {
   tellRound(m: Member): void { if (m.state.round) this.broadcast({ t: 'round', id: m.state.id, round: m.state.round }); }
   /** A computer golfer takes a few steps, or is taken to a ball that is far away. */
   walk(m: Member, x: number, z: number, yaw: number): void { const st = m.state; x = Math.round(x * 1000) / 1000; z = Math.round(z * 1000) / 1000; Object.assign(st, { x, z, yaw: wrapAim(yaw), lift: 0 }); this.broadcast({ t: 'move', id: st.id, x, z, yaw: st.yaw, lift: 0, ball: st.ball }, m); }
-  whisk(m: Member, at: { x: number; z: number; yaw: number }, cart: CartPose): void { const st = m.state; Object.assign(st, at, { lift: 0, ball: null }); for (const o of this.members.values()) if (o !== m && o.state.seat === st.id) this.seat(o, null, true); st.seat = null; st.cart = cart; this.broadcast({ t: 'moved', id: st.id, x: at.x, z: at.z, yaw: at.yaw, cart, round: st.round }); }
+  whisk(m: Member, at: { x: number; z: number; yaw: number }, cart: CartPose): void { const st = m.state; this.getUp(m); Object.assign(st, at, { lift: 0, ball: null }); for (const o of this.members.values()) if (o !== m && o.state.seat === st.id) this.seat(o, null, true); st.seat = null; st.cart = cart; this.broadcast({ t: 'moved', id: st.id, x: at.x, z: at.z, yaw: at.yaw, cart, round: st.round }); }
   windNow(hole = 0, second = this.second) { return this.place === 'course' ? windAt(this.seed, second, this.sky, hole) : STILL; }
   private tuned = new WeakMap<Member, number>();
   /** The speaker belongs to the cart: whoever is sitting in it may choose, and its owner from beside it. */
   music(m: Member, cart: unknown, play: unknown): void {
     const o = typeof cart === 'string' ? this.members.get(cart)?.state : undefined, st = m.state, now = Date.now(); if (!o || now - (this.tuned.get(m) ?? 0) < 400) return;
     if (st.seat !== o.id && !(o.id === st.id && Math.hypot(o.cart.x - st.x, o.cart.z - st.z) < 6)) return; this.tuned.set(m, now);
-    const tune = play === null ? null : cleanTune(play); if (play !== null && (!tune || !o.stuff?.radio)) return; o.music = tune && { ...tune, since: (now - this.dawn) / 1000 }; this.broadcast({ t: 'music', id: o.id, music: o.music });
+    const tune = play === null ? null : cleanTune(play); if (play !== null && (!tune || !playsMusic(o.stuff))) return; o.music = tune && { ...tune, since: (now - this.dawn) / 1000 }; this.broadcast({ t: 'music', id: o.id, music: o.music });
   }
   rename(account: string, name: string): void { for (const m of this.members.values()) if (m.account === account && m.state.name !== name) { m.state.name = this.uniqueName(name, m); this.broadcast({ t: 'player', id: m.state.id, name: m.state.name }); } }
   pose(m: Member, s: unknown): void {
@@ -433,6 +442,7 @@ export function dispatch(room: Room, member: Member, msg: ClientMessage): void {
     case 'look': room.look(member, msg.at); break;
     case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing, msg.at, msg.height); break;
     case 'seat': room.seat(member, msg.cart); break;
+    case 'rest': room.rest(member, msg.chair); break;
     case 'drive': room.drive(member, msg); break;
     case 'round': room.round(member, msg.do); break;
     case 'enter': room.enter(member); break;

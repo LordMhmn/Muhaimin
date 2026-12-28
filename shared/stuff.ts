@@ -3,7 +3,7 @@ import type { ClubKind } from './clubs';
 import { BRANDS, brandOf, type BrandId } from './gear';
 
 /** One thing at most of each; what is missing is the club's own. The value is the shop's id, so it says both the style and the colour. */
-export const STUFF = ['bag', 'ball', 'tee', 'paint', 'seat', 'rim', 'camera', 'cover', 'panel', 'trim', 'headdriver', 'headwood', 'headhybrid', 'headputter', 'grip', 'shaft', 'radio'] as const;
+export const STUFF = ['bag', 'ball', 'tee', 'paint', 'seat', 'rim', 'camera', 'cover', 'panel', 'trim', 'headdriver', 'headwood', 'headhybrid', 'headputter', 'grip', 'shaft', 'radio', 'shell', 'tv'] as const;
 export type StuffSlot = (typeof STUFF)[number];
 export type Stuff = Partial<Record<StuffSlot, string>>;
 
@@ -24,8 +24,8 @@ export const BAGS: readonly (readonly [string, string])[] = [...HOUSES, ...BRAND
 export const BAG_COLOURS = ['#17191d', '#eceae4', '#1f3a63', '#7c2230'], PART_COLOURS = [...BAG_COLOURS, '#8b9097', '#d8b98a', '#8a5a34', '#1f5c46', '#9ed3b4', '#7ec3dd', '#3a8fe0', '#e79ab4', '#ff8a2a', '#f4d23a', '#c9a24a', '#a3262a'];
 export const BAG_PARTS = [['panel', 'Pattern'], ['trim', 'Trim']] as const;
 export const bagOf = (style: string): { brand: MakerId; cut: BagCut } | null => { const [brand, cut] = style.split('-'); return MAKERS.some((b) => b.id === brand) && (cut === 'staff' || cut === 'stand') ? { brand: brand as MakerId, cut } : null; };
-export const BALL_COLOURS = ['#f4e53a', '#ff8a2a', '#ff6fae', '#8fe04a', '#4fc3f0', '#b48cf2', '#ff5148', '#35d0b4', '#1c1d20', '#1f3a63', '#1f5c46', '#a3262a'];
-/** What is printed on a ball, in one colour on white. The plain one is coloured all over. */
+export const BALL_COLOURS = ['#f4e53a', '#ff8a2a', '#ff6fae', '#8fe04a', '#4fc3f0', '#b48cf2', '#ff5148', '#35d0b4', '#1c1d20', '#1f3a63', '#1f5c46', '#a3262a', '#ffffff'];
+/** What is printed on a ball, in one colour on a ball of another. The plain one is coloured all over. */
 export const PRINTS = [['ball', 'Tour ball'], ['line', 'Sight line'], ['triple', 'Triple track'], ['panels', 'Panels'], ['half', 'Half and half'], ['swirl', 'Swirl'], ['check', 'Checkers'], ['stars', 'Stars'], ['palm', 'Palms'], ['smile', 'Smiley'], ['melon', 'Watermelon'], ['camo', 'Camouflage']] as const;
 /** Headcovers for the woods, by what they are. For the characters the colour is that of the sock. */
 export const HEAD_GROUPS = [
@@ -60,6 +60,15 @@ export const RIM_COLOURS = ['#c6c9ce', '#1b1c1f', '#c9a24a'];
 export const CAMERAS = [['dash', 'Dash camera']] as const, CAMERA_COLOURS = ['#17181b', '#e9ebee', '#e58a2b'];
 /** Built into the cart: the standard one comes without. The colour is that of the trim and the lights. */
 export const RADIOS = [['dash', 'Dash radio'], ['roof', 'Roof sound system']] as const, RADIO_COLOURS = ['#c9a24a', '#c6c9ce', '#e5383b', '#3a8fe0', '#62d08c', '#ff8a2a'];
+/** A screen under the roof. It shows whatever the cart is playing, and has speakers of its own, so it does without a radio. */
+export const TVS = [['screen', 'Cart TV']] as const, TV_COLOURS = ['#17181b', '#c6c9ce', '#c9a24a', '#eeeae0', '#a3262a', '#3a8fe0'];
+/** Whether a cart can play anything. */
+export const playsMusic = (s: Stuff | undefined): boolean => !!(s?.radio || s?.tv);
 export const COVERS = [['full', 'All-weather cover']] as const, COVER_COLOURS = ['#1d1f23', '#d8cdb4', '#1f4a38', '#22386a'];
 /** Style and colour out of an id. */
 export const partsOf = (id: string | undefined): { style: string; colour: string } | null => { const p = id?.split(':'); return p?.length === 3 ? { style: p[1], colour: p[2] } : null; };
+
+/** Under a print the ball is white, or any of these: its colour (`shell`) is chosen by itself and is free with every printed ball. */
+export const isPrinted = (ball: string | undefined): boolean => { const p = partsOf(ball); return !!p && p.style !== 'ball'; };
+/** Somebody's ball as it is drawn: what the shop calls it, and behind that the colour of the ball itself. */
+export const ballOf = (s: Stuff | undefined): string | undefined => { const c = partsOf(s?.shell)?.colour; return s?.ball && c && isPrinted(s.ball) ? `${s.ball}:${c}` : s?.ball; };

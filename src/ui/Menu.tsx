@@ -48,7 +48,7 @@ export function Menu({ game }: { game: Game }) {
   const member = !!me || SOLO, at: View = view === 'door' && !member ? 'door' : view === 'shop' || (view === 'tour' && !SOLO) || (member && view !== 'tour' && view !== 'door' && (view !== 'owner' || me?.owner)) ? view : 'lobby', shop = (k: Place) => { setShelf(k); setView('shop'); }, last = useRef(at), calls = me ? me.asking.length + me.invites.length : 0;
   // Whatever was only being tried on goes back on the shelf.
   useEffect(() => { if (last.current === 'shop' && at !== 'shop') game.preview(p); last.current = at; }, [at]);
-  useEffect(() => { game.walkInto(['golfer', 'bag', 'cart', 'shop'].includes(at) ? 'shop' : 'terrace'); }, [at]);
+  useEffect(() => { game.walkInto(at === 'shop' ? 'shop' : at === 'golfer' || at === 'bag' ? 'fitting' : 'lobby'); }, [at]);
   // Dragging beside the panel turns whoever or whatever is standing there.
   const held = useRef<{ x: number; y: number } | null>(null), turns = at !== 'door' && at !== 'tour' && at !== 'owner' && !house, [turned, setTurned] = useState(false);
   return (

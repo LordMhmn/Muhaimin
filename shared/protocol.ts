@@ -44,7 +44,7 @@ export interface Place { x: number; z: number; yaw: number; lift: number; ball: 
 export interface Profile { name: string; hand: Hand; outfit: Outfit; cartColour: CartColour; /** Whose clubs are in the bag; the house set where nothing is said. */ kit?: Kit; /** Bag, ball, tee and what has been done to the cart. */ stuff?: Stuff }
 
 export interface PlayerState extends Profile, Place {
-  id: string;
+  id: string; /** Which seat of the clubhouse they are in. */ chair?: number | null;
   bay: number;
   club: ClubId;
   aim: number;
@@ -103,6 +103,8 @@ export type ClientMessage =
   /** Live backswing pose, -1..0, so others see you address and waggle. */
   | { t: 'pose'; s: number }
   | { t: 'shot'; n: number; club: ClubId; aim: number; swing: SwingInput; /** Hit lower or higher than usual: times the club's own launch angle. Pages from before this was a number send a word. */ height?: number | string; /** The second of the room's day it was hit in, which fixes the wind. */ at: number }
+  /** Sit down in one of the clubhouse's seats, or get up. */
+  | { t: 'rest'; chair: number | null }
   /** Get into someone's cart, or out of whichever one they are in. */
   | { t: 'seat'; cart: string | null }
   | ({ t: 'drive' } & CartPose)
@@ -134,6 +136,7 @@ export type ServerMessage =
   | ({ t: 'move'; id: string } & Place)
   | ({ t: 'placed'; reason: string } & Place)
   | { t: 'seat'; id: string; cart: string | null }
+  | { t: 'rest'; id: string; chair: number | null }
   | ({ t: 'drive'; id: string } & CartPose)
   | { t: 'round'; id: string; round: Round }
   /** Taken to the next shot, with their cart. */

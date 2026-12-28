@@ -16,7 +16,8 @@ const WHY: Record<number, string> = { 2: 'That YouTube link does not work', 5: '
 
 export interface Boom { id: string; name: string; music: Music | null; x: number; z: number; own: boolean }
 export class Speaker {
-  /** Where the video goes, while its window is on the page. */ private box: HTMLElement | null = null; private tube: Tube | null = null; private ready = false; private making = 0; private on = ''; private failed = ''; private paused = false;
+  /** Where the video goes, while its window is on the page. */ private box: HTMLElement | null = null; private tube: Tube | null = null; private ready = false; private making = 0; private on = ''; private failed = ''; private paused = false; /** Whether the picture is moving, rather than waiting for a tap or for the next one. */ private rolling = false;
+  /** The window with the video in it, while the video runs. */ get window(): HTMLElement | null { return this.rolling && !this.paused && this.on ? this.box?.parentElement ?? null : null; }
   /** Something the player has chosen not to hear. */ private hushed = '';
   constructor(private audio: GameAudio, private now: () => number) {}
   static key = (id: string, m: Music) => `${id}|${m.src}|${m.id}|${m.since}`;
@@ -40,13 +41,14 @@ export class Speaker {
       if (turn !== this.making || this.box !== box) return;
       this.tube = new yt.Player(el, { width: '100%', height: '100%', playerVars: { autoplay: 1, controls: 1, disablekb: 1, playsinline: 1, rel: 0, origin: location.origin }, events: {
         onReady: () => { this.ready = true; },
+        onStateChange: (e: { data: number }) => { if (e.data === 1) this.rolling = true; else if (e.data === 0 || e.data === 2 || e.data === 5) this.rolling = false; },
         onError: (e: { data: number }) => { const h = getState().heard; this.failed = h?.key ?? ''; setState({ tubeError: WHY[e.data] ?? 'That video would not play' }); toast(WHY[e.data] ?? 'That video would not play'); },
       } });
     }, (e: Error) => { this.making = 0; this.failed = getState().heard?.key ?? ''; setState({ tubeError: e.message }); toast(e.message); });
   }
   /** The window for the video has come or gone. */
   attach(box: HTMLElement | null): void { if (box === this.box) return; this.close(); this.box = box; }
-  private close(): void { this.making = 0; this.tube?.destroy(); this.tube = null; this.ready = this.paused = false; this.on = ''; this.box = null; }
+  private close(): void { this.making = 0; this.tube?.destroy(); this.tube = null; this.ready = this.paused = this.rolling = false; this.on = ''; this.box = null; }
   /** Stop hearing this one, without turning it off for everybody else. */
   hush(): void { this.hushed = getState().heard?.key ?? ''; setState({ hushed: this.hushed }); }
   retry(): void { this.failed = this.hushed = ''; setState({ tubeError: null, hushed: '' }); }

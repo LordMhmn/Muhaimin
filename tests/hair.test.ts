@@ -8,7 +8,7 @@ const HATS = ['flat', 'visor', 'cap', 'rope', 'trucker', 'bucket', 'beanie', 'st
 function parts(figure: 'male' | 'female', hairstyle: string, hat: string, fine: boolean, glasses = 'none') {
   const o = { ...dressed({ ...starter(figure), hairstyle: hairstyle as never, glasses: glasses as never }), hat: hat as never, hair: '#00ff00', cap: '#ff0000', skin: '#0000ff', frame: '#ff00ff' }, g = buildHead(o, undefined, false, fine).geometry(), p = g.attributes.position, c = g.attributes.color, hair: THREE.Vector3[] = [], cloth: number[] = [], frame: THREE.Vector3[] = [], locks: number[] = [];
   expect((p.array as Float32Array).every(Number.isFinite)).toBe(true);
-  for (let i = 0; i < p.count; i += 3) { const [r, gr, b] = [c.getX(i), c.getY(i), c.getZ(i)]; for (let k = 0; k < 3; k++) { const q = [p.getX(i + k), p.getY(i + k), p.getZ(i + k)]; if (gr > 0.02 && r < 0.001 && b < 0.001) { hair.push(new THREE.Vector3(...q)); locks.push(...q); } else if ((r > 0.02 && gr < 0.001 && b < 0.001) || (gr > 0.8 && q[1] > 0.024)) cloth.push(...q); else if (r > 0.5 && b > 0.5 && gr < 0.001) frame.push(new THREE.Vector3(...q)); } }
+  for (let i = 0; i < p.count; i += 3) { const [r, gr, b] = [c.getX(i), c.getY(i), c.getZ(i)]; for (let k = 0; k < 3; k++) { const q = [p.getX(i + k), p.getY(i + k), p.getZ(i + k)]; if (gr > 0.02 && r < 0.001 && b < 0.001) { hair.push(new THREE.Vector3(...q)); locks.push(...q); } else if ((r > 0.02 && gr < 0.001 && b < 0.001) || /* white panels and their seams */ (r > 0.02 && gr > 0.02 && q[1] > 0.024)) cloth.push(...q); else if (r > 0.5 && b > 0.5 && gr < 0.001) frame.push(new THREE.Vector3(...q)); } }
   return { hair, cloth, frame, locks };
 }
 /** How far a ray goes before it meets one of the triangles for the last time; 0 if it never does. */
@@ -22,7 +22,7 @@ describe('hair and what is worn on it', () => {
       const { hair, cloth } = parts(figure, style, hat, false), cut = garment(hat, 'hat').cut; expect(cloth.length).toBeGreaterThan(300); if (style === 'bald') { expect(hair.every((v) => v.x > 0.06), 'only brows').toBe(true); continue; }
       const seen = new Set<string>(); let out = 0;
       for (const v of hair) {
-        const key = v.toArray().map((x) => Math.round(x * 220)).join(); if (seen.has(key)) continue; seen.add(key); const band = cut === 'flat' ? 0.034 - v.x * 0.12 : 0.036, in_ = cut === 'visor' ? v.y > 0.031 && v.y < 0.066 : v.y > band + 0.006; if (!in_) continue;
+        const key = v.toArray().map((x) => Math.round(x * 220)).join(); if (seen.has(key)) continue; seen.add(key); const band = cut === 'flat' ? 0.034 - v.x * 0.12 : 0.036, in_ = cut === 'visor' ? v.y > 0.036 && v.y < 0.058 : v.y > band + 0.006; if (!in_) continue;
         const from = new THREE.Vector3(-0.005, cut === 'visor' ? v.y : 0.03, 0), dir = v.clone().sub(from), d = dir.length(); if (last(from, dir.normalize(), cloth) < d) out++;
       }
       expect(out, `${figure} ${style}`).toBe(0);

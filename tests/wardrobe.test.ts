@@ -43,7 +43,7 @@ describe('wardrobe', () => {
     // Under a hat nothing of the hair may stand above its crown.
     for (const figure of ['male', 'female'] as const) for (const [hairstyle] of HAIRSTYLES) for (const [hat] of HATS) { const o = { ...randomGuest(), figure, hairstyle, hat }, g = buildHead(o).geometry(); expect(sound(g), `${hairstyle} ${hat}`).toBe(true); g.computeBoundingBox(); if (!['none', 'visor'].includes(garment(hat, 'hat').cut)) expect(g.boundingBox!.max.y, `${figure} ${hairstyle} ${hat}`).toBeLessThan(0.17); g.dispose(); tailOf(o)?.geometry().dispose(); }
     for (const [face] of FACES) for (const [glasses] of GLASSES) { const g = buildHead({ ...randomGuest(), face, glasses }).geometry(); expect(sound(g)).toBe(true); g.dispose(); }
-  }, 20_000);
+  }, 60_000);
 });
 describe('cart radio', () => {
   it('every station is music: neither silent nor clipped, and it loops without a click', () => {

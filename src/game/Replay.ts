@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { DEG, lerp } from '../../shared/math';
 import type { Avatar } from './Avatar';
 import { Drone, LINGER, pace, type Take } from './BallCam';
-import type { Stuff } from '../../shared/stuff';
+import { ballOf, type Stuff } from '../../shared/stuff';
 import { Flight, dyeBall, dyeTee, makeBall } from './BallView';
 import { Effects } from './Effects';
 import { floorOf } from './here';
@@ -19,7 +19,7 @@ export class Replay {
   cast(a: Avatar): void { if (this.actor) { this.group.remove(this.actor); this.actor.dispose(); } this.actor = a; this.group.add(a); }
 
   private stuff: Stuff = {};
-  dye(s: Stuff = {}): void { this.stuff = s; dyeBall(this.ball, s.ball); dyeTee(this.tee, s.tee); }
+  dye(s: Stuff = {}): void { this.stuff = s; dyeBall(this.ball, ballOf(s)); dyeTee(this.tee, s.tee); }
   load(take: Take): void { this.take = take; this.rewind(); }
   rewind(): void {
     const k = this.take; if (!k) return; this.flight?.dispose(); this.flight = null; this.struck = false; this.t = k.from; this.beat = 0;
@@ -39,7 +39,7 @@ export class Replay {
     a.anim.s = lerp(s0, s1, f); a.anim.open = lerp(o0, o1, f);
     if (!this.struck && this.t >= 0) {
       this.struck = true; this.ball.visible = this.tee.visible = false;
-      this.flight = new Flight(this.group, k.launch, k.origin, '#ffd873', 2.6 * (height / 720), (e) => this.effects.ball(e), weather(k.wind), undefined, this.stuff.ball);
+      this.flight = new Flight(this.group, k.launch, k.origin, '#ffd873', 2.6 * (height / 720), (e) => this.effects.ball(e), weather(k.wind), undefined, ballOf(this.stuff));
       if (!k.putt) this.effects.strike({ ...k.origin, y: floorOf(k.origin.x, k.origin.z) }, [Math.sin(k.path * DEG), -Math.cos(k.path * DEG)], k.peg > 0.03, k.power);
     }
     if (this.flight) { this.flight.update(dt, this.drone.cam, this.res); this.drone.fly(dt, this.flight.position, this.flight.finished); }

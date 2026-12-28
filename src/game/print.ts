@@ -71,11 +71,13 @@ export function printed(o: Outfit, lower: boolean, left = false): THREE.MeshStan
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '').replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix( diffuseColor.rgb, texture2D( map, vMapUv ).rgb, step( -50.0, vMapUv.x ) );'); }; m.customProgramCacheKey = () => 'printed'; return m;
 }
 
-const stitched = new Map<MakerId, THREE.BufferGeometry | null>();
+const stitched = new Map<MakerId | 'palm', THREE.BufferGeometry | null>();
+/** The club's own mark. */
+const PALM = 'M11 22 C12 18 12.6 14 12.4 10.5 M12.4 10.5 C10.5 7 6.5 6.2 3.2 8.6 M12.4 10.5 C9 9.6 5.6 11.2 4.4 14.6 M12.4 10.5 C12.2 7 10 4 6.8 3 M12.4 10.5 C13 6.8 15.6 4 18.8 3.4 M12.4 10.5 C15.4 8 19.2 8 21.4 10.6 M12.4 10.5 C16 10.4 18.8 12.4 19.6 15.6 M7.5 22 C10 21 14 21 16.5 22';
 /** A maker's mark as embroidery: flat, one unit high, x to the right and y up. Null where there is no browser to read the drawing. */
-export function embroidery(id: MakerId): THREE.BufferGeometry | null {
+export function embroidery(id: MakerId | 'palm'): THREE.BufferGeometry | null {
   if (typeof DOMParser === 'undefined') return null; if (stitched.has(id)) return stitched.get(id)!; const pos: number[] = [], style = SVGLoader.getStrokeStyle(2, '#fff', 'round', 'round', 4);
-  for (const p of new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${EMBLEM[id]}"/></svg>`).paths) for (const s of p.subPaths) {
+  for (const p of new SVGLoader().parse(`<svg xmlns="http://www.w3.org/2000/svg"><path d="${id === 'palm' ? PALM : EMBLEM[id]}"/></svg>`).paths) for (const s of p.subPaths) {
     const raw = s.getPoints(10), pts: THREE.Vector2[] = []; raw.forEach((q, i) => { const w = raw[i - 1]; if (w) { const n = Math.ceil(w.distanceTo(q) / 2); for (let e = 1; e < n; e++) pts.push(w.clone().lerp(q, e / n)); } pts.push(q); }); if (pts.length === 2 && pts[0].distanceTo(pts[1]) < 0.1) pts[1].x += 0.3;
     const g = SVGLoader.pointsToStroke(pts, style, 4); if (g) { const a = g.attributes.position; for (let i = 0; i < a.count; i++) pos.push((a.getX(i) - 12) / 24, (12 - a.getY(i)) / 24, 0); g.dispose(); }
   }

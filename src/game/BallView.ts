@@ -65,8 +65,8 @@ const balls = new Map<string, THREE.MeshStandardMaterial>(), pegs = new Map<stri
 const WHITE_BALL = '#fafaf7';
 /** A ball with real dimples from a small bump map, white unless it was bought in another colour. */
 function ballMaterial(item?: string): THREE.MeshStandardMaterial {
-  const p = partsOf(item), printed = p && p.style !== 'ball' && PRINT[p.style] ? p : null, key = printed ? `${printed.style}${printed.colour}` : p?.colour ?? WHITE_BALL; let m = balls.get(key);
-  if (!m) { const map = printed ? print(printed.style, printed.colour) : null; m = new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : key, map, emissiveMap: map, roughness: 0.32, bumpMap: (dimples ??= dimpled()), bumpScale: 1.6, envMapIntensity: 0.75 }); m.userData.shine = map ? '#ffffff' : key; m.emissive.set(m.userData.shine).multiplyScalar(glow); balls.set(key, m); } return m;
+  const [, style, colour, shell] = item?.split(':') ?? [], p = style && colour ? { style, colour } : null, printed = p && p.style !== 'ball' && PRINT[p.style] ? p : null, key = printed ? `${printed.style}${printed.colour}${shell ?? ''}` : p?.colour ?? WHITE_BALL; let m = balls.get(key);
+  if (!m) { const map = printed ? print(printed.style, printed.colour, shell) : null; m = new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : key, map, emissiveMap: map, roughness: 0.32, bumpMap: (dimples ??= dimpled()), bumpScale: 1.6, envMapIntensity: 0.75 }); m.userData.shine = map ? '#ffffff' : key; m.emissive.set(m.userData.shine).multiplyScalar(glow); balls.set(key, m); } return m;
 }
 const near = (d: number) => Math.min(1, Math.max(0, 0.5 + d * 80)), mod = (a: number, n: number) => ((a % n) + n) % n;
 /** What each design prints, for a point on the ball: 0 is bare white, 1 the colour, -1 black. */
@@ -84,10 +84,12 @@ function spots(x: number, y: number, z: number, shape: (u: number, v: number, n:
   let best = -1, at = 0; PLACES.forEach((p, i) => { const d = p.x * x + p.y * y + p.z * z; if (d > best) { best = d; at = i; } }); const p = PLACES[at], h = Math.hypot(p.x, p.z), ux = p.z / h, uz = -p.x / h, u = x * ux + z * uz, wx = -(p.y * p.x) / h, wy = h, wz = -(p.y * p.z) / h; return near(shape(u, x * wx + y * wy + z * wz, at * 1.7));
 }
 /** The design wrapped round the ball, worked out for every point of it, so that nothing is squeezed at the poles. */
-function print(style: string, colour: string): THREE.Texture {
-  const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, d = g.createImageData(W, H), f = PRINT[style], n = parseInt(colour.slice(1), 16), ink = [n >> 16, (n >> 8) & 255, n & 255], white = [250, 250, 247], black = [24, 26, 30];
-  for (let j = 0; j < H; j++) { const la = ((j + 0.5) / H) * Math.PI, y = Math.cos(la), w = Math.sin(la); for (let i = 0; i < W; i++) { const lo = ((i + 0.5) / W) * Math.PI * 2, k = f(-Math.cos(lo) * w, y, Math.sin(lo) * w), to = k < 0 ? black : ink, a = Math.abs(k), under = k < 0 && (style === 'smile' || style === 'melon') ? ink : white, q = (j * W + i) * 4; for (let e = 0; e < 3; e++) d.data[q + e] = under[e] + (to[e] - under[e]) * a; d.data[q + 3] = 255; } }
-  g.putImageData(d, 0, 0); if (style !== 'smile' && style !== 'melon' && style !== 'camo') { g.fillStyle = '#17191d'; g.font = '700 26px Marcellus, serif'; g.textAlign = 'center'; for (const x of [W * 0.25, W * 0.75]) if (style === 'line' || style === 'triple' || style === 'half') g.fillText('CONCEDE', x, H * (style === 'half' ? 0.56 : 0.63)); }
+function print(style: string, colour: string, shell?: string): THREE.Texture {
+  const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, d = g.createImageData(W, H), f = PRINT[style], n = parseInt(colour.slice(1), 16), rgb = (v: number) => [v >> 16, (v >> 8) & 255, v & 255], ink = rgb(n), under0 = shell && shell !== '#ffffff' ? rgb(parseInt(shell.slice(1), 16)) : /* White on white would show nothing. */ colour === '#ffffff' ? [31, 58, 99] : [250, 250, 247], dark = under0[0] * 0.3 + under0[1] * 0.6 + under0[2] * 0.1 < 90, paper = under0;
+  // The second ink is black, and white on a dark ball. A melon has its stripes in the colour of the ball.
+  const black = style === 'melon' && shell ? paper : dark && style !== 'smile' ? [244, 243, 238] : [24, 26, 30];
+  for (let j = 0; j < H; j++) { const la = ((j + 0.5) / H) * Math.PI, y = Math.cos(la), w = Math.sin(la); for (let i = 0; i < W; i++) { const lo = ((i + 0.5) / W) * Math.PI * 2, k = f(-Math.cos(lo) * w, y, Math.sin(lo) * w), to = k < 0 ? black : ink, a = Math.abs(k), under = k < 0 && (style === 'smile' || style === 'melon') ? ink : paper, q = (j * W + i) * 4; for (let e = 0; e < 3; e++) d.data[q + e] = under[e] + (to[e] - under[e]) * a; d.data[q + 3] = 255; } }
+  g.putImageData(d, 0, 0); if (style !== 'smile' && style !== 'melon' && style !== 'camo') { g.fillStyle = dark ? '#f4f3ee' : '#17191d'; g.font = '700 26px Marcellus, serif'; g.textAlign = 'center'; for (const x of [W * 0.25, W * 0.75]) if (style === 'line' || style === 'triple' || style === 'half') g.fillText('CONCEDE', x, H * (style === 'half' ? 0.56 : 0.63)); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 /** Under the floodlights every ball shines a little by itself. */

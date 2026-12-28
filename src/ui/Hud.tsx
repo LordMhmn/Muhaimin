@@ -18,7 +18,7 @@ import { MusicSheet, Tube } from './Music';
 import { Scorecard } from './Scorecard';
 import { SettingsSheet } from './SettingsSheet';
 import { SwingGuide } from './SwingGuide';
-import { Ball, Book, Cart, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Leap, Goal, Left, Link, Loft, Note, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
+import { Ball, Book, Cart, Chair, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Leap, Goal, Left, Link, Loft, Note, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
 import { far, farText, farUnit, inYards, inchText, near, nearText, nearUnit, riseText, speedText } from '../units';
 import { EarnedCard, GoalSheet } from './Goals';
 import { TourBoard } from './Tours';
@@ -187,7 +187,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
   const watcher = useStore((s) => s.spectating);
   const why = useHold(), bots = useStore((s) => s.roster.every((p) => p.you || p.bot)), tunable = useStore((s) => s.tunable);
   const mode = useStore((s) => s.mode), tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), practice = useStore((s) => s.practice), aiming = useStore((s) => s.aiming), problem = useStore((s) => s.placeProblem), plan = useStore((s) => s.plan), club = useStore((s) => s.club);
-  const tour = useStore((s) => s.tour !== null), round = useStore((s) => s.round), toBall = useStore((s) => s.toBall), seat = useStore((s) => s.seat), beside = useStore((s) => s.cartNear), shape = useStore((s) => s.shape), loft = useStore((s) => s.loft), kit = useStore((s) => s.profile.kit), [tilting, setTilting] = useState(false);
+  const tour = useStore((s) => s.tour !== null), round = useStore((s) => s.round), toBall = useStore((s) => s.toBall), seat = useStore((s) => s.seat), beside = useStore((s) => s.cartNear), resting = useStore((s) => s.resting), chairNear = useStore((s) => s.chairNear !== null), shape = useStore((s) => s.shape), loft = useStore((s) => s.loft), kit = useStore((s) => s.profile.kit), [tilting, setTilting] = useState(false);
   const given = useStore((s) => s.green?.given ?? false), alone = useStore((s) => s.roster.every((p) => p.you || p.bot));
   const last = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => () => game.setAimHeld(false), [game]);
@@ -202,6 +202,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
   if (mode === 'walk') {
     const start = round && !round.strokes, far = round && toBall > 3;
     const ride = seat ? <button className={`act ${far || !round ? '' : 'main'}`} aria-label="Get out of the cart" onClick={() => game.toggleCart()}><Cart />Get out{key('C')}</button>
+      : resting ? <button className="act" aria-label="Stand up" onClick={() => game.toggleCart()}><Chair />Stand up{key('C')}</button> : chairNear && !beside ? <button className="act" aria-label="Sit down" onClick={() => game.toggleCart()}><Chair />Sit down{key('C')}</button>
       : beside && <button className="act" aria-label={`Get in ${beside.name}`} onClick={() => game.toggleCart()}><Cart />{beside.id === 'me' ? 'Drive' : `Ride in ${beside.name}`}{key('C')}</button>;
     if (round?.done && tour) return <div className="actions"><button className="act main" onClick={() => game.leave()}><Exit />Back to the clubhouse</button>{ride}{tune}</div>;
     if (round?.done) return <div className="actions"><button className="act main" onClick={() => game.playAgain()}><Flag />Play the {round.route === 'full' ? 'eighteen' : 'nine'} again</button>{ride}{tune}</div>;

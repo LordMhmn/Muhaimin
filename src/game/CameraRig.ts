@@ -37,7 +37,7 @@ export class CameraRig {
   walkYaw = 0; walkPitch = -0.12;
   /** The way the player faces, in degrees like aim. */
   get heading() { return (this.mode === 'scope' ? this.scopeYaw : this.walkYaw) / DEG; }
-  /** Sitting in a cart: lower, and seen from further behind in third person. */ riding = false; private ride = 0;
+  /** Sitting in a cart: lower, and seen from further behind in third person. */ riding = false; private ride = 0; /** Sitting in a chair. */ resting = false; private sunk = 0;
   /** Where the aimed shot comes down. */
   readonly aimPoint = new THREE.Vector3(0, 0, -150);
   private yaw = 0; private pitch = -0.12; private fov = 66; private roll = 0;
@@ -84,7 +84,7 @@ export class CameraRig {
   /** Where the eyes are when standing up straight, at the ball or on foot. */
   standing(out: THREE.Vector3): THREE.Vector3 { return this.home === 'walk' ? this.onFoot(out) : this.atTheBall(out, 0, 0); }
 
-  private onFoot(out: THREE.Vector3): THREE.Vector3 { return out.copy(this.feet).setY(this.feet.y + WALK_EYE + this.height * 0.13 - this.ride * 0.35); }
+  private onFoot(out: THREE.Vector3): THREE.Vector3 { return out.copy(this.feet).setY(this.feet.y + WALK_EYE + this.height * 0.13 - this.ride * 0.35 - this.sunk * 0.42); }
   private atTheBall(out: THREE.Vector3, dn: number, swing: number): THREE.Vector3 {
     const a = this.aim * DEG, still = 1 - dn; // over the ball the head does not move at all
     const thru = Math.max(0, swing), back = Math.max(0, -swing);
@@ -96,6 +96,7 @@ export class CameraRig {
   update(dt: number, swing: number): void {
     const { cam, side } = this, a = this.aim * DEG, portrait = smoothstep(1.25, 0.6, this.aspect);
     this.ride = damp(this.ride, this.riding ? 1 : 0, 9, dt);
+    this.sunk = damp(this.sunk, this.resting ? 1 : 0, 7, dt);
     this.stepped = damp(this.stepped, this.stepBack, 5, dt);
     this.atBall = damp(this.atBall, this.home === 'address' ? 1 : 0, 8, dt); if (Math.abs(this.atBall - (this.home === 'address' ? 1 : 0)) < 0.002) this.atBall = this.home === 'address' ? 1 : 0;
     const wantDown = this.mode === 'address' && !this.aiming;

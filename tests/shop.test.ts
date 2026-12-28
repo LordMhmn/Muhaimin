@@ -15,7 +15,7 @@ import { BAG_MAX, BRANDS, HOUSE, KINDS, MODELS, OWNER_MODELS, USUAL, carried, cl
 import { applyBalance } from '../shared/balance';
 import { allowedKit, ALL_ITEMS, EVERYTHING, allowed, allowedStuff, cleanStuff, clubItem, itemId, itemOf, owns, priceOf, putOn, wearing } from '../shared/shop';
 import { evaluateSwing, distanceOf, pureSwing } from '../shared/swing';
-import { paintOf } from '../shared/stuff';
+import { ballOf, isPrinted, paintOf } from '../shared/stuff';
 import { dressed, starter } from '../shared/wardrobe';
 
 const DRIVER = clubItem('tight-driver-tour'), CAP = ALL_ITEMS.find((i) => i.startsWith('hat:cap:'))!;
@@ -43,6 +43,10 @@ describe('the shop', () => {
     const on = { ...starter('male'), ...putOn('hat', 'cap', CAP.split(':')[2]) }; expect(allowed(on, []).hat).toBe('none'); expect(allowed(on, [CAP]).hat).toBe('cap'); expect(allowed(on, [EVERYTHING]).hat).toBe('cap'); const other = ALL_ITEMS.filter((i) => i.startsWith('hat:cap:'))[1]; expect(allowed(on, [other]).hat).toBe('none');
     const p = cleanProfile({ outfit: on, kit: { driver: 'tight-driver-tour', putter: 'nobody', iron: 'tight-driver-tour' }, stuff: { paint: ALL_ITEMS.find((i) => i.startsWith('paint:')), ball: CAP } }, [DRIVER]); expect(p.kit).toEqual({ driver: 'tight-driver-tour' }); expect(p.stuff ?? {}).toEqual({});
     expect(cleanKit({ iron: 'tight-driver-tour' })).toEqual({}); expect(cleanStuff({ ball: CAP })).toEqual({}); expect(allowedStuff({ ball: ALL_ITEMS.find((i) => i.startsWith('ball:'))! }, [])).toEqual({});
+  });
+  it('lets the ball under a print have any colour, free with the ball', () => {
+    const stars = 'ball:stars:#ff5148', shell = 'shell:shell:#1f3a63', all = cleanStuff({ ball: stars, shell }); expect(all).toEqual({ ball: stars, shell }); expect(allowedStuff(all, [stars])).toEqual(all); expect(owns([], shell)).toBe(true); expect(owns([], 'shell:shell:#123456')).toBe(false); expect(priceOf(shell)).toBe(0);
+    expect(ballOf(all)).toBe(`${stars}:#1f3a63`); expect(ballOf({ ball: stars })).toBe(stars); expect(ballOf({ ball: 'ball:ball:#ff8a2a', shell })).toBe('ball:ball:#ff8a2a'); expect(ballOf({ shell })).toBeUndefined(); expect(isPrinted(stars)).toBe(true); expect(wearing(starter('male'), {}, all)).toEqual([stars]); expect(ALL_ITEMS.some((i) => i.startsWith('shell:'))).toBe(false);
   });
   it('dresses beginners in white shirt, black trousers and white shoes, and calls it theirs', () => { for (const f of ['male', 'female'] as const) { const o = starter(f); expect(wearing(o)).toEqual([]); expect(o).toMatchObject({ top: 'tee', bottom: 'trousers', shoes: 'derby', hat: 'none', glasses: 'none', glove: 'none' }); } });
   it('leaves members what they were wearing before there was a shop', async () => {
