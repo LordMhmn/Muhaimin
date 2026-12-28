@@ -18,13 +18,14 @@ export const LETTERS: Record<BrandId, { font: string; space: number; as: (s: str
   komodo: { font: '700 {}px Barlow, sans-serif', space: 0.22, as: (s) => s.toLowerCase() }, mizumi: { font: '500 {}px Barlow, sans-serif', space: 0.34, as: (s) => s.toUpperCase() },
 };
 
-const W = 384, H = 192, COLS = BRANDS.length, PARTS = ['sole', 'crown', 'cavity', 'putter'] as const, PALE = '#e9ebee';
+const W = 384, COLS = BRANDS.length, PARTS = ['sole', 'crown', 'cavity', 'putter'] as const, PALE = '#e9ebee';
 export type Part = (typeof PARTS)[number];
-const ROWS = PARTS.length * 2;
+/** Crown and sole have square cells, true to scale: as wide as the head, the face along one edge, however short the head is. The others are twice as wide as high. */
+const HIGH: Record<Part, number> = { sole: 384, crown: 384, cavity: 192, putter: 192 }, TALL = 2304;
 let sheet: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture } | null = null;
-const cell = (m: Model, part: Part) => ({ x: BRANDS.findIndex((b) => b.id === m.brand), y: PARTS.indexOf(part) * 2 + (m.cut === 'max' ? 0 : 1) });
+const cell = (m: Model, part: Part) => { let y = m.cut === 'max' ? 0 : HIGH[part]; for (const p of PARTS) { if (p === part) break; y += HIGH[p] * 2; } return { x: BRANDS.findIndex((b) => b.id === m.brand) * W, y, h: HIGH[part] }; };
 /** Where on the shared sheet a model's part is drawn: u and v of its corner and its size. */
-export function cellOf(m: Model, part: Part): { u: number; v: number; w: number; h: number } { const c = cell(m, part); return { u: c.x / COLS, v: 1 - (c.y + 1) / ROWS, w: 1 / COLS, h: 1 / ROWS }; }
+export function cellOf(m: Model, part: Part): { u: number; v: number; w: number; h: number } { const c = cell(m, part); return { u: c.x / (W * COLS), v: 1 - (c.y + c.h) / TALL, w: 1 / COLS, h: c.h / TALL }; }
 
 export function writeName(g: CanvasRenderingContext2D, brand: BrandId, text: string, x: number, y: number, size: number, colour: string, wide: number): void {
   const l = LETTERS[brand], t = l.as(text); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = colour; let s = size;
@@ -32,30 +33,29 @@ export function writeName(g: CanvasRenderingContext2D, brand: BrandId, text: str
 }
 export function emblem(g: CanvasRenderingContext2D, brand: BrandId, x: number, y: number, size: number, colour: string): void { g.save(); g.translate(x - size / 2, y - size / 2); g.scale(size / 24, size / 24); g.strokeStyle = colour; g.lineWidth = 1.9; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(EMBLEM[brand])); g.restore(); }
 
-/** The top of a wood: the face along the upper edge, the tail at the bottom, heel at the left. */
+/** The top of a wood: the face along the upper edge, heel at the left. Where the tail ends depends on the club. */
 function crown(g: CanvasRenderingContext2D, id: BrandId, accent: string, body: string, max: boolean): void {
-  const arc = (x: number, y: number, r: number, a = 0, b = Math.PI) => { g.beginPath(); g.ellipse(x, y, r, r, 0, a, b); g.stroke(); };
   if (id === 'tailor') { // a pale band behind the face, then carbon weave
-    g.fillStyle = 'rgba(255,255,255,.035)'; for (let i = 0; i < 48; i++) for (let j = 0; j < 24; j++) if ((i + j) % 2) g.fillRect(i * 8, j * 8, 8, 8); g.fillStyle = PALE; g.fillRect(0, 0, W, 34); g.fillStyle = accent; g.fillRect(0, 34, W, max ? 5 : 2.5);
-  } else if (id === 'pong') { g.strokeStyle = accent; g.lineJoin = 'miter'; for (const [y, w, o] of [[118, 6, 1], [138, 3, 0.7], [154, 2, 0.45]]) { g.globalAlpha = o; g.lineWidth = max ? w : w * 0.6; g.beginPath(); g.moveTo(20, y - 92); g.lineTo(W / 2 - 66, y - 26); g.lineTo(W / 2, y + 22); g.lineTo(W / 2 + 66, y - 26); g.lineTo(W - 20, y - 92); g.stroke(); } g.globalAlpha = 1;
-  } else if (id === 'tight') { g.strokeStyle = 'rgba(233,235,238,.55)'; g.lineWidth = 1.6; arc(W / 2, 0, 176); if (max) { g.strokeStyle = accent; g.lineWidth = 3; arc(W / 2, 0, 167, 1.25, 1.9); }
-  } else if (id === 'faraway') { const f = g.createRadialGradient(W / 2, 0, 30, W / 2, 0, 200); f.addColorStop(0, body); f.addColorStop(0.7, '#2a5688'); f.addColorStop(1, '#1b3a62'); g.fillStyle = f; g.fillRect(0, 0, W, H); g.strokeStyle = accent; g.lineWidth = max ? 13 : 6; arc(W / 2, 0, 183); g.lineWidth = 1.5; arc(W / 2, 0, 166);
-  } else if (id === 'komodo') { g.fillStyle = accent; g.strokeStyle = body; g.lineWidth = 2.5; for (let j = 9; j >= 0; j--) for (let i = -1; i < 17; i++) { const x = i * 24 + (j % 2) * 12, y = 14 + j * 17, from = Math.abs(x - W / 2) / (W / 2); if (from < (max ? 0.42 : 0.6)) continue; g.globalAlpha = Math.min(0.95, 0.2 + (from - 0.4) * 1.5); g.beginPath(); g.moveTo(x - 12, y); g.quadraticCurveTo(x - 11, y + 15, x, y + 23); g.quadraticCurveTo(x + 11, y + 15, x + 12, y); g.closePath(); g.fill(); g.stroke(); } g.globalAlpha = 1;
-  } else { const f = g.createLinearGradient(0, 0, 0, H); f.addColorStop(0, body); f.addColorStop(0.55, '#2f639c'); f.addColorStop(max ? 0.8 : 0.92, '#cfd8e2'); f.addColorStop(1, '#e9edf1'); g.fillStyle = f; g.fillRect(0, 0, W, H); g.strokeStyle = 'rgba(233,240,246,.5)'; g.lineWidth = 2; for (const r of [40, 62, 86]) arc(W / 2, H + 14, r, Math.PI, 2 * Math.PI); }
+    g.fillStyle = 'rgba(255,255,255,.03)'; for (let i = 0; i < 64; i++) for (let j = 0; j < 64; j++) if ((i + j) % 2) g.fillRect(i * 6, j * 6, 6, 6); g.fillStyle = PALE; g.fillRect(0, 0, W, max ? 78 : 48); g.fillStyle = accent; g.fillRect(0, max ? 78 : 48, W, 5);
+  } else if (id === 'pong') { g.strokeStyle = accent; g.lineJoin = 'miter'; g.lineWidth = max ? 7 : 4; g.beginPath(); g.moveTo(-10, 40); g.lineTo(W / 2 - 78, 72); g.lineTo(W / 2, 118); g.lineTo(W / 2 + 78, 72); g.lineTo(W + 10, 40); g.stroke();
+  } else if (id === 'tight') { g.strokeStyle = 'rgba(233,235,238,.4)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 44); g.lineTo(W, 44); g.stroke(); if (max) { g.strokeStyle = accent; g.lineWidth = 3; g.beginPath(); g.moveTo(W / 2 - 40, 44); g.lineTo(W / 2 + 40, 44); g.stroke(); }
+  } else if (id === 'faraway') { const f = g.createRadialGradient(W / 2, 30, 20, W / 2, 30, 300); f.addColorStop(0, '#0d2038'); f.addColorStop(1, '#2c5c92'); g.fillStyle = f; g.fillRect(0, 0, W, W);
+  } else if (id === 'komodo') { g.fillStyle = accent; for (let j = 0; j < 24; j++) for (let i = -1; i < 17; i++) { const x = i * 24 + (j % 2) * 12, y = 8 + j * 17, from = Math.abs(x - W / 2) / (W / 2), o = (from - (max ? 0.35 : 0.55)) * 0.9; if (o <= 0) continue; g.globalAlpha = Math.min(0.6, o); g.beginPath(); g.moveTo(x - 10.5, y); g.quadraticCurveTo(x - 10, y + 13, x, y + 20); g.quadraticCurveTo(x + 10, y + 13, x + 10.5, y); g.closePath(); g.fill(); } g.globalAlpha = 1;
+  } else { const f = g.createLinearGradient(0, 0, W, W * 0.5); f.addColorStop(0, body); f.addColorStop(1, max ? '#3f7fc0' : '#2a5a92'); g.fillStyle = f; g.fillRect(0, 0, W, W); }
 }
 function draw(): void {
   const g = sheet!.canvas.getContext('2d')!; g.clearRect(0, 0, g.canvas.width, g.canvas.height);
   for (const b of BRANDS) for (const cut of ['max', 'tour'] as const) for (const part of PARTS) {
-    const c = cell({ brand: b.id, cut } as Model, part), line = b.line.toUpperCase(), max = cut === 'max'; g.save(); g.beginPath(); g.rect(c.x * W, c.y * H, W, H); g.clip(); g.translate(c.x * W, c.y * H); g.lineCap = 'round';
+    const c = cell({ brand: b.id, cut } as Model, part), line = b.line.toUpperCase(), max = cut === 'max'; g.save(); g.beginPath(); g.rect(c.x, c.y, W, c.h); g.clip(); g.translate(c.x, c.y); g.lineCap = 'round';
     if (part === 'sole') {
-      // Seen from underneath with the tail up: a sweep either side in the maker's colour, the name across the middle.
-      g.strokeStyle = b.accent; g.lineWidth = 5; for (const k of [-1, 1]) { g.beginPath(); g.moveTo(W / 2 + k * (max ? 60 : 96), 26); g.quadraticCurveTo(W / 2 + k * 144, 70, W / 2 + k * 158, 156); g.stroke(); }
-      writeName(g, b.id, b.name, W / 2, 120, 56, PALE, 246); writeName(g, b.id, line, W / 2, 74, 32, b.accent, 190);
-    } else if (part === 'crown') { crown(g, b.id, b.accent, b.body, max); g.fillStyle = PALE; g.beginPath(); if (max) { g.moveTo(W / 2 - 12, b.id === 'tailor' ? 46 : 20); g.lineTo(W / 2 + 12, b.id === 'tailor' ? 46 : 20); g.lineTo(W / 2, b.id === 'tailor' ? 66 : 42); } else g.roundRect(W / 2 - 2.5, b.id === 'tailor' ? 44 : 16, 5, 30, 2); g.fill();
+      // Seen from underneath with the tail up, the face along the bottom: the name across the middle, the line under it.
+      if (b.id === 'faraway' || b.id === 'mizumi') { const f = g.createLinearGradient(0, W, 0, 0); f.addColorStop(0, '#0f1a29'); f.addColorStop(1, b.id === 'mizumi' ? '#2f639c' : '#1b3a62'); g.fillStyle = f; g.fillRect(0, 0, W, W); }
+      writeName(g, b.id, b.name, W / 2, W - 124, 66, PALE, 262); writeName(g, b.id, `${line}${max ? ' MAX' : ''}`, W / 2, W - 74, 27, b.accent, 210);
+      g.strokeStyle = b.accent; g.lineWidth = 3; for (const k of [-1, 1]) { g.beginPath(); g.moveTo(W / 2 + k * 170, W - 70); g.quadraticCurveTo(W / 2 + k * 168, W - 170, W / 2 + k * 128, W - 240); g.stroke(); }
+    } else if (part === 'crown') { crown(g, b.id, b.accent, b.body, max); g.fillStyle = b.id === 'tailor' ? '#17191d' : PALE; const y = b.id === 'tight' ? 50 : b.id === 'tailor' ? 44 : 34; g.beginPath(); if (max) { g.moveTo(W / 2 - 9, y); g.lineTo(W / 2 + 9, y); g.lineTo(W / 2, y + 15); } else g.roundRect(W / 2 - 1.5, y, 3, 18, 1.5); g.fill();
     } else if (part === 'cavity') {
-      const dark = b.id === 'faraway' || b.id === 'mizumi' ? b.body : '#15171a';
-      if (max) { g.fillStyle = dark; g.beginPath(); g.moveTo(30, 100); g.lineTo(330, 24); g.quadraticCurveTo(366, 22, 364, 60); g.lineTo(356, 128); g.lineTo(44, 146); g.quadraticCurveTo(22, 142, 30, 100); g.fill(); g.fillStyle = b.accent; g.beginPath(); g.moveTo(262, 134); g.lineTo(300, 88); g.lineTo(326, 82); g.lineTo(306, 131); g.fill(); writeName(g, b.id, b.name, 160, 116, 44, PALE, 190); }
-      else { writeName(g, b.id, b.name, 196, 122, 48, '#1b1d21', 236); g.fillStyle = b.accent; g.fillRect(142, 154, 108, 5); }
+      // On the floor of the cavity, or along the weight behind a blade.
+      writeName(g, b.id, b.name, W / 2, max ? 84 : 92, max ? 74 : 70, max && b.id !== 'tight' ? PALE : '#17191d', 340); g.fillStyle = b.accent; if (max) { writeName(g, b.id, line, W / 2, 142, 34, b.accent, 250); } else g.fillRect(W / 2 - 46, 140, 92, 7);
     } else {
       // Sight lines on a mallet, a badge on the back of a blade.
       if (max) { g.strokeStyle = PALE; g.lineWidth = 8; for (const x of [W / 2 - 62, W / 2 + 62]) { g.beginPath(); g.moveTo(x, 14); g.lineTo(x, 104); g.stroke(); } if (b.id !== 'faraway') emblem(g, b.id, W / 2, 60, 66, b.accent); }
@@ -68,7 +68,7 @@ function draw(): void {
 let paint: THREE.MeshStandardMaterial | null = null;
 /** One material for every badge on every club. */
 export function badges(): THREE.MeshStandardMaterial {
-  if (paint) return paint; const canvas = document.createElement('canvas'); canvas.width = W * COLS; canvas.height = H * ROWS; const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8; sheet = { canvas, texture };
+  if (paint) return paint; const canvas = document.createElement('canvas'); canvas.width = W * COLS; canvas.height = TALL; const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8; sheet = { canvas, texture };
   paint = new THREE.MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.42, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
   draw(); void Promise.all(Object.values(LETTERS).map((l) => document.fonts.load(l.font.replace('{}', '40')))).then(draw, () => undefined); return paint;
 }

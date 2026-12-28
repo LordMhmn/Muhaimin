@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { getClub, type ClubId } from '../../shared/clubs';
 import { DEG } from '../../shared/math';
 import type { Profile } from '../../shared/protocol';
-import { ClubModel, lieAngle } from './ClubModel';
+import { ClubModel, faceAt, lieAngle } from './ClubModel';
 import { cuffOf, glovesOn } from './gloves';
 import { LEAD_WRIST, TRAIL_WRIST, buildHands } from './hands';
 import { Sculpt, bone, clothMaterial, loft, rgb, shade, solveJoint } from './body';
@@ -86,7 +86,7 @@ export class ViewModel extends THREE.Group {
   /** Club position when looking straight down: a true swing arc around the golfer's shoulders. */
   private overPose(s: number, open: number): { butt: THREE.Vector3; D: THREE.Vector3; F: THREE.Vector3 } {
     const club = getClub(this.club.clubId), L = club.length, lie = lieAngle(club) * DEG;
-    const head = new THREE.Vector3(-0.012, 0, 0.042), target = new THREE.Vector3(0, 0, -1);
+    const head = new THREE.Vector3(0.018 - faceAt(club.id), 0, 0.042), target = new THREE.Vector3(0, 0, -1);
     const D0 = new THREE.Vector3(Math.cos(lie), -Math.sin(lie), 0);
     const mid0 = head.clone().addScaledVector(D0, 0.09 - L), centre = new THREE.Vector3(-0.66, 1.3, 0);
     const arm = mid0.clone().sub(centre), r = arm.length(); arm.divideScalar(r);

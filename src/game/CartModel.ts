@@ -64,8 +64,11 @@ function fixed() {
     s.add(pipe([[x * 0.965, 0.86, -0.78], [x * 0.965, 1.1, -0.695], [x * 0.95, 1.86, -0.5]], 0.0175, 0.5), BLACK).add(pipe([[x * 0.955, 0.62, 0.76], [x * 0.95, 1.86, 0.735]], 0.0175), BLACK);
   }
   s.add(pipe([[-0.53, 1.43, -0.613], [0.53, 1.43, -0.613]], 0.012), BLACK).add(pipe([[-0.53, 0.955, -0.748], [0.53, 0.955, -0.748]], 0.013), BLACK).add(soft3(1.08, 0.03, 1.36, 0.014), BLACK, [0, 1.862, 0.1]).add(pipe([[-0.53, 1.2, 0.75], [0.53, 1.2, 0.75]], 0.0135), BLACK);
-  // The shelf the bag stands on, and the strap that holds it.
-  s.add(soft3(0.86, 0.04, 0.4, 0.015), BLACK, [0, 0.752, 0.97]);
+  // The well the bags stand in, sunk between the rear wheels: a ribbed floor, four walls and a rim of black trim round the opening.
+  const WELL: RGB = [0.03, 0.031, 0.034]; s.add(soft3(0.83, 0.03, 0.46, 0.01), WELL, [0, 0.4, 0.93]); for (let i = -4; i <= 4; i++) s.add(soft3(0.03, 0.012, 0.36, 0.005, 1), BLACK, [i * 0.09, 0.417, 0.93]);
+  for (const x of [-0.41, 0.41]) s.add(soft3(0.018, 0.33, 0.45, 0.006), WELL, [x, 0.565, 0.93]).add(pipe([[x, 0.742, 0.73], [x, 0.752, 0.9], [x, 0.735, 1.1], [x, 0.61, 1.145]], 0.011, 0.4, 24), BLACK); s.add(soft3(0.83, 0.34, 0.018, 0.006), WELL, [0, 0.57, 0.725]).add(soft3(0.83, 0.2, 0.016, 0.006), WELL, [0, 0.5, 1.138]).add(pipe([[-0.41, 0.61, 1.143], [0.41, 0.61, 1.143]], 0.011), BLACK);
+  // A padded rest on the bar behind the seats, and the strap that holds the bag to it.
+  s.add(soft3(0.24, 0.055, 0.035, 0.014), BLACK, [0.16, 1.045, 0.765]).add(soft3(1.06, 0.022, 0.022, 0.008), BLACK, [0, 1.045, 0.75]).add(new THREE.TorusGeometry(1, 0.05, 6, 40, Math.PI).scale(0.162, 0.178, 0.3), [0.05, 0.051, 0.056], [0.16, 1.03, 0.905], [Math.PI / 2 + 0.05, 0, 0]);
   for (const x of [-0.465, 0.465]) s.add(soft3(0.1, 0.05, 0.03, 0.012), [0.42, 0.02, 0.02], [x, 0.61, 1.215]);
   // Dark shut lines where the white panels meet the black ones keep the edges crisp.
   s.add(shell([[-1.327, 0.34, 0.452, 0.472], [-1.29, 0.5, 0.44, 0.466], [-1.18, 0.556, 0.436, 0.462], [-1.05, 0.572, 0.438, 0.462]], 4), [0.008, 0.008, 0.009]);
@@ -144,7 +147,10 @@ function bodyOf(color: string): THREE.BufferGeometry {
   const had = bodies.get(color); if (had) return had; const k = new THREE.Color(color), c: RGB = [k.r * 0.9, k.g * 0.9, k.b * 0.9], s = new Sculpt();
   // One soft bulging cowl from bumper to windscreen, and the seat box that runs back over the rear wheels.
   s.add(shell([[-1.315, 0.33, 0.475, 0.6, 0.3], [-1.305, 0.41, 0.46, 0.645, 0.37], [-1.27, 0.485, 0.45, 0.7, 0.425], [-1.18, 0.54, 0.45, 0.765, 0.465], [-1.02, 0.562, 0.455, 0.85, 0.49], [-0.86, 0.567, 0.46, 0.915, 0.5], [-0.75, 0.565, 0.47, 0.95, 0.505], [-0.7, 0.56, 0.48, 0.955, 0.505], [-0.685, 0.545, 0.5, 0.94, 0.49]], 5.2, 48), c);
-  s.add(shell([[-0.065, 0.54, 0.345, 0.625, 0.525], [-0.05, 0.56, 0.335, 0.64, 0.54], [0.3, 0.566, 0.335, 0.648, 0.545], [0.46, 0.567, 0.345, 0.66, 0.545], [0.56, 0.568, 0.4, 0.7, 0.54], [0.66, 0.568, 0.45, 0.745, 0.53], [0.9, 0.566, 0.47, 0.75, 0.52], [1.1, 0.56, 0.47, 0.735, 0.51], [1.2, 0.545, 0.475, 0.7, 0.49], [1.22, 0.52, 0.49, 0.67, 0.47]], 7.5, 44), c);
+  s.add(shell([[-0.065, 0.54, 0.345, 0.625, 0.525], [-0.05, 0.56, 0.335, 0.64, 0.54], [0.3, 0.566, 0.335, 0.648, 0.545], [0.46, 0.567, 0.345, 0.66, 0.545], [0.56, 0.568, 0.4, 0.7, 0.54], [0.66, 0.568, 0.45, 0.742, 0.53], [0.71, 0.566, 0.46, 0.744, 0.525], [0.725, 0.55, 0.47, 0.73, 0.51]], 7.5, 44), c);
+  // Behind the seats the body is open: a flank over each rear wheel, and a low panel across the back, with the bag well between them.
+  for (const x of [-0.485, 0.485]) s.add(shell([[0.69, 0.07, 0.46, 0.73], [0.71, 0.0815, 0.45, 0.745], [0.9, 0.0815, 0.45, 0.75], [1.1, 0.0805, 0.46, 0.735], [1.185, 0.077, 0.47, 0.705], [1.21, 0.066, 0.485, 0.675]], 6, 32).translate(x, 0, 0), c);
+  s.add(shell([[1.13, 0.5, 0.41, 0.6], [1.142, 0.525, 0.4, 0.612], [1.19, 0.535, 0.41, 0.606], [1.215, 0.52, 0.425, 0.585]], 7, 40), c);
   s.add(shell([[-0.87, 0.54, 1.868, 1.9], [-0.86, 0.585, 1.858, 1.915], [-0.82, 0.612, 1.852, 1.93], [-0.5, 0.63, 1.85, 1.955], [0.1, 0.634, 1.85, 1.965], [0.65, 0.63, 1.85, 1.953], [0.97, 0.612, 1.852, 1.928], [1.01, 0.585, 1.858, 1.913], [1.02, 0.54, 1.868, 1.9]], 6, 44), CREAM);
   // Raised ribs that stiffen the roof, and the crease down the middle of the cowl.
   for (const x of [-0.36, 0.36]) s.add(shell([[-0.74, 0.03, 1.93, 1.946], [-0.6, 0.045, 1.93, 1.968], [0.1, 0.045, 1.93, 1.978], [0.76, 0.045, 1.93, 1.966], [0.9, 0.03, 1.93, 1.945]], 4, 20).translate(x, 0, 0), CREAM);
@@ -187,7 +193,7 @@ export class CartModel extends THREE.Group {
     // The speaker stands on the dash in front of the passenger, facing the seats.
     const box = new THREE.Group(); box.position.set(0.25, 1.035, -0.585); box.rotation.x = -0.12; this.add(box); box.add(new THREE.Mesh(BOX, softMat), new THREE.Mesh(LAMP, this.lamp));
     for (const x of [-0.085, 0.085]) { const k = new THREE.Mesh(CONE, softMat); k.position.set(x, 0, 0.056); this.cones.push(k); box.add(k); }
-    this.seats = new THREE.Mesh(seatOf(null), softMat); this.bag = new BagModel(shadows); this.bag.position.set(0.16, 0.765, 0.955); this.bag.rotation.x = 0.13; this.add(this.seats, this.bag);
+    this.seats = new THREE.Mesh(seatOf(null), softMat); this.bag = new BagModel(shadows); this.bag.position.set(0.16, 0.425, 0.965); this.bag.rotation.x = -0.09; this.add(this.seats, this.bag);
     this.traverse((o) => { if (o instanceof THREE.Mesh && o !== glass && o !== badge) { o.castShadow = shadows; o.receiveShadow = true; } }); this.recolor(color, kit, stuff);
   }
   private told: CartPose | null = null; private since = 0; readonly fader = new Fader(this);
