@@ -9,6 +9,7 @@ import { Fader } from './fade';
 import { glovesOn, type Glove } from './gloves';
 import { LEAD_WRIST, TRAIL_WRIST, buildHands } from './hands';
 import { Sculpt, bone, clothMaterial, orient, rgb, shade, smooth, solveJoint, type RGB } from './body';
+import { printed } from './print';
 import { SPREAD, restBones, tailor, type Build } from './tailor';
 import { SwingAnimator, handsAhead } from './SwingAnimator';
 import { handheld } from './handheld';
@@ -138,13 +139,13 @@ export class Avatar extends THREE.Group {
     const wear = (m: THREE.Mesh) => { m.castShadow = shadows; m.receiveShadow = true; this.rig.add(m); return m; }, mesh = (s: Sculpt) => wear(new THREE.Mesh(s.geometry(), this.mat)), pair = (f: (side: 0 | 1) => Sculpt) => [mesh(f(0)), mesh(f(1))];
     const joint = () => { const j = new THREE.Bone(); this.rig.add(j); return j; }; this.pelvis = joint(); this.torso = joint(); this.upper = [joint(), joint()]; this.fore = [joint(), joint()]; this.thigh = [joint(), joint()]; this.shin = [joint(), joint()]; this.cap = [joint(), joint()];
 
-    this.head = mesh(buildHead(o, uniform?.hat)); this.head.scale.set(1.08, 1.05, 1.22);
+    this.head = mesh(buildHead(o, uniform?.hat, p.hand === 'left')); this.head.scale.set(1.08, 1.05, 1.22);
     const tail = uniform?.hat === 'field' ? null : tailOf(o); if (tail) this.tail = mesh(tail); this.tailAt = uniform || o.hat !== 'none' ? 0 : 0.05;
     this.palms = pair((side) => openHand(gloves[side], skin, her ? 0.82 : 1.05)); const size = her ? 0.82 : 1.05; this.handSize = [size, size]; this.flat = this.palms.map((p) => p.geometry); this.shut = [0, 1].map((side) => closedHand(gloves[side], skin, size).geometry());
     { const boot: RGB = [0.2, 0.105, 0.045]; this.shoe = pair(() => buildShoe({ shoes: uniform ? 'derby' : o.shoes, colour: uniform ? boot : rgb(o.shoeColour), trim: uniform ? shade(boot, 0.8) : rgb(o.shoeTrim), her })); }
     // Everything they wear below the neck: two pieces of cloth over one skeleton.
     const cloth = tailor(o, b, uniform, gloves), bones = [this.pelvis, this.torso, this.head, ...this.upper, ...this.fore, ...this.thigh, ...this.shin, ...this.shoe, ...this.cap] as THREE.Bone[], frame = new THREE.Skeleton(bones, restBones(b).map((m) => m.invert()));
-    [this.top, this.bottom] = [cloth.upper, cloth.lower].map((g) => { const m = new THREE.SkinnedMesh(g, this.mat); m.bind(frame, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(v3(0, 1, 0), 1.7); wear(m); return m; }); this.frame = frame;
+    [this.top, this.bottom] = [cloth.upper, cloth.lower].map((g, i) => { const m = new THREE.SkinnedMesh(g, (uniform ? null : printed(o, i === 1, p.hand === 'left')) ?? this.mat); m.bind(frame, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(v3(0, 1, 0), 1.7); wear(m); return m; }); this.frame = frame;
 
     this.hands = new THREE.Mesh(buildHands(o.skin, false, gloves), this.mat);
     this.club = new ClubModel(shadows, p.kit);
@@ -169,7 +170,7 @@ export class Avatar extends THREE.Group {
     this.shown = what;
     if (!this.ghost) return;
     const feet = new Set<THREE.Object3D>(this.shoe); const ghost = this.ghost;
-    for (const [m, real] of this.real) m.material = what === 'all' || (what === 'feet' && feet.has(m)) ? real : what === 'feet' && m === this.bottom ? [ghost, this.mat] : ghost;
+    for (const [m, real] of this.real) m.material = what === 'all' || (what === 'feet' && feet.has(m)) ? real : what === 'feet' && m === this.bottom ? [ghost, this.real.get(m) as THREE.Material] : ghost;
   }
   rename(name: string): void { const m = nameTag(name, this.shirt).material, old = this.label.material; m.opacity = old.opacity; this.label.material = m; old.map?.dispose(); old.dispose(); }
   nameless = false;
@@ -582,7 +583,7 @@ export class Avatar extends THREE.Group {
 
   dispose(): void {
     this.fader.set(1); this.fader.dispose(); this.hold(null); if (this.prop) this.rig.remove(this.prop, this.pencil!); for (const g of [...this.flat, ...this.shut]) g.dispose(); this.rig.traverse((o) => { if (o instanceof THREE.Mesh && (o.material === this.mat || o === this.top || o === this.bottom)) o.geometry.dispose(); }); this.frame.dispose();
-    this.mat.dispose(); this.ghost?.dispose(); this.label.material.map?.dispose(); this.label.material.dispose();
+    for (const m of [this.top, this.bottom]) { const own = this.real.get(m) ?? m.material; if (!Array.isArray(own)) own.dispose(); } this.mat.dispose(); this.ghost?.dispose(); this.label.material.map?.dispose(); this.label.material.dispose();
   }
 }
 

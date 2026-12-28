@@ -15,6 +15,7 @@ import { clothMaterial, rgb } from './body';
 import { glovesOn } from './gloves';
 import { buildHead } from './head';
 import { buildShoe } from './shoes';
+import { printed } from './print';
 import { restBones, tailor } from './tailor';
 
 const W = 300, H = 220, BACK = '#44695e';
@@ -46,7 +47,7 @@ export class Studio {
   private pose(id: string, who: Outfit): [THREE.Object3D, View] {
     const [slot, style, colour] = id.split(':');
     if (slot === 'portrait') {
-      const g = tailor(who, BUILDS[who.figure]), m = this.mesh(g.upper), at = restBones(BUILDS[who.figure])[2], head = new THREE.Mesh(buildHead(who).geometry(), this.cloth), p = new THREE.Vector3().setFromMatrixPosition(at); g.lower.dispose(); head.position.copy(p); head.scale.set(1.08, 1.05, 1.22); m.add(head);
+      const g = tailor(who, BUILDS[who.figure]), m = this.mesh(g.upper), dyed = printed(who, false), at = restBones(BUILDS[who.figure])[2], head = new THREE.Mesh(buildHead(who).geometry(), this.cloth), p = new THREE.Vector3().setFromMatrixPosition(at); g.lower.dispose(); if (dyed) (m.children[0] as THREE.Mesh).material = dyed; head.position.copy(p); head.scale.set(1.08, 1.05, 1.22); m.add(head);
       return [m, { at: [p.x, p.y - 0.045, 0], from: [p.x + 1.3, p.y + 0.02, 0.62], fov: 21 }];
     }
     if (slot === 'own') { // what stands there before anything has been bought
@@ -71,7 +72,7 @@ export class Studio {
     if (slot === 'hat' || slot === 'glasses') { if (slot === 'glasses') o.hat = 'none'; const g = this.mesh(buildHead(o).geometry()); g.scale.set(1.08, 1.05, 1.22); return [g, slot === 'hat' ? { at: [0, 0.03, 0], from: [0.72, 0.16, 0.42], fov: 26 } : { at: [0.02, 0, 0], from: [0.62, 0.05, 0.3], fov: 21 }]; }
     if (slot === 'shoes') { const l = { shoes: o.shoes, colour: rgb(colour), trim: rgb(colour === '#17181b' ? '#17181b' : who.shoeTrim), her }, a = buildShoe(l).geometry(), b = buildShoe(l).geometry(); a.translate(0, 0, -0.07); b.translate(0.03, 0, 0.07); return [this.mesh(a, b), { at: [0.05, -0.02, 0], from: [0.5, 0.42, 0.62], fov: 28 }]; }
     if (slot === 'glove') { const [on] = style.split('.'), hands = glovesOn({ ...o }, 'right'), g = new THREE.Group(); (on === 'both' ? [0, 1] : [on === 'left' ? 0 : 1]).forEach((i, n, all) => { const m = new THREE.Mesh(openHand(hands[i], rgb(o.skin), 1).geometry(), this.cloth); m.position.set(all.length > 1 ? (n ? 0.055 : -0.055) : 0, 0.062, 0); m.rotation.set(Math.PI, 0, 0); m.position.y = -0.062; m.scale.x = i ? -1 : 1; g.add(m); }); g.userData.own = true; return [g, { at: [0, 0, 0], from: [0.04, 0.05, 0.62], fov: 24 }]; }
-    const g = tailor(o, BUILDS[o.figure]), m = this.mesh(slot === 'top' ? g.upper : g.lower); (slot === 'top' ? g.lower : g.upper).dispose(); const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3()), tall = box.max.y - box.min.y;
+    const g = tailor(o, BUILDS[o.figure]), m = this.mesh(slot === 'top' ? g.upper : g.lower), dyed = printed(o, slot === 'bottom'); if (dyed) (m.children[0] as THREE.Mesh).material = slot === 'bottom' ? [dyed, dyed] : dyed; (slot === 'top' ? g.lower : g.upper).dispose(); const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3()), tall = box.max.y - box.min.y;
     return [m, { at: [c.x, c.y + (slot === 'top' ? tall * 0.06 : 0), 0], from: [c.x + tall * 2.35, c.y + tall * 0.25, tall * 0.9], fov: slot === 'top' ? 21 : 25 }];
   }
 }

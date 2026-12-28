@@ -1,7 +1,7 @@
 import type { BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { STATIONS } from '../shared/game';
-import { BOTTOMS, FACES, GLASSES, HAIRSTYLES, HATS, SHOES, TOPS, dressed, randomGuest } from '../shared/wardrobe';
+import { BOTTOMS, FACES, GLASSES, HAIRSTYLES, HATS, SHOES, TOPS, dressed, garment, isSkirt, randomGuest } from '../shared/wardrobe';
 import { buildHead, tailOf } from '../src/game/head';
 import { buildShoe } from '../src/game/shoes';
 import { RADIO_RATE, compose } from '../src/game/sound/radio';
@@ -14,9 +14,11 @@ function reach(g: BufferGeometry, lo: number, hi: number): number[] { const p = 
 
 describe('wardrobe', () => {
   it('every top goes with every bottom: an untucked top lies outside the waist all round, a tucked one inside', () => {
+    // A pattern changes nothing about the shape, so every printed thing is tried once and every cut with every other.
     for (const figure of ['male', 'female'] as const) for (const [top] of TOPS) for (const [bottom] of BOTTOMS) {
+      if (top.includes('-') && bottom !== 'trousers' || bottom.includes('-') && top !== 'polo') continue;
       const { upper, lower } = tailor({ ...randomGuest(), figure, top, bottom }, BUILDS[figure]), what = `${figure} ${top} ${bottom}`; expect(sound(upper) && sound(lower), what).toBe(true);
-      const loose = !['polo', 'longpolo'].includes(top) && bottom !== 'skirt', over = reach(loose ? upper : lower, loose ? 0.03 : 0.1, loose ? 0.1 : 0.122), inner = reach(loose ? lower : upper, loose ? 0.03 : 0.1, loose ? 0.1 : 0.122); for (let i = 0; i < 3; i++) expect(over[i], what).toBeGreaterThan(inner[i]);
+      const loose = !['polo', 'longpolo'].includes(garment(top).cut) && !isSkirt(bottom), over = reach(loose ? upper : lower, loose ? 0.03 : 0.1, loose ? 0.1 : 0.122), inner = reach(loose ? lower : upper, loose ? 0.03 : 0.1, loose ? 0.1 : 0.122); for (let i = 0; i < 3; i++) expect(over[i], what).toBeGreaterThan(inner[i]);
       const w = upper.attributes.skinWeight; for (let i = 0; i < w.count; i += 7) expect(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i)).toBeCloseTo(1, 4); upper.dispose(); lower.dispose();
     }
   }, 30_000);
@@ -39,7 +41,7 @@ describe('wardrobe', () => {
   }, 30_000);
   it('every hairstyle goes under every hat', () => {
     // Under a hat nothing of the hair may stand above its crown.
-    for (const figure of ['male', 'female'] as const) for (const [hairstyle] of HAIRSTYLES) for (const [hat] of HATS) { const o = { ...randomGuest(), figure, hairstyle, hat }, g = buildHead(o).geometry(); expect(sound(g), `${hairstyle} ${hat}`).toBe(true); g.computeBoundingBox(); if (!['none', 'visor'].includes(hat)) expect(g.boundingBox!.max.y, `${figure} ${hairstyle} ${hat}`).toBeLessThan(0.17); g.dispose(); tailOf(o)?.geometry().dispose(); }
+    for (const figure of ['male', 'female'] as const) for (const [hairstyle] of HAIRSTYLES) for (const [hat] of HATS) { const o = { ...randomGuest(), figure, hairstyle, hat }, g = buildHead(o).geometry(); expect(sound(g), `${hairstyle} ${hat}`).toBe(true); g.computeBoundingBox(); if (!['none', 'visor'].includes(garment(hat, 'hat').cut)) expect(g.boundingBox!.max.y, `${figure} ${hairstyle} ${hat}`).toBeLessThan(0.17); g.dispose(); tailOf(o)?.geometry().dispose(); }
     for (const [face] of FACES) for (const [glasses] of GLASSES) { const g = buildHead({ ...randomGuest(), face, glasses }).geometry(); expect(sound(g)).toBe(true); g.dispose(); }
   }, 20_000);
 });

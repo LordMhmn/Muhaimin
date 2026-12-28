@@ -1,5 +1,6 @@
 import { botGear } from '../shared/bot';
 import { carried, weighed } from '../shared/gear';
+import { garment } from '../shared/wardrobe';
 import { dressed } from '../shared/wardrobe';
 import { isClubId, type ClubId } from '../shared/clubs';
 import { clamp } from '../shared/math';
@@ -61,7 +62,9 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 
 /** Pages opened before there were eighteen clubs to choose from: they are told it is the one next to it. */
 const NEXT_TO: Record<string, string> = { '7W': '5W', '3H': '4H', '5H': '4H', GW: 'PW', LW: 'SW' };
-export const oldPages = new WeakSet<Socket>(), forPage = (ws: Socket, text: string) => (oldPages.has(ws) ? text.replace(/"(7W|3H|5H|GW|LW)"/g, (_, c: string) => `"${NEXT_TO[c]}"`) : text);
+/** And what their clothes were most like. */
+const NEXT_CUT: Record<string, string> = { zip: 'longtee', mock: 'tee', joggers: 'trousers', rope: 'cap', trucker: 'cap' };
+export const oldPages = new WeakSet<Socket>(), forPage = (ws: Socket, text: string) => (oldPages.has(ws) ? text.replace(/"(7W|3H|5H|GW|LW)"/g, (_, c: string) => `"${NEXT_TO[c]}"`).replace(/"(top|bottom|hat)":"([\w-]+)"/g, (_, s: 'top', k: string) => { const { cut } = garment(k, s); return `"${s}":"${NEXT_CUT[cut] ?? cut}"`; }) : text);
 export const send = (ws: Socket | null, msg: ServerMessage) => {
   if (ws && ws.readyState === ws.OPEN) ws.send(forPage(ws, JSON.stringify(msg)));
 };

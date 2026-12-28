@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../../shared/math';
 import type { Outfit } from '../../shared/protocol';
+import type { MakerId } from '../../shared/stuff';
+import { garment } from '../../shared/wardrobe';
+import { embroidery, threadOf } from './print';
 import { Sculpt, loft, rgb, shade, smooth, type RGB, type Ring } from './body';
 
 const WHITE: RGB = [0.82, 0.82, 0.8], BLACK: RGB = [0.012, 0.012, 0.014];
@@ -55,7 +58,7 @@ function face(o: Outfit, n: number, skin: RGB, hair: RGB): Sculpt {
 
 // ---------------------------------------------------------------- hair
 /** Hats that hide the top of the head; hair under them lies flat and only shows below the band. */
-export const covers = (hat: string) => !['none', 'visor'].includes(hat);
+export const covers = (hat: string) => !['none', 'visor'].includes(garment(hat, 'hat').cut);
 /** Reads a table of [angle, height] round one side of the head as a flowing line. */
 const around = (rows: number[][], a: number): number => {
   let i = 0; while (i < rows.length - 2 && rows[i + 1][0] < a) i++; const g = (j: number) => rows[clamp(j, 0, rows.length - 1)], p = g(i), q = g(i + 1), h = q[0] - p[0], t = clamp((a - p[0]) / h, 0, 1), m = (u: number[], v: number[]) => ((v[1] - u[1]) / (v[0] - u[0] || 1)) * h, m1 = i ? m(g(i - 1), q) : 0, m2 = i + 2 < rows.length ? m(p, g(i + 2)) : 0;
@@ -77,7 +80,7 @@ function shell(cut: Cut, hat: string, n: number): THREE.BufferGeometry {
       let nx = Math.cos(a) * k, nz = Math.sin(a) * k * 1.15, ny = dome ? (y - Y0) / UP * 0.85 : 0; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
       const edge = (1 - r / R) * end, fade = 1 - hugs * (1 - smoothstep(0, 0.2, edge)); let t = cut.thick(side * sign, r / R, y) + (cut.comb ?? 0) * Math.sin(a * 21) * smoothstep(0.15, 0.6, r / R);
       // Under a hat it lies flat; under a visor only the band presses on it.
-      const press = hid ? smoothstep(0.012, 0.034, y) : hat === 'visor' ? smoothstep(0.004, 0.028, y) * (1 - smoothstep(0.07, 0.098, y)) : 0; t += (Math.min(t, 0.0035) - t) * press; t = t * fade - 0.0025 * (1 - fade);
+      const press = hid ? smoothstep(0.012, 0.034, y) : garment(hat, 'hat').cut === 'visor' ? smoothstep(0.004, 0.028, y) * (1 - smoothstep(0.07, 0.098, y)) : 0; t += (Math.min(t, 0.0035) - t) * press; t = t * fade - 0.0025 * (1 - fade);
       pos.push(ox + Math.cos(a) * rx * k + nx * t, y + ny * t, Math.sin(a) * rz * k + nz * t);
     }
   }
@@ -101,7 +104,7 @@ function hairOn(s: Sculpt, o: Outfit, c: RGB, n: number): void {
   if (style === 'short') { put({ comb: 0.0007, thick: (a, down, y) => 0.0065 + 0.0095 * smoothstep(0.03, 0.09, y) + 0.004 * smoothTop(a - 0.35, down) }); return; }
   if (style === 'swept') { put({ comb: 0.0011, thick: (a, down, y) => 0.0052 + 0.0085 * smoothstep(0.045, 0.095, y) + 0.021 * smoothTop(a - 0.25, down) * smoothstep(0.05, 0.09, y) }); return; }
   if (style === 'curly' || style === 'afro') {
-    const big = style === 'afro', band = o.hat === 'visor', up = band ? 0.115 : 0.072, high = band ? 0.075 : 0.122, k = big ? 1.42 : 1.12, count = big ? 230 : 150; put({ thick: () => 0.006 }); if (big && !hid) s.add(new THREE.SphereGeometry(0.12, 24, 16), c, [-0.028, up, 0], [0, 0, 0], [1, high / 0.122, 0.9]);
+    const big = style === 'afro', band = garment(o.hat, 'hat').cut === 'visor', up = band ? 0.115 : 0.072, high = band ? 0.075 : 0.122, k = big ? 1.42 : 1.12, count = big ? 230 : 150; put({ thick: () => 0.006 }); if (big && !hid) s.add(new THREE.SphereGeometry(0.12, 24, 16), c, [-0.028, up, 0], [0, 0, 0], [1, high / 0.122, 0.9]);
     for (let i = 0; i < count; i++) {
       const v = 1 - ((i + 0.5) / count) * 1.55, a = i * 2.39996, r = Math.sqrt(Math.max(0, 1 - v * v)), x = Math.cos(a) * r, z = Math.sin(a) * r, y = big ? up + v * high : 0.036 + v * 0.1;
       const px = (big ? -0.028 : -0.012) + x * (big ? 0.124 : 0.093 * k), pz = z * (big ? 0.111 : 0.078 * k); if (hid && y > 0.022) continue; if (band && y > (big ? -1 : 0.01) && y < 0.08) continue; if (x > -0.22 && y < 0.03) continue; if (x > 0.15 && y < (big ? 0.075 : 0.068)) continue; // clear of the face
@@ -174,21 +177,34 @@ export function peak(length: number, half: number): THREE.BufferGeometry {
 }
 /** The palm on the front of the club's own hats. */
 function badge(s: Sculpt, x: number, y: number, c: RGB): void { for (const k of [-1, 1]) s.add(new THREE.BoxGeometry(0.003, 0.017, 0.0038), c, [x, y, k * 0.005], [k * -0.55, 0, 0]); }
+/** The white front of a trucker cap; with a pale cap it is a dark one. */
+const pale = (c: RGB): RGB => (c[0] + c[1] + c[2] > 1.9 ? [0.05, 0.07, 0.14] : WHITE);
 /** A round crown from the band up to the top, as rings. */
 const crown = (rx: number, rz: number, ox: number, from: number, to: number, n = 12): Ring[] => Array.from({ length: n + 1 }, (_, i): Ring => { const a = (i / n) * Math.PI * 0.5, k = Math.max(0.004, Math.cos(a)) ** 0.87; return [from + (to - from) * Math.sin(a) ** 0.87, rx * k, rz * k, ox]; });
-function hatOn(s: Sculpt, hat: Outfit['hat'] | StaffHat, c: RGB, big: boolean): void {
+/** A maker's mark sewn on the front, following the curve of the hat. */
+function sewn(s: Sculpt, maker: MakerId, dye: string, y: number, size: number, front: (y: number, z: number) => number, left: boolean): void {
+  const flat = embroidery(maker); if (!flat) return; const g = flat.clone(), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getX(i) * size * (left ? 1 : -1), h = y + p.getY(i) * size; p.setXYZ(i, front(h, z) + 0.0013, h, z); }
+  // Both sides are drawn, for the strokes of the drawing run either way.
+  g.computeVertexNormals(); const n = g.attributes.normal; for (let i = 0; i < n.count; i++) if (n.getX(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); for (let i = 0; i < p.count; i += 3) { const ax = p.getY(i + 1) - p.getY(i), az = p.getZ(i + 1) - p.getZ(i), bx = p.getY(i + 2) - p.getY(i), bz = p.getZ(i + 2) - p.getZ(i); if (ax * bz - az * bx < 0) for (const a of [p, n]) { const q = [a.getX(i + 1), a.getY(i + 1), a.getZ(i + 1)] as const; a.setXYZ(i + 1, a.getX(i + 2), a.getY(i + 2), a.getZ(i + 2)); a.setXYZ(i + 2, ...q); } } s.add(g, rgb(threadOf(dye, maker)));
+}
+function hatOn(s: Sculpt, style: Outfit['hat'] | StaffHat, c: RGB, big: boolean, dye: string, left: boolean): void {
+  const { cut: hat, maker } = garment(style, 'hat');
   const g = big ? 1.06 : 1; // room for a head of hair
   if (hat === 'flat') s
     .add(smooth([[0.034, 0.101, 0.085, -0.002], [0.05, 0.118, 0.1, 0.001], [0.078, 0.127, 0.108, 0.006], [0.108, 0.118, 0.1, 0.012], [0.133, 0.088, 0.075, 0.014], [0.146, 0.03, 0.026, 0.012]], 30), c, [0, 0, 0], [0, 0, -0.13])
     .add(loft([[0.028, 0.1025, 0.0865, -0.002], [0.05, 0.106, 0.089, -0.001]], 28), shade(c, 0.66), [0, 0, 0], [0, 0, -0.1]).add(peak(0.05, 0.08), shade(c, 0.8), [0.062, 0.05, 0], [0, 0, -0.1]);
-  else if (hat === 'visor') { s.add(loft([[0.026, 0.108, 0.09, -0.004], [0.07, 0.109, 0.0915, -0.005]], 30), c).add(peak(0.085, 0.087), c, [0.064, 0.038, 0]); badge(s, 0.1045, 0.052, [0.09, 0.09, 0.1]); }
-  else if (hat === 'cap' || hat === 'club') {
-    const top = crown(0.108 * g, 0.0915 * g, -0.005, 0.05, 0.152); s.add(loft([[0.028, 0.1055 * g, 0.0893 * g, -0.005], ...top], 36), c).add(peak(0.082, 0.085), hat === 'club' ? [0.02, 0.13, 0.08] : shade(c, 0.86), [0.066, 0.04, 0]).add(new THREE.SphereGeometry(0.007, 10, 8), shade(c, 0.8), [-0.007, 0.152, 0], [0, 0, 0], [1, 0.6, 1]).add(loft([[0.026, 0.1066 * g, 0.0904 * g, -0.005], [0.037, 0.1078 * g, 0.0914 * g, -0.005]], 36), shade(c, 0.75));
+  else if (hat === 'visor') { s.add(loft([[0.026, 0.108, 0.09, -0.004], [0.07, 0.109, 0.0915, -0.005]], 30), c).add(peak(0.085, 0.087), c, [0.064, 0.038, 0]); if (maker) sewn(s, maker, dye, 0.0545, 0.0265, (_y, z) => 0.1088 * Math.sqrt(1 - (z / 0.091) ** 2) - 0.0044, left); else badge(s, 0.1045, 0.052, [0.09, 0.09, 0.1]); }
+  else if (hat === 'cap' || hat === 'club' || hat === 'rope' || hat === 'trucker') {
+    // A rope hat stands up higher in front; a trucker has mesh behind.
+    const mesh = hat === 'trucker', top = crown((hat === 'cap' || hat === 'club' ? 0.108 : 0.1095) * g, 0.0915 * g, -0.005, hat === 'cap' || hat === 'club' ? 0.05 : 0.066, hat === 'cap' || hat === 'club' ? 0.152 : 0.158); s.add(loft([[0.028, 0.1055 * g, 0.0893 * g, -0.005], ...top], mesh ? 72 : 36), mesh ? (x) => (x > -0.004 ? pale(c) : c) : c).add(peak(0.082, 0.085), hat === 'club' ? [0.02, 0.13, 0.08] : shade(c, 0.86), [0.066, 0.04, 0]).add(new THREE.SphereGeometry(0.007, 10, 8), shade(c, 0.8), [-0.007, 0.152, 0], [0, 0, 0], [1, 0.6, 1]).add(loft([[0.026, 0.1066 * g, 0.0904 * g, -0.005], [0.037, 0.1078 * g, 0.0914 * g, -0.005]], 36), shade(c, 0.75));
     for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.52; s.add(line(top.slice(0, 12).map(([y, x, z]): P3 => [Math.cos(a) * (x + 0.0003) - 0.005, y, Math.sin(a) * (z + 0.0003)]), 0.0009, 22), shade(c, 0.7)); }
-    badge(s, 0.106 * g, 0.076, hat === 'club' ? [0.6, 0.42, 0.12] : c[0] + c[1] + c[2] > 1.2 ? [0.08, 0.08, 0.09] : WHITE);
+    if (hat === 'rope') s.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 25 }, (_, i) => { const a = (i / 24 - 0.5) * 2.7; return new THREE.Vector3(Math.cos(a) * 0.1078 * g - 0.005, 0.0405 - Math.cos(a) * 0.002, Math.sin(a) * 0.0911 * g); })), 48, 0.0023, 7), (_x, y) => (Math.sin(y * 9000) > 0 ? WHITE : [0.6, 0.6, 0.57]));
+    if (maker) sewn(s, maker, mesh ? '#f4f1e8' : dye, 0.082, 0.046, (y, z) => { let i = 0; while (i < top.length - 2 && top[i + 1][0] < y) i++; const [y0, x0, z0] = y < top[0][0] ? [0.028, 0.1055 * g, 0.0893 * g] : top[i], [y1, x1, z1] = y < top[0][0] ? top[0] : top[i + 1], k = clamp((y - y0) / (y1 - y0), 0, 1), rx = x0 + (x1 - x0) * k, rz = z0 + (z1 - z0) * k; return rx * Math.sqrt(Math.max(0, 1 - (z / rz) ** 2)) - 0.005; }, left);
+    else badge(s, 0.106 * g, 0.076, hat === 'club' ? [0.6, 0.42, 0.12] : mesh ? (pale(c) === WHITE ? c : WHITE) : c[0] + c[1] + c[2] > 1.2 ? [0.08, 0.08, 0.09] : WHITE);
   } else if (hat === 'bucket') s.add(smooth([[0.034, 0.108 * g, 0.092 * g, -0.004], [0.08, 0.104 * g, 0.088 * g, -0.004], [0.134, 0.093, 0.079, -0.004], [0.147, 0.076, 0.065, -0.004], [0.1495, 0.01, 0.01, -0.004]], 30), c).add(drape([[0.044, 0.109 * g, 0.093 * g, -0.003], [0.03, 0.13, 0.112, 0], [0.006, 0.152, 0.13, 0.002]], 0, Math.PI * 2, 0, 44), shade(c, 0.9)).add(new THREE.TorusGeometry(1, 0.012, 5, 40), shade(c, 0.7), [0.002, 0.006, 0], [Math.PI / 2, 0, 0], [0.152, 0.13, 0.12]);
   else if (hat === 'beanie') { s.add(loft([[0.022, 0.107, 0.091, -0.007], ...crown(0.1125 * g, 0.0955 * g, -0.008, 0.05, 0.163)], 36), c).add(drape([[0.02, 0.107, 0.091, -0.006], [0.021, 0.1155, 0.0985, -0.006], [0.03, 0.1175, 0.1005, -0.006], [0.056, 0.1175, 0.1005, -0.006], [0.064, 0.1155, 0.0985, -0.006], [0.066, 0.108, 0.092, -0.006]], 0, Math.PI * 2, 0, 144, 0.0045), shade(c, 0.86)); }
-  else if (hat === 'straw' || hat === 'garden' || hat === 'field') {
+  if (maker && hat === 'bucket') sewn(s, maker, dye, 0.084, 0.04, (y, z) => (0.108 - (y - 0.034) * 0.0873) * g * Math.sqrt(1 - (z / (0.0905 * g)) ** 2) - 0.0036, left); if (maker && hat === 'beanie') sewn(s, maker, dye, 0.0435, 0.03, (_y, z) => 0.1225 * Math.sqrt(1 - (z / 0.1035) ** 2) - 0.006, left);
+  if (hat === 'straw' || hat === 'garden' || hat === 'field') {
     // One shape of wide brim: woven for players and gardeners, canvas with a neck cloth for the greenkeepers.
     const wide = hat === 'garden' ? 0.232 : hat === 'field' ? 0.186 : 0.196, k = wide / 0.196;
     s.add(smooth([[0.03, 0.109 * g, 0.093 * g, -0.004], [0.08, 0.105 * g, 0.089 * g, -0.004], [0.128, 0.098, 0.083, -0.004], [0.1485, 0.079, 0.067, -0.004], [0.153, 0.05, 0.042, -0.004], [0.1545, 0.004, 0.004, -0.004]], 30), c).add(loft([[0.033, 0.1115 * g, 0.0955 * g, -0.004], [0.062, 0.1095 * g, 0.0935 * g, -0.004]], 30), hat === 'straw' ? [0.03, 0.03, 0.045] : [0.015, 0.11, 0.065]);
@@ -199,7 +215,7 @@ function hatOn(s: Sculpt, hat: Outfit['hat'] | StaffHat, c: RGB, big: boolean): 
   }
 }
 
-export function buildHead(o: Outfit, staff?: StaffHat): Sculpt {
+export function buildHead(o: Outfit, staff?: StaffHat, left = false): Sculpt {
   const n = o.figure === 'female' ? 0.94 : 1, skin = rgb(o.skin), hair = rgb(o.hair), hat = staff ?? o.hat, look = staff ? { ...o, hat: 'cap' as const, hairstyle: staff === 'field' && o.hairstyle !== 'short' ? 'braid' as const : o.hairstyle } : o, s = face(o, n, skin, hair);
-  hairOn(s, look, hair, n); glassesOn(s, o.glasses, n, rgb(o.frame)); hatOn(s, hat, rgb(o.cap), !['bald', 'buzz', 'short'].includes(o.hairstyle)); return s;
+  hairOn(s, look, hair, n); glassesOn(s, o.glasses, n, rgb(o.frame)); hatOn(s, hat, rgb(o.cap), !['bald', 'buzz', 'short'].includes(o.hairstyle), o.cap, left); return s;
 }

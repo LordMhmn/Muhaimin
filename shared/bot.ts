@@ -8,7 +8,7 @@ import { CLUB_DISTANCE, SHAPE_PATH, ballAt, evaluateSwing, fromLie, lieAt, pureS
 import { FOUNDERS, KINDS, type Kit } from './gear';
 import { SHELF, itemId } from './shop';
 import { BAG_COLOURS, type Stuff } from './stuff';
-import { randomOutfit } from './wardrobe';
+import { newlyDressed, randomOutfit } from './wardrobe';
 import { STILL, weather, type Wind } from './wind';
 import { playsLike } from './yardage';
 
@@ -22,6 +22,8 @@ export function pickClub(hole: number, { x, z }: Spot): { club: ClubId; size: nu
   return { club: id, size: id === 'PT' ? clamp(puttSize(far + 0.3), 0.08, 1) : clamp(want / reach(id), 0.3, 1) };
 }
 
+/** Numbers from here on stand for people who may wear and carry what came to the shop later; those below stay who they were. */
+const NEWCOMERS = 2 ** 31;
 export interface BotPerson { name: string; handicap: number; outfit: Outfit }
 const HIM = ['Arif', 'Ben', 'Hafiz', 'Jason', 'Marcus', 'Rizal', 'Wei Jie', 'Tom', 'Danish', 'Kumar', 'Luca', 'Ravi'], HER = ['Aina', 'Mei Ling', 'Sofia', 'Priya', 'Nadia', 'Grace', 'Hana', 'Emma', 'Sue Ann', 'Farah', 'Lily', 'Yuki'];
 export const dice = (seed: number) => { let s = (Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) >>> 0) || 1; const r = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; r(); return r; };
@@ -30,7 +32,7 @@ export function botPerson(seed: number): BotPerson {
   const r = dice(seed), figure = r() < 0.5 ? 'male' : 'female', names = figure === 'male' ? HIM : HER, name = names[Math.floor(r() * names.length)], u = r();
   // About a third each of good players, club golfers and people still learning.
   const handicap = Math.round((u < 0.33 ? r() * 9 : u < 0.68 ? 10 + r() * 10 : 21 + r() * 15) * 10) / 10;
-  return { name, handicap, outfit: randomOutfit(r, figure) };
+  return { name, handicap, outfit: seed >= NEWCOMERS ? newlyDressed(randomOutfit(r, figure), r) : randomOutfit(r, figure) };
 }
 /** The brand they swear by, in their bag and on it, and the colour of their cart. All for show: they play like anybody else with the club's own. */
 export function botGear(seed: number): { kit: Kit; stuff: Stuff } {
@@ -40,7 +42,7 @@ export function botGear(seed: number): { kit: Kit; stuff: Stuff } {
 /** Players keep these numbers to meet the same people again, so nothing above may change who a number stands for. */
 export const GOLFERS_MAX = 24;
 export const cleanGolfers = (v: unknown): number[] => (Array.isArray(v) ? [...new Set(v.filter((n): n is number => Number.isSafeInteger(n) && n >= 0))].slice(0, GOLFERS_MAX) : []);
-export const newSeed = (r = Math.random) => Math.floor(r() * 1e9);
+export const newSeed = (r = Math.random) => NEWCOMERS + Math.floor(r() * 1e9);
 
 export interface Plan { club: ClubId; aim: number; swing: SwingInput }
 /** A roughly bell-shaped number round nought. */

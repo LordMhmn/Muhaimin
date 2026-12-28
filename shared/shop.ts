@@ -2,7 +2,7 @@
 import type { ClubKind } from './clubs';
 import { KINDS, MODELS, brandOf, isOwners, makers, modelOf, type Kit, type Model, type Tier } from './gear';
 import type { Outfit } from './protocol';
-import { BOTTOMS, GLASSES, GLASS_COLOURS, GLOVES, GLOVE_COLOURS, GLOVE_STYLES, HATS, HAT_COLOURS, PANTS, SHIRTS, SHOES, SHOE_COLOURS, TOPS, starter } from './wardrobe';
+import { BOTTOMS, GLASSES, GLASS_COLOURS, GLOVES, GLOVE_COLOURS, GLOVE_STYLES, HATS, HAT_COLOURS, PANTS, SHIRTS, SHOES, SHOE_COLOURS, TOPS, garment, starter } from './wardrobe';
 
 import { BAGS, BALL_COLOURS, HEADS, HEAD_COLOURS, PART_COLOURS, PRINTS, CAMERAS, CAMERA_COLOURS, COVERS, COVER_COLOURS, PAINTS, RIMS, RIM_COLOURS, SEATS, SEAT_COLOURS, STUFF, TEE_COLOURS, type Stuff, type StuffSlot } from './stuff';
 
@@ -18,8 +18,8 @@ export const STUFF_SLOTS: readonly (readonly [StuffSlot, string, string])[] = [[
  */
 const PARTS = { stand: 90, staff: 120 }, HEAD = { knit: 60, racer: 70, barrel: 80, argyle: 80, tiger: 160, lion: 160, gorilla: 160, panda: 150, shark: 150, frog: 140, eagle: 150, gopher: 150 }, PRINT = { ball: 50, line: 60, triple: 70, panels: 80, half: 60, swirl: 80, check: 80, stars: 80, palm: 90, smile: 90, melon: 90, camo: 80 };
 const PRICE: Record<Slot, Record<string, number>> = {
-  hat: { visor: 50, cap: 60, beanie: 60, bucket: 70, flat: 80, straw: 90 }, glasses: { round: 70, square: 70, wrap: 85, aviator: 100 },
-  top: { tee: 60, longtee: 75, polo: 90, longpolo: 100, vest: 110, sweater: 130 }, bottom: { shorts: 65, skirt: 75, trousers: 80, skinny: 80, baggy: 80 },
+  hat: { visor: 50, cap: 60, beanie: 60, bucket: 70, flat: 80, straw: 90, rope: 75, trucker: 65 }, glasses: { round: 70, square: 70, wrap: 85, aviator: 100 },
+  top: { tee: 60, longtee: 75, polo: 90, longpolo: 100, vest: 110, sweater: 130, zip: 140, mock: 85 }, bottom: { shorts: 65, skirt: 75, trousers: 80, skinny: 80, baggy: 80, joggers: 90 },
   shoes: { derby: 100, court: 100, saddle: 110, runner: 120, loafer: 120, brogue: 130, wingtip: 130, kiltie: 140, tour: 160, dial: 190 }, glove: { left: 30, right: 30, both: 50 },
   bag: { stand: 750, staff: 1350 }, panel: PARTS, trim: PARTS, headdriver: HEAD, headwood: HEAD, headhybrid: HEAD, headputter: HEAD, ball: PRINT, tee: { tee: 25 }, paint: { paint: 1500 }, seat: { plain: 1100, stripe: 1500, quilt: 1900, palm: 1900 }, rim: { five: 1500, mesh: 2100, dish: 2400, turbine: 3000 }, camera: { dash: 2600 }, cover: { full: 3750 },
 };
@@ -44,7 +44,9 @@ export function itemOf(id: unknown): Item | null {
   return { id, name: one[1], price: priced[priceKey(id)] ?? made(s, style), slot: s, style, colour };
 }
 const byCut = (s: string) => s === 'bag' || s === 'panel' || s === 'trim';
-const made = (s: Slot, style: string): number => PRICE[s][byCut(s) ? style.split('-')[1] : style.split('.')[0]];
+/** Something with a maker's name on it costs more than the same cut without, and a pattern a little more again. */
+const named = (s: 'hat' | 'top' | 'bottom', style: string): number => { const g = garment(style, s); return PRICE[s][g.cut] + (g.maker ? (s === 'hat' ? 25 : 45) : 0) + (g.print ? 15 : 0); };
+const made = (s: Slot, style: string): number => (s === 'hat' || s === 'top' || s === 'bottom' ? named(s, style) : PRICE[s][byCut(s) ? style.split('-')[1] : style.split('.')[0]]);
 /** What the owner of the game has priced differently, by `priceKey`. */
 let priced: Record<string, number> = {};
 export const setPrices = (v: Record<string, number>): void => { priced = v; };

@@ -5,6 +5,8 @@ import type { Profile } from '../../shared/protocol';
 import { ClubModel, faceAt, lieAngle } from './ClubModel';
 import { cuffOf, glovesOn } from './gloves';
 import { LEAD_WRIST, TRAIL_WRIST, buildHands } from './hands';
+import { garment } from '../../shared/wardrobe';
+import { printed, wrapSleeve } from './print';
 import { Sculpt, bone, clothMaterial, loft, rgb, shade, solveJoint } from './body';
 import { SwingAnimator, handsAhead, wristHinge } from './SwingAnimator';
 
@@ -33,7 +35,7 @@ export class ViewModel extends THREE.Group {
   private club = new ClubModel(false);
   private hands: THREE.Mesh;
   private upper: THREE.Mesh[] = []; private fore: THREE.Mesh[] = [];
-  private mat = clothMaterial();
+  private mat = clothMaterial(); private sleeves: THREE.MeshStandardMaterial = this.mat;
   private curve: { hands: THREE.CatmullRomCurve3; dir: THREE.CatmullRomCurve3; face: THREE.CatmullRomCurve3 } | null = null;
   private eye = new THREE.Vector3(-0.72, 1.5, 0.8);
   private time = 0;
@@ -52,9 +54,10 @@ export class ViewModel extends THREE.Group {
   }
 
   setProfile(p: Profile): void {
-    const { top } = p.outfit, skin = rgb(p.outfit.skin), dyed = rgb(p.outfit.shirt), gloves = glovesOn(p.outfit, p.hand), long = top === 'longpolo' || top === 'longtee' || top === 'sweater', k = top === 'sweater' ? 1.08 : 1;
+    const top = garment(p.outfit.top).cut, skin = rgb(p.outfit.skin), dyed = rgb(p.outfit.shirt), gloves = glovesOn(p.outfit, p.hand), long = top === 'longpolo' || top === 'longtee' || top === 'sweater' || top === 'zip', k = top === 'sweater' ? 1.08 : 1;
     const shirt: P3 = top !== 'vest' ? dyed : dyed[0] + dyed[1] + dyed[2] > 1.5 ? [0.05, 0.07, 0.16] : [0.82, 0.82, 0.8]; // sleeves of the shirt under the vest
     this.rig.scale.x = p.hand === 'right' ? 1 : -1; this.club.set(this.club.clubId, p.kit ?? {});
+    if (this.sleeves !== this.mat) this.sleeves.dispose(); this.sleeves = printed(p.outfit, false, p.hand === 'left') ?? this.mat; for (const m of [...this.upper, ...this.fore]) m.material = this.sleeves;
     this.hands.geometry?.dispose(); this.hands.geometry = buildHands(p.outfit.skin, true, gloves);
     for (let i = 0; i < 2; i++) {
       this.upper[i].geometry?.dispose(); this.fore[i].geometry?.dispose();
@@ -64,7 +67,7 @@ export class ViewModel extends THREE.Group {
       if (long) { u.add(loft([[0, 0.062 * k, 0.062 * k], [-0.19, 0.056 * k, 0.057 * k], [-0.34, 0.047 * k, 0.049 * k]], 18), shirt).add(new THREE.SphereGeometry(0.048 * k, 14, 10), shirt, [0, -0.34, 0]); f.add(loft([[0, 0.047 * k, 0.049 * k], [-0.08, 0.05 * k, 0.051 * k], [-0.2, 0.042 * k, 0.044 * k], [-0.262, 0.036 * k, 0.039 * k]], 18), shirt).add(loft([[-0.246, 0.0385 * k, 0.0415 * k], [-0.284, 0.034, 0.037]], 18), shade(shirt, top === 'sweater' ? 0.78 : 0.62)); }
       else u.add(loft([[0, 0.062, 0.062], [-0.19, 0.062, 0.062]], 18), shirt).add(loft([[-0.18, 0.064, 0.064], [-0.2, 0.064, 0.064]], 18), shade(shirt, 0.62))
         .add(loft([[-0.15, 0.045, 0.046], [-0.34, 0.038, 0.04]], 16), skin).add(new THREE.SphereGeometry(0.0395, 14, 10), skin, [0, -0.34, 0]);
-      this.upper[i].geometry = u.geometry().scale(0.84, UP / 0.34, 0.84); this.fore[i].geometry = f.geometry().scale(0.86, LOW / 0.3, 0.86);
+      this.upper[i].geometry = u.geometry().scale(0.84, UP / 0.34, 0.84); this.fore[i].geometry = f.geometry().scale(0.86, LOW / 0.3, 0.86); if (this.sleeves !== this.mat) { wrapSleeve(this.upper[i].geometry, top === 'vest' ? [-1, -1, -1] : shirt, 0); wrapSleeve(this.fore[i].geometry, top === 'vest' ? [-1, -1, -1] : shirt, UP); }
     }
   }
   setEye(eye: THREE.Vector3): void { this.eye.copy(eye); this.curve = null; }

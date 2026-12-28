@@ -6,7 +6,8 @@ import type { ClubId, ClubKind } from '../../shared/clubs';
 import { HOUSE, MODELS, OWNER_MODELS, brandOf, isOwners, modelOf, statsFor, statsOf, type Model } from '../../shared/gear';
 import type { Outfit, Profile } from '../../shared/protocol';
 import { SHELF, clubItem, itemId, itemOf, owns, putOn, takeOff, worn, type Slot, type Wear } from '../../shared/shop';
-import { BAG_PARTS, STUFF, bagOf, partsOf, type MakerId, type StuffSlot } from '../../shared/stuff';
+import { BAG_PARTS, STUFF, bagOf, makerOf, partsOf, type MakerId, type StuffSlot } from '../../shared/stuff';
+import { garment, isSkirt } from '../../shared/wardrobe';
 import type { Game } from '../game/Game';
 import { dressed } from '../outfits';
 import { useStore } from '../store';
@@ -34,7 +35,7 @@ export interface Ware { key: string; name: string; colours: string[]; id: (colou
 /** The shelf for one place. Skirts are cut for women only. */
 export function waresOf(at: Place, o: Outfit): Ware[] {
   if (!isWear(at) && !isStuff(at)) return [...OWNER_MODELS, ...MODELS].filter((m) => m.kind === at).map((m) => ({ key: m.id, name: m.name, colours: [], id: () => clubItem(m.id), model: m }));
-  return SHELF[at].styles.filter(([k]) => k !== 'skirt' || o.figure === 'female').map(([k, name]) => ({ key: k, name, colours: [...SHELF[at].colours], id: (c) => itemId(at, k, c ?? SHELF[at].colours[0]), maker: at === 'bag' ? bagOf(k)?.brand : undefined }));
+  return SHELF[at].styles.filter(([k]) => at !== 'bottom' || !isSkirt(k) || o.figure === 'female').map(([k, name]) => ({ key: k, name, colours: [...SHELF[at].colours], id: (c) => itemId(at, k, c ?? SHELF[at].colours[0]), maker: at === 'bag' ? bagOf(k)?.brand : at === 'top' || at === 'bottom' || at === 'hat' ? garment(k, at).maker ?? undefined : undefined }));
 }
 
 export function Picture({ game, id, outfit }: { game: Game; id: string; outfit: Outfit }) {
@@ -66,7 +67,7 @@ export function Card({ game, ware, outfit, items, now, picked, pick, price }: { 
   return (
     <button type="button" className="ware" aria-pressed={picked === id} aria-label={`${ware.model ? `${brandOf(ware.model.brand).name} ` : ''}${ware.name}${colour ? `, ${colourName(colour)}` : ''}`} onClick={() => pick(id)}>
       <span className="snap"><Picture game={game} id={id} outfit={outfit} />{used && <i><Check /></i>}</span>
-      {ware.model && <small className="maker">{brandOf(ware.model.brand).name}</small>}<b>{ware.name}</b>
+      {(ware.model || (ware.maker && !ware.name.startsWith(makerOf(ware.maker).name))) && <small className="maker">{ware.model ? brandOf(ware.model.brand).name : makerOf(ware.maker!).name}</small>}<b>{ware.name}</b>
       <span className="ware-more">{price && (used ? 'In use' : owns(items, id) ? 'Yours' : <><Coin />{coinText(price(id))}</>)}{n > 1 && <small>{n} colours</small>}{!price && n <= 1 && used && 'In use'}</span>
     </button>
   );

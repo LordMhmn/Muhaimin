@@ -1,10 +1,25 @@
 /** Everything a golfer can wear, and what it is called. The server checks looks against these lists. */
 import type { Figure, Outfit } from './protocol';
+import type { MakerId } from './stuff';
 
 type Named<T extends string = string> = readonly (readonly [T, string])[];
-export const TOPS = [['polo', 'Polo'], ['longpolo', 'Long polo'], ['tee', 'T-shirt'], ['longtee', 'Long sleeve'], ['sweater', 'Sweater'], ['vest', 'Knit vest']] as const;
-export const BOTTOMS = [['trousers', 'Trousers'], ['skinny', 'Skinny'], ['baggy', 'Baggy'], ['shorts', 'Shorts'], ['skirt', 'Skirt']] as const;
-export const HATS = [['none', 'No hat'], ['flat', 'Flat cap'], ['cap', 'Cap'], ['visor', 'Visor'], ['bucket', 'Bucket hat'], ['straw', 'Straw hat'], ['beanie', 'Beanie']] as const;
+export const TOPS = [['polo', 'Polo'], ['longpolo', 'Long polo'], ['tee', 'T-shirt'], ['longtee', 'Long sleeve'], ['sweater', 'Sweater'], ['vest', 'Knit vest'], ['zip', 'Quarter zip'], ['mock', 'Mock neck'],
+  ['malbun-buns', 'Bun Print Polo'], ['malbun-logo', 'Big Bun Tee'], ['malbun-crew', 'Bun Sweater'], ['jfour-quarter', 'Quartered Polo'], ['jfour-hoops', 'Tour Stripe Long Polo'], ['jfour-zip', 'Loud Quarter Zip'], ['gudgud-wave', 'Wave Polo'], ['gudgud-logo', 'Gud Shot Tee'], ['manner-argyle', 'Argyle Sweater'], ['manner-check', 'Windowpane Vest'], ['greysome-facet', 'Slate Polo'], ['greysome-fade', 'Dusk Quarter Zip'],
+  ['eastslice-varsity', 'Varsity Long Sleeve'], ['eastslice-checker', 'Checker Polo'], ['vassal-quilt', 'Quilted Quarter Zip'], ['ghosted-ghosts', 'Haunted Long Sleeve'], ['ghosted-logo', 'Ghosted Tee'], ['tailor-pin', 'Pinstripe Polo'], ['pong-chevron', 'Chevron Polo'], ['mizumi-fans', 'Fan Print Polo'], ['komodo-scales', 'Scale Mock Neck'], ['tacomo-blanket', 'Blanket Polo'], ['faraway-palms', 'Palm Print Polo'], ['hohma-pin', 'Gold Pin Long Polo']] as const;
+export const BOTTOMS = [['trousers', 'Trousers'], ['skinny', 'Skinny'], ['baggy', 'Baggy'], ['shorts', 'Shorts'], ['skirt', 'Skirt'], ['joggers', 'Joggers'], ['malbun-shorts', 'Bun Print Shorts'], ['malbun-skirt', 'Bun Print Skirt'], ['jfour-check', 'Loud Check Trousers'], ['jfour-skirt', 'Hoop Skirt'], ['gudgud-shorts', 'Wave Shorts'], ['manner-tartan', 'Tartan Trousers'], ['manner-skirt', 'Tartan Skirt'],
+  ['greysome-shorts', 'Slate Shorts'], ['greysome-joggers', 'Travel Joggers'], ['eastslice-side', 'Track Trousers'], ['ghosted-shorts', 'Haunted Shorts'], ['tailor-pin', 'Pinstripe Trousers'], ['faraway-shorts', 'Palm Print Shorts'], ['tacomo-shorts', 'Blanket Shorts']] as const;
+export const HATS = [['none', 'No hat'], ['flat', 'Flat cap'], ['cap', 'Cap'], ['visor', 'Visor'], ['bucket', 'Bucket hat'], ['straw', 'Straw hat'], ['beanie', 'Beanie'], ['rope', 'Rope hat'], ['trucker', 'Trucker cap'], ['malbun-rope', 'Bun Rope Hat'], ['jfour-cap', 'Circle Cap'], ['gudgud-trucker', 'Gud Trucker'], ['manner-bucket', 'Tea Time Bucket'], ['greysome-cap', 'Wolf Cap'], ['eastslice-rope', 'Slice Rope Hat'], ['vassal-visor', 'Sail Visor'], ['ghosted-beanie', 'Ghost Beanie'], ['tight-cap', 'Tour Cap'], ['pong-visor', 'Pong Visor']] as const;
+/** How something is cut, what is printed on it, and whose it is. Everything about its shape goes by the cut. */
+export type Print = 'scatter' | 'quarter' | 'hoops' | 'wave' | 'argyle' | 'check' | 'tartan' | 'facet' | 'varsity' | 'checker' | 'pin' | 'chevron' | 'scales' | 'fans' | 'blanket' | 'palms' | 'quilt' | 'fade' | 'logo' | 'side';
+const CUTS: Record<string, readonly [cut: string, print: Print | null]> = {
+  buns: ['polo', 'scatter'], logo: ['tee', 'logo'], crew: ['sweater', 'scatter'], quarter: ['polo', 'quarter'], hoops: ['longpolo', 'hoops'], zip: ['zip', 'varsity'], wave: ['polo', 'wave'], argyle: ['sweater', 'argyle'], check: ['vest', 'check'], facet: ['polo', 'facet'], fade: ['zip', 'fade'], varsity: ['longtee', 'varsity'], checker: ['polo', 'checker'], quilt: ['zip', 'quilt'], ghosts: ['longtee', 'scatter'], chevron: ['polo', 'chevron'], fans: ['polo', 'fans'], scales: ['mock', 'scales'], blanket: ['polo', 'blanket'], palms: ['polo', 'palms'],
+  'top/tailor-pin': ['polo', 'pin'], 'top/hohma-pin': ['longpolo', 'pin'], 'bottom/tailor-pin': ['trousers', 'pin'], 'bottom/jfour-check': ['trousers', 'check'], 'bottom/malbun-shorts': ['shorts', 'scatter'], 'bottom/malbun-skirt': ['skirt', 'scatter'], 'bottom/jfour-skirt': ['skirt', 'hoops'], 'bottom/gudgud-shorts': ['shorts', 'wave'], 'bottom/manner-tartan': ['trousers', 'tartan'], 'bottom/manner-skirt': ['skirt', 'tartan'], 'bottom/greysome-shorts': ['shorts', 'facet'], 'bottom/greysome-joggers': ['joggers', null], 'bottom/eastslice-side': ['trousers', 'side'], 'bottom/ghosted-shorts': ['shorts', 'scatter'], 'bottom/faraway-shorts': ['shorts', 'palms'], 'bottom/tacomo-shorts': ['shorts', 'blanket'],
+};
+export interface Garment { cut: string; print: Print | null; maker: MakerId | null }
+export function garment(style: string, slot: 'top' | 'bottom' | 'hat' = 'top'): Garment { const i = style.indexOf('-'); if (i < 0) return { cut: style, print: null, maker: null }; const maker = style.slice(0, i) as MakerId, rest = style.slice(i + 1); if (slot === 'hat') return { cut: rest, print: null, maker }; const c = CUTS[`${slot}/${style}`] ?? CUTS[rest]; return { cut: c?.[0] ?? rest, print: c?.[1] ?? null, maker }; }
+export const isSkirt = (bottom: string): boolean => garment(bottom, 'bottom').cut === 'skirt';
+/** What there was to wear at first. People who go by a number were dressed from these, and always will be. */
+const FIRST_TOPS = 6, FIRST_BOTTOMS = 5, FIRST_HATS = 7;
 export const HAIRSTYLES = [['short', 'Short'], ['buzz', 'Buzz cut'], ['swept', 'Swept back'], ['curly', 'Curly'], ['afro', 'Afro'], ['bob', 'Bob'], ['long', 'Long'], ['ponytail', 'Ponytail'], ['bun', 'Bun'], ['braid', 'Braid'], ['bald', 'Bald']] as const;
 export const GLASSES = [['none', 'None'], ['wrap', 'Sport'], ['aviator', 'Aviator'], ['round', 'Round'], ['square', 'Square']] as const;
 export const FACES = [['calm', 'Calm'], ['smile', 'Smile'], ['grin', 'Grin'], ['smirk', 'Smirk'], ['sad', 'Sad'], ['mad', 'Mad']] as const;
@@ -46,7 +61,7 @@ export function dressed(v: unknown): Outfit {
   const o = (v ?? {}) as Partial<Outfit>, figure: Figure = o.figure === 'female' ? 'female' : 'male', d = STYLE[figure], bottom = one(BOTTOMS, o.bottom, d.bottom);
   return {
     figure, shirt: colour(o.shirt, WHITE), trousers: colour(o.trousers, BLACK), cap: colour(o.cap, d.cap), skin: colour(o.skin, SKINS[2]), hair: colour(o.hair, d.hair),
-    top: one(TOPS, o.top, d.top), bottom: bottom === 'skirt' && figure === 'male' ? 'trousers' : bottom, hat: one(HATS, o.hat, d.hat), hairstyle: one(HAIRSTYLES, o.hairstyle, d.hairstyle), glasses: one(GLASSES, o.glasses, d.glasses), face: one(FACES, o.face, d.face),
+    top: one(TOPS, o.top, d.top), bottom: isSkirt(bottom) && figure === 'male' ? 'trousers' : bottom, hat: one(HATS, o.hat, d.hat), hairstyle: one(HAIRSTYLES, o.hairstyle, d.hairstyle), glasses: one(GLASSES, o.glasses, d.glasses), face: one(FACES, o.face, d.face),
     shoes: one(SHOES, o.shoes, d.shoes), shoeColour: colour(o.shoeColour, d.shoeColour), shoeTrim: colour(o.shoeTrim, d.shoeTrim),
     frame: colour(o.frame, o.glasses === 'aviator' || o.glasses === 'round' ? GLASS_COLOURS[1] : BLACK), glove: one(GLOVES, o.glove, 'none'), gloveStyle: one(GLOVE_STYLES, o.gloveStyle, 'plain'), gloveColour: colour(o.gloveColour, WHITE),
   };
@@ -61,7 +76,14 @@ export const randomGuest = (r = Math.random) => { const f = any<Figure>(['male',
 /** Anything from the whole wardrobe, in colours that go together. */
 export function randomOutfit(r = Math.random, figure: Figure = any<Figure>(['male', 'female'], r)): Outfit {
   const shirt = any(SHIRTS, r), quiet = PANTS.slice(0, 5).filter((c) => c !== shirt), id = <T extends string>(l: Named<T>, from = 0) => any(l, r)[0] ?? l[from][0];
-  const shoeColour = any(SHOE_COLOURS.slice(0, 7), r); const o = dressed({ figure, shirt, shoes: id(SHOES), shoeColour, shoeTrim: any([shirt, ...SHOE_COLOURS].filter((c) => c !== shoeColour), r), trousers: any(quiet, r), cap: any(HAT_COLOURS, r), skin: any(SKINS, r), hair: any(HAIR_COLOURS.slice(0, 7), r), top: id(TOPS), bottom: any(BOTTOMS.slice(0, figure === 'female' ? 5 : 4), r)[0], hat: id(HATS), hairstyle: figure === 'female' ? any(HAIRSTYLES.slice(2, 10), r)[0] : any([...HAIRSTYLES.slice(0, 5), HAIRSTYLES[8], HAIRSTYLES[10]], r)[0], glasses: r() < 0.5 ? 'none' : id(GLASSES), face: id(FACES) });
+  const shoeColour = any(SHOE_COLOURS.slice(0, 7), r); const o = dressed({ figure, shirt, shoes: id(SHOES), shoeColour, shoeTrim: any([shirt, ...SHOE_COLOURS].filter((c) => c !== shoeColour), r), trousers: any(quiet, r), cap: any(HAT_COLOURS, r), skin: any(SKINS, r), hair: any(HAIR_COLOURS.slice(0, 7), r), top: id(TOPS.slice(0, FIRST_TOPS)), bottom: any(BOTTOMS.slice(0, figure === 'female' ? FIRST_BOTTOMS : 4), r)[0], hat: id(HATS.slice(0, FIRST_HATS)), hairstyle: figure === 'female' ? any(HAIRSTYLES.slice(2, 10), r)[0] : any([...HAIRSTYLES.slice(0, 5), HAIRSTYLES[8], HAIRSTYLES[10]], r)[0], glasses: r() < 0.5 ? 'none' : id(GLASSES), face: id(FACES) });
   // Drawn last, so that everybody drawn before there were gloves is still the same person.
   return { ...o, glove: r() < 0.72 ? 'left' : r() < 0.4 ? 'both' : 'none', gloveStyle: r() < 0.6 ? 'plain' : id(GLOVE_STYLES), gloveColour: r() < 0.6 ? WHITE : any(GLOVE_COLOURS, r) };
+}
+
+/** Somebody new to the club, who may wear anything there is by now. */
+export function newlyDressed(o: Outfit, r: () => number): Outfit {
+  const top = r() < 0.62 ? any(TOPS.slice(FIRST_TOPS), r)[0] : o.top, bottom = r() < 0.4 ? any(BOTTOMS.slice(FIRST_BOTTOMS).filter(([k]) => o.figure === 'female' || !isSkirt(k)), r)[0] : o.bottom, hat = r() < 0.4 ? any(HATS.slice(FIRST_HATS), r)[0] : o.hat;
+  // One loud thing at a time.
+  return dressed({ ...o, top, bottom: garment(top).print && garment(bottom, 'bottom').print ? garment(bottom, 'bottom').cut : bottom, hat });
 }
