@@ -6,7 +6,7 @@ import { cleanRules } from '../shared/game';
 import { randomGuest } from '../shared/wardrobe';
 import { SHELF, clubItem, itemId, priceOf, type Slot } from '../shared/shop';
 import { Room } from '../server/room';
-import { FIRST_PAY, GOAL_PAY, PAY, advance, beats, dayOf, goalsOf, payFor, payForWin, today, type Deed } from '../shared/rewards';
+import { PAY, advance, beats, dayOf, goalsOf, payFor, payForWin, today, type Deed } from '../shared/rewards';
 import { Accounts, type Account } from '../server/accounts';
 import { Post } from '../server/mail';
 import type { Store } from '../server/store';
@@ -33,7 +33,7 @@ describe('goals of the day', () => {
   it('count up, pay once, and start again the next day', () => {
     const shot: Deed = { t: 'shot', club: 'DR', metres: 230, tee: 4, on: 'fairway', sunk: null, regulation: false }, many: Deed[] = [shot, { t: 'hole', par: 4, score: 3 }, { t: 'nine', par: -1 }, { t: 'round', full: false, par: -1 }, { t: 'win' }];
     let d = today(null, 0), paid = 0; for (let i = 0; i < 60; i++) for (const m of many) { const n = advance(d, m); d = n.daily; paid += sum(n.paid); }
-    expect(paid).toBeLessThanOrEqual(GOAL_PAY[0] + GOAL_PAY[1] + GOAL_PAY[2]); expect(paid).toBeGreaterThanOrEqual(GOAL_PAY[0]); expect(today(d, 86_400_000).done).toEqual([0, 0, 0]); expect(today(d, 1000)).toBe(d);
+    expect(paid).toBeLessThanOrEqual(PAY.goals[0] + PAY.goals[1] + PAY.goals[2]); expect(paid).toBeGreaterThanOrEqual(PAY.goals[0]); expect(today(d, 86_400_000).done).toEqual([0, 0, 0]); expect(today(d, 1000)).toBe(d);
   });
 });
 describe('the account', () => {
@@ -46,12 +46,12 @@ describe('the account', () => {
 });
 
 describe('what coins buy', () => {
-  const casual = PAY.finish[0] + FIRST_PAY + GOAL_PAY[0] + 50, outfit = ['hat:cap', 'top:polo', 'bottom:trousers', 'shoes:saddle'].reduce((s, k) => { const slot = k.split(':')[0] as Slot; return s + priceOf(`${k}:${SHELF[slot].colours[0].toLowerCase()}`); }, 0);
+  const casual = PAY.finish[0] + PAY.first + PAY.goals[0] + 50, outfit = ['hat:cap', 'top:polo', 'bottom:trousers', 'shoes:saddle'].reduce((s, k) => { const slot = k.split(':')[0] as Slot; return s + priceOf(`${k}:${SHELF[slot].colours[0].toLowerCase()}`); }, 0);
   it('an outfit in a casual day, and about half of one for a good round', () => { expect(outfit).toBeGreaterThan(casual * 0.8); expect(outfit).toBeLessThanOrEqual(casual); expect(PAY.finish[0] + PAY.under[0] + PAY.beat[0]).toBeGreaterThanOrEqual(outfit / 2); });
   it('a full bag from hours of golf in one day, or a couple of days of playing casually', () => {
     // As measured: a member who breaks no records makes about 1,400 a day in two rounds and the two easier tournaments; one who plays all day about 4,000.
     const full = (tier: string) => KINDS.reduce((s, [k]) => s + priceOf(clubItem(MODELS.find((m) => m.kind === k && brandOf(m.brand).tier === tier)!.id)), 0); expect(full('value')).toBeGreaterThan(2 * 1300); expect(full('value')).toBeLessThan(3 * 1300); expect(full('tour')).toBe(4000); expect(full('premium')).toBeGreaterThan(5000);
-    const oneRound = PAY.finish[1] + PAY.under[1] + PAY.beat[1] + FIRST_PAY + GOAL_PAY.reduce((a, b) => a + b, 0); expect(oneRound).toBeLessThan(full('value') / 2);
+    const oneRound = PAY.finish[1] + PAY.under[1] + PAY.beat[1] + PAY.first + PAY.goals.reduce((a, b) => a + b, 0); expect(oneRound).toBeLessThan(full('value') / 2);
   });
   it('everything on sale has a price', () => { for (const [slot, { styles, colours }] of Object.entries(SHELF)) for (const [s] of styles) for (const c of colours) expect(priceOf(itemId(slot as Slot, s, c)), `${slot} ${s}`).toBeGreaterThan(0); });
 });

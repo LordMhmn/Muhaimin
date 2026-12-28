@@ -56,7 +56,7 @@ const wreck = (r: ShotResult) => !r.holed && (r.surface === 'water' || edgeOf(r.
 
 /** Choose a shot from here, then swing at it as well as this handicap allows. */
 export function planShot(hole: number, at: Spot, handicap: number, wind: Wind = STILL, r: () => number = Math.random): Plan {
-  const pin = PINS[hole], far = Math.hypot(pin.x - at.x, pin.d + at.z), { club, size: first } = pickClub(hole, at), skill = clamp(handicap, 0, 36), h = skill / 18;
+  const pin = PINS[hole], far = Math.hypot(pin.x - at.x, pin.d + at.z), { club, size: first } = pickClub(hole, at, wind.wet), skill = clamp(handicap, 0, 36), h = skill / 18;
   let size = first, aim = lineOfPlay(hole, at.x, at.z);
   if (club === 'PT') {
     // Read the slope by imagining the putt, then correcting what it did. Beginners look once, good players several times.

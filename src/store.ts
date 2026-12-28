@@ -28,7 +28,7 @@ export interface Rehearsal { id: number; club: ClubId; power: number; metres: nu
 export interface RosterEntry { id: string; name: string; you: boolean; bay: number; shots: number; best: number; connected: boolean; color: string; last: string | null; round: Round | null; handicap: number | null; bot: boolean; /** Which computer golfer it is, to save them by. */ seed: number | null; /** Came to watch. */ watcher: boolean; /** A member's number, to open their profile by. */ card?: string }
 /** Whose profile is open: a member, a friend or a computer golfer; a guest has only a name. */
 export type ProfileOf = { card: string } | { username: string } | { seed: number } | { guest: string };
-export interface Settings { sound: boolean; /** Birds, wind and water, 0 to 1. */ ambience: number; /** The speakers in the carts, 0 to 1. */ music: number; /** The small window that follows each shot, and the clip it makes. */ clip: boolean; ballCam: boolean; /** Seen from behind while walking and watching the ball. */ third: boolean; height: number; /** How far the view and the pointer move for the same hand movement. */ mouse: number; quality: 'auto' | 'low' | 'medium' | 'high'; /** Distances in metres or yards. */ units: 'm' | 'yd' }
+export interface Settings { sound: boolean; /** Birds, wind and water, 0 to 1. */ ambience: number; /** The speakers in the carts, 0 to 1. */ music: number; /** The small window that follows each shot, and the clip it makes. */ clip: boolean; /** Spectators in tournaments. */ crowd: boolean; ballCam: boolean; /** Seen from behind while walking and watching the ball. */ third: boolean; height: number; /** How far the view and the pointer move for the same hand movement. */ mouse: number; quality: 'auto' | 'low' | 'medium' | 'high'; /** Distances in metres or yards. */ units: 'm' | 'yd' }
 
 export interface UiState {
   screen: 'loading' | 'menu' | 'playing';
@@ -87,7 +87,7 @@ export const persist = (k: string, v: unknown) => { try { localStorage.setItem(k
 let state: UiState = {
   screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null, upright: false,
   profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomGuest(), cartColour: 'white' }),
-  emoting: false, tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto', units: 'm' }),
+  emoting: false, tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, crowd: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto', units: 'm' }),
   account: null, lasting: true, mail: false, written: CARDS.map(() => null),
   net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
   skyWanted: 'sunny', sky: 'sunny',

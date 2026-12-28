@@ -48,6 +48,7 @@ export function SettingsFields({ game }: { game: Game }) {
         </div>
         <label className="switch"><input type="checkbox" checked={s.ballCam} onChange={(e) => set({ ballCam: e.target.checked })} /><span>Zoom in while watching the ball</span></label>
         <label className="switch"><input type="checkbox" checked={s.clip} onChange={(e) => set({ clip: e.target.checked })} /><span>Ball cam window on every shot</span></label>
+        <label className="switch"><input type="checkbox" checked={s.crowd} onChange={(e) => set({ crowd: e.target.checked })} /><span>Spectators in tournaments</span></label>
         <label className="switch"><input type="checkbox" checked={s.sound} onChange={(e) => set({ sound: e.target.checked })} /><span>Sound</span></label>
         {s.sound && slider('ambience', 'Background sounds', 'Off', 'Loud', 0, 1)}
         {s.sound && slider('music', 'Cart music', 'Off', 'Loud', 0, 1)}

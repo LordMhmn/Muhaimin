@@ -32,7 +32,10 @@ const loftWord = (k: number) => (k < 0.62 ? 'a stinger' : k < 0.97 ? 'kept low' 
 export function Hud({ game }: { game: Game }) {
   useStore((s) => s.settings.units); // everything below shows distances, so all of it is drawn again when they change
   const online = useStore((s) => (s.net !== 'solo' && !s.privately) || s.roster.length > 1); // alone on the course the tracker already says it all
-  const tour = useStore((s) => s.tour !== null), spectating = useStore((s) => s.spectating), [goals, setGoals] = useState(false);
+  const tour = useStore((s) => s.tour !== null), spectating = useStore((s) => s.spectating), [goals, setGoals] = useState(false), [quitting, setQuitting] = useState(false);
+  // A tournament round that is left in the middle is lost, so the browser asks as well before the page goes.
+  const atStake = useStore((s) => !!s.tour?.strict && !s.tour.done && !s.tour.out && !s.round?.done);
+  useEffect(() => { if (!atStake) return; const stop = (e: BeforeUnloadEvent) => { e.preventDefault(); }; addEventListener('beforeunload', stop); return () => removeEventListener('beforeunload', stop); }, [atStake]);
   const [bag, setBag] = useState(false), [settings, setSettings] = useState(false), [card, setCard] = useState(false), [music, setMusic] = useState(false);
   useEffect(() => { game.onMusic = () => setMusic(true); return () => { game.onMusic = null; }; }, [game]);
   const course = useStore((s) => s.round !== null), done = useStore((s) => s.round?.done ?? false), seat = useStore((s) => s.seat), over = useStore((s) => s.phase === 'address');
@@ -52,7 +55,7 @@ export function Hud({ game }: { game: Game }) {
       <div className="corner">
         {!SOLO && <button className="icon" aria-label="Goals of the day" title="Goals of the day" onClick={() => setGoals(true)}><Goal /></button>}
         <button className="icon" aria-label="Settings" onClick={() => setSettings(true)}><Gear /></button>
-        <button className="icon" aria-label="Leave the game" onClick={() => game.leave()}><Exit /></button>
+        <button className="icon" aria-label="Leave the game" onClick={() => (atStake ? setQuitting(true) : game.leave())}><Exit /></button>
       </div>
       <Tools game={game} />
       {course && <Tracker open={() => setCard(true)} />}
@@ -72,6 +75,7 @@ export function Hud({ game }: { game: Game }) {
       <Tube game={game} />
       {music && <MusicSheet game={game} close={() => setMusic(false)} />}
       {goals && <GoalSheet game={game} close={() => setGoals(false)} />}
+      {quitting && <QuitSheet game={game} close={() => setQuitting(false)} />}
       <EarnedCard />
       {settings && <SettingsSheet game={game} close={() => setSettings(false)} />}
     </div>
@@ -459,6 +463,19 @@ function Bag({ game, close }: { game: Game; close: () => void }) {
             </li>
           ))}
         </ul>
+      </div>
+    </div>
+  );
+}
+
+/** Leaving a tournament in the middle costs the entry, so it is asked first. */
+function QuitSheet({ game, close }: { game: Game; close: () => void }) {
+  const ref = useDialog(close, game), more = useStore((s) => s.tour?.more ?? 0), name = useStore((s) => s.tour?.name);
+  return (
+    <div className="scrim gift-scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="sheet panel gift" role="dialog" aria-label="Leave the tournament" ref={ref} tabIndex={-1}>
+        <h2>Leave the {name}?</h2><p>This round will not count, and the entry fee is not returned. {more ? `You have ${more === 1 ? 'one more try' : `${more} more tries`} at this one, for another fee.` : 'You have no more tries at this one.'}</p>
+        <div className="row"><button className="btn" onClick={() => game.leave()}>Leave and lose it</button><button className="btn primary" onClick={close}>Keep playing</button></div>
       </div>
     </div>
   );

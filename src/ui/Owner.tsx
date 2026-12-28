@@ -5,22 +5,26 @@ import { ask } from '../net/account';
 import { coinText } from './Goals';
 import { itemText } from './Goods';
 import { openProfile } from './Profile';
-import { Room } from './Room';
+import { Balance, type BalanceTab } from './Balance';
+import { Room, type Group } from './Room';
 import { Close, Coin, Plus } from './icons';
 
 const KINDS = [['', 'All'], ['club', 'Clubs'], ...[...SLOTS, ...STUFF_SLOTS].map(([k, name]) => [k, name] as const)] as const;
 const NAMED = ALL_ITEMS.map((id) => ({ id, text: itemText(id), slot: itemOf(id)!.slot as string }));
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const GROUPS: Group<string>[] = [{ name: 'Players', kinds: [['give', 'Give'], ['say', 'Announce'], ['log', 'History']] }, { name: 'Balance', kinds: [['clubs', 'Clubs'], ['shop', 'Shop'], ['earn', 'Earnings'], ['tour', 'Tournaments'], ['changes', 'Changes']] }];
 /** For the owner of the game: coins and things to give, players to look up, and a word to everybody. The server checks every request. */
 export function Owner() {
-  const [office, setOffice] = useState<Office | null>(null), [who, setWho] = useState<string | null>(null), [find, setFind] = useState(''), [coins, setCoins] = useState(''), [kind, setKind] = useState(''), [seek, setSeek] = useState(''), [give, setGive] = useState<string[]>([]), [note, setNote] = useState(''), [word, setWord] = useState(''), [said, setSaid] = useState<string | null>(null), [bad, setBad] = useState(false), [busy, setBusy] = useState(false), [tab, setTab] = useState<'give' | 'say' | 'log'>('give');
+  const [office, setOffice] = useState<Office | null>(null), [who, setWho] = useState<string | null>(null), [find, setFind] = useState(''), [coins, setCoins] = useState(''), [kind, setKind] = useState(''), [seek, setSeek] = useState(''), [give, setGive] = useState<string[]>([]), [note, setNote] = useState(''), [word, setWord] = useState(''), [said, setSaid] = useState<string | null>(null), [bad, setBad] = useState(false), [busy, setBusy] = useState(false), [tab, setTab] = useState<string>('give');
   const send = async (body?: Record<string, unknown>) => { setBusy(true); try { const r = await ask('office', body) as { office?: Office; said?: string }; if (r.office) setOffice(r.office); setBad(false); if (r.said) setSaid(r.said); return true; } catch (e) { setBad(true); setSaid((e as Error).message); return false; } finally { setBusy(false); } };
   useEffect(() => { void send(); }, []);
   const players = (office?.players ?? []).filter((q) => `${q.name} ${q.username}`.toLowerCase().includes(find.trim().toLowerCase())), to: Known | undefined = office?.players.find((q) => q.username === who);
   const found = useMemo(() => { const w = seek.trim().toLowerCase().split(/\s+/); return NAMED.filter((i) => (!kind || i.slot === kind) && w.every((k) => i.text.toLowerCase().includes(k))); }, [kind, seek]), n = Math.trunc(Number(coins)) || 0;
   const hand = async (sign: 1 | -1) => { if (await send({ username: who, coins: sign * Math.abs(n), give: sign > 0 ? give : [], note })) { setCoins(''); setGive([]); setNote(''); } };
+  const go = (k: string) => { setTab(k); setSaid(null); };
+  if (GROUPS[1].kinds.some(([k]) => k === tab)) return <Balance groups={GROUPS} at={tab as BalanceTab} go={go} office={office} said={said} bad={bad} busy={busy} send={send} />;
   return (
-    <Room name="Owner's office" groups={[{ name: "Owner's office", kinds: [['give', 'Give'], ['say', 'Announce'], ['log', 'History']] }]} at={tab} go={(k) => { setTab(k); setSaid(null); }} title={tab === 'give' ? (to ? 'Give' : 'Players') : tab === 'say' ? 'Tell everybody' : 'What was given'}
+    <Room name="Owner's office" groups={GROUPS} at={tab} go={go} title={tab === 'give' ? (to ? 'Give' : 'Players') : tab === 'say' ? 'Tell everybody' : 'What was given'}
       side={tab === 'give' && to ? <button type="button" className="textlink" onClick={() => setWho(null)}>All players</button> : office && tab === 'give' ? <span className="soft">{office.players.length} {office.players.length === 1 ? 'player' : 'players'}</span> : undefined}
       foot={said || (tab === 'give' && to) ? <>{said && <p className={bad ? 'error' : 'soft'} role="status">{said}</p>}{tab === 'give' && to && <div className="row"><button type="button" className="btn primary" disabled={busy || (!n && !give.length)} onClick={() => void hand(1)}>Give</button><button type="button" className="btn" disabled={busy || !n} onClick={() => void hand(-1)}>Take coins away</button></div>}</> : undefined}>
       <div className="office">

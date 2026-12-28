@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { GOAL_PAY, LEVELS, goalsOf, today, type Bests, type Daily } from '../../shared/rewards';
+import { LEVELS, goalsOf, payNow, today, type Bests, type Daily } from '../../shared/rewards';
 import { parText } from '../../shared/round';
 import type { Game } from '../game/Game';
 import { setState, useStore } from '../store';
@@ -16,7 +16,7 @@ export function GoalList({ daily }: { daily: Daily | null }) {
   const d = today(daily, Date.now());
   return <>
     <ul className="goals">{goalsOf(d.day).map((g, i) => { const n = Math.min(d.done[i], g.need), done = n >= g.need; return (
-      <li key={i} className={done ? 'done' : ''}><span><b>{g.text.replace('{m}', gapText(g.m ?? 0))}</b><small>{LEVELS[i]}{done ? ', reached' : g.need > 1 ? `, ${n} of ${g.need}` : ''}</small><i role="progressbar" aria-label={g.text.replace('{m}', gapText(g.m ?? 0))} aria-valuemin={0} aria-valuemax={g.need} aria-valuenow={n}><u style={{ width: `${(n / g.need) * 100}%` }} /></i></span><em><Coin />{GOAL_PAY[i]}</em></li>); })}</ul>
+      <li key={i} className={done ? 'done' : ''}><span><b>{g.text.replace('{m}', gapText(g.m ?? 0))}</b><small>{LEVELS[i]}{done ? ', reached' : g.need > 1 ? `, ${n} of ${g.need}` : ''}</small><i role="progressbar" aria-label={g.text.replace('{m}', gapText(g.m ?? 0))} aria-valuemin={0} aria-valuemax={g.need} aria-valuenow={n}><u style={{ width: `${(n / g.need) * 100}%` }} /></i></span><em><Coin />{payNow().goals[i]}</em></li>); })}</ul>
     <p className="soft">New goals in {untilNew()}.</p>
   </>;
 }

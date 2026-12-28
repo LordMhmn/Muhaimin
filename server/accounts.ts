@@ -2,11 +2,12 @@
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { type Gift, type Office, EMAIL, PASSWORD_MIN, USERNAME, cleanName, type Look } from '../shared/account';
 import { differential, handicapFrom, type Nine, type PlayedRound } from '../shared/handicap';
-import { FIRST_PAY, advance, today, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
+import { advance, payNow, today, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
 import { CARDS, ROUTES } from '../shared/course';
 import type { Post } from './mail';
 import { EVERYTHING, isPrivate, needsBag, priceFor, allowed, allowedKit, allowedStuff, cleanStuff, isFirst, itemId, itemOf, owns, wearing } from '../shared/shop';
 import { dressed } from '../shared/wardrobe';
+import { setTourBook } from '../shared/tour';
 import { type Change, type Values, applyBalance, cleanValues, knobOf } from '../shared/balance';
 import { OWNER_ITEMS } from '../shared/gear';
 import { OLD_PAINT } from './clean';
@@ -21,7 +22,7 @@ export interface Account {
   look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved. */ golfers?: number[];
   /** Newest last. */ rounds: PlayedRound[]; stats: { shots: number; longest: number; rounds: number }; index: number | null;
   /** Won by playing; accounts from before there were any have none. */ coins?: number; /** Best to par over nine holes and eighteen. */ bests?: Bests; daily?: Daily;
-  /** What they bought or were given. Accounts from before there was a shop have none until `belongings` has seen them. */ items?: string[]; gifts?: Gift[]; /** What the owner of the game has handed out, newest last. */ handed?: Office['log']; /** The numbers the owner has changed, and when. */ balance?: { values: Values; log: Change[] };
+  /** What they bought or were given. Accounts from before there was a shop have none until `belongings` has seen them. */ items?: string[]; gifts?: Gift[]; /** What the owner of the game has handed out, newest last. */ handed?: Office['log']; /** The numbers the owner has changed, and when. */ balance?: { values: Values; log: Change[]; /** The tournament numbers since each time they changed: those already open go on with the ones they opened with. */ tours?: { at: number; v: Values }[] };
   /** Their cards in tournaments, by the tournament's id. */ tours?: Record<string, Entry>;
   friends: string[]; /** Ids of people who asked to be friends. */ asking: string[];
 }
@@ -154,7 +155,7 @@ export class Accounts {
   did(id: string, deeds: Deed[], pay?: (best: Bests) => Earned[], best?: { eighteen: boolean; par: number }): { items: Earned[]; coins: number; daily: Daily } | null {
     const a = this.byId.get(id); if (!a) return null; let daily = today(a.daily, Date.now()); const was = JSON.stringify(daily.done), bests = a.bests ??= this.bests(a), items = pay ? pay(bests) : [];
     for (const d of deeds) { const n = advance(daily, d); daily = n.daily; items.push(...n.paid); }
-    if (pay && !daily.round && !deeds.some((d) => d.t === 'win')) { daily = { ...daily, round: true }; items.push({ what: 'First round of the day', coins: FIRST_PAY }); }
+    if (pay && !daily.round && !deeds.some((d) => d.t === 'win')) { daily = { ...daily, round: true }; items.push({ what: 'First round of the day', coins: payNow().first }); }
     if (best) { const k = best.eighteen ? 1 : 0; bests[k] = Math.min(bests[k] ?? Infinity, best.par); }
     a.daily = daily; a.coins = (a.coins ?? 0) + items.reduce((s, i) => s + i.coins, 0); if (!items.length && !best && JSON.stringify(daily.done) === was) return null; this.save(a); return { items, coins: a.coins, daily };
   }
@@ -163,14 +164,16 @@ export class Accounts {
   /** With the clubs that are the owner's alone. */
   things(a: Account): string[] { return this.isOwner(a) ? [...this.belongings(a), ...OWNER_ITEMS] : this.belongings(a); }
   /** The owner's numbers, put to work when the server starts and each time they change. */
-  weigh(): void { applyBalance(this.numbers()); }
+  weigh(): void { applyBalance(this.numbers()); setTourBook((this.owner && this.byId.get(this.owner)?.balance?.tours) || []); }
   numbers(): Values { return (this.owner && this.byId.get(this.owner)?.balance?.values) || {}; }
   /** `null` puts a number back to how the game was made. */
   retune(a: Account, change: unknown): string {
     if (!this.isOwner(a)) throw new Refusal('Nothing here.', 404); if (typeof change !== 'object' || !change) throw new Refusal('Nothing was changed.');
     const was = a.balance?.values ?? {}, next: Record<string, unknown> = { ...was }; for (const [k, v] of Object.entries(change)) if (v === null) delete next[k]; else next[k] = v;
     const values = cleanValues(next), what = [...new Set([...Object.keys(was), ...Object.keys(values)])].flatMap((key) => { const base = knobOf(key)?.base ?? 0, from = was[key] ?? base, to = values[key] ?? base; return from === to ? [] : [{ key, from, to }]; });
-    if (!what.length) throw new Refusal('Nothing was changed.'); a.balance = { values, log: [...(a.balance?.log ?? []), { at: Date.now(), what: what.slice(0, 40) }].slice(-60) }; this.save(a); this.weigh(); return `Saved for everybody. ${what.length} ${what.length === 1 ? 'number' : 'numbers'} changed`;
+    if (!what.length) throw new Refusal('Nothing was changed.'); const at = Date.now(), old = a.balance?.tours ?? [], v = Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith('tour:'))), first = old.filter((b) => b.at < at - 30 * 86_400_000).length - 1;
+    const tours = what.some((w) => w.key.startsWith('tour:')) ? [...old.slice(Math.max(0, first)), { at, v }].slice(-200) : old;
+    a.balance = { values, log: [...(a.balance?.log ?? []), { at, what: what.slice(0, 40), ...(what.length > 40 ? { more: what.length - 40 } : {}) }].slice(-60), ...(tours.length ? { tours } : {}) }; this.save(a); this.weigh(); return `Saved for everybody. ${what.length} ${what.length === 1 ? 'number' : 'numbers'} changed`;
   }
   /** The price is the shop's own, never the browser's. */
   buy(a: Account, id: unknown): string {

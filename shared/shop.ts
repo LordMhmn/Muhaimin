@@ -23,7 +23,7 @@ const PRICE: Record<Slot, Record<string, number>> = {
   shoes: { derby: 100, court: 100, saddle: 110, runner: 120, loafer: 120, brogue: 130, wingtip: 130, kiltie: 140, tour: 160, dial: 190 }, glove: { left: 30, right: 30, both: 50 },
   bag: { stand: 750, staff: 1350 }, panel: PARTS, trim: PARTS, headdriver: HEAD, headwood: HEAD, headhybrid: HEAD, headputter: HEAD, ball: PRINT, tee: { tee: 25 }, paint: { paint: 1500 }, seat: { plain: 1100, stripe: 1500, quilt: 1900, palm: 1900 }, rim: { five: 1500, mesh: 2100, dish: 2400, turbine: 3000 }, camera: { dash: 2600 }, cover: { full: 3750 },
 };
-const CLUB_PRICE: Record<ClubKind, number> = { driver: 800, wood: 600, hybrid: 400, iron: 1100, wedge: 500, putter: 600 }, TIER: Record<Tier, number> = { value: 0.75, tour: 1, premium: 1.3 };
+const CLUB_PRICE: Record<ClubKind, number> = { driver: 600, wood: 450, hybrid: 300, iron: 830, wedge: 370, putter: 450 }, TIER: Record<Tier, number> = { value: 0.75, tour: 1, premium: 1.3 };
 const clubPrice = (m: Model) => Math.round((CLUB_PRICE[m.kind] * TIER[brandOf(m.brand).tier]) / 10) * 10;
 interface Shelf { styles: readonly (readonly [string, string])[]; colours: readonly string[] }
 export const SHELF: Record<Slot, Shelf> = {

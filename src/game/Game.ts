@@ -44,6 +44,7 @@ import { YardageBook } from './YardageBook';
 import type { BookData, OwnDistance } from './bookPages';
 import { AdaptiveResolution, qualityOf, detectQuality, learnLighter, type Quality } from './quality';
 import './world/looks';
+import { Gallery } from './world/Gallery';
 import { Staff } from './world/Staff';
 import { Wildlife } from './world/Wildlife';
 import type { Around } from './sound/Audio';
@@ -270,6 +271,13 @@ export class Game {
   }
   private relight(): void { const { hour, sky } = getState(); if (this.world) this.world.setHour(hour, sky); else setLight(hour, sky); this.nightfall(); }
   private nightfall(): void { const dark = getState().hour === 'night', wet = raining(getState().sky); this.audio.night = dark; this.audio.rain = wet; this.wild?.sleep(dark || wet); shineBalls(dark ? 0.16 : 0); }
+  /** Spectators, while a tournament round is played and they are wanted. */ private crowd: Gallery | null = null;
+  private watchers(dt: number): void {
+    const s = getState(), want = s.screen === 'playing' && !!s.tour && s.settings.crowd && !!this.round && !!this.world;
+    if (!want) { this.crowd?.dispose(); this.crowd = null; return; } if (!this.crowd) { let h = 5; for (const c of s.tour!.id) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; this.crowd = new Gallery(here.venue, { low: 5, medium: 8, high: 12 }[this.quality.level], h, this.audio); this.world!.scene.add(this.crowd.group); }
+    const r = this.round!, f = this.mine?.flight && s.phase !== 'address' ? this.mine.flight : null, eyes = f && !f.sim.done ? f.position : this.me, on = here.venue.surface(r.lie.x, r.lie.z);
+    this.crowd.update(dt, this.cam, { hole: r.hole, lie: r.lie, tee: !r.strokes, putting: on === 'green', hush: s.mode === 'ball' && s.phase === 'address', eyes: { x: eyes.x, z: eyes.z }, flying: !!f }, [this.me, ...this.others, this.cart]);
+  }
   private staff!: Staff; private wild!: Wildlife;
   /** Build a venue and move everyone into it. The one before is thrown away: a phone cannot hold both. */
   private async openVenue(id: VenueId): Promise<void> {
@@ -680,6 +688,7 @@ export class Game {
       finished: { id: card.id, club, total: r.total, carry: r.carry, gust: club === 'PT' ? null : gust(shot), ...resting(r, next?.outcome ?? null, before, card.note, next?.round.lie) },
     }));
     if (this.mine === shot) { if (next?.outcome === 'holed') this.audio.cup(r.rest); this.audio.chime(next?.outcome === 'holed' || (card.quality > 0.83 && next?.outcome !== 'water' && next?.outcome !== 'out')); }
+    if (before && this.mine === shot && this.crowd) { const near = next && r.surface === 'green' && Math.hypot(r.rest.x - PINS[next.round.hole].x, r.rest.z + PINS[next.round.hole].d) < 6; if (next?.outcome === 'holed') this.crowd.applaud(r.rest, before.strokes + 1 < CARDS[before.hole].par ? 2 : 1); else if (club !== 'PT' && (near || (r.surface === 'green' && r.carry > 60) || (r.surface === 'fairway' && r.carry > 170))) this.crowd.applaud(r.rest, 1); }
     if (next?.outcome === 'holed' || (r.surface === 'green' && club !== 'PT')) this.staff.admire(r.rest.x, r.rest.z, () => this.me, 45);
     this.refreshRoster();
   }
@@ -1115,7 +1124,7 @@ export class Game {
     if (!this.body?.doing) this.bodyYaw = spinTo(this.bodyYaw, speed > 0.4 ? Math.atan2(m.vx, -m.vz) : a, 1 - Math.exp(-dt * (speed > 0.4 ? 11 : 6)));
     this.gait.speed = speed < 0.05 ? 0 : speed; this.gait.lift = m.lift; this.gait.stride += (speed * dt * Math.PI) / (2 * strideLength(speed));
     const ground = here.venue.surface(m.x, m.z);
-    { const off = this.staff.bump(m.x, m.z); if (off && canStand(here.venue, m.x + off.x, m.z + off.z)) { m.x += off.x; m.z += off.z; } }
+    { const off = this.staff.bump(m.x, m.z) ?? this.crowd?.bump(m.x, m.z); if (off && canStand(here.venue, m.x + off.x, m.z + off.z)) { m.x += off.x; m.z += off.z; } }
     if (speed > 0.6 && this.body?.doing) this.body.perform(null);
     if (m.lift === 0 && (before > 0 || (speed > 0.6 && Math.floor(this.gait.stride / Math.PI) !== Math.floor(step / Math.PI)))) { this.audio.step(speed > 3.4 || before > 0, ground); if (here.venue.bush?.(m.x, m.z)) this.audio.rustle(0.25); }
     const f = this.rig.feet, ease = 1 - Math.exp(-dt * 16);
@@ -1289,7 +1298,7 @@ export class Game {
     this.showLook(); this.rig.show = !!this.body?.doing;
     for (const r of this.remotes.values()) if (r.avatar.doing && r.gait.speed > 0.6) r.avatar.perform(null);
     this.claps = this.claps.filter((c) => c.at > this.clock || (this.staff.admire(c.x, c.z, c.who), false));
-    { this.staff.update(dt, this.cam, screen === 'playing' ? this.me : { x: 1e6, z: 1e6 }, [...this.remotes.values()].map((r) => r.at)); this.wild.update(dt, this.cam, this.cam.position); this.listen(); this.listenToCarts(); }
+    { this.staff.update(dt, this.cam, screen === 'playing' ? this.me : { x: 1e6, z: 1e6 }, [...this.remotes.values()].map((r) => r.at)); this.watchers(dt); this.wild.update(dt, this.cam, this.cam.position); this.listen(); this.listenToCarts(); }
     this.view.update(dt, aim, this.rig.down);
     this.divots.update(dt); this.part();
     this.effects.update(dt, this.res.y / (2 * Math.tan((this.cam.fov * DEG) / 2)));

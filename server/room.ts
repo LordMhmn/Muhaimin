@@ -24,7 +24,7 @@ import { PLACE_REACH, RUN_SPEED, canStand, onGrid, placeProblem } from '../share
 import { PLAIN_RULES, PLAYERS_MAX, WATCHERS_MAX, cleanTune, type Rules } from '../shared/game';
 import { LOOKS, type ClientMessage, type Look, type Outfit } from '../shared/protocol';
 import { Flight, type SavedFlight } from './flight';
-import { PICKUPS_MAX, beats, nineIsDone, nineToPar, payFor, payForWin, shotDeed, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
+import { PICKUPS_MAX, beats, nineIsDone, nineToPar, payFor, payForWin, payNow, shotDeed, type Bests, type Daily, type Deed, type Earned, type Pay } from '../shared/rewards';
 import { ballAt, cleanLoft, evaluateSwing, fromLie, measured, sanitiseSwing, type Hand } from '../shared/swing';
 
 /** This runs on the server, and inside the browser for a game that needs no server. Nothing here may depend on Node. */
@@ -34,7 +34,7 @@ const randomUUID = () => globalThis.crypto.randomUUID();
 export interface Ledger {
   finished(account: string, scores: number[], others: string[], nine: Nine): number | null; tally(account: string, shots: number, longest: number): void;
   /** Counts what a player did toward the goals of the day, and pays what they have earned. */ did(account: string, deeds: Deed[], pay?: (best: Bests) => Earned[], best?: { eighteen: boolean; par: number }): { items: Earned[]; coins: number; daily: Daily } | null;
-  /** A card in a tournament has moved on. */ tour?(account: string, id: string, round: Round, keep: unknown, out: boolean): { now: TourNow; earned: Earned[]; coins: number; daily: Daily } | null; standing?(account: string, id: string): TourNow | null;
+  /** A card in a tournament has moved on. */ tour?(account: string, id: string, round: Round, keep: unknown, out: boolean): { now: TourNow; earned: Earned[]; coins: number; daily: Daily } | null; standing?(account: string, id: string): TourNow | null; /** A player in a tournament is out of reach, or back. */ adrift?(account: string, id: string, away: boolean): void;
 }
 type Who = { id: string; index: number | null; card?: string } | null;
 export interface Member {
@@ -54,7 +54,7 @@ export interface Member {
 }
 /** A room put away while one server hands over to the next. A change to what is in here needs a new number: a game in an older form is let go rather than half understood. */
 export const SAVED = 1;
-export interface SavedRoom { v: number; code: string; isPublic: boolean; place: VenueId; alone: boolean; rules: Rules; hour: Hour; route: Route; seed: number; dawn: number; shots: number; live: { event: ShotEvent; at: number }[]; sky?: Sky; tour?: string; members: Omit<Member, 'socket' | 'dropTimer'>[]; flight: SavedFlight | null }
+export interface SavedRoom { v: number; code: string; isPublic: boolean; place: VenueId; alone: boolean; rules: Rules; hour: Hour; route: Route; seed: number; dawn: number; shots: number; live: { event: ShotEvent; at: number }[]; sky?: Sky; pays?: Pay; tour?: string; members: Omit<Member, 'socket' | 'dropTimer'>[]; flight: SavedFlight | null }
 /** After a change of server people have this long to come back before the others are told they have gone. */
 const SETTLE_MS = 9000;
 /** Steps saved up while messages are delayed. */
@@ -78,6 +78,7 @@ export class Room {
   readonly venue: Venue; /** The game being played, on the course. */ readonly flight: Flight | null;
   private seed = Math.floor(Math.random() * 1e6); private dawn = Date.now();
   /** The weather. Games opened by pages that know of none go on without. */ sky: Sky | undefined;
+  /** What golf paid when this game began. */ private pays: Pay = payNow();
   /** The tournament this round belongs to. */ tour: string | null = null;
   get second() { return Math.floor((Date.now() - this.dawn) / 1000); }
 
@@ -86,11 +87,11 @@ export class Room {
   /** Stops the game where it is and gives everything another server needs to carry on with it. */
   pack(): SavedRoom {
     const flight = this.flight?.pack() ?? null; this.flight?.close();
-    return { v: SAVED, code: this.code, isPublic: this.isPublic, place: this.place, alone: this.alone, rules: this.flight?.rules ?? PLAIN_RULES, hour: this.hour, route: this.route, seed: this.seed, dawn: this.dawn, shots: this.shotCounter, live: this.live, ...(this.sky ? { sky: this.sky } : {}), ...(this.tour ? { tour: this.tour } : {}), flight,
+    return { v: SAVED, code: this.code, isPublic: this.isPublic, place: this.place, alone: this.alone, rules: this.flight?.rules ?? PLAIN_RULES, hour: this.hour, route: this.route, seed: this.seed, dawn: this.dawn, shots: this.shotCounter, live: this.live, pays: this.pays, ...(this.sky ? { sky: this.sky } : {}), ...(this.tour ? { tour: this.tour } : {}), flight,
       members: [...this.members.values()].map(({ socket: _s, dropTimer, ...m }) => { if (dropTimer) clearTimeout(dropTimer); return m; }) };
   }
   static unpack(s: SavedRoom, onEmpty: (r: Room) => void, ledger: Ledger): Room | null {
-    if (s.v !== SAVED) return null; const r = new Room(s.code, s.isPublic, s.place, onEmpty, ledger, s.alone, s.rules, s.hour, s.route); r.seed = s.seed; r.dawn = s.dawn; r.shotCounter = s.shots; r.live = s.live; r.sky = s.sky; r.tour = s.tour ?? null;
+    if (s.v !== SAVED) return null; const r = new Room(s.code, s.isPublic, s.place, onEmpty, ledger, s.alone, s.rules, s.hour, s.route); r.seed = s.seed; r.dawn = s.dawn; r.shotCounter = s.shots; r.live = s.live; r.sky = s.sky; r.pays = s.pays ?? r.pays; r.tour = s.tour ?? null;
     for (const m of s.members) {
       m.state.outfit = dressed(m.state.outfit); const back: Member = { ...m, socket: null, dropTimer: null }; r.members.set(m.state.id, back); if (m.state.bot) continue;
       // For the others nobody has left, unless they are still missing in a few seconds.
@@ -141,7 +142,7 @@ export class Room {
   resume(member: Member, ws: Socket, profile: Profile, who: Who = null): void {
     if (member.dropTimer) { clearTimeout(member.dropTimer); member.dropTimer = null; }
     if (who?.card) member.state.card ??= who.card; const old = member.socket;
-    member.socket = ws;
+    member.socket = ws; this.adrift(member, false);
     if (old && old !== ws) {
       send(old, { t: 'error', code: 'replaced', message: 'You opened the range in another tab.' });
       old.close(4001, 'replaced');
@@ -167,10 +168,12 @@ export class Room {
     const tour = this.tour && m.account && !m.state.watcher ? this.ledger.standing?.(m.account, this.tour) : null; if (tour) send(m.socket, { t: 'tour', tour });
   }
 
+  /** The clock on a tournament round runs while its player is out of reach. */
+  private adrift(m: Member, away: boolean): void { if (this.tour && m.account && !m.state.watcher) this.ledger.adrift?.(m.account, this.tour, away); }
   disconnected(m: Member, ws: Socket): void {
     if (m.socket !== ws) return; // an older, already replaced socket
     m.socket = null;
-    this.look(m, null); m.state.connected = false;
+    this.look(m, null); m.state.connected = false; this.adrift(m, true);
     this.broadcast({ t: 'player', id: m.state.id, connected: false }); this.flight?.settle();
     m.dropTimer = setTimeout(() => this.remove(m), RECONNECT_GRACE_MS);
   }
@@ -179,7 +182,7 @@ export class Room {
     for (const o of this.members.values()) if (o !== m && o.state.seat === m.state.id) this.seat(o, null, true); // nobody is left sitting in a cart that has gone
     if (m.dropTimer) clearTimeout(m.dropTimer);
     if (!this.members.delete(m.state.id)) return;
-    if (m.account) this.ledger.tally(m.account, m.state.shots, m.state.best);
+    this.adrift(m, true); if (m.account) this.ledger.tally(m.account, m.state.shots, m.state.best);
     this.broadcast({ t: 'left', id: m.state.id });
     if (!this.people.length) { this.flight?.close(); this.members.clear(); this.onEmpty(this); } else this.flight?.gone(m);
   }
@@ -309,7 +312,7 @@ export class Room {
     // Someone who joined part way round has holes missing, and is not paid for the whole.
     const whole = !!r?.done && !m.paid && r.scores.slice(ROUTES[r.route].first, ROUTES[r.route].last + 1).every((s) => s !== null) && NINES.every((_, k) => (r.route === NINES[1 - k] ? true : real(k))), full = r?.route === 'full';
     if (whole) { m.paid = true; if (!team) deeds.push({ t: 'round', full, par: toPar(r!) }); }
-    this.pay(m, deeds, whole ? (best) => payFor(r!, best[full ? 1 : 0]).slice(0, team ? 1 : 9) : undefined, whole && !team ? { eighteen: full, par: toPar(r!) } : undefined); this.wins();
+    this.pay(m, deeds, whole ? (best) => payFor(r!, best[full ? 1 : 0], this.pays).slice(0, team ? 1 : 9) : undefined, whole && !team ? { eighteen: full, par: toPar(r!) } : undefined); this.wins();
   }
   /**
    * Beating every computer golfer is settled when the last of them has holed out. With none of those, it is about beating the
@@ -323,7 +326,7 @@ export class Room {
       return;
     }
     if (bots.some((b) => !b.done)) return;
-    for (const m of all) { const r = m.state.round; if (!m.account || !m.paid || m.won !== undefined || !r?.done) continue; m.won = beats(r, bots); if (m.won) this.pay(m, [{ t: 'win' }], () => [payForWin(r)]); }
+    for (const m of all) { const r = m.state.round; if (!m.account || !m.paid || m.won !== undefined || !r?.done) continue; m.won = beats(r, bots); if (m.won) this.pay(m, [{ t: 'win' }], () => [payForWin(r, false, this.pays)]); }
   }
   /** Writes the stroke on the tournament card, and shows how things stand. */
   private scored(m: Member): void {

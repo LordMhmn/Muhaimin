@@ -7,20 +7,23 @@ import { strokesTotal, toPar, type Outcome, type Round } from './round';
 
 /** One reason coins were paid. */
 export interface Earned { what: string; coins: number }
-/** What each thing pays over nine holes and over eighteen. */
-export const PAY = { finish: [100, 250], beat: [100, 150], under: [100, 200], record: [200, 350] } as const;
-/** On top, for the first round finished each day: a short visit is worth making. */ export const FIRST_PAY = 150;
+/** What golf pays: over nine holes and over eighteen, on top for the first round finished each day, and for the three goals of the day. */
+export interface Pay { finish: readonly [number, number]; beat: readonly [number, number]; under: readonly [number, number]; record: readonly [number, number]; first: number; goals: readonly [number, number, number] }
+export const PAY: Pay = { finish: [100, 250], beat: [100, 150], under: [100, 200], record: [200, 350], first: 150, goals: [50, 100, 200] };
+let now: Pay = PAY;
+/** As the owner of the game has it at the moment. A round goes by what it was when it began. */
+export const payNow = (): Pay => now; export function setPay(p: Pay): void { now = p; }
 /** Holes that may be picked up before a nine no longer counts as finished. */ export const PICKUPS_MAX = 3;
 /** Best score to par, over nine and over eighteen; null until there is one. */
 export type Bests = [nine: number | null, eighteen: number | null];
 
 /** What a round just finished is worth, apart from beating anyone. `best` is the player's own best to par before it. */
-export function payFor(r: Round, best: number | null): Earned[] {
-  const k = r.route === 'full' ? 1 : 0, par = toPar(r), out: Earned[] = [{ what: `Finished ${k ? 'eighteen' : 'nine'} holes`, coins: PAY.finish[k] }];
-  if (par < 0) { out.push({ what: `${-par} under par`, coins: PAY.under[k] }); if (best === null || best >= 0 || par < best) out.push({ what: 'Your best round under par', coins: PAY.record[k] }); }
+export function payFor(r: Round, best: number | null, pay = now): Earned[] {
+  const k = r.route === 'full' ? 1 : 0, par = toPar(r), out: Earned[] = [{ what: `Finished ${k ? 'eighteen' : 'nine'} holes`, coins: pay.finish[k] }];
+  if (par < 0) { out.push({ what: `${-par} under par`, coins: pay.under[k] }); if (best === null || best >= 0 || par < best) out.push({ what: 'Your best round under par', coins: pay.record[k] }); }
   return out;
 }
-export const payForWin = (r: Round, people = false): Earned => ({ what: people ? 'Won against other golfers' : 'Beat the computer golfers', coins: PAY.beat[r.route === 'full' ? 1 : 0] });
+export const payForWin = (r: Round, people = false, pay = now): Earned => ({ what: people ? 'Won against other golfers' : 'Beat the computer golfers', coins: pay.beat[r.route === 'full' ? 1 : 0] });
 export const beats = (mine: Round, theirs: Round[]): boolean => theirs.length > 0 && theirs.every((o) => o.done && strokesTotal(mine) < strokesTotal(o));
 
 // ---------------------------------------------------------------- goals of the day
@@ -60,7 +63,6 @@ const GOALS: [easy: Goal[], medium: Goal[], hard: Goal[]] = [
   ],
 ];
 export const LEVELS = ['Easy', 'Medium', 'Hard'] as const;
-export const GOAL_PAY = [50, 100, 200] as const;
 /** How far each of the three goals has got on one day. */
 export interface Daily { day: string; done: [number, number, number]; /** A round has been finished. */ round?: boolean }
 /** The day by the world clock, so everyone's goals change together. */
@@ -75,7 +77,7 @@ export function goalsOf(day: string): [Goal, Goal, Goal] {
 export const today = (d: Daily | null | undefined, ms: number): Daily => { const day = dayOf(ms); return d?.day === day ? d : { day, done: [0, 0, 0] }; };
 /** Counts what was just done. Returns how the goals stand and any that are now reached. */
 export function advance(d: Daily, deed: Deed): { daily: Daily; paid: Earned[] } {
-  const paid: Earned[] = [], done = goalsOf(d.day).map((g, i) => { if (d.done[i] >= g.need || !g.counts(deed)) return d.done[i]; const n = d.done[i] + 1; if (n >= g.need) paid.push({ what: `${LEVELS[i]} goal of the day`, coins: GOAL_PAY[i] }); return n; }) as Daily['done'];
+  const paid: Earned[] = [], done = goalsOf(d.day).map((g, i) => { if (d.done[i] >= g.need || !g.counts(deed)) return d.done[i]; const n = d.done[i] + 1; if (n >= g.need) paid.push({ what: `${LEVELS[i]} goal of the day`, coins: now.goals[i] }); return n; }) as Daily['done'];
   return { daily: { ...d, done }, paid };
 }
 
