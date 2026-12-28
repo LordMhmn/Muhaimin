@@ -25,7 +25,7 @@ export class NetClient {
   private session: Saved | null = null;
   private isPublic = true; private venue: VenueId = 'range'; private hour: Hour = 'day'; private route: Route = 'front';
   private rules: Rules | undefined; /** A game run by this browser, when nobody else needs to reach it. */ private local: { room: Room; me: Member; say: (m: ClientMessage) => void } | null = null;
-  private wanted = false; private watching = false;
+  private tour: string | undefined; private wanted = false; private watching = false;
   private tries = 0;
   private retry = 0; private beat = 0; private lastSeen = 0;
   rtt = 0;
@@ -35,8 +35,8 @@ export class NetClient {
   private set(s: NetStatus) { if (s !== this.status) { this.status = s; this.onStatus?.(s); } }
 
   /** Resolves once inside a room, or rejects with a readable reason. */
-  join(mode: JoinMode, profile: Profile, venue: VenueId, hour: Hour, route: Route, code?: string, rules?: Rules, watch = false): Promise<void> {
-    this.profile = profile; this.watching = watch; this.rules = rules; this.venue = venue; this.hour = hour; this.route = route; this.wanted = true; this.tries = 0;
+  join(mode: JoinMode, profile: Profile, venue: VenueId, hour: Hour, route: Route, code?: string, rules?: Rules, watch = false, tour?: string): Promise<void> {
+    this.tour = tour; this.profile = profile; this.watching = watch; this.rules = rules; this.venue = venue; this.hour = hour; this.route = route; this.wanted = true; this.tries = 0;
     const old = load();
     // Refreshing the page puts you back in your own bay.
     const token = old && mode === 'code' && old.room === code?.toUpperCase() ? old.token : undefined;
@@ -58,7 +58,7 @@ export class NetClient {
       this.close();
       this.ws = ws;
       const timer = window.setTimeout(() => { fail('The multiplayer server did not respond.'); ws.close(); }, 8000);
-      ws.onopen = () => this.raw({ t: 'join', v: PROTOCOL, mode, venue: this.venue, hour: this.hour, route: this.route, code, token, profile: this.profile, rules: this.rules, watch: this.watching || undefined, hybrid: true });
+      ws.onopen = () => this.raw({ t: 'join', v: PROTOCOL, mode, venue: this.venue, hour: this.hour, route: this.route, code, token, profile: this.profile, rules: this.rules, watch: this.watching || undefined, tour: mode === 'tour' ? this.tour : undefined, hybrid: true });
       ws.onmessage = (e) => {
         if (this.ws !== ws) return;
         this.lastSeen = performance.now();
@@ -99,6 +99,8 @@ export class NetClient {
         if (/No game is open|taken|round is full/.test(String(e))) {
           // The room ended while we were away. Public players move on; private players choose again.
           this.session = null; save(null);
+          // A tournament card is kept by the server, so it can be carried on with in a new room.
+          if (this.tour) { try { await this.open('tour'); return; } catch { /* fall through */ } }
           if (this.isPublic) { try { await this.open('quick'); return; } catch { /* fall through */ } }
           this.wanted = false; this.close(); this.set('solo');
           this.onMessage?.({ t: 'error', code: 'not-found', message: 'That game has closed. You are playing solo.' });

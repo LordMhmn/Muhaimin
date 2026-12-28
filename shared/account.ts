@@ -14,8 +14,8 @@ export interface Whereabouts { online: boolean; playing: null | { venue: VenueId
 export interface Friend extends Whereabouts { username: string; name: string; index: number | null }
 export interface PartyView { id: string; leader: string; members: Friend[]; invited: string[] }
 export interface LiveGame { room: string | null; venue: VenueId; route: Route; kind: 'public' | 'friends'; players: { name: string; status: string; friend: boolean; card?: string }[]; full: boolean }
-/** Something the owner of the game gave. */
-export interface Gift { at: number; coins: number; items: string[]; note: string }
+/** Something the owner of the game gave, or a prize won. */
+export interface Gift { at: number; coins: number; items: string[]; note: string; prize?: boolean }
 /** A player as the owner sees them. No address, no password. */
 export interface Known { username: string; name: string; since: number; coins: number; items: string[]; rounds: number; index: number | null; online: boolean }
 export interface Office { players: Known[]; log: { at: number; to: string; coins: number; items: string[]; taken: boolean; note: string }[] }

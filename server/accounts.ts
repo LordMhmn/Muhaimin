@@ -9,6 +9,7 @@ import { EVERYTHING, allowed, allowedKit, allowedStuff, cleanStuff, isFirst, ite
 import { dressed } from '../shared/wardrobe';
 import { OLD_PAINT } from './clean';
 import type { Store } from './store';
+import type { Entry } from './tour';
 
 export interface Account {
   id: string; username: string; name: string; since: number;
@@ -19,6 +20,7 @@ export interface Account {
   /** Newest last. */ rounds: PlayedRound[]; stats: { shots: number; longest: number; rounds: number }; index: number | null;
   /** Won by playing; accounts from before there were any have none. */ coins?: number; /** Best to par over nine holes and eighteen. */ bests?: Bests; daily?: Daily;
   /** What they bought or were given. Accounts from before there was a shop have none until `belongings` has seen them. */ items?: string[]; gifts?: Gift[]; /** What the owner of the game has handed out, newest last. */ handed?: Office['log'];
+  /** Their cards in tournaments, by the tournament's id. */ tours?: Record<string, Entry>;
   friends: string[]; /** Ids of people who asked to be friends. */ asking: string[];
 }
 const SESSION_MS = 90 * 86_400_000, KEEP = 200;

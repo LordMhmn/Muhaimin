@@ -1,6 +1,7 @@
 /** The browser's side of accounts: asks the server, and keeps what it says in the store. */
 import type { GolferCard } from '../../shared/golfer';
 import type { Look, Me } from '../../shared/account';
+import type { TourView } from '../../shared/tour';
 import type { Profile } from '../../shared/protocol';
 import { allowed, allowedKit, allowedStuff } from '../../shared/shop';
 import { dressed } from '../../shared/wardrobe';
@@ -8,7 +9,7 @@ import { takeGolfers } from './golfers';
 import { getState, persist, setState, toast, type Settings } from '../store';
 
 const SOLO = import.meta.env.VITE_SOLO === '1';
-interface Reply { me?: Me | null; said?: string | null; error?: string; lasting?: boolean; mail?: boolean; golfer?: GolferCard }
+interface Reply { me?: Me | null; said?: string | null; error?: string; lasting?: boolean; mail?: boolean; golfer?: GolferCard; tours?: TourView[] }
 export async function ask(path: string, body?: unknown): Promise<Reply> {
   let res: Response;
   try { res = await fetch(`/api/${path}`, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw new Error('The server could not be reached. Check your connection.'); }
@@ -19,7 +20,7 @@ export async function ask(path: string, body?: unknown): Promise<Reply> {
 function news(was: Me, now: Me): void {
   if (getState().screen !== 'playing') return;
   const p = now.invites.find((i) => !was.invites.some((o) => o.id === i.id)); if (p) { toast(`${p.from} invited you to a party`); return; }
-  const old = was.gifts?.length ?? 0, gift = now.gifts?.[old]; if (gift) { toast(`A gift for you: ${[gift.coins ? `${gift.coins.toLocaleString('en')} coins` : '', gift.items.length ? `${gift.items.length} ${gift.items.length === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(' and ')}`); return; }
+  const old = was.gifts?.length ?? 0, gift = now.gifts?.[old]; if (gift) { toast(`${gift.prize ? 'Prize money' : 'A gift for you'}: ${[gift.coins ? `${gift.coins.toLocaleString('en')} coins` : '', gift.items.length ? `${gift.items.length} ${gift.items.length === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(' and ')}`); return; }
   const f = now.asking.find((a) => !was.asking.some((o) => o.username === a.username)); if (f) toast(`${f.name} wants to be friends`);
 }
 export const lookOf = ({ hand, outfit, cartColour, kit, stuff }: Profile): Look => ({ hand, outfit, cartColour, kit, stuff });

@@ -10,13 +10,14 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { PROTOCOL, type ClientMessage, type ServerMessage } from '../shared/protocol';
 import type { VenueId } from '../shared/venue';
 import { venueId } from '../shared/venues';
-import { Accounts, type Account } from './accounts';
+import { Accounts, Refusal, type Account } from './accounts';
 import { api, tokenOf } from './api';
 import { cleanProfile } from './clean';
 import { Post } from './mail';
 import { PLAYERS_MAX, cleanRules, type Rules } from '../shared/game';
 import { Room, dispatch, oldPages, send, type Ledger, type Member, type SavedRoom } from './room';
 import { Social } from './social';
+import { Tours } from './tour';
 import { openShelf, openStore } from './store';
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -43,7 +44,8 @@ const rooms = new Map<string, Room>();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no look-alikes
 
 const closed = (r: Room) => { rooms.delete(r.code); };
-const ledger: Ledger = { finished: (id, scores, others, nine) => accounts.finished(id, scores, others, nine), tally: (id, shots, longest) => accounts.tally(id, shots, longest), did: (id, deeds, pay, best) => accounts.did(id, deeds, pay, best) };
+const ledger: Ledger = { finished: (id, scores, others, nine) => accounts.finished(id, scores, others, nine), tally: (id, shots, longest) => accounts.tally(id, shots, longest), did: (id, deeds, pay, best) => accounts.did(id, deeds, pay, best),
+  tour: (id, event, round, keep, out) => tours.played(id, event, round, keep, out), standing: (id, event) => tours.standing(event, id) };
 
 function openRoom(isPublic: boolean, venue: VenueId, alone = false, rules?: Rules, hour: Hour = 'day', route: Route = 'front'): Room | null {
   if (rooms.size >= MAX_ROOMS) return null;
@@ -65,8 +67,8 @@ function bestPublicRoom(venue: VenueId, hour: Hour, route: Route): Room | null {
 const accounts = new Accounts(openStore<Account>(process.env.DATABASE_URL, process.env.DATA_FILE ?? join(DIST, '..', 'data', 'accounts.json')), new Post(process.env.MAIL_URL), process.env.OWNER_ID);
 await accounts.open();
 { let left = 12; const t = setInterval(() => { accounts.catchUp().catch(() => undefined); if (--left <= 0) clearInterval(t); }, Number(process.env.CATCH_UP_MS ?? 15_000)); t.unref(); }
-const social = new Social(accounts, rooms);
-const answer = api(accounts, social, (a) => { for (const r of rooms.values()) r.rename(a.id, a.name); });
+const social = new Social(accounts, rooms), tours = new Tours(accounts);
+const answer = api(accounts, social, tours, (a) => { for (const r of rooms.values()) r.rename(a.id, a.name); });
 
 // ---------------------------------------------------------------- changing over to a new version
 /**
@@ -88,6 +90,9 @@ function recover(code: string): Promise<void> {
     } catch (e) { console.error('Could not look for a saved game:', (e as Error).message); } finally { fetching.delete(code); }
   })(); fetching.set(code, job); return job;
 }
+
+// Prizes. Not while the server before this one may still be paying them.
+setInterval(() => { if (!settlingIn() && !closing) tours.settle(); }, Number(process.env.SETTLE_MS) || 60_000).unref();
 
 // ---------------------------------------------------------------- http
 const MIME: Record<string, string> = {
@@ -186,9 +191,15 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
         if (!room) return fail('not-found', `No game is open with code ${code.slice(0, 8) || '(blank)'}.`);
         if (room.alone && !(who && [...room.members.values()].some((m) => m.account && social.together(m.account, who.id)))) return fail('not-found', 'That player is playing alone.');
         if (room.packed && (room.full || msg.watch)) return fail('full', room.place === 'course' ? 'That round is full, and so is the gallery.' : 'All ten places in that game are taken.');
+      } else if (msg.mode === 'tour') {
+        if (!who) return fail('bad-request', 'Sign in to play in tournaments.');
+        for (const r of rooms.values()) if (r.tour && r.tour === msg.tour) for (const m of r.members.values()) if (m.account === who.id && !m.state.watcher) { r.resume(m, ws, profile, seat); session = { room: r, member: m }; return; }
+        let card: ReturnType<Tours['enter']>; try { card = tours.enter(who, msg.tour); } catch (e) { return fail('not-found', e instanceof Refusal ? e.message : 'That tournament could not be opened.'); }
+        room = openRoom(false, 'course', true, undefined, cleanHour(msg.hour), card.event.route); if (!room) return fail('busy', 'The server is full right now. Please try again shortly.');
+        room.tour = card.event.id; session = { room, member: room.join(ws, profile, seat, false, card.entry) }; return;
       } else return fail('bad-request', 'Unknown join request.');
       if (!room) return fail('busy', 'The server is full right now. Please try again shortly.');
-      session = { room, member: room.join(ws, profile, seat, show || (msg.mode === 'code' && msg.watch === true)) };
+      session = { room, member: room.join(ws, profile, seat, show || (msg.mode === 'code' && (msg.watch === true || !!room.tour))) };
   };
   const act = (msg: Exclude<ClientMessage, { t: 'join' | 'ping' }>) => {
     if (!session) return;

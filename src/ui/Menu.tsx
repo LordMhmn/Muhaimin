@@ -17,39 +17,44 @@ import { SOLO, itemText, type Place } from './Goods';
 import { openProfile } from './Profile';
 import { Owner } from './Owner';
 import { Shop } from './Shop';
+import { Tours } from './Tours';
 import { coinText } from './Goals';
-import { Bag, Cart, Close, Coin, Crown, Flag, Hanger, Person, Plus, Shopping, Shuffle, Star } from './icons';
+import { Bag, Cart, Close, Coin, Crown, Flag, Hanger, Person, Plus, Shopping, Shuffle, Star, Trophy } from './icons';
 
-type View = 'door' | 'lobby' | 'golfer' | 'bag' | 'cart' | 'shop' | 'owner';
-const TABS: [View, string, () => React.JSX.Element][] = [['lobby', 'Play', Flag], ['golfer', 'Golfer', Hanger], ['bag', 'Bag', Bag], ['cart', 'Cart', Cart], ['shop', 'Shop', Shopping], ['owner', 'Owner', Crown]];
+type View = 'door' | 'lobby' | 'tour' | 'golfer' | 'bag' | 'cart' | 'shop' | 'owner';
+const TABS: [View, string, () => React.JSX.Element][] = [['lobby', 'Play', Flag], ['tour', 'Tournaments', Trophy], ['golfer', 'Golfer', Hanger], ['bag', 'Bag', Bag], ['cart', 'Cart', Cart], ['shop', 'Shop', Shopping], ['owner', 'Owner', Crown]];
 const PLACES: [Route | 'range', string, string][] = [['front', ROUTES.front.name, `Holes 1 to 9, par ${cardOf('front').par}`], ['back', ROUTES.back.name, `Holes 10 to 18, par ${cardOf('back').par}`], ['full', ROUTES.full.name, `Both nines, par ${cardOf('full').par}`], ['range', 'Driving range', 'Ten bays by the sea']];
 type Who = 'public' | 'private' | 'alone' | 'watch';
 /** Places the computer golfers may take. */
 const botsFor = (w: Who) => (w === 'watch' ? PLAYERS_MAX : BOTS_MAX);
 /** Guests are asked once, not every time they come back from a round. */
 let asGuest = false;
+/** Out of a tournament and back to its page, to see how it stands. */
+let fromTour = false;
 const guest = (p: Profile, figure: Figure = p.outfit.figure): Profile => ({ ...p, cartColour: 'white', kit: {}, stuff: {}, outfit: starter(figure, p.outfit.skin) });
 const lastGame = (): { who: Who; rules: Rules } => { try { const v = JSON.parse(localStorage.getItem('palmera.game') ?? '{}'), who: Who = ['public', 'private', 'alone', 'watch'].includes(v.who) ? v.who : 'public'; return { who, rules: cleanRules(v.rules, botsFor(who)) }; } catch { return { who: 'public', rules: cleanRules(null) }; } };
 
 export function Menu({ game }: { game: Game }) {
   const saved = useStore((s) => s.profile), me = useStore((s) => s.account);
   const invited = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 4);
-  const [p, set] = useState<Profile>(saved), [view, setView] = useState<View>(asGuest || SOLO ? 'lobby' : 'door'), [shelf, setShelf] = useState<Place>('driver'), [house, setHouse] = useState<'in' | 'new' | 'club' | 'goals' | null>(null), [asked, setAsked] = useState<number | null>(null);
+  const [p, set] = useState<Profile>(saved), [view, setView] = useState<View>(fromTour ? 'tour' : asGuest || SOLO ? 'lobby' : 'door'), [shelf, setShelf] = useState<Place>('driver'), [house, setHouse] = useState<'in' | 'new' | 'club' | 'goals' | null>(null), [asked, setAsked] = useState<number | null>(null);
   // The golfer standing on the tee tries everything on straight away.
   const setP = (n: Profile) => { set(n); game.preview(n); if (me || SOLO) { setState({ profile: n }); persist('palmera.profile', n); } keep({ look: lookOf(n) }); };
+  useEffect(() => { fromTour = false; }, []);
   useEffect(() => { set(saved); }, [saved]); // signing in brings the account's own clothes and name
   useEffect(() => { if (!me && !SOLO) { const n = guest(p); set(n); game.preview(n); if (!asGuest) setView('door'); } else if (me) setView((v) => (v === 'door' ? 'lobby' : v)); }, [!me]);
   const play = (mode: JoinMode | 'solo', code: string, rules?: Rules, watch = false) => { const n = { ...p, name: p.name.trim() || 'Golfer' }; persist('palmera.profile', n); void game.play(mode, n, getState().venue, code, rules, watch); };
-  const member = !!me || SOLO, at: View = view === 'door' && !member ? 'door' : view === 'shop' || (member && view !== 'door' && (view !== 'owner' || me?.owner)) ? view : 'lobby', shop = (k: Place) => { setShelf(k); setView('shop'); }, last = useRef(at), calls = me ? me.asking.length + me.invites.length : 0;
+  const member = !!me || SOLO, at: View = view === 'door' && !member ? 'door' : view === 'shop' || (view === 'tour' && !SOLO) || (member && view !== 'tour' && view !== 'door' && (view !== 'owner' || me?.owner)) ? view : 'lobby', shop = (k: Place) => { setShelf(k); setView('shop'); }, last = useRef(at), calls = me ? me.asking.length + me.invites.length : 0;
   // Whatever was only being tried on goes back on the shelf.
   useEffect(() => { if (last.current === 'shop' && at !== 'shop') game.preview(p); last.current = at; }, [at]);
   return (
     <div className={`menu at-${at}`}>
       {at !== 'door' && <header className="menu-bar"><span className="club-mark">Concede</span>
-        <nav aria-label="Menu">{TABS.filter(([k]) => (k === 'owner' ? me?.owner : member || k === 'lobby' || k === 'shop')).map(([k, name, Icon]) => <button type="button" key={k} aria-current={at === k ? 'page' : undefined} onClick={() => { if (k === 'shop') setShelf('driver'); setView(k); }}><Icon /><span>{name}</span></button>)}</nav>
+        <nav aria-label="Menu">{TABS.filter(([k]) => (k === 'owner' ? me?.owner : k === 'tour' ? !SOLO : member || k === 'lobby' || k === 'shop')).map(([k, name, Icon]) => <button type="button" key={k} aria-current={at === k ? 'page' : undefined} onClick={() => { if (k === 'shop') setShelf('driver'); setView(k); }}><Icon /><span>{name}</span></button>)}</nav>
         <div className="bar-end">{me ? <><button type="button" className="bar-coins" aria-label={`${coinText(me.coins)} coins. Goals of the day`} title="Goals of the day" onClick={() => setHouse('goals')}><Coin /><span>{coinText(me.coins)}</span></button><button type="button" className="bar-me" aria-label={`Clubhouse: ${me.name}${calls ? `, ${calls} waiting for you` : ''}`} title="Your profile, friends and settings" onClick={() => setHouse('club')}><Person /><span>{me.name}</span>{calls > 0 && <i>{calls}</i>}</button></> : !SOLO && <button type="button" className="bar-me" onClick={() => { asGuest = false; setView('door'); }}><Person /><span>Sign in</span></button>}</div></header>}
       {at === 'door' && <Door invited={invited} guest={() => { asGuest = true; setP(guest(p)); setView('lobby'); }} sign={(w) => setHouse(w)} />}
       {at === 'lobby' && <Lobby game={game} asked={asked} took={() => setAsked(null)} p={p} name={(name) => set({ ...p, name })} figure={member ? null : (f) => setP(guest(p, f))} invited={invited} play={play} setHour={(h) => game.setHour(h)} />}
+      {at === 'tour' && <Tours game={game} sign={() => setHouse('in')} off={() => { fromTour = true; }} />}
       {at === 'golfer' && <Locker game={game} p={p} set={setP} shop={shop} />}
       {at === 'bag' && <MyBag game={game} p={p} set={setP} shop={shop} />}
       {at === 'cart' && <Garage game={game} p={p} set={setP} shop={shop} />}
@@ -62,8 +67,8 @@ export function Menu({ game }: { game: Game }) {
 }
 /** What the owner of the game has sent, until it has been seen. */
 function Gifts({ gifts }: { gifts: Gift[] }) {
-  const coins = gifts.reduce((n, g) => n + g.coins, 0), items = gifts.flatMap((g) => g.items);
-  return <div className="scrim gift-scrim"><div className="sheet panel gift" role="dialog" aria-label="A gift for you"><h2>A gift for you</h2>{coins > 0 && <p className="gift-coins"><Coin />{coinText(coins)} coins</p>}{items.length > 0 && <ul>{items.slice(0, 8).map((i) => <li key={i}>{itemText(i)}</li>)}{items.length > 8 && <li>{items.length - 8} more</li>}</ul>}{gifts.filter((g) => g.note).map((g) => <p key={g.at} className="soft">{g.note}</p>)}<button type="button" className="btn primary" onClick={() => void ask('me', { thanks: true }).catch(() => undefined)}>Thank you</button></div></div>;
+  const coins = gifts.reduce((n, g) => n + g.coins, 0), items = gifts.flatMap((g) => g.items), prize = gifts.every((g) => g.prize);
+  return <div className="scrim gift-scrim"><div className="sheet panel gift" role="dialog" aria-label={prize ? 'Prize money' : 'A gift for you'}><h2>{prize ? 'Prize money' : 'A gift for you'}</h2>{coins > 0 && <p className="gift-coins"><Coin />{coinText(coins)} coins</p>}{items.length > 0 && <ul>{items.slice(0, 8).map((i) => <li key={i}>{itemText(i)}</li>)}{items.length > 8 && <li>{items.length - 8} more</li>}</ul>}{gifts.filter((g) => g.note).map((g) => <p key={g.at} className="soft">{g.note}</p>)}<button type="button" className="btn primary" onClick={() => void ask('me', { thanks: true }).catch(() => undefined)}>Thank you</button></div></div>;
 }
 
 function Door({ invited, guest, sign }: { invited: string; guest: () => void; sign: (w: 'in' | 'new') => void }) {

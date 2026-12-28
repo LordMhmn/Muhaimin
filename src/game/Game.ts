@@ -15,7 +15,7 @@ import { pickClub } from '../../shared/bot';
 import { mustWait, type Music, type Rules, type Tune } from '../../shared/game';
 import { Speaker } from './Speaker';
 import { CARDS, GIMME, PINS, ROUTES, lineOfPlay, nearestTee, poolAt } from '../../shared/course';
-import { afterShot, besideLie, canConcede, concede, newRound, pickUp, scoreName, type Outcome, type Round } from '../../shared/round';
+import { afterShot, besideLie, canConcede, concede, newRound, pickUp, played, scoreName, type Outcome, type Round } from '../../shared/round';
 import { box, clearance, type VenueId } from '../../shared/venue';
 import { VENUES } from '../../shared/venues';
 import { range as laser, type Reading, playsLike } from '../../shared/yardage';
@@ -315,7 +315,7 @@ export class Game {
     this.post?.dispose(); this.renderer.dispose();
   }
 
-  async play(mode: JoinMode | 'solo', profile: Profile, venue: VenueId, code?: string, rules?: Rules, watch = false): Promise<void> {
+  async play(mode: JoinMode | 'solo', profile: Profile, venue: VenueId, code?: string, rules?: Rules, watch = false, tour?: string): Promise<void> {
     // Signed in, even a round alone goes through the server, so that it counts.
     const me = getState().account; if (mode === 'solo' && me) mode = 'alone';
     if (me) { keep({ look: lookOf(profile), ...(profile.name !== me.name ? { name: profile.name } : {}) }); await flush().catch(() => undefined); }
@@ -325,26 +325,27 @@ export class Game {
     this.dress(profile);
     this.rig.side = handSign(profile.hand);
     try {
-      if (mode !== 'solo') await this.net.join(mode, profile, venue, getState().hour, getState().route, code, rules, watch);
+      if (mode !== 'solo') await this.net.join(mode, profile, venue, getState().hour, getState().route, code, rules, watch, tour);
       else if (rules && venue === 'course' && (rules.bots.length || rules.format !== 'stroke')) await this.net.joinLocal(profile, venue, getState().hour, getState().route, rules, watch);
       else { here.venue = VENUES[venue]; this.setRound(venue === 'course' ? newRound(this.bay, getState().route) : null); setState({ spectating: false, room: null, shots: 0, best: 0, roster: [] }); }
     } catch (e) { setState({ joining: false, menuError: (e as Error).message }); return; }
     if (this.disposed) return;
-    const at = here.venue.id, choice = mode === 'code' ? at : venue; persist('palmera.venue', choice); persist('palmera.route', getState().route);
+    const at = here.venue.id, choice = mode === 'code' ? at : venue; if (!tour) { persist('palmera.venue', choice); persist('palmera.route', getState().route); }
     try { await this.openVenue(at); } catch (e) { console.error(e); setState({ fatal: 'The scenery could not be built. Reload the page to try again.' }); return; }
     if (this.disposed) return;
     this.lastFrame = performance.now(); this.resize();
     setState({ venue: at, seat: null, shape: 'Straight', loft: 1, loose: false, joining: false, screen: 'playing', phase: 'address', mode: 'walk', aiming: false, current: null, history: [] });
     this.startAt(this.bay);
     this.refreshRoster();
-    if (isTurned()) toast('Turn your phone sideways to play'); if (getState().spectating) this.goToBall();
+    if (isTurned()) toast('Turn your phone sideways to play'); if (getState().spectating || (tour && this.round && (this.round.strokes || played(this.round)))) this.goToBall();
+    if (tour && this.round) setState({ written: [...this.round.scores] }); // holes from an earlier sitting are already on the card
     this.showcase(null); this.showOff(false); this.rig.intro(); this.pointer.grab();
   }
   leave(): void {
     if (getState().room) history.replaceState(null, '', location.pathname);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     this.net.leave(); this.clearRemotes(); this.mine = this.up = null; this.closeClip(); this.setRound(null); this.ping.hide(); this.pinged = null; this.music = null; this.speaker.stop(); this.pending = null;
-    setState({ screen: 'menu', spectating: false, earned: null, game: null, myId: 'me', tunable: null, privately: false, seat: null, cartNear: null, loose: false, room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none', practice: false, rehearsal: null, mode: 'walk', aiming: false });
+    setState({ screen: 'menu', spectating: false, tour: null, earned: null, game: null, myId: 'me', tunable: null, privately: false, seat: null, cartNear: null, loose: false, room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none', practice: false, rehearsal: null, mode: 'walk', aiming: false });
     this.pointer.let(); this.letGo(); this.rig.riding = false; this.body?.stand(); this.rig.stepBack = 0; this.book.show(false); this.setAim(0); this.startAt(this.bay); this.showOff(true);
     this.onLive?.(null); void this.refresh();
   }
@@ -694,16 +695,16 @@ export class Game {
     switch (m.t) {
       case 'welcome': {
         // Back after the line dropped, in the same game: everything already here carries on, so nobody and nothing jumps.
-        const again = getState().screen === 'playing' && this.meId === m.you && getState().room === m.room, was = getState().seat; this.meId = m.you;
+        const again = getState().screen === 'playing' && this.meId === m.you && getState().room === m.room, was = getState().seat; this.meId = m.you; const card = !again && getState().tour !== null; // a tournament card, carried on with in a new room
         if (again) { for (const id of [...this.remotes.keys()]) if (!m.players.some((p) => p.id === id)) this.removeRemote(id); } else this.clearRemotes();
         this.lookSent = null; const me = m.players.find((p) => p.id === m.you)!; this.day = { seed: m.day.seed, dawn: performance.now() - m.day.at * 1000 };
         this.bay = me.bay; this.moveKey = ''; here.venue = VENUES[m.venue]; const seat = me.seat === m.you ? 'me' : me.seat; if (!(again && was === 'me' && seat === 'me')) this.cart = { ...me.cart }; if (again) { if (was !== seat) this.sitIn(seat); } else setState({ seat });
         const lost = again && this.unheard && this.clock - this.unheard.hitAt < 12 ? this.unheard : null, reached = !!lost && (m.heard ?? 0) >= lost.n;
-        this.pending = null; if (!lost || reached) { if (!this.up && (!this.mine || getState().phase === 'address')) this.setRound(me.round); else this.pending = me.round; } setState({ spectating: !!me.watcher, earned: again ? getState().earned : null });
+        this.pending = null; if (!lost || reached) { if (!this.up && (!this.mine || getState().phase === 'address')) this.setRound(me.round); else this.pending = me.round; } setState({ ...(again ? {} : { tour: null }), spectating: !!me.watcher, earned: again ? getState().earned : null });
         this.music = me.music; setState({ game: m.game, myId: m.you, route: m.route }); if (m.hour !== getState().hour) this.setHour(m.hour, false);
         // A shot hit while nobody was listening is sent again, from where it was hit.
         if (lost && !reached) { this.net.send({ t: 'move', x: this.me.x, z: this.me.z, yaw: wrapAim(this.bodyYaw / DEG), lift: 0, ball: lost.from }); this.net.send({ ...lost.sent, at: Math.max(lost.sent.at, this.second - 4) }); }
-        if (getState().screen === 'playing') this.sendMove(true); else this.startAt(me.bay);
+        if (getState().screen === 'playing') { if (card) this.net.send({ t: 'round', do: 'go' }); else this.sendMove(true); } else this.startAt(me.bay);
         for (const p of m.players) if (p.id !== m.you) this.addRemote(p, again);
         setState((s) => ({ room: m.room, isPublic: m.isPublic, shots: Math.max(s.screen === 'playing' ? s.shots : 0, me.shots), best: Math.max(s.screen === 'playing' ? s.best : 0, me.best) }));
         if (!m.alone) history.replaceState(null, '', `${location.pathname}?room=${m.room}`); setState({ privately: m.alone });
@@ -753,6 +754,7 @@ export class Game {
       }
       case 'game': { const was = getState().game; setState({ game: m.game }); if (m.game.turn === this.meId && was?.turn !== m.game.turn && this.remotes.size) toast('Your turn'); break; }
       case 'say': toast(m.text); return;
+      case 'tour': setState({ tour: m.tour }); return;
       case 'earned': setState((s) => ({ coins: m.coins, daily: m.daily, earned: m.items.length ? [...(s.earned ?? []), ...m.items] : s.earned, ...(s.account ? { account: { ...s.account, coins: m.coins, daily: m.daily } } : {}) })); if (m.items.length) this.audio.coins(); return;
       case 'music': if (m.id === this.meId) this.music = m.music; else { const r = this.remotes.get(m.id); if (r) r.state.music = m.music; } return;
       case 'pose': this.remotes.get(m.id)?.avatar.anim.follow(m.s); return;

@@ -4,6 +4,7 @@ import type { ShotResult } from './physics';
 import type { Hand, SwingGrade, SwingInput } from './swing';
 import type { CartPose } from './cart';
 import type { Round } from './round';
+import type { TourNow } from './tour';
 import type { GameState, Music, Rules, Tune } from './game';
 import type { VenueId } from './venue';
 import type { Hour } from './hours';
@@ -89,10 +90,10 @@ export interface ShotEvent {
   elapsed: number;
 }
 
-export type JoinMode = 'quick' | 'create' | 'code' | 'alone';
+export type JoinMode = 'quick' | 'create' | 'code' | 'alone' | 'tour';
 
 export type ClientMessage =
-  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The tee time wanted; a room joined by its code keeps its own. */ hour?: Hour; /** Which holes, on the course. */ route?: Route; /** The kind of game, for whoever opens a private one. */ rules?: Rules; /** Only to watch. */ watch?: boolean; /** This page knows the hybrid; older ones are told it is a wood. */ hybrid?: boolean }
+  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The tee time wanted; a room joined by its code keeps its own. */ hour?: Hour; /** Which holes, on the course. */ route?: Route; /** The kind of game, for whoever opens a private one. */ rules?: Rules; /** Only to watch. */ watch?: boolean; /** The tournament to play in, with mode `tour`. */ tour?: string; /** This page knows the hybrid; older ones are told it is a wood. */ hybrid?: boolean }
   | { t: 'set'; club?: ClubId; aim?: number; hand?: Hand }
   /** Walking about, or standing over `ball`. The server checks it and answers with 'placed' if it disagrees. */
   | ({ t: 'move' } & Place)
@@ -139,6 +140,7 @@ export type ServerMessage =
   | { t: 'look'; id: string; at: Look | null }
   | { t: 'shot'; shot: ShotEvent }
   /** Coins won, to the player alone, and how far the day's goals have got. */
+  /** The leaderboard of the tournament being played. */ | { t: 'tour'; tour: TourNow | null }
   | { t: 'earned'; items: Earned[]; coins: number; daily: Daily }
   | { t: 'rejected'; n: number; reason: string }
   | { t: 'error'; code: 'full' | 'not-found' | 'version' | 'bad-request' | 'replaced' | 'busy'; message: string }

@@ -21,6 +21,7 @@ import { SwingGuide } from './SwingGuide';
 import { Ball, Book, Cart, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Leap, Goal, Left, Link, Loft, Note, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
 import { far, farText, farUnit, inYards, inchText, near, nearText, nearUnit, riseText, speedText } from '../units';
 import { EarnedCard, GoalSheet } from './Goals';
+import { TourBoard } from './Tours';
 import { shortOrPast } from '../game/AimGuide';
 
 const SOLO = import.meta.env.VITE_SOLO === '1';
@@ -31,7 +32,7 @@ const loftWord = (k: number) => (k < 0.62 ? 'a stinger' : k < 0.97 ? 'kept low' 
 export function Hud({ game }: { game: Game }) {
   useStore((s) => s.settings.units); // everything below shows distances, so all of it is drawn again when they change
   const online = useStore((s) => (s.net !== 'solo' && !s.privately) || s.roster.length > 1); // alone on the course the tracker already says it all
-  const spectating = useStore((s) => s.spectating), [goals, setGoals] = useState(false);
+  const tour = useStore((s) => s.tour !== null), spectating = useStore((s) => s.spectating), [goals, setGoals] = useState(false);
   const [bag, setBag] = useState(false), [settings, setSettings] = useState(false), [card, setCard] = useState(false), [music, setMusic] = useState(false);
   useEffect(() => { game.onMusic = () => setMusic(true); return () => { game.onMusic = null; }; }, [game]);
   const course = useStore((s) => s.round !== null), done = useStore((s) => s.round?.done ?? false), seat = useStore((s) => s.seat), over = useStore((s) => s.phase === 'address');
@@ -47,7 +48,7 @@ export function Hud({ game }: { game: Game }) {
       onClick={(e) => { if (e.detail > 0) { const b = document.activeElement; if (b instanceof HTMLButtonElement && !b.closest('[role=dialog]')) b.blur(); } }}>
       {tool === 'scope' && <Rangefinder game={game} />}
       <SwingGuide game={game} />
-      {(!course || online) && <Roster game={game} />}
+      {tour ? <TourBoard /> : (!course || online) && <Roster game={game} />}
       <div className="corner">
         {!SOLO && <button className="icon" aria-label="Goals of the day" title="Goals of the day" onClick={() => setGoals(true)}><Goal /></button>}
         <button className="icon" aria-label="Settings" onClick={() => setSettings(true)}><Gear /></button>
@@ -182,7 +183,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
   const watcher = useStore((s) => s.spectating);
   const why = useHold(), bots = useStore((s) => s.roster.every((p) => p.you || p.bot)), tunable = useStore((s) => s.tunable);
   const mode = useStore((s) => s.mode), tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), practice = useStore((s) => s.practice), aiming = useStore((s) => s.aiming), problem = useStore((s) => s.placeProblem), plan = useStore((s) => s.plan), club = useStore((s) => s.club);
-  const round = useStore((s) => s.round), toBall = useStore((s) => s.toBall), seat = useStore((s) => s.seat), beside = useStore((s) => s.cartNear), shape = useStore((s) => s.shape), loft = useStore((s) => s.loft), kit = useStore((s) => s.profile.kit), [tilting, setTilting] = useState(false);
+  const tour = useStore((s) => s.tour !== null), round = useStore((s) => s.round), toBall = useStore((s) => s.toBall), seat = useStore((s) => s.seat), beside = useStore((s) => s.cartNear), shape = useStore((s) => s.shape), loft = useStore((s) => s.loft), kit = useStore((s) => s.profile.kit), [tilting, setTilting] = useState(false);
   const given = useStore((s) => s.green?.given ?? false), alone = useStore((s) => s.roster.every((p) => p.you || p.bot));
   const last = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => () => game.setAimHeld(false), [game]);
@@ -198,6 +199,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
     const start = round && !round.strokes, far = round && toBall > 3;
     const ride = seat ? <button className={`act ${far || !round ? '' : 'main'}`} aria-label="Get out of the cart" onClick={() => game.toggleCart()}><Cart />Get out{key('C')}</button>
       : beside && <button className="act" aria-label={`Get in ${beside.name}`} onClick={() => game.toggleCart()}><Cart />{beside.id === 'me' ? 'Drive' : `Ride in ${beside.name}`}{key('C')}</button>;
+    if (round?.done && tour) return <div className="actions"><button className="act main" onClick={() => game.leave()}><Exit />Back to the clubhouse</button>{ride}{tune}</div>;
     if (round?.done) return <div className="actions"><button className="act main" onClick={() => game.playAgain()}><Flag />Play the {round.route === 'full' ? 'eighteen' : 'nine'} again</button>{ride}{tune}</div>;
     return (
       <>{waiting}<div className="actions">

@@ -42,4 +42,6 @@ export const Hanger = () => <P d="M9.500 7.500a2.500 2.500 0 1 1 3.700 2.200c-.8
 export const Hurry = () => <P d="m4 6 7.500 6L4 18ZM12.500 6l7.500 6-7.500 6Z" />;
 export const Bag = () => <P d="M8 9.500h8l-.800 11H8.800ZM9.500 9.500V5l-3-1.500M12 9.500V4l2.500-1.500M14.500 9.500V6.500l3-.500M10.500 14.500h3" />;
 export const Shopping = () => <P d="M5 8.500h14l-1 12H6ZM8.500 11V7a3.500 3.500 0 0 1 7 0v4" />;
+/** A cup on its foot, for the tournaments. */
+export const Trophy = () => <P d="M8 4h8v4.500a4 4 0 0 1-8 0ZM8 5.500H5a3 3 0 0 0 3 4M16 5.500h3a3 3 0 0 1-3 4M12 12.500V17M9 20h6M10 17h4" />;
 export const Crown = () => <P d="M4 17.500 3 7.500l5 4 4-6.500 4 6.500 5-4-1 10ZM4 20.500h16" />;

@@ -73,7 +73,7 @@ export function Scorecard({ game, close }: { game: Game; close: () => void }) {
       if (e.code === 'KeyT' && !e.repeat) close(); else if (/^[1-9]$/.test(e.key) && at >= 0) write(at, wrote[at] === 1 && Number(e.key) < 10 && done[at]! > 9 ? 10 + Number(e.key) : Number(e.key)); else if (e.key === '0' && at >= 0 && wrote[at] === 1) write(at, 10); else if (e.key === 'Backspace' && at >= 0) write(at, null);
     }; addEventListener('keydown', key); return () => removeEventListener('keydown', key);
   });
-  const g = useStore((s) => s.game), myId = useStore((s) => s.myId), side = g?.sides?.[myId], match = g?.sides && side !== undefined ? matchScore(g.won, side, cardOf(g.route).holes.length) : null, team = g?.format === 'scramble';
+  const tour = useStore((s) => s.tour !== null), g = useStore((s) => s.game), myId = useStore((s) => s.myId), side = g?.sides?.[myId], match = g?.sides && side !== undefined ? matchScore(g.won, side, cardOf(g.route).holes.length) : null, team = g?.format === 'scramble';
   // A long card slides along on a small screen: start it at the hole being played.
   const strip = useRef<HTMLDivElement>(null); useEffect(() => { const b = strip.current, now = b?.querySelector<HTMLElement>('.at, .now'); if (b && now && b.scrollWidth > b.clientWidth) b.scrollLeft = (now.closest('td, th') as HTMLElement).offsetLeft - b.clientWidth / 2; }, [at]);
   if (!r) return <Board close={close} box={ref} />;
@@ -103,7 +103,7 @@ export function Scorecard({ game, close }: { game: Game; close: () => void }) {
         {says && <p className="says" role="alert">{says}</p>}
         <footer>
           <p className="sum"><small>Gross</small><i>{full ? `${strokesTotal(r)}, ${parText(toPar(r))}` : ''}</i></p><p className="sum"><small>Nett</small><i>{full && index !== null ? `${nettTotal(r, index)}, ${parText(nettToPar(r, index))}` : ''}</i></p>{r.done && <p className="sum sign"><small>Signed</small><i>{full ? name : ''}</i></p>}
-          {r.done ? <button className="btn" onClick={() => { close(); game.playAgain(); }}>Play {long ? 'the eighteen' : 'the nine'} again</button>
+          {r.done && tour ? <button className="btn" onClick={() => { close(); game.leave(); }}>Back to the clubhouse</button> : r.done ? <button className="btn" onClick={() => { close(); game.playAgain(); }}>Play {long ? 'the eighteen' : 'the nine'} again</button>
             : <button className="btn" disabled={phase !== 'address'} onClick={() => { close(); game.pickUp(); }}>Pick up on hole {r.hole + 1} and take {Math.max(CARDS[r.hole].par * 2, r.strokes + 1)}</button>}
         </footer>
       </div>

@@ -4,6 +4,7 @@ import { cleanName } from '../shared/account';
 import { cleanGolfers } from '../shared/bot';
 import { Refusal, type Account, type Accounts } from './accounts';
 import type { Social } from './social';
+import type { Tours } from './tour';
 import { cleanLook } from './clean';
 
 /** The game's first name. Players' browsers know their sign-in and settings by it, so it stays. */
@@ -17,7 +18,7 @@ const read = (req: IncomingMessage) => new Promise<Record<string, unknown>>((ok,
 const SETTINGS = { sound: 'boolean', clip: 'boolean', ballCam: 'boolean', third: 'boolean', height: 'number', mouse: 'number', quality: 'string', ambience: 'number', music: 'number', units: 'string' } as Record<string, string>;
 const cleanSettings = (v: unknown) => Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).filter(([k, x]) => SETTINGS[k] === typeof x && (typeof x !== 'string' || x.length < 12) && (typeof x !== 'number' || Number.isFinite(x))));
 
-export function api(accounts: Accounts, social: Social, renamed: (a: Account) => void) {
+export function api(accounts: Accounts, social: Social, tours: Tours, renamed: (a: Account) => void) {
   const out = (res: ServerResponse, status: number, body: unknown, cookie?: string) => { res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...(cookie ? { 'set-cookie': cookie } : {}) }).end(JSON.stringify(body)); };
   return async (req: IncomingMessage, res: ServerResponse, path: string): Promise<void> => {
     const safe = req.headers['x-forwarded-proto'] === 'https', ip = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress ?? '').split(',')[0].trim();
@@ -36,6 +37,7 @@ export function api(accounts: Accounts, social: Social, renamed: (a: Account) =>
       if (what === 'POST /api/reset') { enter(await accounts.reset(ip, b.who, b.code, b.next)); return; }
       if (what === 'POST /api/signout') { const a = accounts.who(token); if (a) social.forget(a); accounts.signOut(token); out(res, 200, { me: null }, pass('')); return; }
       const a = accounts.who(token);
+      if (what === 'GET /api/tours') { out(res, 200, { tours: tours.list(a) }); return; }
       if (what === 'GET /api/me') { if (a) social.touch(a); out(res, 200, { me: a && social.me(a), ...about }); return; }
       if (what === 'POST /api/profile') { const o = b.card !== undefined ? accounts.byCard(b.card) : a ? accounts.find(b.username) : undefined; if (!o) throw new Refusal('That golfer has left the club.', 404); out(res, 200, { golfer: social.card(a, o) }); return; }
       if (!a) throw new Refusal('Sign in first.', 401); social.touch(a); let said: string | null = null;

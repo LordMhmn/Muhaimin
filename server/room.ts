@@ -13,6 +13,7 @@ import { afterShot, besideLie, canConcede, concede, newRound, pickUp, toPar, typ
 import { CARDS, ROUTES, teeOk, type Route } from '../shared/course';
 import { NINES, type Nine } from '../shared/handicap';
 import { STILL, weather, windAt } from '../shared/wind';
+import type { TourNow } from '../shared/tour';
 import type { Venue, VenueId } from '../shared/venue';
 import { VENUES } from '../shared/venues';
 import type { Hour } from '../shared/hours';
@@ -30,6 +31,7 @@ const randomUUID = () => globalThis.crypto.randomUUID();
 export interface Ledger {
   finished(account: string, scores: number[], others: string[], nine: Nine): number | null; tally(account: string, shots: number, longest: number): void;
   /** Counts what a player did toward the goals of the day, and pays what they have earned. */ did(account: string, deeds: Deed[], pay?: (best: Bests) => Earned[], best?: { eighteen: boolean; par: number }): { items: Earned[]; coins: number; daily: Daily } | null;
+  /** A card in a tournament has moved on. */ tour?(account: string, id: string, round: Round, keep: unknown, out: boolean): { now: TourNow; earned: Earned[]; coins: number; daily: Daily } | null; standing?(account: string, id: string): TourNow | null;
 }
 type Who = { id: string; index: number | null; card?: string } | null;
 export interface Member {
@@ -49,7 +51,7 @@ export interface Member {
 }
 /** A room put away while one server hands over to the next. A change to what is in here needs a new number: a game in an older form is let go rather than half understood. */
 export const SAVED = 1;
-export interface SavedRoom { v: number; code: string; isPublic: boolean; place: VenueId; alone: boolean; rules: Rules; hour: Hour; route: Route; seed: number; dawn: number; shots: number; live: { event: ShotEvent; at: number }[]; members: Omit<Member, 'socket' | 'dropTimer'>[]; flight: SavedFlight | null }
+export interface SavedRoom { v: number; code: string; isPublic: boolean; place: VenueId; alone: boolean; rules: Rules; hour: Hour; route: Route; seed: number; dawn: number; shots: number; live: { event: ShotEvent; at: number }[]; tour?: string; members: Omit<Member, 'socket' | 'dropTimer'>[]; flight: SavedFlight | null }
 /** After a change of server people have this long to come back before the others are told they have gone. */
 const SETTLE_MS = 9000;
 /** Steps saved up while messages are delayed. */
@@ -69,6 +71,7 @@ export class Room {
 
   readonly venue: Venue; /** The game being played, on the course. */ readonly flight: Flight | null;
   private seed = Math.floor(Math.random() * 1e6); private dawn = Date.now();
+  /** The tournament this round belongs to. */ tour: string | null = null;
   get second() { return Math.floor((Date.now() - this.dawn) / 1000); }
 
   constructor(readonly code: string, readonly isPublic: boolean, readonly place: VenueId, private onEmpty: (r: Room) => void, private ledger: Ledger, readonly alone = false, rules: Rules = PLAIN_RULES, readonly hour: Hour = 'day', readonly route: Route = 'front') { this.venue = VENUES[place]; this.flight = place === 'course' ? new Flight(this, rules) : null; }
@@ -76,11 +79,11 @@ export class Room {
   /** Stops the game where it is and gives everything another server needs to carry on with it. */
   pack(): SavedRoom {
     const flight = this.flight?.pack() ?? null; this.flight?.close();
-    return { v: SAVED, code: this.code, isPublic: this.isPublic, place: this.place, alone: this.alone, rules: this.flight?.rules ?? PLAIN_RULES, hour: this.hour, route: this.route, seed: this.seed, dawn: this.dawn, shots: this.shotCounter, live: this.live, flight,
+    return { v: SAVED, code: this.code, isPublic: this.isPublic, place: this.place, alone: this.alone, rules: this.flight?.rules ?? PLAIN_RULES, hour: this.hour, route: this.route, seed: this.seed, dawn: this.dawn, shots: this.shotCounter, live: this.live, ...(this.tour ? { tour: this.tour } : {}), flight,
       members: [...this.members.values()].map(({ socket: _s, dropTimer, ...m }) => { if (dropTimer) clearTimeout(dropTimer); return m; }) };
   }
   static unpack(s: SavedRoom, onEmpty: (r: Room) => void, ledger: Ledger): Room | null {
-    if (s.v !== SAVED) return null; const r = new Room(s.code, s.isPublic, s.place, onEmpty, ledger, s.alone, s.rules, s.hour, s.route); r.seed = s.seed; r.dawn = s.dawn; r.shotCounter = s.shots; r.live = s.live;
+    if (s.v !== SAVED) return null; const r = new Room(s.code, s.isPublic, s.place, onEmpty, ledger, s.alone, s.rules, s.hour, s.route); r.seed = s.seed; r.dawn = s.dawn; r.shotCounter = s.shots; r.live = s.live; r.tour = s.tour ?? null;
     for (const m of s.members) {
       m.state.outfit = dressed(m.state.outfit); const back: Member = { ...m, socket: null, dropTimer: null }; r.members.set(m.state.id, back); if (m.state.bot) continue;
       // For the others nobody has left, unless they are still missing in a few seconds.
@@ -102,8 +105,10 @@ export class Room {
     return undefined;
   }
 
-  join(ws: Socket, profile: Profile, who: Who = null, watch = false): Member {
-    const member = this.seatNew(ws, profile, who, this.place === 'course' && (watch || this.full)); this.flight?.invite(); this.flight?.settle(); this.welcome(member); return member;
+  /** `card` is one in a tournament begun earlier: play goes on from there. */
+  join(ws: Socket, profile: Profile, who: Who = null, watch = false, card?: { round: Round; keep?: unknown }): Member {
+    const member = this.seatNew(ws, profile, who, this.place === 'course' && (watch || this.full)); if (card) { Object.assign(member, card.keep ?? {}); member.state.round = card.round; }
+    this.flight?.invite(); this.flight?.settle(); this.welcome(member); return member;
   }
   /** A computer golfer takes a place like anyone else, but nobody is listening at the other end. */
   addBot(name: string, outfit: Outfit, handicap: number, seed?: number): Member { const m = this.seatNew(null, { name, outfit, hand: 'right', cartColour: 'green', ...(seed === undefined ? {} : botGear(seed)) }, null); m.state.handicap = handicap; m.state.bot = true; if (seed !== undefined) m.state.seed = seed; return m; }
@@ -152,6 +157,7 @@ export class Room {
       players: [...this.members.values()].map((x) => x.state),
       live: this.live.map((l) => ({ ...l.event, elapsed: now - l.at })), game: this.flight?.state ?? null, heard,
     });
+    const tour = this.tour && m.account && !m.state.watcher ? this.ledger.standing?.(m.account, this.tour) : null; if (tour) send(m.socket, { t: 'tour', tour });
   }
 
   disconnected(m: Member, ws: Socket): void {
@@ -247,6 +253,7 @@ export class Room {
   /** Somebody who came to watch takes a free place in the game. */
   enter(m: Member): void {
     const st = m.state; if (!st.watcher || !this.flight) return; if (this.full) { send(m.socket, { t: 'say', text: 'All four places are taken' }); return; }
+    if (this.tour) { send(m.socket, { t: 'say', text: 'This is a tournament round: everyone plays their own card' }); return; }
     st.watcher = false; st.bay = this.freeBay(); st.round = newRound(st.bay, this.route); m.skipped = m.logged = m.lifted = m.paid = m.won = undefined; this.flight.arrived(m); this.broadcast({ t: 'joined', player: st }); this.round(m, 'go'); this.flight.settle();
   }
   /** Where a spectator is taken: near whoever is playing, off to the side. */
@@ -261,12 +268,13 @@ export class Room {
   }
   round(m: Member, what: unknown): void {
     const st = m.state, was = st.round; if (!st.round) { if (st.watcher && what === 'go') this.gallery(m); else if (st.watcher && what === 'again' && this.flight?.show && this.flight.again()) for (const o of this.members.values()) if (o.state.watcher && o.state.connected) this.gallery(o); return; }
+    if (what === 'again' && this.tour) return; // one card each
     if (what === 'again' && this.flight?.set) { if (!this.flight.again()) { send(m.socket, { t: 'say', text: 'Somebody is still playing' }); return; } }
     else if (what === 'again') { st.round = newRound(st.bay, this.route); m.skipped = m.logged = m.lifted = m.paid = m.won = undefined; }
     else if (what === 'pickup') { if (st.round.done) return; if (!st.round.strokes) (m.skipped ??= []).push(NINES[Math.floor(st.round.hole / 9)]); (m.lifted ??= [0, 0])[Math.floor(st.round.hole / 9)]++; st.round = pickUp(st.round, st.bay); st.ball = null; }
     else if (what === 'concede') { if (!canConcede(st.round)) return; st.round = concede(st.round, st.bay); st.ball = null; }
     else if (what !== 'go' || st.round.done) return;
-    if (what === 'pickup' || what === 'concede') { this.reward(m, was, [], what === 'pickup'); this.record(m); this.tellRound(m); this.flight?.ended(m); return; }
+    if (what === 'pickup' || what === 'concede') { this.reward(m, was, [], what === 'pickup'); this.record(m); this.scored(m); this.tellRound(m); this.flight?.ended(m); return; }
     // Taken to the next shot, cart and all. Anyone riding along is let out where they are.
     for (const o of this.members.values()) if (o.state.seat === st.id && o !== m) this.seat(o, null, true);
     st.seat = null; st.ball = null; m.stride = STRIDE_MAX;
@@ -309,6 +317,12 @@ export class Room {
     }
     if (bots.some((b) => !b.done)) return;
     for (const m of all) { const r = m.state.round; if (!m.account || !m.paid || m.won !== undefined || !r?.done) continue; m.won = beats(r, bots); if (m.won) this.pay(m, [{ t: 'win' }], () => [payForWin(r)]); }
+  }
+  /** Writes the stroke on the tournament card, and shows how things stand. */
+  private scored(m: Member): void {
+    if (!this.tour || !m.account || !m.state.round) return; const got = this.ledger.tour?.(m.account, this.tour, m.state.round, { skipped: m.skipped, logged: m.logged, lifted: m.lifted, paid: m.paid }, !!m.lifted?.some((n) => n > PICKUPS_MAX));
+    if (!got) { this.tour = null; send(m.socket, { t: 'tour', tour: null }); send(m.socket, { t: 'say', text: 'This tournament has closed. The rest is an ordinary round' }); return; }
+    send(m.socket, { t: 'tour', tour: got.now }); if (got.earned.length) send(m.socket, { t: 'earned', items: got.earned, coins: got.coins, daily: got.daily });
   }
   private pay(m: Member, deeds: Deed[], items?: (best: Bests) => Earned[], best?: { eighteen: boolean; par: number }): void { if (!deeds.length && !items) return; const got = this.ledger.did(m.account!, deeds, items, best); if (got) send(m.socket, { t: 'earned', ...got }); }
   tell(msg: ServerMessage): void { this.broadcast(msg); }
@@ -372,7 +386,7 @@ export class Room {
     if (st.round) st.ball = null;
     this.live = this.live.filter((l) => now - l.at < (l.event.result.duration / FLIGHT_PACE) * 1000);
     this.live.push({ event, at: now });
-    this.broadcast({ t: 'shot', shot: event }); this.reward(m, before, deeds); this.record(m); this.flight?.settle();
+    this.broadcast({ t: 'shot', shot: event }); this.reward(m, before, deeds); this.record(m); this.scored(m); this.flight?.settle();
   }
 
   private broadcast(msg: ServerMessage, except?: Member): void {
