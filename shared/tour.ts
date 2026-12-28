@@ -1,6 +1,6 @@
 /**
- * Tournaments. Three a day against a field of computer golfers, with a fixed prize pool; and among the members themselves a medal
- * every day and a cup every week, whose pool grows with the field. One card each: it can be put away and carried on with,
+ * Tournaments. Three a day against computer golfers, easy, medium and hard, with fixed prize pools; and among the members a medal
+ * every day and a cup every week, with a guaranteed pool that every entry fee is added to. One card each: it can be put away and carried on with,
  * but not started again. Everything here follows from an event's id, so it is the same for everybody and nothing has to be stored.
  */
 import { botPerson, dice } from './bot';
@@ -8,31 +8,38 @@ import { CARDS, ROUTES, type Route } from './course';
 import { toPar, type Round } from './round';
 
 export type TourKind = 'npc' | 'day' | 'week';
-export interface TourEvent { id: string; kind: TourKind; name: string; route: Route; opens: number; closes: number }
+export type Level = 'easy' | 'medium' | 'hard';
+export interface TourEvent { id: string; kind: TourKind; /** Against the computer: how good they are. */ level?: Level; name: string; route: Route; opens: number; closes: number }
 export const HOUR = 3_600_000, DAY = 24 * HOUR, WEEK = 7 * DAY;
 /** Computer golfers in each of their tournaments. */ export const FIELD = 48;
 /** A card begun before a tournament closed may be finished this long after. The members' prizes wait for that. */ export const LATE: Record<TourKind, number> = { npc: 12 * HOUR, day: HOUR, week: 2 * HOUR };
-const NAMES = ['Hornbill Classic', 'Lighthouse Open', 'Night Heron Cup'];
+/** The three against the computer: who plays, by handicap, and the prizes, first place first. The last of them goes to everyone level on the cut. */
+export const LEVELS: readonly { level: Level; title: string; name: string; from: number; to: number; prizes: readonly number[] }[] = [
+  { level: 'easy', title: 'Easy', name: 'Club Open', from: 18, to: 36, prizes: [430, 280, 200, 180, 150, 130, 120, 110, 100, 100, ...Array<number>(15).fill(80)] },
+  { level: 'medium', title: 'Medium', name: 'Amateur Cup', from: 7, to: 17, prizes: [1200, 750, 500, 400, 350, 300, 270, 250, 230, 200, ...Array<number>(5).fill(110), ...Array<number>(10).fill(100)] },
+  { level: 'hard', title: 'Hard', name: 'Pro Qualifier', from: 0, to: 4, prizes: [2100, 1300, 900, 700, 600, 500, 450, 400, 350, 300, ...Array<number>(5).fill(200), ...Array<number>(10).fill(140)] },
+];
+export const levelOf = (l: Level) => LEVELS.find((x) => x.level === l)!;
 /** The first Monday of the world clock, so weeks begin on one. */ const MONDAY = 4 * DAY;
 const dateOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 function make(kind: TourKind, opens: number, slot = 0): TourEvent {
   const n = Math.round(opens / DAY), date = dateOf(opens);
-  if (kind === 'npc') return { id: `npc-${date}-${slot}`, kind, name: NAMES[slot], route: (n + slot) % 2 ? 'back' : 'front', opens, closes: opens + 8 * HOUR };
+  if (kind === 'npc') return { id: `npc-${date}-${slot}`, kind, level: LEVELS[slot].level, name: LEVELS[slot].name, route: (n + slot) % 2 ? 'back' : 'front', opens, closes: opens + DAY };
   if (kind === 'day') return { id: `day-${date}`, kind, name: 'Daily Medal', route: n % 2 ? 'front' : 'back', opens, closes: opens + DAY };
   return { id: `week-${date}`, kind, name: 'Weekly Cup', route: 'full', opens, closes: opens + WEEK };
 }
-/** The three that are open at this moment, one of each kind. */
-export function eventsAt(ms: number): [TourEvent, TourEvent, TourEvent] {
-  const day = Math.floor(ms / DAY) * DAY, slot = Math.floor((ms - day) / (8 * HOUR)); return [make('npc', day + slot * 8 * HOUR, slot), make('day', day), make('week', Math.floor((ms - MONDAY) / WEEK) * WEEK + MONDAY)];
+/** What is on at this moment: easy, medium and hard against the computer, then the members' of the day and of the week. */
+export function eventsAt(ms: number): TourEvent[] {
+  const day = Math.floor(ms / DAY) * DAY; return [make('npc', day, 0), make('npc', day, 1), make('npc', day, 2), make('day', day), make('week', Math.floor((ms - MONDAY) / WEEK) * WEEK + MONDAY)];
 }
 /** The event an id stands for, or null if it never was one. */
 export function eventOf(id: unknown): TourEvent | null {
   if (typeof id !== 'string') return null; const m = /^(npc|day|week)-(\d{4}-\d\d-\d\d)(?:-([0-2]))?$/.exec(id); if (!m) return null;
-  const at = Date.parse(`${m[2]}T00:00:00Z`); if (!Number.isFinite(at)) return null; const e = eventsAt(at + (m[1] === 'npc' ? Number(m[3] ?? -9) * 8 * HOUR : 0)).find((x) => x.kind === m[1])!; return e.id === id ? e : null;
+  const at = Date.parse(`${m[2]}T00:00:00Z`); if (!Number.isFinite(at)) return null; return eventsAt(at).find((x) => x.id === id) ?? null;
 }
 /** The one of the same kind before. */
-export const beforeEvent = (e: TourEvent): TourEvent => eventsAt(e.opens - 1).find((x) => x.kind === e.kind)!;
+export const beforeEvent = (e: TourEvent): TourEvent => eventsAt(e.opens - 1).find((x) => x.kind === e.kind && x.level === e.level)!;
 /** A card may still be played on. */
 export const stillOpen = (e: TourEvent, ms: number, started: boolean): boolean => ms >= e.opens && ms < e.closes + (started ? LATE[e.kind] : 0);
 
@@ -42,9 +49,9 @@ const fields = new Map<string, Rival[]>();
 /** Who plays, and what they shoot. The server lets out only as many holes as the player has finished. */
 export function fieldOf(e: TourEvent): Rival[] {
   const had = fields.get(e.id); if (had) return had; let h = 7; for (const c of e.id) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; const r = dice(h), bell = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
-  const { first, last } = ROUTES[e.route], cards = CARDS.slice(first, last + 1), taken = new Set<string>(), out: Rival[] = [];
+  const { first, last } = ROUTES[e.route], cards = CARDS.slice(first, last + 1), taken = new Set<string>(), out: Rival[] = [], { from, to } = levelOf(e.level!);
   while (out.length < FIELD) {
-    const seed = Math.floor(r() * 2 ** 31), p = botPerson(seed), name = `${p.name} ${'ABCDFGHJKLMNPRSTWYZ'[Math.floor(r() * 19)]}.`; if (p.handicap > 22 || taken.has(name)) continue; // those still learning watch
+    const seed = Math.floor(r() * 2 ** 31), p = botPerson(seed), name = `${p.name} ${'ABCDFGHJKLMNPRSTWYZ'[Math.floor(r() * 19)]}.`; if (p.handicap < from || p.handicap > to || taken.has(name)) continue;
      taken.add(name);
     // Over nine holes they are about 2 over at handicap 5, 10 over at 18 and 17 over at 27, as when they are met on the course.
     const over = (p.handicap * 0.63 - 1.1) / 9, form = bell() * 0.08;
@@ -60,23 +67,28 @@ type Entrant = Omit<Standing, 'place'>;
 export function rank(all: Entrant[]): Standing[] {
   const l = [...all].sort((a, b) => a.par - b.par || b.thru - a.thru || Number(!!b.you) - Number(!!a.you)); let place = 0; return l.map((s, i) => { if (!i || s.par !== l[i - 1].par) place = i + 1; return { ...s, place }; });
 }
-/** How many are paid: the better half of whoever finishes. Those level with the last of them make the cut too. */
-export const paidPlaces = (n: number): number => Math.ceil(n / 2);
-/** The score to par that makes the cut as things stand, or null with nobody in. */
-export const cutOf = (l: Standing[]): number | null => (l.length ? l[paidPlaces(l.length) - 1].par : null);
-
-/** What a tournament of the computer golfers pays, first place first: 10,000 coins in all, and the last place paid is still worth playing for. */
-export const NPC_PRIZES = [2100, 1300, 900, 700, 600, 500, 450, 400, 350, 300, 200, 200, 200, 200, 200, ...Array<number>(10).fill(140)];
-/** What each finisher adds to the pool of the members' own tournaments. */ export const POOL_EACH = { day: 400, week: 1000 } as const;
+/** What members pay to enter, what is in the pool before anybody has, and how it is shared, by how many win. */
+export const MEMBERS = {
+  day: { fee: 100, base: 500, shares: [[1], [0.6, 0.4], [0.5, 0.3, 0.2]] },
+  week: { fee: 300, base: 2000, shares: [[1], [0.6, 0.4], [0.5, 0.3, 0.2], [0.45, 0.27, 0.17, 0.11], [0.4, 0.25, 0.16, 0.11, 0.08]] },
+} as const;
+/** Members needed before there is anything to win. With fewer the fee goes back. */ export const ENTRANTS_MIN = 2;
+export const feeOf = (kind: TourKind): number => (kind === 'npc' ? 0 : MEMBERS[kind].fee);
+/** How many win something out of so many: against the computer the better half, among members the first three or five. */
+export const paidPlaces = (kind: TourKind, n: number): number => (kind === 'npc' ? Math.ceil(n / 2) : Math.min(MEMBERS[kind].shares.length, n));
+/** The score to par that is just good enough to be paid as things stand, or null with nobody in. */
+export const cutOf = (kind: TourKind, l: Standing[]): number | null => (l.length ? l[paidPlaces(kind, l.length) - 1].par : null);
 const tens = (n: number) => Math.round(n / 10) * 10;
-/** The prizes in order of place, for so many finishers. */
-export function prizes(kind: TourKind, n: number): number[] {
-  if (kind === 'npc') return NPC_PRIZES; const k = paidPlaces(n), w = Array.from({ length: k }, (_, i) => (i + 1) ** -0.85), all = w.reduce((a, b) => a + b, 0); return w.map((x) => tens((x / all) * n * POOL_EACH[kind]));
+/** Everything there is to win, with so many members entered. */
+export const poolOf = (e: TourEvent, entered: number): number => (e.kind === 'npc' ? levelOf(e.level!).prizes.reduce((a, b) => a + b, 0) : MEMBERS[e.kind].base + MEMBERS[e.kind].fee * entered);
+/** The prizes in order of place: `n` cards handed in, `entered` fees paid. */
+export function prizes(e: TourEvent, n: number, entered: number): readonly number[] {
+  if (e.kind === 'npc') return levelOf(e.level!).prizes; if (!n || entered < ENTRANTS_MIN) return [];
+  return MEMBERS[e.kind].shares[paidPlaces(e.kind, n) - 1].map((x) => tens(x * poolOf(e, entered)));
 }
-export const poolOf = (kind: TourKind, n: number): number => prizes(kind, n).reduce((a, b) => a + b, 0);
-/** Final prizes. Those level share what their places are worth between them, and nobody who makes the cut gets less than the last prize. */
-export function award(kind: TourKind, l: Standing[]): Standing[] {
-  const pay = prizes(kind, l.length); return l.map((s) => { const level = l.filter((o) => o.place === s.place).length, sum = pay.slice(s.place - 1, s.place - 1 + level).reduce((a, b) => a + b, 0); return { ...s, coins: s.place > pay.length ? 0 : Math.max(tens(sum / level), pay[pay.length - 1]) }; });
+/** Final prizes. Those level share what their places are worth between them; against the computer nobody who makes the cut gets less than the last prize. */
+export function award(e: TourEvent, l: Standing[], entered = l.length): Standing[] {
+  const pay = prizes(e, l.length, entered), least = e.kind === 'npc' ? pay[pay.length - 1] : 0; return l.map((s) => { const level = l.filter((o) => o.place === s.place).length, sum = pay.slice(s.place - 1, s.place - 1 + level).reduce((a, b) => a + b, 0); return { ...s, coins: s.place > pay.length ? 0 : Math.max(tens(sum / level), least) }; });
 }
 export const placeText = (p: number): string => `${p}${p % 100 > 10 && p % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][p % 10] ?? 'th')}`;
 export const holesDone = (r: Round): number => r.scores.filter((s) => s !== null).length;
@@ -88,7 +100,7 @@ export function npcBoard(e: TourEvent, me: { name: string; round: Round } | null
 
 // ---------------------------------------------------------------- what the browser is told
 export interface TourView {
-  id: string; kind: TourKind; name: string; route: Route; closes: number; /** Coins to be won as things stand. */ pool: number; first: number; /** In the field. */ players: number; places: number;
+  id: string; kind: TourKind; level?: Level; name: string; route: Route; closes: number; /** Coins to be won as things stand, and how they would be shared. */ pool: number; prizes: readonly number[]; fee: number; /** Members who have paid to enter. */ entered: number; /** On the leaderboard. */ players: number; places: number;
   board: Standing[]; /** This member's own card. */ mine: { thru: number; par: number; done: boolean; place: number; coins: number | null; /** Picked up too often to be placed. */ out?: true } | null; /** The best of the last one. */ last: { name: string; par: number }[];
 }
 /** The leaderboard while playing. */

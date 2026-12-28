@@ -5,7 +5,7 @@ import { KINDS, MODELS } from '../shared/gear';
 import { cleanRules } from '../shared/game';
 import { randomGuest } from '../shared/wardrobe';
 import { SHELF, clubItem, itemId, priceOf, type Slot } from '../shared/shop';
-import { NPC_PRIZES } from '../shared/tour';
+import { LEVELS } from '../shared/tour';
 import { Room } from '../server/room';
 import { FIRST_PAY, GOAL_PAY, PAY, advance, beats, dayOf, goalsOf, payFor, payForWin, today, type Deed } from '../shared/rewards';
 import { Accounts, type Account } from '../server/accounts';
@@ -49,7 +49,7 @@ describe('the account', () => {
 describe('what coins buy', () => {
   const bag = KINDS.reduce((s, [k]) => s + priceOf(clubItem(MODELS.find((m) => m.kind === k)!.id)), 0), casual = PAY.finish[0] + FIRST_PAY + GOAL_PAY[0] + 50, outfit = ['hat:cap', 'top:polo', 'bottom:trousers', 'shoes:saddle'].reduce((s, k) => { const slot = k.split(':')[0] as Slot; return s + priceOf(`${k}:${SHELF[slot].colours[0].toLowerCase()}`); }, 0);
   it('an outfit in a casual day, and about half of one for a good round', () => { expect(outfit).toBeGreaterThan(casual * 0.8); expect(outfit).toBeLessThanOrEqual(casual); expect(PAY.finish[0] + PAY.under[0] + PAY.beat[0]).toBeGreaterThanOrEqual(outfit / 2); });
-  it('a full bag in one good day: not from one eighteen, but from an eighteen and third place in two tournaments', () => { const good = PAY.finish[1] + PAY.under[1] + PAY.beat[1], day = FIRST_PAY + GOAL_PAY.reduce((a, b) => a + b, 0); expect(good + day).toBeLessThan(bag); expect(good + day + 2 * NPC_PRIZES[2]).toBeGreaterThanOrEqual(bag); });
+  it('a full bag in one good day: not from one eighteen, but from an eighteen, the easy tournament won, third in the medium, the top ten in the hard, and what those three rounds pay', () => { const good = PAY.finish[1] + PAY.under[1] + PAY.beat[1], day = FIRST_PAY + GOAL_PAY.reduce((a, b) => a + b, 0); expect(good + day).toBeLessThan(bag); expect(good + day + LEVELS[0].prizes[0] + LEVELS[1].prizes[2] + LEVELS[2].prizes[9] + 3 * (PAY.finish[0] + PAY.under[0])).toBeGreaterThanOrEqual(bag); });
   it('everything on sale has a price', () => { for (const [slot, { styles, colours }] of Object.entries(SHELF)) for (const [s] of styles) for (const c of colours) expect(priceOf(itemId(slot as Slot, s, c)), `${slot} ${s}`).toBeGreaterThan(0); });
 });
 describe('a round between members', () => {

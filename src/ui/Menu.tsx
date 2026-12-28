@@ -68,7 +68,7 @@ export function Menu({ game }: { game: Game }) {
 /** What the owner of the game has sent, until it has been seen. */
 function Gifts({ gifts }: { gifts: Gift[] }) {
   const coins = gifts.reduce((n, g) => n + g.coins, 0), items = gifts.flatMap((g) => g.items), prize = gifts.every((g) => g.prize);
-  return <div className="scrim gift-scrim"><div className="sheet panel gift" role="dialog" aria-label={prize ? 'Prize money' : 'A gift for you'}><h2>{prize ? 'Prize money' : 'A gift for you'}</h2>{coins > 0 && <p className="gift-coins"><Coin />{coinText(coins)} coins</p>}{items.length > 0 && <ul>{items.slice(0, 8).map((i) => <li key={i}>{itemText(i)}</li>)}{items.length > 8 && <li>{items.length - 8} more</li>}</ul>}{gifts.filter((g) => g.note).map((g) => <p key={g.at} className="soft">{g.note}</p>)}<button type="button" className="btn primary" onClick={() => void ask('me', { thanks: true }).catch(() => undefined)}>Thank you</button></div></div>;
+  return <div className="scrim gift-scrim"><div className="sheet panel gift" role="dialog" aria-label={prize ? 'Tournament results' : 'A gift for you'}><h2>{prize ? 'Tournament results' : 'A gift for you'}</h2>{coins > 0 && <p className="gift-coins"><Coin />{coinText(coins)} coins</p>}{items.length > 0 && <ul>{items.slice(0, 8).map((i) => <li key={i}>{itemText(i)}</li>)}{items.length > 8 && <li>{items.length - 8} more</li>}</ul>}{gifts.filter((g) => g.note).map((g) => <p key={g.at} className="soft">{g.note}</p>)}<button type="button" className="btn primary" onClick={() => void ask('me', { thanks: true }).catch(() => undefined)}>Thank you</button></div></div>;
 }
 
 function Door({ invited, guest, sign }: { invited: string; guest: () => void; sign: (w: 'in' | 'new') => void }) {

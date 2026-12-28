@@ -20,7 +20,7 @@ export async function ask(path: string, body?: unknown): Promise<Reply> {
 function news(was: Me, now: Me): void {
   if (getState().screen !== 'playing') return;
   const p = now.invites.find((i) => !was.invites.some((o) => o.id === i.id)); if (p) { toast(`${p.from} invited you to a party`); return; }
-  const old = was.gifts?.length ?? 0, gift = now.gifts?.[old]; if (gift) { toast(`${gift.prize ? 'Prize money' : 'A gift for you'}: ${[gift.coins ? `${gift.coins.toLocaleString('en')} coins` : '', gift.items.length ? `${gift.items.length} ${gift.items.length === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(' and ')}`); return; }
+  const old = was.gifts?.length ?? 0, gift = now.gifts?.[old]; if (gift) { toast(`${gift.prize ? 'From the tournament' : 'A gift for you'}: ${[gift.coins ? `${gift.coins.toLocaleString('en')} coins` : '', gift.items.length ? `${gift.items.length} ${gift.items.length === 1 ? 'item' : 'items'}` : ''].filter(Boolean).join(' and ')}`); return; }
   const f = now.asking.find((a) => !was.asking.some((o) => o.username === a.username)); if (f) toast(`${f.name} wants to be friends`);
 }
 export const lookOf = ({ hand, outfit, cartColour, kit, stuff }: Profile): Look => ({ hand, outfit, cartColour, kit, stuff });
