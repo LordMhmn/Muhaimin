@@ -241,7 +241,8 @@ export class Flight {
       b.trip = null; if (was === 'stuck' && !this.parkedFor(m, b, to, why)) { if (this.setOff(m, b, to, why, true)) return false; b.afoot = now + 25_000 + far * 400; } this.room.seat(m, null, true); return false;
     }
     if (far < 0.35) { b.walk = null; return true; }
-    if (far > BY_CART && now > b.afoot && !this.parkedFor(m, b, to, why)) {
+    // Whoever has set out on foot stays on foot: the way round may lead further off for a while, and turning back for the cart then would go on for ever.
+    if (far > BY_CART && now > b.afoot && b.walk?.key !== why && !this.parkedFor(m, b, to, why)) {
       const near = Math.hypot(c.x - st.x, c.z - st.z); if (near < 2.2) { b.walk = null; if (this.setOff(m, b, to, why)) this.room.seat(m, st.id); else b.afoot = now + 25_000 + far * 400; return false; }
       // The cart is worth walking to if it is not further off than where they are going.
       if (Math.hypot(c.x - to.x, c.z - to.z) > 14 && near < far + 25) { const s = this.beside(c); this.step(m, b, s, now, `cart${why}`); return false; }

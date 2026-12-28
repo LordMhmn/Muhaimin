@@ -82,8 +82,8 @@ class Shell {
   }
   /** The plate let into the front. */
   plate(k: number, round: number, lift: number): THREE.BufferGeometry {
-    const pos: number[] = [], idx: number[] = [], p = new THREE.Vector3(), rings = 7; for (let i = 0; i <= rings; i++) for (let j = 0; j < round; j++) { this.at(0, (j / round) * Math.PI * 2, p); const q = (k * i) / rings, x = this.x + (p.x - this.x) * q, y = this.h * 0.5 + (p.y - this.h * 0.5) * q; pos.push(x, y, this.faceZ(x, y) - lift * (i === rings ? 0 : 1)); }
-    for (let i = 0; i < rings; i++) for (let j = 0; j < round; j++) { const a = i * round + j, b = i * round + ((j + 1) % round), c = a + round, d = b + round; idx.push(a, b, c, b, d, c); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); if (g.attributes.normal.getZ(round * 3) > 0) { idx.reverse(); g.setIndex(idx); g.computeVertexNormals(); } return g;
+    const pos: number[] = [], idx: number[] = [], p = new THREE.Vector3(), rings = lite ? 2 : 7; for (let i = 0; i <= rings; i++) for (let j = 0; j < round; j++) { this.at(0, (j / round) * Math.PI * 2, p); const q = (k * i) / rings, x = this.x + (p.x - this.x) * q, y = this.h * 0.5 + (p.y - this.h * 0.5) * q; pos.push(x, y, this.faceZ(x, y) - lift * (i === rings ? 0 : 1)); }
+    for (let i = 0; i < rings; i++) for (let j = 0; j < round; j++) { const a = i * round + j, b = i * round + ((j + 1) % round), c = a + round, d = b + round; idx.push(a, b, c, b, d, c); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); if (g.attributes.normal.getZ(round) > 0) { idx.reverse(); g.setIndex(idx); g.computeVertexNormals(); } return g;
   }
   /** A scored line across the face. */
   line(x0: number, x1: number, y: number, thick: number): THREE.BufferGeometry { const n = 8, pos: number[] = [], idx: number[] = []; for (let i = 0; i <= n; i++) for (const s of [-0.5, 0.5]) { const x = x0 + ((x1 - x0) * i) / n, h = y + s * thick; pos.push(x, h, this.faceZ(x, h) - 0.00075); } for (let i = 0; i < n; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; }
@@ -117,7 +117,7 @@ function stack(loops: THREE.Vector3[][], crease = 0.5): THREE.BufferGeometry {
 }
 /** A hosel: round at the shaft, spreading and flattening into the heel of the blade. */
 function neck(c: THREE.Curve<THREE.Vector3>, fine: boolean): THREE.BufferGeometry {
-  const n = fine ? 30 : 12, m = fine ? 22 : 10, g = new THREE.TubeGeometry(c, n, 1, m), p = g.attributes.position, q = new THREE.Vector3();
+  const n = fine ? 30 : 7, m = fine ? 22 : 7, g = new THREE.TubeGeometry(c, n, 1, m), p = g.attributes.position, q = new THREE.Vector3();
   for (let i = 0; i <= n; i++) { const o = c.getPointAt(i / n), k = Math.min(1, i / n / 0.55), s = k * k * (3 - 2 * k), wide = 0.0062 + (0.0065 - 0.0062) * s, thin = 0.001 + (0.0065 - 0.001) * s; for (let j = 0; j <= m; j++) { const v = i * (m + 1) + j; q.fromBufferAttribute(p, v).sub(o); p.setXYZ(v, o.x + q.x * wide, o.y + q.y * wide, o.z + q.z * thin); } }
   g.computeVertexNormals(); return g;
 }
@@ -150,7 +150,7 @@ function build(id: ClubId, model?: Model) {
   soft.add(loft([[0, 0.0135, 0.0135], [-0.004, 0.0142, 0.0142], [-0.14, 0.0125, 0.0125], [-0.265, 0.0098, 0.0098]], 16), DARK); metal.add(new THREE.CylinderGeometry(0.0105, 0.0122, 0.0035, 20), accent ?? STEEL, [0, 0.0014, 0]);
   for (let i = 0; i < 13; i++) soft.add(new THREE.TorusGeometry(0.0129 - i * 0.00022, 0.00055, 5, 16), [0.05, 0.05, 0.054], [0, -0.03 - i * 0.0175, 0], [Math.PI / 2, 0, 0]);
   }
-  const wooden = club.kind === 'driver' || club.kind === 'wood' || club.kind === 'hybrid'; (model && wooden ? soft : metal).add(loft([[trim ? -(L - 0.4) : -0.262, trim ? 0.0058 : 0.0071, trim ? 0.0058 : 0.0071], [-(L - (club.kind === 'putter' ? 0.07 : 0.05)), 0.0047, 0.0047]].slice(0) as Ring[], 14), model && wooden ? DARK : STEEL); if (accent && !trim) soft.add(new THREE.CylinderGeometry(0.0078, 0.0081, 0.003, 16), accent, [0, -0.268, 0]);
+  const wooden = club.kind === 'driver' || club.kind === 'wood' || club.kind === 'hybrid'; (model && wooden ? soft : metal).add(loft([[trim ? -(L - 0.4) : -0.262, trim ? 0.0058 : 0.0071, trim ? 0.0058 : 0.0071], [-(L - (club.kind === 'putter' ? 0.07 : 0.05)), 0.0047, 0.0047]].slice(0) as Ring[], lite ? 7 : 14), model && wooden ? DARK : STEEL); if (accent && !trim) soft.add(new THREE.CylinderGeometry(0.0078, 0.0081, 0.003, 16), accent, [0, -0.268, 0]);
   if (!lite && club.kind !== 'putter' && !(model && wooden)) for (let i = 0; i < 9; i++) { const y = 0.34 + i * 0.045; if (y < L - 0.16 && (!trim || y > L - 0.38)) metal.add(new THREE.TorusGeometry(0.0069 - (y / L) * 0.0021, 0.00045, 4, 14), SATIN, [0, -y, 0], [Math.PI / 2, 0, 0]); } // the steps in a steel shaft
 
   // Head pieces are authored with the sole flat, then tilted by the lie angle about the hosel.
@@ -165,15 +165,15 @@ function build(id: ClubId, model?: Model) {
   const bend = (foot: THREE.Vector3, c: RGB) => { const up = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), -tilt); head(metal, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([foot, foot.clone().add(new THREE.Vector3(0, 0.013, 0)), up.clone().multiplyScalar(0.058).setZ(0.001), up.clone().multiplyScalar(0.078)], false, 'centripetal'), lite ? 10 : 32, 0.0051, lite ? 8 : 18), c, [0, 0, 0]); };
   if (wooden) {
     lacquer = true; const big = club.kind === 'driver', small = club.kind === 'hybrid', [w0, h0, d0, x] = WOODS[id]!, k = model ? (max ? 1.02 : 0.95) : 1, w = w0 * k, h = h0 * (model && !max ? 0.98 : 1), base = body ?? GLOSS, zf = -0.0135;
-    const deep = d0 * k * look.long * (model && max && !small ? 1.02 : 1), shell = new Shell(w, h, deep, x, club.loft * DEG * 0.85, look, big), rows = lite ? 9 : 26, round = lite ? 22 : 64, at: [number, number, number] = [0, 0, zf], on = (px: number, pz: number, side: 1 | -1) => shell.on(x + px * w, pz * deep, side);
+    const deep = d0 * k * look.long * (model && max && !small ? 1.02 : 1), shell = new Shell(w, h, deep, x, club.loft * DEG * 0.85, look, big), rows = lite ? 6 : 26, round = lite ? 16 : 64, at: [number, number, number] = [0, 0, zf], on = (px: number, pz: number, side: 1 | -1) => shell.on(x + px * w, pz * deep, side);
     head(gloss, shell.body(rows, round), base, at);
-    if (model) for (const [side, part] of [[1, 'crown'], [-1, 'sole']] as const) badge.push(shell.skin(side, cellOf(model, part), lite ? 9 : 22, lite ? 14 : 34).translate(0, 0, zf).applyMatrix4(new THREE.Matrix4().makeRotationZ(tilt)).translate(0, -L, 0));
+    if (model) for (const [side, part] of [[1, 'crown'], [-1, 'sole']] as const) badge.push(shell.skin(side, cellOf(model, part), lite ? 6 : 22, lite ? 10 : 34).translate(0, 0, zf).applyMatrix4(new THREE.Matrix4().makeRotationZ(tilt)).translate(0, -L, 0));
     // The face is a plate let into the front: dark and wide on a driver, bright on the others.
     head(metal, shell.plate(big ? 0.9 : 0.88, round, 0.0006), big ? look.face : look.plate, at);
     if (!lite) for (let i = big ? -3 : -2; i <= (big ? 3 : 3); i++) { const y = h * 0.5 + i * (big ? 0.0062 : 0.0042); for (const s of big ? [-1, 1] : [0]) { const far = big ? 0.5 : small ? 0.52 : 0.5, near = big ? 0.24 + (3 - Math.abs(i)) * 0.03 : -far; head(soft, shell.line(x + (s || 1) * near * w, x + (s || 1) * far * w, y, 0.0007), big ? [0.5, 0.51, 0.53] : DARK, at); } }
-    if (look.hem && model) head(metal, shell.hem(big ? 0.0009 : 0.0007, lite ? 8 : 26), look.hem, at);
+    if (look.hem && model && !lite) head(metal, shell.hem(big ? 0.0009 : 0.0007, lite ? 8 : 26), look.hem, at);
     if (model) {
-      const ink: RGB = [0.03, 0.031, 0.035], screw = (px: number, pz: number, r: number) => { const o = on(px, pz, -1); head(metal, setIn(new THREE.CylinderGeometry(r * 1.22, r * 1.22, 0.002, lite ? 12 : 30), o, -0.0001), ink, at); head(metal, setIn(new THREE.CylinderGeometry(r, r * 0.96, 0.0024, lite ? 12 : 30), o, -0.0004), accent!, at); if (!lite) head(soft, setIn(new THREE.CylinderGeometry(r * 0.4, r * 0.4, 0.0026, 6), o, -0.0005), ink, at); };
+      const ink: RGB = [0.03, 0.031, 0.035], screw = (px: number, pz: number, r: number) => { const o = on(px, pz, -1); head(metal, setIn(new THREE.CylinderGeometry(r * 1.22, r * 1.22, 0.002, lite ? 8 : 30), o, -0.0001), ink, at); head(metal, setIn(new THREE.CylinderGeometry(r, r * 0.96, 0.0024, lite ? 8 : 30), o, -0.0004), accent!, at); if (!lite) head(soft, setIn(new THREE.CylinderGeometry(r * 0.4, r * 0.4, 0.0026, 6), o, -0.0005), ink, at); };
       if (big) {
         // Only the driver has these: a weight you could move along a rail behind the face, and a heavy one let into the tail.
         if (max) screw(-0.05, 0.86, 0.0072); else { screw(-0.34, 0.74, 0.0055); screw(0.26, 0.74, 0.0055); }
@@ -182,7 +182,7 @@ function build(id: ClubId, model?: Model) {
     } else { for (const [px, pz] of big ? [[-0.05, 0.84]] : [[0, 0.8]]) if (!small) head(metal, setIn(new THREE.CylinderGeometry(big ? 0.0075 : 0.0048, big ? 0.0075 : 0.0048, 0.0022, 28), on(px, pz, -1), 0.0005), SATIN, at); }
     // The neck: one short clean sleeve growing out of the heel of the crown, with a ring where the shaft goes in.
     const sit = shell.on(0, -zf, 1).p.y - 0.001, flare = (y: number, r: number): Ring => [sit + y, r, r]; gloss.add(loft([flare(-0.014, 0.0084), flare(-0.003, 0.0084), flare(0.002, 0.0082), flare(0.006, 0.0081), flare(0.011, 0.0075), flare(0.018, 0.0072), flare(big ? 0.034 : 0.028, 0.007)], lite ? 10 : 26).translate(0, -L, 0), base);
-    const lip = -L + sit + (big ? 0.034 : 0.028); metal.add(new THREE.CylinderGeometry(0.0072, 0.0072, big ? 0.003 : 0.0016, 24), accent ?? STEEL, [0, lip, 0]); soft.add(new THREE.CylinderGeometry(0.0052, 0.007, 0.016, 20), DARK, [0, lip + 0.009, 0]);
+    const lip = -L + sit + (big ? 0.034 : 0.028); metal.add(new THREE.CylinderGeometry(0.0072, 0.0072, big ? 0.003 : 0.0016, lite ? 8 : 24), accent ?? STEEL, [0, lip, 0]); soft.add(new THREE.CylinderGeometry(0.0052, 0.007, 0.016, lite ? 8 : 20), DARK, [0, lip + 0.009, 0]);
   } else if (model && max && club.kind === 'putter') {
     // A mallet: a face bar in front, a dark body drawn out behind it, sight lines on top.
     const back = toCreasedNormals(new THREE.ExtrudeGeometry(eased(mallet(look.mallet)), { depth: 0.017, bevelEnabled: true, bevelThickness: 0.0022, bevelSize: 0.0018, bevelSegments: lite ? 1 : 4, curveSegments: lite ? 6 : 22 }), 0.7).rotateX(Math.PI / 2);
@@ -209,7 +209,7 @@ function build(id: ClubId, model?: Model) {
   } else {
     const wedge = club.kind === 'wedge', grow = (wedge ? 1.1 : 0.95 + (club.loft - 23) * 0.0035) * (model ? (max ? 1.04 : 0.96) : 1), a = club.loft * DEG, hollow = model ? max : !wedge;
     // One solid piece: a flat face, an eased edge, and a back that is thick along the sole and thin along the top line.
-    const n = lite ? 36 : 132, o = outline((wedge ? 1.05 : 1) * look.toe, n).map((p) => p.multiplyScalar(grow)), tall = Math.max(...o.map((p) => p.y)), top = (0.0042 + (model && max ? 0.0008 : 0)) * 1, thick = (wedge ? 0.0125 : 0.0118) * look.sole * (model ? (max ? 1.16 : 0.84) : 1);
+    const n = lite ? 22 : 132, o = outline((wedge ? 1.05 : 1) * look.toe, n).map((p) => p.multiplyScalar(grow)), tall = Math.max(...o.map((p) => p.y)), top = (0.0042 + (model && max ? 0.0008 : 0)) * 1, thick = (wedge ? 0.0125 : 0.0118) * look.sole * (model ? (max ? 1.16 : 0.84) : 1);
     const sm = (e0: number, e1: number, v: number) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }, back = (y: number) => (hollow ? top + (thick - top) * (1 - sm(0, 0.8, y / tall)) ** 1.5 : top), flat = (l: THREE.Vector2[], z: (p: THREE.Vector2) => number) => l.map((p) => new THREE.Vector3(p.x, p.y, z(p)));
     const solid = [flat(inset(o, 0.0007), () => 0), flat(o, () => 0.0007), flat(o, (p) => back(p.y) - 0.0009), flat(inset(o, 0.0009), (p) => back(p.y))], floorZ = 0.0026, put = (g: THREE.BufferGeometry, to: Sculpt, c: RGB) => head(to, g, c, [0, 0, -0.0045], [a, 0, 0]), kind = accent && max ? look.floor : look.plate;
     if (hollow) {

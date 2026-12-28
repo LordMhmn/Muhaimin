@@ -99,7 +99,7 @@ Every player plays their own ball at their own pace, from where it lies. Water a
 
 *Ready golf* lets anyone hit when ready. *In turn* starts with whoever won the last hole, then whoever is farthest from the flag. Someone who has not hit after 75 seconds loses the turn, so nobody can hold up the group. Matches and scrambles count scratch, without handicap strokes.
 
-**Computer golfers** fill places in the group. Each has a random name, look and handicap from 0 to 27, and plays through the same swing and physics as people: over nine holes about 2 over par at handicap 5, 10 over at 18 and 17 over at 27.
+**Computer golfers** fill places in the group. Each has a random name, look and handicap from 0 to 36, and plays through the same swing and physics as people: over nine holes about 2 over par at handicap 5, 10 over at 18 and 17 over at 27.
 
 **Lies:** rough, rainforest and sand take a share of the carry that depends on the club: a driver-length swing from the rough loses about a third, a sand wedge about a twentieth (`LIE_LOSS` in `shared/swing.ts`). The club card already shows the reduced number.
 
@@ -125,6 +125,15 @@ Every player plays their own ball at their own pace, from where it lies. Water a
 - **An adjusted launch angle is for one shot**; the next starts from the club's own.
 - **Coins are for members only**, because the server pays them out. Nine / eighteen holes: finishing 100 / 250, beating every computer golfer 100 / 150, finishing under par 100 / 200, your own best round under par 200 / 350. They add up. Picking up more than three holes on a nine means it was not finished. A scramble pays for finishing only.
 - **Three goals a day** (easy 50, medium 100, hard 200), the same for everyone, new at midnight UTC. All of it is in `shared/rewards.ts`.
+
+### Shop, bag, cart and profiles
+
+- **The menu** is a bar (Play, Golfer, Bag, Cart, Shop) and rooms that share one layout (`src/ui/Room.tsx`). *Golfer*, *Bag* and *Cart* show only what is owned; the Shop lets anyone try everything on. Buying is for members, checked and paid for by the server.
+- **Everything is listed in `shared/shop.ts`** (prices are placeholders: change `PRICE` and `CLUB_PRICE` there) and `shared/gear.ts` (72 clubs: six made-up brands, six kinds, two models each). Each colour is an item of its own. New accounts start in a white T-shirt, black trousers and white derbies; accounts from before the shop keep what they wore.
+- **Club stats** run from 1 to 10 and 5 is the club's own free set. Every model gives something up for what it gains, and no carry changes by more than 8%. Computer golfers carry brands for show only.
+- **Models are made in code**: heads in `src/game/ClubModel.ts` (one design table per brand), artwork in `src/game/brand.ts`, bags in `BagModel.ts`, cart parts in `CartModel.ts`. Shop pictures are taken of the same models by `Studio.ts`.
+- **Profiles** (`shared/golfer.ts`) open from any golfer's name: handicap, best nine and eighteen, longest shot, averages, how the holes went, last rounds and bag. Members' come from the server and never include email, coins or, except between friends, the username. A computer golfer's record is made from their number, so it never changes.
+- **The owner's office** appears for one account, whose id is in `OWNER_ID` on the server: give or take coins and items, tell everybody something, and read what was given. The server checks every request; the name on the account plays no part.
 
 ## Put it online
 

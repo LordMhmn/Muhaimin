@@ -71,5 +71,5 @@ export function Plain({ game, at, name, says, outfit, on, pick }: { game: Game; 
 /** Bars for what a club is good at, with a notch where the one in the bag stands. */
 export function StatBars({ model, against }: { model: Model; against: Model | undefined }) {
   return <dl className="stats">{statsFor(model.kind).map(([k, name, says]) => { const v = model.stats[k], w = against?.stats[k] ?? 5, d = v - w; return (
-    <div key={k} title={says}><dt>{name}</dt><dd><span className="bar" role="img" aria-label={`${v} out of 10${d ? `, ${Math.abs(d)} ${d > 0 ? 'more' : 'less'} than yours` : ''}`}><i style={{ width: `${v * 10}%` }} /><u style={{ left: `${w * 10}%` }} /></span><em className={d > 0 ? 'up' : d < 0 ? 'down' : ''}>{d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : '·'}</em></dd></div>); })}</dl>;
+    <div key={k} title={says}><dt>{name}</dt><dd><span className="bar" role="img" aria-label={`${v} out of 10${d ? `, ${Math.abs(d)} ${d > 0 ? 'more' : 'less'} than yours` : ''}`}><i style={{ width: `${v * 10}%` }} /><u style={{ left: `${w * 10}%` }} /></span><em className={d > 0 ? 'up' : d < 0 ? 'down' : ''}>{d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : ''}</em></dd></div>); })}</dl>;
 }

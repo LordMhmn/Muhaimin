@@ -1,7 +1,7 @@
 import type { Hour } from '../../shared/hours';
 import { LIGHT, setLight } from './world/Light';
 import * as THREE from 'three';
-import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
+import { CLUBS, getClub, type ClubId, type ClubKind } from '../../shared/clubs';
 import { lerp, DEG, clamp } from '../../shared/math';
 import { POND, type Surface } from '../../shared/range';
 import { BALL_RADIUS, FLIGHT_PACE, finishResult, simulateShot, type Launch, type ShotResult, windPush } from '../../shared/physics';
@@ -70,7 +70,7 @@ const spinTo = (from: number, to: number, k: number) => from + Math.atan2(Math.s
 /** Eyes stay on the turf for a heartbeat after contact. */
 const EYES_DOWN = 0.16;
 const STEP_BACK = 0.5;
-const ARC: Record<string, number> = { putter: 0.24, wedge: 0.92, iron: 1, wood: 1, driver: 1 };
+const ARC: Record<ClubKind, number> = { putter: 0.24, wedge: 0.92, iron: 1, hybrid: 1, wood: 1, driver: 1 };
 
 function describe(r: ShotResult): string | null {
   if (r.surface === 'water') return r.rest.y > here.venue.waterLevel(r.rest.x + 9999, r.rest.z) + 1 ? 'In the pond' : 'In the sea';

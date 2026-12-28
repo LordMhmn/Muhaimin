@@ -22,7 +22,7 @@ export function Owner() {
   return (
     <Room name="Owner's office" groups={[{ name: "Owner's office", kinds: [['give', 'Give'], ['say', 'Announce'], ['log', 'History']] }]} at={tab} go={(k) => { setTab(k); setSaid(null); }} title={tab === 'give' ? (to ? 'Give' : 'Players') : tab === 'say' ? 'Tell everybody' : 'What was given'}
       side={tab === 'give' && to ? <button type="button" className="textlink" onClick={() => setWho(null)}>All players</button> : office && tab === 'give' ? <span className="soft">{office.players.length} {office.players.length === 1 ? 'player' : 'players'}</span> : undefined}
-      foot={said ? <p className={bad ? 'error' : 'soft'} role="status">{said}</p> : undefined}>
+      foot={said || (tab === 'give' && to) ? <>{said && <p className={bad ? 'error' : 'soft'} role="status">{said}</p>}{tab === 'give' && to && <div className="row"><button type="button" className="btn primary" disabled={busy || (!n && !give.length)} onClick={() => void hand(1)}>Give</button><button type="button" className="btn" disabled={busy || !n} onClick={() => void hand(-1)}>Take coins away</button></div>}</> : undefined}>
       <div className="office">
         {tab === 'give' && !to && <>
           <label className="field"><span>Find a player</span><input value={find} placeholder="Name or username" autoComplete="off" onChange={(e) => setFind(e.target.value)} /></label>
@@ -39,7 +39,6 @@ export function Owner() {
             {found.length > 40 && <small className="soft">{found.length - 40} more. Search to narrow it down.</small>}{to.items.includes(EVERYTHING) && <button type="button" className="textlink" disabled={busy} onClick={() => void send({ username: who, take: [EVERYTHING] })}>Take away everything in the shop</button>}
           </div>
           <label className="field"><span>Note with the gift</span><input value={note} maxLength={120} placeholder="Optional" autoComplete="off" onChange={(e) => setNote(e.target.value)} /></label>
-          <div className="row"><button type="button" className="btn primary" disabled={busy || (!n && !give.length)} onClick={() => void hand(1)}>Give</button><button type="button" className="btn" disabled={busy || !n} onClick={() => void hand(-1)}>Take coins away</button></div>
         </>}
         {tab === 'say' && <><label className="field"><span>Shown on screen to everybody playing</span><input value={word} maxLength={140} placeholder="Tournament starts in ten minutes" autoComplete="off" onChange={(e) => setWord(e.target.value)} /></label><button type="button" className="btn primary" disabled={busy || !word.trim()} onClick={() => void send({ do: 'say', text: word }).then((ok) => { if (ok) setWord(''); })}>Send</button></>}
         {tab === 'log' && (office?.log.length ? <ul className="log">{office.log.map((l, i) => <li key={i}><span><b>{l.taken ? 'Taken from' : 'Given to'} {l.to}</b><small>{[l.coins ? `${coinText(l.coins)} coins` : '', ...l.items.slice(0, 4).map(itemText), l.items.length > 4 ? `${l.items.length - 4} more` : ''].filter(Boolean).join(' · ')}{l.note ? ` “${l.note}”` : ''}</small></span><time>{day(l.at)}</time></li>)}</ul> : <p className="soft">Nothing given yet.</p>)}

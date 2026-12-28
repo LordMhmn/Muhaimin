@@ -25,8 +25,8 @@ export class Studio {
   constructor(private r: THREE.WebGLRenderer) {}
   /** Draws the item on `canvas`, now if there is a picture of it already. `o` is who would wear it. */
   picture(id: string, o: Outfit, canvas: HTMLCanvasElement): () => void {
-    canvas.width = W; canvas.height = H; const wear = /^(hat|glasses|top|bottom)/.test(id), key = id + (id === 'portrait' ? JSON.stringify(o) : wear ? `${o.figure}${o.skin}${/^(hat|glasses)/.test(id) ? o.hair + o.hairstyle : ''}${id.startsWith('top') ? '' : ''}` : id.startsWith('glove') ? o.skin : ''), had = this.done.get(key);
-    if (had) { canvas.getContext('2d')!.drawImage(had, 0, 0); return () => undefined; }
+    canvas.width = W; canvas.height = H; delete canvas.dataset.ready; const wear = /^(hat|glasses|top|bottom)/.test(id), key = id + (id === 'portrait' ? JSON.stringify(o) : wear ? `${o.figure}${o.skin}${/^(hat|glasses)/.test(id) ? o.hair + o.hairstyle : ''}${id.startsWith('top') ? '' : ''}` : id.startsWith('glove') ? o.skin : ''), had = this.done.get(key);
+    if (had) { canvas.getContext('2d')!.drawImage(had, 0, 0); canvas.dataset.ready = '1'; return () => undefined; }
     let w = this.waiting.get(key); if (!w) this.waiting.set(key, (w = { take: () => this.pose(id, o), show: new Set() })); w.show.add(canvas); return () => { w.show.delete(canvas); if (!w.show.size) this.waiting.delete(key); };
   }
   /** Takes what has been asked for, for a few milliseconds. The canvas is painted over by the frame that follows. */
