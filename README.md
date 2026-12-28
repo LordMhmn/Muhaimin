@@ -211,6 +211,7 @@ npm run dev        # client on :5173 with hot reload + server on :8787
 npm test           # physics, swing, walking, gesture and live server tests
 npm run build:solo # static single-player preview in dist-solo/, no server
 npm run test:e2e   # plays the production build in real browsers (needs Playwright and a build)
+SLOW=1 npm run test:e2e   # the same checks with a coarser picture and more patience, for a slow computer without a graphics card
 ```
 
 ```

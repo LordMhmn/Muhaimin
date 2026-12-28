@@ -20,8 +20,10 @@ function startServer(port) {
   return new Promise((ok) => p.stdout.on('data', () => ok(p)));
 }
 
+/** SLOW=1 for a computer without a graphics card that is slow as well: a coarser picture and more patience, the same checks. */
+const SLOW = !!process.env.SLOW;
 async function open(browser, port, { ctx = {}, path = '/', name = 'Tester', left = false, capture = false, venue = 'range' } = {}) {
-  const c = await browser.newContext({ viewport: { width: 760, height: 460 }, ...ctx });
+  const c = await browser.newContext({ viewport: { width: 760, height: 460 }, ...(SLOW ? { deviceScaleFactor: 0.5 } : {}), ...ctx, ...(SLOW && ctx.isMobile ? { deviceScaleFactor: 0.5 } : {}) }); if (SLOW) c.setDefaultTimeout(90000);
   await c.addInitScript((v) => { localStorage.setItem('palmera.settings', JSON.stringify({ quality: 'low' })); localStorage.setItem('palmera.venue', JSON.stringify(v)); }, venue);
   // Most scenarios play as if the browser refuses to hand over the mouse; `pointer` covers the rest.
   if (!capture) await c.addInitScript(() => { Element.prototype.requestPointerLock = () => Promise.reject(new Error('refused')); });
@@ -44,7 +46,7 @@ const stats = (p) => p.evaluate(() => window.__game.stats());
 const skipIntro = async (p) => { await p.waitForSelector('.hud'); await p.evaluate(() => { window.__game.rig.introT = 9; }); await until(p, (s) => s.cameraMode === 'walk', 'on foot'); };
 /** Put a ball down where the player stands and step up to it. */
 const toBall = async (p) => { await skipIntro(p); await p.keyboard.press('f'); await until(p, (s) => s.mode === 'ball' && s.down > 0.98, 'over a ball'); };
-async function until(p, f, what, ms = 45000) {
+async function until(p, f, what, ms = SLOW ? 120000 : 45000) {
   const end = Date.now() + ms;
   for (;;) { const s = await stats(p); if (f(s)) return s; if (Date.now() > end) throw new Error(`timed out: ${what} ${JSON.stringify(s)}`); await sleep(60); }
 }
