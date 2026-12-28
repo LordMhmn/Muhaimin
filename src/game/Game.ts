@@ -66,6 +66,8 @@ import { here, floorOf as groundHeight } from './here';
 
 /** A ball played from further than this from where it stopped has been dropped or moved to somewhere else. */
 const MOVED = 6;
+/** People who follow a tournament round. Each is a whole golfer to draw, so a phone gets a small group. */
+const SPECTATORS = { desk: { low: 6, medium: 10, high: 15 }, phone: { low: 2, medium: 4, high: 6 } } as const;
 interface Remote { state: PlayerState; /** When the club comes back down after a shot. */ lower: number; /** Looking at the target from over the ball. */ eyeing: boolean; /** Since when they have been over it. */ over: number; /** Which way they stand at their ball while reading something. */ turn: number | null; avatar: Avatar; ball: THREE.Mesh; tee: THREE.Mesh; shadow: THREE.Mesh; last: string | null; /** Their ball in the air, and whether the one at their feet has been hit away. */ flight: Flight | null; gone: boolean; cart: CartModel; /** The last ball of theirs seen hit, whether it is still on its way, and where the one waiting for them is drawn. */ lastShot: string; hitting: boolean; lies: string; /** Where their ball really came to rest, until they play it. */ rest: Spot | null; /** The last flight of the ball, while it still has the say over it. */ aloft: Flight | null; /** Height of the ball at its true size. */ sits: number; /** Their name over it. */ tag: Marker; /** Holds their finish until this moment, though the server says they have moved on. */ holdTill: number; released: boolean; /** Where they are drawn, easing toward where the server says. */ at: { x: number; z: number; lift: number; yaw: number; vx: number; vz: number; vy: number }; gait: Gait; }
 interface MyShot { n: number; card: ShotCard; flight: Flight | null; launch: Launch; aim: number; official: ShotResult | null; round: Round | null; settledAt: number | null; hitAt: number; origin: { x: number; y: number; z: number }; wind: Wind; /** What the server was told, to tell it again if the line dropped before it heard. */ sent: ShotSent; from: Spot }
 type ShotSent = Extract<ClientMessage, { t: 'shot' }>;
@@ -276,12 +278,13 @@ export class Game {
   }
   private relight(): void { const { hour, sky } = getState(); if (this.world) this.world.setHour(hour, sky); else setLight(hour, sky); this.nightfall(); }
   private nightfall(): void { const dark = getState().hour === 'night', wet = raining(getState().sky); this.audio.night = dark; this.audio.rain = wet; this.wild?.sleep(dark || wet); shineBalls(dark ? 0.16 : 0); }
-  /** Spectators, while a tournament round is played and they are wanted. */ private crowd: Gallery | null = null;
+  /** Spectators, while a tournament round is played and they are wanted. */ private crowd: Gallery | null = null; /** The ball they are watching: in the air, and for a few seconds after it has stopped. */ private sight: { x: number; y: number; z: number; till: number } | null = null;
   private watchers(dt: number): void {
     const s = getState(), want = s.screen === 'playing' && !!s.tour && s.settings.crowd && !!this.round && !!this.world;
-    if (!want) { this.crowd?.dispose(); this.crowd = null; return; } if (!this.crowd) { let h = 5; for (const c of s.tour!.id) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; this.crowd = new Gallery(here.venue, { low: 6, medium: 10, high: 15 }[this.quality.level], h, this.audio); this.world!.scene.add(this.crowd.group); }
-    const r = this.round!, f = this.mine?.flight && s.phase !== 'address' ? this.mine.flight : null, eyes = f && !f.sim.done ? f.position : this.me, on = here.venue.surface(r.lie.x, r.lie.z);
-    this.crowd.update(dt, this.cam, { hole: r.hole, lie: r.lie, tee: !r.strokes, putting: on === 'green', hush: s.mode === 'ball' && s.phase === 'address', eyes: { x: eyes.x, z: eyes.z }, flying: !!f }, [this.me, ...this.others, this.cart]);
+    if (!want) { this.crowd?.dispose(); this.crowd = null; return; } if (!this.crowd) { let h = 5; for (const c of s.tour!.id) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; this.crowd = new Gallery(here.venue, SPECTATORS[this.pocket ? 'phone' : 'desk'][this.quality.level], h, this.audio, this.pocket); this.world!.scene.add(this.crowd.group); }
+    const r = this.round!, f = this.mine?.flight && s.phase !== 'address' ? this.mine.flight : null, over = s.mode === 'ball' && s.phase === 'address', up = [f, ...(over ? [] : [...this.remotes.values()].map((o) => (o.flight && Math.hypot(o.state.x - this.me.x, o.state.z - this.me.z) < 90 ? o.flight : null)))].find((o) => o && !o.sim.done), on = here.venue.surface(r.lie.x, r.lie.z);
+    if (up) this.sight = { x: up.position.x, y: up.position.y, z: up.position.z, till: this.clock + 4 }; else if (over || (this.sight && this.clock > this.sight.till)) this.sight = null; const eyes = this.sight ?? this.me;
+    this.crowd.update(dt, this.cam, { hole: r.hole, lie: r.lie, tee: !r.strokes, putting: on === 'green', hush: over, eyes: { x: eyes.x, z: eyes.z }, ball: this.sight?.y ?? null, flying: !!f, me: this.me, riding: !!s.seat }, [this.me, ...this.others, this.cart]);
   }
   /** A phone or tablet. */ private pocket = isPocket(); /** The canvas itself smooths edges, as it was made to at the start. */ private smooth: boolean;
   private regrading = false;

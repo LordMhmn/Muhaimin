@@ -120,7 +120,7 @@ export class Avatar extends THREE.Group {
   /** What they are up to, and for how long already. */ doing: { act: Act; t: number } | null = null;
   /** Called as a club comes down in temper, and on each stroke of a job. */ onBeat: ((act: Act) => void) | null = null;
   /** Something other than a club in the hands: its top at the origin, hanging down -Y. */ private tool: THREE.Object3D | null = null;
-  /** Turn of the head and shoulders toward something, in radians, and how far down the eyes are. */ glance = 0;
+  /** Turn of the head and shoulders toward something, in radians, and how far down the eyes are. */ glance = 0; /** How far up they look, in radians: a ball in the air. */ upward = 0;
   /** How far whatever stands on its own is left behind when they turn away from it, in radians. */ parted = 0; /** Hands on the handles, 0 to 1. */ private grip = 1;
   /** Small steps on the spot, 0 to 1, for turning round. */ shuffle = 0;
   private ease: { act: Act; t: number; from: number[]; last: number[] } | null = null;
@@ -572,7 +572,7 @@ export class Avatar extends THREE.Group {
     // Someone at work eases from one thing to the next instead of jumping there.
     const blend = this.tool && !this.stands ? (this.ease?.act === act ? this.ease : (this.ease = { act, t: this.ease ? 0 : 1, from: this.ease?.last ?? [], last: [] })) : null, k = blend ? smoothstep(0, 0.45, blend.t) : 1, now: number[] = [];
     const eased = (v: number) => { if (!blend) return v; const was = blend.from[now.length], x = k < 1 && was !== undefined ? lerp(was, v, k) : v; now.push(x); return x; }, easedAt = (p: THREE.Vector3) => p.set(eased(p.x), eased(p.y), eased(p.z));
-    lean = eased(lean); sink = eased(sink); nod = eased(nod); look = eased(look); turn = eased(turn); stagger = eased(stagger);
+    lean = eased(lean); sink = eased(sink); nod = eased(nod) - this.upward; look = eased(look); turn = eased(turn); stagger = eased(stagger);
     const P = v3(-0.02 - Math.sin(lean) * 0.12, b.stand - 0.004 - sink + hop + breath * 0.0015, 0), spine = v3(Math.sin(lean), Math.cos(lean), tilt).normalize(), hipF = v3(Math.cos(turn * 0.35), 0, Math.sin(turn * 0.35)), chestF = v3(Math.cos(turn), 0, Math.sin(turn));
     this.pelvis.position.copy(P); orient(this.pelvis, v3(Math.sin(lean) * 0.5, 1, 0), hipF);
     this.torso.position.copy(P); orient(this.torso, spine, chestF);

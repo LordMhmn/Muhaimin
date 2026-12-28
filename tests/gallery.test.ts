@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { Gallery, crew, places } from '../src/game/world/Gallery';
 
 // Only where they walk matters here, not how they look: a body needs a browser to be drawn.
-vi.mock('../src/game/Avatar', async () => { const T = await import('three'); return { strideLength: () => 0.8, Avatar: class extends T.Object3D { doing: object | null = null; glance = 0; shuffle = 0; fader = { value: 0, set(v: number) { this.value = v; }, toward(v: number, dt: number, k: number) { this.value += Math.sign(v - this.value) * Math.min(Math.abs(v - this.value), dt / k); } }; hold() {} perform(k: string | null) { this.doing = k ? { act: k } : null; } setGait() {} update() {} dispose() {} } }; });
+vi.mock('../src/game/Avatar', async () => { const T = await import('three'); return { strideLength: () => 0.8, Avatar: class extends T.Object3D { doing: object | null = null; glance = 0; upward = 0; shuffle = 0; fader = { value: 0, set(v: number) { this.value = v; }, toward(v: number, dt: number, k: number) { this.value += Math.sign(v - this.value) * Math.min(Math.abs(v - this.value), dt / k); } }; hold() {} perform(k: string | null) { this.doing = k ? { act: k } : null; } setGait() {} update() {} dispose() {} } }; });
 
 const seats = crew(15, dice(3)), gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 describe('spectators', () => {
@@ -36,4 +36,13 @@ describe('spectators', () => {
     }
     expect(shown).toBeGreaterThan(100_000); expect(bad).toEqual({}); expect(close).toBeGreaterThan(3); expect(fidget / shown).toBeLessThan(0.002); c.dispose();
   }, 60_000);
+  it('follow the ball through the air and where it stops, and some wave to a player who walks by', () => {
+    const c = new Gallery(COURSE, 10, 7, { applaud: () => undefined, voice: () => undefined } as never), cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 2000), lie = teeSpot(0, 0), pin = { x: PINS[0].x, z: -PINS[0].d }, far = gap(lie, pin), base = { hole: 0, lie, tee: true, putting: false }, off = (q: { x: number; z: number; yaw: number }, to: { x: number; z: number }) => { const w = Math.atan2(to.x - q.x, q.z - to.z); return Math.abs(Math.atan2(Math.sin(w - q.yaw), Math.cos(w - q.yaw))); };
+    cam.position.set(lie.x, COURSE.height(lie.x, lie.z) + 1.7, lie.z); cam.updateMatrixWorld(); for (let i = 0; i < 600; i++) c.update(0.05, cam, { ...base, hush: i > 500, eyes: lie, me: lie, ball: null, flying: false }, []);
+    const there = () => c.people.filter((q) => !q.hidden && q.speed === 0); expect(there().length).toBeGreaterThan(5); for (const q of there()) expect(off(q, lie)).toBeLessThan(0.3);
+    for (let i = 0; i <= 120; i++) { const k = i / 120, eyes = { x: lie.x + (pin.x - lie.x) * k * (220 / far), z: lie.z + (pin.z - lie.z) * k * (220 / far) }; c.update(0.05, cam, { ...base, hush: false, eyes, me: lie, ball: COURSE.height(lie.x, lie.z) + 100 * k * (1 - k), flying: true }, []); if (i > 30) for (const q of there()) expect(off(q, eyes), `at ${i}`).toBeLessThan(0.35); }
+    // Then past every one of them on foot, twice: some wave, not all, and never the same one again at once.
+    const waved = new Set<number>(), n = there().length; for (const turn of [0, 1]) for (const q of there()) for (let i = 0; i < 60; i++) { const me = { x: q.x + 2.5, z: q.z - 3 + i * 0.1 + turn }; c.update(0.07, cam, { ...base, hush: false, eyes: me, me, ball: null, flying: false }, []); c.people.forEach((f, k) => { if (f.act === 'wave') waved.add(k); }); }
+    expect(waved.size).toBeGreaterThanOrEqual(2); expect(waved.size).toBeLessThan(n); c.dispose();
+  });
 });

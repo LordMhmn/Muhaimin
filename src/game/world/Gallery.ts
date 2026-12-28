@@ -9,8 +9,8 @@ import { Avatar, strideLength, type Gait } from '../Avatar';
 import type { GameAudio } from '../sound/Audio';
 
 /** What there is to see: where the ball lies, on which hole, and what it is doing. */
-export interface Scene { hole: number; lie: Spot; tee: boolean; putting: boolean; /** The player stands over the ball. */ hush: boolean; /** Where to look: the ball in the air, or the player. */ eyes: Spot; flying: boolean }
-interface Fan { a: Avatar; blob: THREE.Mesh; at: Spot; to: Spot; yaw: number; gait: Gait; /** Whom they came with. */ seat: Seat; pace: number; clapping: number; wait: number; hidden: boolean; stuck: number; /** Nowhere to stand for this shot. */ none: boolean; /** Which way round they go when something is in the way. */ way: number }
+export interface Scene { hole: number; lie: Spot; tee: boolean; putting: boolean; /** The player stands over the ball. */ hush: boolean; /** Where to look: the ball in the air and for a while where it stopped, or else the player. */ eyes: Spot; /** How high that is, when it is a ball. */ ball?: number | null; /** The player has a ball in the air. */ flying: boolean; /** The player, and whether in the cart. */ me?: Spot; riding?: boolean }
+interface Fan { a: Avatar; blob: THREE.Mesh; at: Spot; to: Spot; yaw: number; gait: Gait; /** Whom they came with. */ seat: Seat; pace: number; clapping: number; wait: number; hidden: boolean; stuck: number; /** Nowhere to stand for this shot. */ none: boolean; /** Which way round they go when something is in the way. */ way: number; /** Seconds until they would wave to somebody going by; never for those who do not. */ greet: number }
 const turnTo = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), heading = (a: Spot, b: Spot) => Math.atan2(b.x - a.x, a.z - b.z), gap = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 const GROUND = new Set(['fairway', 'rough', 'path']);
 /** People come in twos and threes, and stand together in one or two rows. `stays`: they wait at the green for the players to come. */
@@ -55,14 +55,14 @@ export function places(v: Venue, s: Pick<Scene, 'hole' | 'lie' | 'tee' | 'puttin
 
 /** A handful of people who follow a tournament round from hole to hole. Only for show, and only on this screen: they cast no shadow maps, those far off move less often, and a soft patch stands in for their shadow. */
 export class Gallery {
-  readonly group = new THREE.Group(); private fans: Fan[]; private key = ''; private frame = 0; private view = new THREE.Frustum(); private m = new THREE.Matrix4(); private p = new THREE.Vector3();
+  readonly group = new THREE.Group(); private fans: Fan[]; private last: Spot | null = null; private lately = 0; private key = ''; private frame = 0; private view = new THREE.Frustum(); private m = new THREE.Matrix4(); private p = new THREE.Vector3();
   private patch = new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2); private dark: THREE.ShaderMaterial;
-  constructor(private v: Venue, count: number, seed: number, private audio: GameAudio) {
+  constructor(private v: Venue, count: number, seed: number, private audio: GameAudio, /** On a phone: those further off move less often. */ private light = false) {
     this.dark = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'varying vec2 u; void main(){ u=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u; void main(){ gl_FragColor=vec4(0.,.012,.006,.42*pow(max(0.,1.-dot(u,u)),1.6)); }' });
     const r = dice(seed), pace: number[] = []; this.fans = crew(count, r).map((seat, i) => {
       const who = botPerson(2 ** 31 + Math.floor(r() * 1e9)), a = new Avatar({ id: `fan${i}`, name: who.name, club: '7I', hand: 'right', outfit: { ...who.outfit, glove: 'none' } } as unknown as PlayerState, false, false, undefined, false); a.nameless = true; a.hold(new THREE.Object3D()); a.perform('idle'); a.fader.set(0);
       const blob = new THREE.Mesh(this.patch, this.dark); blob.renderOrder = 1; this.group.add(a, blob);
-      return { a, blob, at: { x: 0, z: 0 }, to: { x: 0, z: 0 }, yaw: r() * 6, gait: { speed: 0, stride: i, lift: 0 }, seat, pace: (pace[seat.group] ??= 1.3 + r() * 0.35) + r() * 0.05, clapping: 0, none: true, way: r() < 0.5 ? 1 : -1, wait: 0, hidden: true, stuck: 0 };
+      return { a, blob, at: { x: 0, z: 0 }, to: { x: 0, z: 0 }, yaw: r() * 6, gait: { speed: 0, stride: i, lift: 0 }, seat, pace: (pace[seat.group] ??= 1.3 + r() * 0.35) + r() * 0.05, clapping: 0, none: true, way: r() < 0.5 ? 1 : -1, wait: 0, hidden: true, stuck: 0, greet: i % 5 === 1 || i % 5 === 3 || r() < 0.2 ? 0 : Infinity };
     });
   }
   /** A shot worth it: those who can see it clap, a few beats apart and quietly. */
@@ -74,7 +74,8 @@ export class Gallery {
   bump(x: number, z: number): Spot | null { for (const f of this.fans) { if (f.hidden) continue; const dx = x - f.at.x, dz = z - f.at.z, d = Math.hypot(dx, dz); if (d < 0.6 && d > 1e-3) return { x: (dx / d) * (0.6 - d), z: (dz / d) * (0.6 - d) }; } return null; }
   private dry(x: number, z: number): boolean { const on = this.v.surface(x, z); return on !== 'water' && on !== 'sand'; }
   update(dt: number, cam: THREE.PerspectiveCamera, s: Scene, avoid: readonly Spot[]): void {
-    const eye = { x: cam.position.x, z: cam.position.z }, key = `${s.hole}|${s.lie.x.toFixed(1)}|${s.lie.z.toFixed(1)}`; this.frame++;
+    const eye = { x: cam.position.x, z: cam.position.z }, key = `${s.hole}|${s.lie.x.toFixed(1)}|${s.lie.z.toFixed(1)}`; this.frame++; this.lately -= dt;
+    const me = s.me ?? s.eyes, pace = this.last && dt > 0 ? gap(me, this.last) / dt : 0, passing = pace > 0.5 && pace < 15 && !s.hush && s.ball == null; this.last = { x: me.x, z: me.z };
     if (key !== this.key && !s.flying) {
       this.key = key; const spots = places(this.v, s, this.fans.map((f) => f.seat), this.fans.map((f) => (f.none ? null : f.to))), set: number[] = [];
       // Friends set off together, a step or so apart.
@@ -92,14 +93,17 @@ export class Gallery {
       // Everybody stands still while the player is over the ball, unless they are in the way.
       const pin = { x: PINS[s.hole].x, z: -PINS[s.hole].d }, aim = heading(s.lie, pin), rel = turnTo(aim, heading(s.lie, f.at)), inLine = Math.abs(rel) < 0.5 && gap(f.at, s.lie) < 220, still = s.hush && !inLine && far < 60;
       if (s.hush && f.clapping > 0) { f.clapping = 0; a.perform('idle'); } let go = 0, yaw = heading(f.at, s.eyes); if (f.clapping > 0) { if ((f.clapping -= dt) <= 0) a.perform('idle'); else if (!a.doing) a.perform('clap'); }
-      if ((f.wait -= dt) < 0 && left > 0.35 && !still && f.clapping <= 0) {
+      // Some of them wave as the player goes by, one after another rather than all at once.
+      f.greet -= dt; if (s.hush && a.doing?.act === 'wave') a.perform('idle');
+      if (passing && f.greet < 0 && this.lately < 0 && f.clapping <= 0 && !f.gait.speed && a.fader.value === 1 && gap(f.at, me) < (s.riding ? 13 : 7.5) && gap(f.at, me) > 1.2) { a.perform('wave'); f.greet = 40 + Math.random() * 30; this.lately = 0.5 + Math.random() * 0.8; }
+      if ((f.wait -= dt) < 0 && left > 0.35 && !still && f.clapping <= 0 && a.doing?.act !== 'wave' && (s.ball == null || f.gait.speed > 0 && left < 1.5)) {
         // Round a tee, a green or a bunker, never over it; the way round that was begun is kept.
         const want = heading(f.at, f.to), here = outside(f.at.x, f.at.z), ahead = (y: number) => { const n = (d: number) => ({ x: f.at.x + Math.sin(y) * d, z: f.at.z - Math.cos(y) * d }), p = n(0.9), q = n(1.2), o = outside(q.x, q.z); return canStand(this.v, p.x, p.z) && this.dry(q.x, q.z) && this.dry(p.x, p.z) && (o > 0 || o > here + 0.3); };
         let off: number | undefined = ahead(want) ? 0 : undefined; if (off === undefined) for (const o of [0.35, 0.7, 1.1, 1.5, 1.9, 2.3]) { if (ahead(want + o * f.way)) { off = o * f.way; break; } if (o < 1.2 && ahead(want - o * f.way)) { off = -o * f.way; f.way = -f.way; break; } }
         if (off === undefined) f.stuck += dt * 3; else { yaw = want + off; go = Math.min(left > 25 ? 3 : f.pace * 1.15, 0.5 + left); if (off) f.stuck += dt * 0.12; else f.stuck = Math.max(0, f.stuck - dt * 0.05); }
       }
       const most = 3.6 * dt, by = clamp(turnTo(f.yaw, yaw) * (1 - Math.exp(-dt * 6)), -most, most); a.glance += (clamp(turnTo(f.yaw, go ? yaw : heading(f.at, s.eyes)), -1, 1) - a.glance) * (1 - Math.exp(-dt * 7)); if (Math.abs(turnTo(f.yaw, yaw)) > 0.22 || go) f.yaw += by;
-      a.shuffle += ((go ? 0 : clamp(Math.abs(turnTo(f.yaw, yaw)) > 0.22 ? Math.abs(by) / Math.max(dt, 1e-3) / 1.2 : 0, 0, 1)) - a.shuffle) * (1 - Math.exp(-dt * 8));
+      a.upward += ((s.ball == null || go ? 0 : clamp(Math.atan2(s.ball - this.v.height(f.at.x, f.at.z) - 1.6, Math.max(2, gap(f.at, s.eyes))), -0.25, 0.55)) - a.upward) * (1 - Math.exp(-dt * 7)); a.shuffle += ((go ? 0 : clamp(Math.abs(turnTo(f.yaw, yaw)) > 0.22 ? Math.abs(by) / Math.max(dt, 1e-3) / 1.2 : 0, 0, 1)) - a.shuffle) * (1 - Math.exp(-dt * 8));
       f.gait.speed += (go - f.gait.speed) * (1 - Math.exp(-dt * 5)); if (f.gait.speed < 0.03) f.gait.speed = 0; if (f.gait.speed && a.doing) a.perform(null); else if (!f.gait.speed && !a.doing) a.perform('idle');
       f.gait.stride += (f.gait.speed * dt * Math.PI) / (2 * strideLength(f.gait.speed)); { const x = f.at.x + Math.sin(f.yaw) * f.gait.speed * dt, z = f.at.z - Math.cos(f.yaw) * f.gait.speed * dt, o = outside(x, z); if ((this.dry(x, z) || !this.dry(f.at.x, f.at.z)) && (o > 0 || o >= outside(f.at.x, f.at.z))) { f.at.x = x; f.at.z = z; } }
       // A step aside for anybody, or any cart, that comes too close.
@@ -107,9 +111,9 @@ export class Gallery {
       a.visible = far < 200; f.blob.visible = a.visible && far < 70 && a.fader.value > 0.9; if (!a.visible) return;
       const y = this.v.height(f.at.x, f.at.z); a.position.set(f.at.x, y, f.at.z); a.setGait(f.gait, f.yaw);
       if (f.blob.visible) { f.blob.position.set(f.at.x, y + 0.02, f.at.z); const dx = this.v.height(f.at.x + 0.4, f.at.z) - this.v.height(f.at.x - 0.4, f.at.z), dz = this.v.height(f.at.x, f.at.z + 0.4) - this.v.height(f.at.x, f.at.z - 0.4); f.blob.rotation.set(-Math.atan(dz / 0.8), 0, Math.atan(dx / 0.8)); }
-      const every = far < 25 ? 1 : far < 70 ? 2 : 4; if ((this.frame + i) % every === 0) a.update(Math.min(dt * every, 0.1), cam);
+      const every = this.light ? (far < 12 ? 1 : far < 35 ? 2 : 5) : far < 25 ? 1 : far < 70 ? 2 : 4; if ((this.frame + i) % every === 0) a.update(Math.min(dt * every, 0.1), cam);
     });
   }
-  /** For the tests. */ get people() { return this.fans.map((f) => ({ x: f.at.x, z: f.at.z, to: f.to, hidden: f.hidden, act: f.a.doing?.act ?? null, speed: f.gait.speed })); }
+  /** For the tests. */ get people() { return this.fans.map((f) => ({ x: f.at.x, z: f.at.z, to: f.to, hidden: f.hidden, act: f.a.doing?.act ?? null, speed: f.gait.speed, yaw: f.yaw + f.a.glance })); }
   dispose(): void { this.group.removeFromParent(); for (const f of this.fans) f.a.dispose(); this.patch.dispose(); this.dark.dispose(); }
 }
