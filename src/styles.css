@@ -405,3 +405,15 @@ kbd { font: 600 14px/1 var(--num); padding: 4px 6px; border-radius: 5px; border:
 
 .paper .fit { display: inline-block; white-space: pre; line-height: 1.1; vertical-align: middle; } .paper .fit.two { line-height: .92; } .paper .fit.two span { display: block; width: max-content; }
 .paper .lines p { min-width: 0; } .paper th[scope=row] { width: 136px; }
+
+/* Computer golfers to keep: the star fills in once they are saved. */
+.keep { color: var(--soft); flex: none; } .keep[aria-pressed=true] { color: var(--sun); } .keep[aria-pressed=true] svg path { fill: currentColor; }
+.roster .keep { width: 32px; height: 32px; background: none; min-width: 0; } .roster .keep svg { width: 17px; } .roster .keep + .watch { margin-left: -7px; }
+.adds { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; } .adds .add { min-width: 0; padding: 0 8px; white-space: nowrap; }
+.golfers li > i { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1.5px rgba(251, 246, 234, .55); } .golfers .keep { width: 38px; height: 38px; }
+.people.golfers li > span { flex: 1; display: grid; min-width: 0; line-height: 1.3; } .people.golfers .btn { min-width: 84px; }
+.noted { display: grid; gap: 8px; align-content: start; } .gallery .btn { display: inline-flex; align-items: center; gap: 7px; }
+.roster .name { display: flex; gap: 4px; white-space: nowrap; } .roster .name > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; } .roster .name em { flex: none; }
+.hud:has(.gallery) .hint { width: 236px; }
+@container app (max-height: 480px) and (min-width: 560px) { .on-course .roster:has(ul) { width: 214px; } .roster .stat { padding-right: 0; } }
+.paper header > div + .icon { margin-left: auto; }

@@ -12,7 +12,7 @@ export interface Account {
   /** scrypt: salt and hash. The password itself is never kept. */ pass: string;
   /** Hashes of the tokens of browsers that are signed in, and when each lapses. */ sessions: Record<string, number>;
   /** Confirmed by a code sent to it. Older accounts have none. */ email?: string | null;
-  look: Look | null; settings: Record<string, unknown> | null;
+  look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved. */ golfers?: number[];
   /** Newest last. */ rounds: PlayedRound[]; stats: { shots: number; longest: number; rounds: number }; index: number | null;
   /** Won by playing; accounts from before there were any have none. */ coins?: number; /** Best to par over nine holes and eighteen. */ bests?: Bests; daily?: Daily;
   friends: string[]; /** Ids of people who asked to be friends. */ asking: string[];

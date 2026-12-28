@@ -11,10 +11,11 @@ import { PLAYERS_MAX } from '../../shared/game';
 import { PAY, PICKUPS_MAX } from '../../shared/rewards';
 import { BestRounds, GoalList, coinText } from './Goals';
 import { useDialog } from './Hud';
+import { GolferList } from './Golfers';
 import { SettingsFields } from './SettingsSheet';
 import { Close, Coin } from './icons';
 
-const TABS = [['goals', 'Goals'], ['history', 'History'], ['friends', 'Friends'], ['party', 'Party'], ['live', 'Live now'], ['settings', 'Settings'], ['account', 'Account']] as const;
+const TABS = [['goals', 'Goals'], ['history', 'History'], ['friends', 'Friends'], ['golfers', 'Computer golfers'], ['party', 'Party'], ['live', 'Live now'], ['settings', 'Settings'], ['account', 'Account']] as const;
 type Tab = (typeof TABS)[number][0];
 interface Doing { busy: boolean; error: string | null; said: string | null; run: (path: string, body: unknown, after?: (r: { said?: string | null }) => void) => void; clear: () => void }
 function useAsk(): Doing {
@@ -24,7 +25,7 @@ function useAsk(): Doing {
 const Note = ({ d }: { d: Doing }) => <>{d.error && <p className="error" role="alert">{d.error}</p>}{d.said && <p className="said" role="status">{d.said}</p>}</>;
 
 /** Everything that belongs to a player rather than to a game. */
-export function Clubhouse({ game, close, join, way = 'in' }: { game: Game; close: () => void; join: (code: string, watch?: boolean) => void; way?: Way | 'goals' }) {
+export function Clubhouse({ game, close, join, bring, way = 'in' }: { game: Game; close: () => void; /** Sets up a game with this computer golfer. */ bring: (seed: number) => void; join: (code: string, watch?: boolean) => void; way?: Way | 'goals' }) {
   const me = useStore((s) => s.account), [tab, setTab] = useState<Tab>(way === 'goals' ? 'goals' : me?.emailWaiting ? 'account' : 'history'), ref = useDialog(close, game);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
@@ -33,7 +34,7 @@ export function Clubhouse({ game, close, join, way = 'in' }: { game: Game; close
         {me ? <>
           <nav role="tablist" aria-label="Clubhouse">{TABS.map(([id, name]) => { const n = id === 'friends' ? me.asking.length : id === 'party' ? me.invites.length : 0; return <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}{n > 0 && <i>{n}</i>}</button>; })}</nav>
           <div className="house-body" role="tabpanel">
-            {tab === 'goals' && <Goals me={me} />}{tab === 'history' && <History me={me} />}{tab === 'friends' && <Friends me={me} join={join} />}{tab === 'party' && <Party me={me} join={join} />}
+            {tab === 'goals' && <Goals me={me} />}{tab === 'history' && <History me={me} />}{tab === 'friends' && <Friends me={me} join={join} />}{tab === 'golfers' && <GolferList pick={{ word: 'Play with', go: bring, in: [], room: true }} />}{tab === 'party' && <Party me={me} join={join} />}
             {tab === 'live' && <Live games={me.live} join={join} />}{tab === 'settings' && <SettingsFields game={game} />}{tab === 'account' && <Account me={me} close={close} />}
           </div>
         </> : <div className="house-body"><SignIn game={game} first={way === 'goals' ? 'in' : way} done={close} toAccount={() => setTab('account')} /></div>}

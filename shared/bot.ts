@@ -29,6 +29,9 @@ export function botPerson(seed: number): BotPerson {
   const handicap = Math.round((u < 0.33 ? r() * 9 : u < 0.68 ? 10 + r() * 10 : 21 + r() * 15) * 10) / 10;
   return { name, handicap, outfit: randomOutfit(r, figure) };
 }
+/** Players keep these numbers to meet the same people again, so nothing above may change who a number stands for. */
+export const GOLFERS_MAX = 24;
+export const cleanGolfers = (v: unknown): number[] => (Array.isArray(v) ? [...new Set(v.filter((n): n is number => Number.isSafeInteger(n) && n >= 0))].slice(0, GOLFERS_MAX) : []);
 export const newSeed = (r = Math.random) => Math.floor(r() * 1e9);
 
 export interface Plan { club: ClubId; aim: number; swing: SwingInput }

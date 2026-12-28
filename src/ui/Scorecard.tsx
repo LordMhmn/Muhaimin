@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { CARDS, ROUTES, cardOf, type HoleCard } from '../../shared/course';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { CARDS, ROUTES, cardOf, type HoleCard, type Route } from '../../shared/course';
 import { matchScore } from '../../shared/game';
 import { indexText } from '../../shared/handicap';
 import { courseHandicap, nettToPar, nettTotal, parText, played, strokesGiven, strokesTotal, toPar } from '../../shared/round';
@@ -17,7 +17,6 @@ function Ring({ kind }: { kind: string }) {
   return <svg viewBox="0 0 40 38" aria-hidden="true"><path d={one} />{(kind === 'eagle' || kind === 'double') && <path d={two} />}</svg>;
 }
 
-/** A paper card and a pencil: the player writes down their own scores, and the marker checks them. */
 /** Handwriting that gets smaller rather than run out of its box. What follows the name is never cut: if one line would be too small to read, it goes underneath. */
 function Fit({ text, more = '' }: { text: string; more?: string }) {
   const ref = useRef<HTMLElement>(null);
@@ -30,6 +29,36 @@ function Fit({ text, more = '' }: { text: string; more?: string }) {
   }, [text, more]);
   return <i className="fit" ref={ref} title={text + more}><span>{text}</span>{more && <span>{more}</span>}</i>;
 }
+const sum = (l: (number | null)[], from: number, to: number) => { const v = l.slice(from, to + 1); return v.some((s) => s !== null) ? v.reduce<number>((a, b) => a + (b ?? 0), 0) : ''; };
+const adds = (l: number[]) => (from: number, to: number) => sum(l, from, to);
+/** A row across the card: a box for every hole, then Out, and on eighteen In and the total as well. */
+const across = (route: Route) => { const card = cardOf(route), long = route === 'full'; return (cell: (h: HoleCard, i: number) => ReactNode, total: (from: number, to: number, last: boolean) => ReactNode, Tag: 'td' | 'th' = 'td') => <>
+  {card.holes.map((h, k) => <Fragment key={h.n}>{cell(h, card.first + k)}{long && k === 8 && <Tag>{total(0, 8, false)}</Tag>}</Fragment>)}{long && <Tag>{total(9, 17, false)}</Tag>}<Tag>{total(card.first, card.last, true)}</Tag></>; };
+
+/** The card as somebody watching reads it: everyone who is playing, and nothing to write. */
+function Board({ close, box }: { close: () => void; box: RefObject<HTMLDivElement | null> }) {
+  const all = useStore((s) => s.roster), g = useStore((s) => s.game), playing = all.filter((p) => p.round);
+  useEffect(() => { const key = (e: KeyboardEvent) => { if (e.code === 'KeyT' && !e.repeat) close(); }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); });
+  if (!playing.length || !g) return null;
+  const card = cardOf(g.route), long = g.route === 'full', row = across(g.route), team = g.format === 'scramble', rows = team ? playing.slice(0, 1) : playing, match = g.sides ? matchScore(g.won, 0, card.holes.length) : null;
+  const side = (n: 0 | 1) => playing.filter((p) => g.sides?.[p.id] === n).map((p) => p.name).join(' and '), over = playing.every((p) => p.round!.done);
+  return (
+    <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <div className={`paper ${long ? 'long' : ''}`} role="dialog" aria-label="Scorecard" ref={box} tabIndex={-1}>
+        <header><div><h2>{long ? 'Palmera' : card.name}</h2><p>{long ? `${ROUTES.front.name} and ${ROUTES.back.name}` : 'Palmera Golf Club, Sarawak'}</p></div><button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
+        <div className="scroller"><table>
+          <thead><tr><th scope="row">Hole</th>{row((h, i) => <th scope="col" className={!over && i === g.hole ? 'now' : ''}>{h.n}</th>, (from, _, last) => (long && last ? 'Total' : from ? 'In' : 'Out'), 'th')}</tr></thead>
+          <tbody>
+            <tr className="par"><th scope="row">Par</th>{row((h) => <td>{h.par}</td>, adds(CARDS.map((h) => h.par)))}</tr>
+            {rows.map((p) => <tr key={p.id} className="mate"><th scope="row">{team ? <Fit text="Team" /> : <Fit text={p.name} more={p.handicap !== null ? ` (${indexText(p.handicap)})` : ''} />}</th>{row((h, i) => { const v = p.round!.scores[i]; return <td>{v !== null && <><Ring kind={mark(v, h.par)} /><i>{v}</i></>}</td>; }, (from, to) => <i>{sum(p.round!.scores, from, to)}</i>)}</tr>)}
+          </tbody>
+        </table></div>
+        <p className="tip">{team ? playing.map((p) => p.name).join(', ') : match ? (match.up === 0 ? 'The match is all square.' : `${side(match.up > 0 ? 0 : 1)} ${match.over ? 'won' : 'lead'} ${match.over ? match.text.replace(/^\w+ /, '') : `${Math.abs(match.up)} up`}.`) : rows.map((p) => `${p.name} ${played(p.round!) ? parText(toPar(p.round!)) : 'just starting'}`).join(', ')}</p>
+      </div>
+    </div>
+  );
+}
+/** A paper card and a pencil: the player writes down their own scores, and the marker checks them. */
 export function Scorecard({ game, close }: { game: Game; close: () => void }) {
   const r = useStore((s) => s.round), roster = useStore((s) => s.roster), phase = useStore((s) => s.phase), wrote = useStore((s) => s.written), account = useStore((s) => s.account), name = useStore((s) => s.profile.name) || 'Golfer';
   const ref = useDialog(close, game), done = r?.scores ?? [], next = done.findIndex((v, i) => v !== null && wrote[i] !== v), [at, setAt] = useState(next), [says, setSays] = useState<string | null>(null);
@@ -47,14 +76,11 @@ export function Scorecard({ game, close }: { game: Game; close: () => void }) {
   const g = useStore((s) => s.game), myId = useStore((s) => s.myId), side = g?.sides?.[myId], match = g?.sides && side !== undefined ? matchScore(g.won, side, cardOf(g.route).holes.length) : null, team = g?.format === 'scramble';
   // A long card slides along on a small screen: start it at the hole being played.
   const strip = useRef<HTMLDivElement>(null); useEffect(() => { const b = strip.current, now = b?.querySelector<HTMLElement>('.at, .now'); if (b && now && b.scrollWidth > b.clientWidth) b.scrollLeft = (now.closest('td, th') as HTMLElement).offsetLeft - b.clientWidth / 2; }, [at]);
-  if (!r) return null;
+  if (!r) return <Board close={close} box={ref} />;
   const index = account?.index ?? null, given = index === null ? null : strokesGiven(index, r.route), n = played(r), others = team ? [] : roster.filter((p) => !p.you && p.round), full = next < 0 && n > 0;
   const pad = at >= 0 ? Array.from({ length: Math.max(8, done[at] ?? 0, CARDS[at].par * 2) }, (_, i) => i + 1) : [];
-  const card = cardOf(r.route), long = r.route === 'full', sum = (l: (number | null)[], from: number, to: number) => { const v = l.slice(from, to + 1); return v.some((s) => s !== null) ? v.reduce<number>((a, b) => a + (b ?? 0), 0) : ''; };
-  /** A row across the card: a box for every hole, then Out, and on eighteen In and the total as well. */
-  const row = (cell: (h: HoleCard, i: number) => ReactNode, total: (from: number, to: number, last: boolean) => ReactNode, Tag: 'td' | 'th' = 'td') => <>
-    {card.holes.map((h, k) => <Fragment key={h.n}>{cell(h, card.first + k)}{long && k === 8 && <Tag>{total(0, 8, false)}</Tag>}</Fragment>)}{long && <Tag>{total(9, 17, false)}</Tag>}<Tag>{total(card.first, card.last, true)}</Tag></>;
-  const adds = (l: number[]) => (from: number, to: number) => sum(l, from, to);
+  const card = cardOf(r.route), long = r.route === 'full';
+  const row = across(r.route);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className={`paper ${long ? 'long' : ''}`} role="dialog" aria-label="Scorecard" ref={ref} tabIndex={-1}>

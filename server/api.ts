@@ -1,6 +1,7 @@
 /** The small web API behind the sign-in screen and the clubhouse. Everything is JSON, and who is asking comes from a cookie scripts cannot read. */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { cleanName } from '../shared/account';
+import { cleanGolfers } from '../shared/bot';
 import { Refusal, type Account, type Accounts } from './accounts';
 import type { Social } from './social';
 import { cleanLook } from './clean';
@@ -41,7 +42,7 @@ export function api(accounts: Accounts, social: Social, renamed: (a: Account) =>
       switch (what) {
         case 'POST /api/me': {
           if (b.name !== undefined) { const n = cleanName(b.name); if (!n) throw new Refusal('Write a name to play under.'); if (n !== a.name) { a.name = n; renamed(a); } }
-          if (b.look !== undefined) a.look = cleanLook(b.look); if (b.settings !== undefined) a.settings = cleanSettings(b.settings); accounts.save(a); break;
+          if (b.look !== undefined) a.look = cleanLook(b.look); if (b.settings !== undefined) a.settings = cleanSettings(b.settings); if (b.golfers !== undefined) a.golfers = cleanGolfers(b.golfers); accounts.save(a); break;
         }
         case 'POST /api/password': enter(await accounts.changePassword(a, b.old, b.next)); return;
         case 'POST /api/email': switch (b.do) {

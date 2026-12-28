@@ -14,7 +14,7 @@ import { Accounts, type Account } from './accounts';
 import { api, tokenOf } from './api';
 import { cleanProfile } from './clean';
 import { Post } from './mail';
-import { cleanRules, type Rules } from '../shared/game';
+import { PLAYERS_MAX, cleanRules, type Rules } from '../shared/game';
 import { Room, dispatch, send, type Ledger, type Member, type SavedRoom } from './room';
 import { Social } from './social';
 import { openShelf, openStore } from './store';
@@ -177,9 +177,9 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
         session = { room: known, member: returning };
         return;
       }
-      let room: Room | null | undefined;
+      let room: Room | null | undefined; /** Computer golfers only, and whoever opened it watching. */ const show = msg.watch === true && (msg.mode === 'create' || msg.mode === 'alone') && cleanRules(msg.rules).bots.length > 0;
       if (msg.mode === 'quick') room = bestPublicRoom(venueId(msg.venue), cleanHour(msg.hour), cleanRoute(msg.route));
-      else if (msg.mode === 'create' || msg.mode === 'alone') room = openRoom(false, venueId(msg.venue), msg.mode === 'alone', cleanRules(msg.rules), cleanHour(msg.hour), cleanRoute(msg.route));
+      else if (msg.mode === 'create' || msg.mode === 'alone') room = openRoom(false, venueId(msg.venue), msg.mode === 'alone', cleanRules(msg.rules, show ? PLAYERS_MAX : undefined), cleanHour(msg.hour), cleanRoute(msg.route));
       else if (msg.mode === 'code') {
         room = known;
         if (!room && settlingIn()) { if (token) { ws.close(1013, 'not here yet'); return; } return fail('busy', 'The game is being updated. Try that code again in a minute or two.'); }
@@ -188,7 +188,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
         if (room.packed && (room.full || msg.watch)) return fail('full', room.place === 'course' ? 'That round is full, and so is the gallery.' : 'All ten places in that game are taken.');
       } else return fail('bad-request', 'Unknown join request.');
       if (!room) return fail('busy', 'The server is full right now. Please try again shortly.');
-      session = { room, member: room.join(ws, profile, who, msg.mode === 'code' && msg.watch === true) };
+      session = { room, member: room.join(ws, profile, who, show || (msg.mode === 'code' && msg.watch === true)) };
   };
   const act = (msg: Exclude<ClientMessage, { t: 'join' | 'ping' }>) => {
     if (!session) return;

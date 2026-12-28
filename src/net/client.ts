@@ -45,10 +45,10 @@ export class NetClient {
   }
 
   /** The same game, computer golfers and all, without a server. */
-  async joinLocal(profile: Profile, venue: VenueId, hour: Hour, route: Route, rules: Rules): Promise<void> {
+  async joinLocal(profile: Profile, venue: VenueId, hour: Hour, route: Route, rules: Rules, watch = false): Promise<void> {
     const { Room, dispatch } = await import('../../server/room'), room = new Room('LOCAL', false, venue, () => undefined, { finished: () => null, tally: () => undefined, did: () => null }, true, rules, hour, route);
     const socket = { readyState: 1, OPEN: 1, close: () => undefined, send: (text: string) => { queueMicrotask(() => { if (this.local?.room === room) this.onMessage?.(JSON.parse(text)); }); } };
-    this.close(); const me = room.join(socket, profile); this.local = { room, me, say: (m) => dispatch(room, me, m) }; this.set('online'); await Promise.resolve();
+    this.close(); const me = room.join(socket, profile, null, watch); this.local = { room, me, say: (m) => dispatch(room, me, m) }; this.set('online'); await Promise.resolve();
   }
   private open(mode: JoinMode, code?: string, token?: string): Promise<void> {
     return new Promise((resolve, reject) => {

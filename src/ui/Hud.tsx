@@ -10,6 +10,8 @@ import { isTurned, setState, toast, useStore, type ShotCard } from '../store';
 import { EMOTES, wrapAim, type Emote } from '../../shared/protocol';
 import { indexText } from '../../shared/handicap';
 import { PLAYERS_MAX, matchScore, mustWait } from '../../shared/game';
+import { botPerson } from '../../shared/bot';
+import { Keep } from './Golfers';
 import { MusicSheet, Tube } from './Music';
 import { Scorecard } from './Scorecard';
 import { SettingsSheet } from './SettingsSheet';
@@ -34,7 +36,7 @@ export function Hud({ game }: { game: Game }) {
   useEffect(() => { game.onCard = () => setCard((o) => !o); return () => { game.onCard = null; }; }, [game]);
   // The card comes out by itself when the last putt has dropped.
   useEffect(() => { if (done && over) setCard(true); }, [done, over]);
-  useEffect(() => { game.carding = card && course; return () => { game.carding = false; }; }, [game, card, course]);
+  useEffect(() => { game.carding = card && (course || spectating); return () => { game.carding = false; }; }, [game, card, course, spectating]);
   const phase = useStore((s) => s.phase), tool = useStore((s) => s.tool), practice = useStore((s) => s.practice);
   const mode = useStore((s) => s.mode), aiming = useStore((s) => s.aiming), [touch] = useState(() => matchMedia('(pointer: coarse)').matches);
   return (
@@ -60,10 +62,10 @@ export function Hud({ game }: { game: Game }) {
       <Finished />
       <BallCamWindow game={game} touch={touch} />
       {!spectating && <><ClubCard game={game} open={() => setBag(true)} />{practice ? <PracticePanel /> : <ShotPanel />}</>}
-      {spectating && <Gallery game={game} touch={touch} />}
+      {spectating && <Gallery game={game} touch={touch} card={() => setCard(true)} />}
       <Toast />
       {bag && <Bag game={game} close={() => setBag(false)} />}
-      {card && course && <Scorecard game={game} close={() => setCard(false)} />}
+      {card && (course || spectating) && <Scorecard game={game} close={() => setCard(false)} />}
       <Tube game={game} />
       {music && <MusicSheet game={game} close={() => setMusic(false)} />}
       {goals && <GoalSheet game={game} close={() => setGoals(false)} />}
@@ -74,9 +76,11 @@ export function Hud({ game }: { game: Game }) {
 }
 
 /** Here to watch: catch up with the golfers, or take a place if one is free. */
-function Gallery({ game, touch }: { game: Game; touch: boolean }) {
+function Gallery({ game, touch, card }: { game: Game; touch: boolean; card: () => void }) {
   const free = useStore((s) => s.roster.filter((p) => p.round).length < PLAYERS_MAX), seat = useStore((s) => s.seat), ahead = useStore((s) => s.roster.some((p) => p.round && !p.round.done));
-  return <div className="group-wait gallery"><Eye /><span>You are watching</span>{ahead && !seat && <button className="btn" onClick={() => game.goToBall()}>Go to the golfers{!touch && <kbd>G</kbd>}</button>}{free && <button className="btn primary" onClick={() => game.enter()}>Play too</button>}</div>;
+  const over = useStore((s) => s.roster.some((p) => p.round) && s.roster.every((p) => !p.round || (p.bot && p.round.done)));
+  if (over) return <div className="group-wait gallery"><Flag /><span>The round is over</span><button className="btn" onClick={card}>Scorecard{!touch && <kbd>T</kbd>}</button><button className="btn primary" onClick={() => game.playAgain()}>Watch them again</button></div>;
+  return <div className="group-wait gallery"><Eye /><span>You are watching</span>{ahead && <button className="btn" onClick={card}>Scorecard{!touch && <kbd>T</kbd>}</button>}{ahead && !seat && <button className="btn" onClick={() => game.goToBall()}>Go to the golfers{!touch && <kbd>G</kbd>}</button>}{free && <button className="btn primary" onClick={() => game.enter()}>Play too</button>}</div>;
 }
 /** Why the player has to wait for the others, if they do. */
 function useHold(): string | null {
@@ -109,8 +113,9 @@ function Roster({ game }: { game: Game }) {
           {roster.map((p) => (
             <li key={p.id} className={`${p.connected ? '' : 'away'} ${g?.turn && g.turn === (p.you ? myId : p.id) ? 'turn' : ''}`}>
               <i style={{ background: p.color }} />
-              <span className="name">{p.name}{p.you && <em> (you)</em>}{p.bot && p.handicap !== null && <em> {indexText(p.handicap)}</em>}{match && !p.you && match.sides[p.id] === match.side && <em> partner</em>}</span>
+              <span className="name"><span>{p.name}</span>{p.you && <em> (you)</em>}{p.bot && p.handicap !== null && <em> {indexText(p.handicap)}</em>}{match && !p.you && match.sides[p.id] === match.side && <em> partner</em>}</span>
               <span className="stat">{!p.connected ? 'reconnecting' : p.watcher ? 'Watching' : p.round ? (p.round.done ? `Done, ${strokesTotal(p.round)}` : `Hole ${p.round.hole + 1}${played(p.round) ? `, ${parText(toPar(p.round))}` : ''}`) : p.last ?? (p.shots ? `${p.shots} shot${p.shots > 1 ? 's' : ''}` : `Bay ${p.bay + 1}`)}</span>
+              {p.seed !== null && <Keep seed={p.seed} name={botPerson(p.seed).name} />}
               {!p.you && <button className="watch" aria-pressed={watching === p.id} aria-label={`Look at ${p.name}`} onClick={() => game.watch(p.id)}><Eye /></button>}
             </li>
           ))}

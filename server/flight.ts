@@ -52,12 +52,12 @@ export class Flight {
     this.honours.push(m);
     if (this.state.sides) { const n = [0, 0]; for (const s of Object.values(this.state.sides)) n[s]++; this.state.sides[m.state.id] = n[0] <= n[1] ? 0 : 1; }
     // Someone who joins a group part way round starts on the hole it is playing.
-    if (this.state.together && this.state.hole > this.first) { m.state.round = { ...newRound(m.state.bay, this.room.route), hole: this.state.hole, lie: teeSpot(this.state.hole, m.state.bay) }; const mate = this.here.find((o) => o !== m && this.at(o).hole === this.state.hole); if (this.state.format === 'scramble' && mate) m.state.round = { ...this.at(mate), wait: false }; }
+    if ((this.state.together || (this.brains.size && !this.people.some((o) => o !== m))) && this.state.hole > this.first) { m.state.round = { ...newRound(m.state.bay, this.room.route), hole: this.state.hole, lie: teeSpot(this.state.hole, m.state.bay) }; const mate = this.here.find((o) => o !== m && this.at(o).hole === this.state.hole); if (this.state.format === 'scramble' && mate) m.state.round = { ...this.at(mate), wait: false }; }
   }
   /** Fills the empty places, once somebody is there to play with. */
   invite(): void {
     if (!this.rules.bots.length || this.brains.size) return;
-    for (const seed of this.rules.bots) { const p = botPerson(seed); if (this.room.full) break; const m = this.room.addBot(p.name, p.outfit, p.handicap); this.brains.set(m, { skill: p.handicap, next: Date.now() + 5000 + Math.random() * 2500, plan: null, still: 0, hitAt: -1e9, hitTo: 0, trip: null, walk: null, spot: null, jam: null, afoot: 0, landed: 0, aside: null, held: 0, was: this.first, leaving: 0 }); }
+    for (const seed of this.rules.bots) { const p = botPerson(seed); if (this.room.full) break; const m = this.room.addBot(p.name, p.outfit, p.handicap, seed); this.brains.set(m, { skill: p.handicap, next: Date.now() + 5000 + Math.random() * 2500, plan: null, still: 0, hitAt: -1e9, hitTo: 0, trip: null, walk: null, spot: null, jam: null, afoot: 0, landed: 0, aside: null, held: 0, was: this.first, leaving: 0 }); }
     this.clock = setInterval(() => this.tick(), TICK);
   }
   /** Everything the next server needs to carry on with this game. */
@@ -121,7 +121,7 @@ export class Flight {
   }
   /** Everyone back to the first tee. Refused while somebody is still out there. */
   again(): boolean {
-    if (this.here.some((m) => !this.brains.has(m) && !this.at(m).done)) return false; this.tries.clear(); this.slow.clear(); this.state.won = CARDS.map(() => null); this.state.hole = this.first;
+    if ((this.people.length ? this.people : this.here).some((m) => !this.at(m).done)) return false; this.tries.clear(); this.slow.clear(); this.state.won = CARDS.map(() => null); this.state.hole = this.first;
     for (const m of this.here) { m.state.round = newRound(m.state.bay, this.room.route); m.skipped = m.logged = m.lifted = m.paid = m.won = undefined; m.state.ball = null; this.room.tellRound(m); const b = this.brains.get(m); if (b) { b.plan = null; b.trip = b.walk = b.spot = null; b.afoot = b.landed = 0; b.leaving = 0; b.was = this.first; b.next = Date.now() + 5000; if (m.state.gone) this.room.fade(m, false); } } this.settle(); for (const [m, b] of this.brains) this.jump(m, b); return true;
   }
 
@@ -167,8 +167,9 @@ export class Flight {
   /** The last shot anyone hit: what everybody nearby looks at. */ private watch: { m: Member; yaw: number; until: number } | null = null;
   private tick(): void { const now = Date.now(); for (const [m, b] of this.brains) this.think(m, b, now); }
   private get people() { return this.here.filter((o) => !this.brains.has(o)); }
-  /** The hole the people they came with are on; they never run ahead of it. */
-  private get lead() { const l = this.people.map((o) => (this.at(o).done ? 99 : this.at(o).hole)); return l.length ? { first: Math.min(...l), last: Math.max(...l) } : null; }
+  /** Nobody but the computer golfers is playing. */ get show() { return this.brains.size > 0 && !this.people.length; }
+  /** The hole the people they came with are on; they never run ahead of it. With nobody but themselves they keep together. */
+  private get lead() { const alone = this.show, l = (alone ? this.here.filter((o) => !this.at(o).done) : this.people).map((o) => (this.at(o).done ? 99 : this.at(o).hole)); if (alone && l.length) { const n = Math.min(...l); return { first: n, last: n }; } return l.length ? { first: Math.min(...l), last: Math.max(...l) } : null; }
 
   private think(m: Member, b: Brain, now: number): void {
     const st = m.state, r = this.at(m), v = this.room.venue; if (st.gone || now < b.still) return; if (now < b.landed && !st.ball && !st.seat) { this.admire(m, b); return; }
@@ -287,7 +288,7 @@ export class Flight {
     const r = this.at(m), v = this.room.venue, up = !r.wait && !r.done && !this.mayPlay(m) && r.strokes > 0 && this.clear(m), to = up ? besideLie(r, (x, z) => canStand(v, x, z)) : this.waitingPlace(m, r, this.state.together ? undefined : this.lead?.last); b.trip = b.walk = b.spot = null; b.held = 0; b.landed = 0;
     const st = m.state; if (!st.seat && Math.hypot(to.x - st.x, to.z - st.z) < 9) return; const cart = Math.hypot(st.cart.x - to.x, st.cart.z - to.z) < BY_CART ? { ...st.cart, v: 0, steer: 0 } : this.parkFor(m, to); this.room.whisk(m, to, cart);
   }
-  private unseen(m: Member, to: Stand): boolean { return this.people.every((o) => Math.hypot(o.state.x - m.state.x, o.state.z - m.state.z) > UNSEEN && Math.hypot(o.state.x - to.x, o.state.z - to.z) > UNSEEN); }
+  private unseen(m: Member, to: Stand): boolean { return this.all.filter((o) => o.state.connected && !this.brains.has(o)).every((o) => Math.hypot(o.state.x - m.state.x, o.state.z - m.state.z) > UNSEEN && Math.hypot(o.state.x - to.x, o.state.z - to.z) > UNSEEN); }
   /** The round is over: a moment with the others, then into the cart and away. */
   private goHome(m: Member, b: Brain, now: number): void {
     const st = m.state, k = [...this.brains.keys()].indexOf(m), c = st.cart, v = this.room.venue; if (!b.leaving) { b.leaving = now + FAREWELL_MS + k * 1300; b.trip = b.walk = null; }

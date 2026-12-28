@@ -14,7 +14,7 @@ export interface PartyView { id: string; leader: string; members: Friend[]; invi
 export interface LiveGame { room: string | null; venue: VenueId; route: Route; kind: 'public' | 'friends'; players: { name: string; status: string; friend: boolean }[]; full: boolean }
 export interface Me {
   username: string; name: string; /** Confirmed address for a forgotten password, and one still waiting for its code. Only ever sent to its owner. */ email: string | null; emailWaiting: string | null; since: number; index: number | null; nines: number; rounds: PlayedRound[];
-  stats: { shots: number; longest: number; rounds: number }; look: Look | null; settings: Record<string, unknown> | null;
+  stats: { shots: number; longest: number; rounds: number }; look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved; null when they never have. */ golfers?: number[] | null;
   coins: number; bests: Bests; daily: Daily;
   friends: Friend[]; asking: { username: string; name: string }[]; asked: { username: string; name: string }[];
   party: PartyView | null; invites: { id: string; from: string }[]; live: LiveGame[];

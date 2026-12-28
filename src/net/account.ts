@@ -1,6 +1,7 @@
 /** The browser's side of accounts: asks the server, and keeps what it says in the store. */
 import type { Look, Me } from '../../shared/account';
 import type { Profile } from '../../shared/protocol';
+import { takeGolfers } from './golfers';
 import { getState, persist, setState, toast, type Settings } from '../store';
 
 const SOLO = import.meta.env.VITE_SOLO === '1';
@@ -23,9 +24,10 @@ export const lookOf = ({ hand, outfit, cartColour }: Profile): Look => ({ hand, 
 export function wearAccount(apply: (p: Profile, s: Settings) => void): void {
   const { account: me, profile, settings } = getState(); if (!me) return;
   const p = { ...profile, name: me.name, ...(me.look ?? {}) }, s = { ...settings, ...(me.settings as Partial<Settings> | null ?? {}), quality: settings.quality }; persist('palmera.profile', p); setState({ profile: p }); apply(p, s);
+  if (!waiting.golfers) takeGolfers(me.golfers);
   if (!me.look || !me.settings) keep({ look: lookOf(p), settings: s });
 }
-let waiting: { look?: Look; settings?: Partial<Settings>; name?: string } = {}, timer = 0;
+let waiting: { look?: Look; settings?: Partial<Settings>; name?: string; golfers?: number[] } = {}, timer = 0;
 /** Saves to the account a moment after the last change. How good the graphics are stays with the device. */
 export function keep(change: typeof waiting): void {
   if (!getState().account) return; waiting = { ...waiting, ...change }; clearTimeout(timer); timer = window.setTimeout(() => void flush().catch(() => undefined), 800);

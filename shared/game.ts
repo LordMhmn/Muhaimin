@@ -34,9 +34,10 @@ export function matchScore(won: GameState['won'], side: 0 | 1, holes = won.lengt
   const n = Math.abs(up), ended = over || left === 0;
   return { up, left, over: ended, text: ended ? (n === 0 ? 'Match halved' : `${up > 0 ? 'Won' : 'Lost'} ${left ? `${n} & ${left}` : `${n} up`}`) : n === 0 ? 'All square' : `${n} ${up > 0 ? 'up' : 'down'}` };
 }
-export function cleanRules(v: unknown): Rules {
+/** Whoever only watches leaves all four places to the computer golfers. */
+export function cleanRules(v: unknown, most = BOTS_MAX): Rules {
   const o = (v ?? {}) as Partial<Rules>;
-  return { format: FORMATS.find(([k]) => k === o.format)?.[0] ?? 'stroke', order: ORDERS.find(([k]) => k === o.order)?.[0] ?? 'ready', bots: Array.isArray(o.bots) ? o.bots.filter((n) => Number.isSafeInteger(n) && n >= 0).slice(0, BOTS_MAX) : [] };
+  return { format: FORMATS.find(([k]) => k === o.format)?.[0] ?? 'stroke', order: ORDERS.find(([k]) => k === o.order)?.[0] ?? 'ready', bots: Array.isArray(o.bots) ? o.bots.filter((n) => Number.isSafeInteger(n) && n >= 0).slice(0, most) : [] };
 }
 
 // ---------------------------------------------------------------- the speaker in the cart

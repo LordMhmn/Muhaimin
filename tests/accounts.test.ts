@@ -86,7 +86,8 @@ describe('accounts', () => {
     const other = new Browser(); expect((await other.ask('signup', { username: 'ann.one', password: 'something else' })).status).toBe(409); expect((await other.ask('signup', { username: 'x', password: 'something else' })).status).toBe(400); expect((await other.ask('signup', { username: 'short', password: '1234' })).error).toContain('8');
     expect((await other.ask('signin', { username: 'ann.one', password: 'wrong horse' })).status).toBe(401); expect((await other.ask('signin', { username: 'ANN.ONE', password: 'correct horse' })).me.name).toBe('Ann');
     await a.ask('me', { name: 'Annie', settings: { sound: false, evil: 'x' } }); await stop(); if (!process.env.TEST_DATABASE_URL) { const kept = readFileSync(FILE, 'utf8'); expect(kept).not.toContain('correct horse'); expect(kept).not.toContain(a.cookie.split('=')[1]); } await start();
-    expect((await a.ask('me')).me).toMatchObject({ name: 'Annie', settings: { sound: false } });
+    await a.ask('me', { golfers: [7, 7, 'x', 12] });
+    expect((await a.ask('me')).me).toMatchObject({ name: 'Annie', golfers: [7, 12], settings: { sound: false } });
     expect((await a.ask('password', { old: 'nope nope', next: 'battery staple' })).status).toBe(401); expect((await a.ask('password', { old: 'correct horse', next: 'battery staple' })).status).toBe(200);
     expect((await other.ask('me')).me).toBeNull(); expect((await a.ask('me')).me).toBeTruthy(); // changing it signs every other browser out
     expect((await a.ask('me', { name: 'Eve' }, { origin: 'https://evil.example' })).status).toBe(403); expect((await new Browser().ask('friends', { do: 'ask', username: 'ann.one' })).status).toBe(401);

@@ -118,6 +118,8 @@ Every player plays their own ball at their own pace, from where it lies. Water a
 ### Playing, watching, coins
 
 - **A game on the course holds four golfers and eight people watching.** With a room code choose *Just watch*, or *Watch* in the clubhouse's Live list. Anyone who joins a full game watches, and can take a place when one is free.
+- **Watch a game of computer golfers only.** *Who with: Watch* lines up four (one to four; every game type). They keep together hole by hole. `T` shows everyone's card, `G` goes to them, and after the round they can be sent out again. With fewer than four, *Play too* starts you on the hole they are playing.
+- **Saved computer golfers.** The star beside a computer golfer, in the game or in the menu, keeps them: same name, clothes and handicap. *Saved golfers* in the menu, or *Computer golfers* in the clubhouse, brings back those saved (24 at most) and the last twelve met. Saved ones stay with the account, or on the device for guests. They are kept as the number they grow from, so `botPerson` must not change who a number stands for (a test pins this).
 - **Computer golfers get everywhere under their own steam.** They drive round carts and people (backing off if boxed in), leave the cart beside the path at tees and greens, and get out and walk if there is no way through. They are only moved instantly when somebody presses "Skip ahead", starts the round again, or once every player has finished and nobody is within 170 m. After a shot they step back and watch the ball down before setting off.
 - **Reading things shows.** The rangefinder, yardage book and scorecard are sent as `look`, and everyone sees the golfer take them out.
 - **An adjusted launch angle is for one shot**; the next starts from the club's own.

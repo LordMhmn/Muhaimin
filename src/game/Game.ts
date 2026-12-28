@@ -22,8 +22,9 @@ import { range as laser, type Reading, playsLike } from '../../shared/yardage';
 import { BODY_RADIUS, PLACE_REACH, RUN_SPEED, canStand, floorAt, onGrid, placeProblem, standing, walk } from '../../shared/walk';
 import { CLUB_DISTANCE, SHAPES, SHAPE_PATH, ballAt, LEVEL_GREEN, evaluateSwing, fromLie, handSign, lieAt, loftFor, loftStep, measured, pegAt, pureSwing, puttRoll, puttSize, type PlannedShape, type Sample, type SwingGrade, type SwingInput } from '../../shared/swing';
 import { NetClient } from '../net/client';
-import { getState, type Resting, isTurned, persist, setState, toast, type Settings, type ShotCard } from '../store';
+import { getState, type Resting, isTurned, persist, setState, toast, type Settings, type RosterEntry, type ShotCard } from '../store';
 import { ask, flush, keep, lookOf } from '../net/account';
+import { meetGolfer } from '../net/golfers';
 import { AimGuide, PlaceMarker } from './AimGuide';
 import { Avatar, strideLength, type Gait } from './Avatar';
 import { Flight, LandedBalls, ballSize, makeBall, ballMaterial } from './BallView';
@@ -319,7 +320,7 @@ export class Game {
     this.rig.side = handSign(profile.hand);
     try {
       if (mode !== 'solo') await this.net.join(mode, profile, venue, getState().hour, getState().route, code, rules, watch);
-      else if (rules && venue === 'course' && (rules.bots.length || rules.format !== 'stroke')) await this.net.joinLocal(profile, venue, getState().hour, getState().route, rules);
+      else if (rules && venue === 'course' && (rules.bots.length || rules.format !== 'stroke')) await this.net.joinLocal(profile, venue, getState().hour, getState().route, rules, watch);
       else { here.venue = VENUES[venue]; this.setRound(venue === 'course' ? newRound(this.bay, getState().route) : null); setState({ spectating: false, room: null, shots: 0, best: 0, roster: [] }); }
     } catch (e) { setState({ joining: false, menuError: (e as Error).message }); return; }
     if (this.disposed) return;
@@ -805,6 +806,7 @@ export class Game {
 
   /** `keep` leaves somebody who is here already as they are, and only brings what is known of them up to date. */
   private addRemote(p: PlayerState, keep = false): void {
+    if (p.bot && p.seed !== undefined) meetGolfer(p.seed);
     const had = keep ? this.remotes.get(p.id) : undefined;
     if (had && JSON.stringify([had.state.outfit, had.state.cartColour, had.state.hand, had.state.name]) === JSON.stringify([p.outfit, p.cartColour, p.hand, p.name])) { Object.assign(had.state, p, { ball: p.ball }); had.avatar.setConnected(p.connected); had.avatar.setClub(p.club); this.placeRemoteBall(had); return; }
     this.removeRemote(p.id);
@@ -868,12 +870,12 @@ export class Game {
 
   private refreshRoster(): void {
     const s = getState();
-    const me = { id: 'me', name: s.profile.name || 'You', you: true, bay: this.bay, shots: s.shots, best: s.best, connected: s.net !== 'reconnecting', color: s.profile.outfit.shirt, last: null, round: this.round, handicap: s.account?.index ?? null, bot: false, watcher: s.spectating };
+    const me = { id: 'me', name: s.profile.name || 'You', you: true, bay: this.bay, shots: s.shots, best: s.best, connected: s.net !== 'reconnecting', color: s.profile.outfit.shirt, last: null, round: this.round, handicap: s.account?.index ?? null, bot: false, seed: null, watcher: s.spectating };
     setState({
-      roster: [me, ...[...this.remotes.values()].filter((r) => !r.state.gone).map((r) => ({
+      roster: (s.spectating ? (l: RosterEntry[]) => [...l.slice(1), l[0]] : (l: RosterEntry[]) => l)([me, ...[...this.remotes.values()].filter((r) => !r.state.gone).map((r) => ({
         id: r.state.id, name: r.state.name, you: false, bay: r.state.bay, shots: r.state.shots, best: r.state.best,
-        connected: r.state.connected, color: r.state.outfit.shirt, last: r.last, round: r.state.round, handicap: r.state.handicap, bot: !!r.state.bot, watcher: !!r.state.watcher,
-      }))],
+        connected: r.state.connected, color: r.state.outfit.shirt, last: r.last, round: r.state.round, handicap: r.state.handicap, bot: !!r.state.bot, seed: r.state.seed ?? null, watcher: !!r.state.watcher,
+      }))]),
     });
   }
 
@@ -925,7 +927,7 @@ export class Game {
     const h = CARDS[r.hole]; if (!this.net.send({ t: 'round', do: 'concede' })) this.setRound(concede(r, this.bay));
     this.audio.cup(); toast(`Putt given. ${scoreName(r.strokes + 1, h.par)} on hole ${h.n}`); this.refreshRoster();
   }
-  playAgain(): void { if (!this.round) return; if (this.net.send({ t: 'round', do: 'again' })) return; this.setRound(newRound(this.bay, this.round.route)); this.refreshRoster(); this.goToBall(); }
+  playAgain(): void { if (!this.round && !getState().spectating) return; if (this.net.send({ t: 'round', do: 'again' })) return; if (this.round) this.setRound(newRound(this.bay, this.round.route)); this.refreshRoster(); this.goToBall(); }
   /** The club most people would reach for from here. */
   private suggest(): void {
     const r = this.round; if (!r) return; const key = `${r.hole}|${r.strokes}`; if (key === this.pickedFor) return; this.pickedFor = key;
@@ -1196,7 +1198,7 @@ export class Game {
       used = true;
       if (k === 'ArrowUp' || k === 'KeyQ') this.cycleClub(-1); else if (k === 'ArrowDown' || k === 'KeyE') this.cycleClub(1);
       else if (k === 'KeyY') once(() => this.setTool('book')); else if (k === 'KeyR') once(() => this.setTool('scope'));
-      else if (/^Digit[1-4]$/.test(k)) once(() => { this.emote(EMOTES[+k[5] - 1]); setState({ emoting: false }); }); else if (k === 'KeyH') once(() => { if (s.seat) toast('Get out of the cart first'); else setState({ emoting: !s.emoting }); }); else if (k === 'KeyL') once(() => this.toggleUnits()); else if (k === 'KeyT') once(() => { if (this.round) this.onCard?.(); else toast('The scorecard is for the course'); }); else if (k === 'KeyK' && canConcede(this.round)) once(() => this.concede()); else if (k === 'KeyV') once(() => this.toggleView()); else if (k === 'KeyM') once(() => { if (s.tunable) this.onMusic?.(); else toast('Get in a cart, or stand by your own, to choose the music'); }); else used = false;
+      else if (/^Digit[1-4]$/.test(k)) once(() => { this.emote(EMOTES[+k[5] - 1]); setState({ emoting: false }); }); else if (k === 'KeyH') once(() => { if (s.seat) toast('Get out of the cart first'); else setState({ emoting: !s.emoting }); }); else if (k === 'KeyL') once(() => this.toggleUnits()); else if (k === 'KeyT') once(() => { if (this.round || s.spectating) this.onCard?.(); else toast('The scorecard is for the course'); }); else if (k === 'KeyK' && canConcede(this.round)) once(() => this.concede()); else if (k === 'KeyV') once(() => this.toggleView()); else if (k === 'KeyM') once(() => { if (s.tunable) this.onMusic?.(); else toast('Get in a cart, or stand by your own, to choose the music'); }); else used = false;
     }
     if (used) e.preventDefault();
   };

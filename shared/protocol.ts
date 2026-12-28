@@ -52,6 +52,8 @@ export interface PlayerState extends Profile, Place {
   handicap: number | null;
   /** Whose cart they are sitting in: their own to drive it, somebody else's to ride along. */
   seat: string | null;
+  /** A computer golfer's number: who they are, wherever they turn up. */
+  seed?: number;
   /** What they are reading just now. */
   look?: Look | null;
   /** Their round, on the course. */

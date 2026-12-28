@@ -102,7 +102,7 @@ export class Room {
     const member = this.seatNew(ws, profile, who, this.place === 'course' && (watch || this.full)); this.flight?.invite(); this.flight?.settle(); this.welcome(member); return member;
   }
   /** A computer golfer takes a place like anyone else, but nobody is listening at the other end. */
-  addBot(name: string, outfit: Outfit, handicap: number): Member { const m = this.seatNew(null, { name, outfit, hand: 'right', cartColour: 'green' }, null); m.state.handicap = handicap; m.state.bot = true; return m; }
+  addBot(name: string, outfit: Outfit, handicap: number, seed?: number): Member { const m = this.seatNew(null, { name, outfit, hand: 'right', cartColour: 'green' }, null); m.state.handicap = handicap; m.state.bot = true; if (seed !== undefined) m.state.seed = seed; return m; }
   private seatNew(ws: Socket | null, profile: Profile, who: Who, watcher = false): Member {
     const bay = this.freeBay(watcher), tee = ROUTES[this.route].first, home = this.venue.start(bay, tee), others = [...this.members.values()].map((o) => o.state.cart), spot = parked(this.venue.parking(bay, tee));
     const cart = this.place === 'range' || (cartFits(this.venue, spot.x, spot.z, spot.yaw) && others.every((o) => cartGap(spot, o) > 0.3)) ? spot : parkNear(this.venue, home, (home.yaw * Math.PI) / 180, others) ?? spot;
@@ -256,7 +256,7 @@ export class Room {
     }
   }
   round(m: Member, what: unknown): void {
-    const st = m.state, was = st.round; if (!st.round) { if (st.watcher && what === 'go') this.gallery(m); return; }
+    const st = m.state, was = st.round; if (!st.round) { if (st.watcher && what === 'go') this.gallery(m); else if (st.watcher && what === 'again' && this.flight?.show && this.flight.again()) for (const o of this.members.values()) if (o.state.watcher && o.state.connected) this.gallery(o); return; }
     if (what === 'again' && this.flight?.set) { if (!this.flight.again()) { send(m.socket, { t: 'say', text: 'Somebody is still playing' }); return; } }
     else if (what === 'again') { st.round = newRound(st.bay, this.route); m.skipped = m.logged = m.lifted = m.paid = m.won = undefined; }
     else if (what === 'pickup') { if (st.round.done) return; if (!st.round.strokes) (m.skipped ??= []).push(NINES[Math.floor(st.round.hole / 9)]); (m.lifted ??= [0, 0])[Math.floor(st.round.hole / 9)]++; st.round = pickUp(st.round, st.bay); st.ball = null; }
