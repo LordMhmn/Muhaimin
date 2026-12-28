@@ -1,5 +1,5 @@
 /** One process serves the built game and runs the multiplayer rooms. */
-import { cleanRoute, type Route } from '../shared/course';
+import { cleanRoute, courseOf, type Route } from '../shared/course';
 import { cleanHour, type Hour } from '../shared/hours';
 import { cleanSky, settled, type Sky } from '../shared/sky';
 import { randomInt } from 'node:crypto';
@@ -219,6 +219,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
   });
 });
 
+courseOf(1); // laid out before the doors open, so no game waits for it
 http.listen(PORT, () => console.log(`Concede server listening on http://localhost:${PORT}`));
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {

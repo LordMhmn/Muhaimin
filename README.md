@@ -89,6 +89,12 @@ Palmera is the first club in Concede. The Mountain Nine is its front nine, the O
 
 Every player plays their own ball at their own pace, from where it lies. Water and out of bounds cost a stroke. "Pick up" on the scorecard takes double par and moves on. A ball on the green within 0.9 m of the hole can be picked up for one more stroke. On a tee you can put the ball between the markers and up to two club-lengths behind them, as in the rules of golf.
 
+## Cormorant Head: the Clifftop Nine and the Headland Nine
+
+The second club, chosen in the menu, in rooms of its own (`shared/headland.ts`). It is inspired by a famous Californian links by the sea; the club, the nines and the holes have names of their own, and no logo or name of the original is used. Pars, lengths (par 72) and stroke indexes follow the published card; the lines of the holes, greens, bunkers, rocks and the coast follow OpenStreetMap (map data © OpenStreetMap contributors, openstreetmap.org/copyright). **Heights, slopes, pins, fairway widths, trees, the ditches on 2 and 16, and the exact edge of the cliffs beside some bunkers and round the cove on 8 are this game's own estimate.** Rating 75.1 and slope 145 are listed by GolfAdvisor.
+
+A ball at the foot of a cliff, which nobody could play out of, costs one stroke and is dropped up on top (`upTop`). Its cypresses, pines, oaks, coastal shrubs, sea lions, seals, otters, cormorants, pelicans, gulls, deer and monarchs (`HeadPlants.ts`, `Rocks.ts`, `HeadLife.ts`) are its own. It has no clubhouse yet: rounds start on the first tee. In the code its holes are numbered 18 to 35 and lie far to the east of Palmera in the same world.
+
 **Games**, chosen before teeing off with friends or alone:
 
 | | How it works |

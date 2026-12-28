@@ -23,10 +23,10 @@ export function afterShot(r: Round, slot: number, s: ShotResult): { round: Round
   if (s.holed) return { round: finish(r, slot, strokes), outcome: 'holed' };
   // Water: one stroke, and drop where it was last over dry land, no nearer the hole.
   if (s.surface === 'water') return { round: { ...r, strokes: strokes + 1, lie: edgeOf(s.dry.x, -s.dry.z) < 0 ? fairLie(r.hole, s.dry.x, s.dry.z, true) : { ...r.lie } }, outcome: 'water' };
-  // Out of bounds, or lost in the rainforest: one stroke, and play again from the same place.
-  if (edgeOf(s.rest.x, -s.rest.z) > 0) return { round: { ...r, strokes: strokes + 1, lie: { ...r.lie } }, outcome: 'out' };
   // Down at the foot of a cliff: one stroke, and a drop up on the grass.
   const top = upTop(r.hole, s.rest.x, s.rest.z); if (top) return { round: { ...r, strokes: strokes + 1, lie: top }, outcome: 'water' };
+  // Out of bounds, or lost in the rainforest: one stroke, and play again from the same place.
+  if (edgeOf(s.rest.x, -s.rest.z) > 0) return { round: { ...r, strokes: strokes + 1, lie: { ...r.lie } }, outcome: 'out' };
   return { round: { ...r, strokes, lie: fairLie(r.hole, s.rest.x, s.rest.z) }, outcome: 'play' };
 }
 /** On the green and inside the concede circle: close enough to pick up and count one more. */

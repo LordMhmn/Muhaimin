@@ -75,7 +75,7 @@ function plants({ TREES, BUSHES, edgeOf, groundHeight, ...course }: Course, q: Q
 function holeSign(h: HoleCard): THREE.CanvasTexture {
   const [c, g] = canvas(512, 384), font = (w: number, s: number) => `${w} ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`;
   g.fillStyle = '#12382f'; g.fillRect(0, 0, 512, 384); g.strokeStyle = '#d9b566'; g.lineWidth = 6; g.strokeRect(14, 14, 484, 356);
-  g.fillStyle = '#fbf6ea'; g.textAlign = 'left'; g.font = font(700, 250); g.fillText(String(h.n), 44, 226);
+  g.fillStyle = '#fbf6ea'; g.textAlign = 'left'; g.font = font(700, 250); g.fillText(String(h.n), h.n > 9 ? 34 : 44, 226, 160);
   g.font = font(600, 78); g.fillText(`PAR ${h.par}`, 208, 122); g.fillStyle = '#e6c679'; g.font = font(600, 72); g.fillText(farText(h.length), 208, 200);
   g.fillStyle = '#fbf6ea'; g.font = font(500, 46); g.fillText(h.name, 44, 296, 430); g.fillStyle = '#b9c9bd'; g.font = font(500, 38); g.fillText(`Stroke index ${h.index}`, 44, 344);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;

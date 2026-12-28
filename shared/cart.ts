@@ -103,6 +103,8 @@ export function parkNear(v: Venue, at: { x: number; z: number }, aim: number, ot
   for (const [most, reach] of [[0.045, 26], [0.075, 36], [0.12, 48], [9, 60]]) for (let r = from; r < reach; r *= 1.12) for (const k of [1, -1, 1.25, -1.25, 1.5, -1.5, 1.75, -1.75, 2, 0.75, -0.75, 0.5, -0.5]) {
     const a = aim + (k * Math.PI) / 2, x = at.x + Math.sin(a) * r, z = at.z - Math.cos(a) * r;
     if (!cartFits(v, x, z, aim, true) || others.some((o) => cartGap({ x, z, yaw: aim }, o) < 0.5)) continue;
+    // Room to drive straight off, unless there is nowhere better.
+    if (most < 9 && [1.2, 2.4, 3.6].some((m) => !cartFits(v, x + Math.sin(aim) * m, z - Math.cos(aim) * m, aim))) continue;
     if (lean(v, x, z, aim) <= most) return { x, z, yaw: aim, v: 0, steer: 0 };
   }
   return null;

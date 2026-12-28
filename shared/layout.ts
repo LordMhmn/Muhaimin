@@ -27,7 +27,7 @@ export interface HoleSpec extends HoleCard {
   fairway: [number, number] | null;
   green: { rx: number; rd: number; rot: number; lift: number; slope: [number, number]; pin: [number, number] };
   bunkers: Bunker[]; /** Bunkers given where they lie in the world: x, d, half width, half depth, turn. */ sands?: [number, number, number, number, number][]; water: Water[];
-  /** Side of the cart path, and how far out if not the usual. */ path: 1 | -1; pathAt?: number; /** Where beside the hole the path from the last green joins, if not at the back tee. */ pathFrom?: number;
+  /** Side of the cart path, and how far out if not the usual. */ path: 1 | -1; pathAt?: number; /** A swing outward round a cove: where, over how far, and how much. */ pathOut?: [number, number, number]; /** Where beside the hole the path from the last green joins, if not at the back tee. */ pathFrom?: number;
   /** Forward tees, metres to the green. */ tees: [number, number];
   /** Plays along the shore, with the sea on its left. */ shore?: true; /** Woods thicker than usual, 1 being usual, and standing closer in. */ woods?: number;
 }
@@ -152,7 +152,7 @@ function link(pts: Spot2[], y0: number, y1: number): Strip {
 // Cart paths: beside each hole, then on to the next tee. Each is one continuous line.
 const PATH_SIDE = plan.pathSide ?? 31;
 const pathOf = (i: number): Spot2[] => {
-  const h = HOLES[i], out: Spot2[] = [], par3 = h.par === 3, side = (a: number) => h.path * (lerp(9, h.pathAt ?? (par3 ? 29 : PATH_SIDE), smoothstep(-6, 40, a)) - 3 * smoothstep(h.length - 60, h.length, a) + 1.8 * Math.sin(a * 0.018 + i));
+  const h = HOLES[i], out: Spot2[] = [], par3 = h.par === 3, side = (a: number) => h.path * (lerp(9, h.pathAt ?? (par3 ? 29 : PATH_SIDE), smoothstep(-6, 40, a)) - 3 * smoothstep(h.length - 60, h.length, a) + 1.8 * Math.sin(a * 0.018 + i) + (h.pathOut ? h.pathOut[2] * Math.exp(-(((a - h.pathOut[0]) / h.pathOut[1]) ** 2)) : 0));
   for (let a = h.pathFrom ?? -8; a <= h.length + 2; a += 6) out.push(onHole(i, a, side(a)));
   return out;
 };
@@ -319,10 +319,11 @@ function fairwayOf(i: number, a: number, s: number, x: number, d: number): numbe
   const m = 7, qa = Math.max(f[0] + m - a, a - (L + 4)), qs = Math.abs(s) - hw + m; // rounded ends
   return Math.min(g, Math.hypot(Math.max(qa, 0), Math.max(qs, 0)) + Math.min(Math.max(qa, qs), 0) - m);
 }
+/** Mown grass stops this far short of a cliff. */ const SHORN = 9;
 function fairwaySdf(x: number, d: number): number {
   let m = FAR;
   for (const n of cellAt(x, d)) { const i = STRIPS[n.strip].hole; if (i === null) continue; const r = along(n, x, d); if (r.off < 40) m = Math.min(m, fairwayOf(i, r.u * r.strip.step - LEAD, r.s, x, d)); }
-  return m;
+  return m < 12 && plan.site ? Math.max(m, SHORN - shoreAt(x, d)) : m;
 }
 /** What the turf needs to know from the closest hole, for the price of one search. */
 function layout(x: number, d: number): { fairway: number; edge: number; across: number } {
@@ -331,6 +332,7 @@ function layout(x: number, d: number): { fairway: number; edge: number; across: 
     const r = along(n, x, d), i = r.strip.hole; e = Math.min(e, r.off - r.strip.walk); if (i === null) continue;
     if (r.off < m) { m = r.off; s = r.s; } if (r.off < 40) f = Math.min(f, fairwayOf(i, r.u * r.strip.step - LEAD, r.s, x, d));
   }
+  if (f < 12 && plan.site) f = Math.max(f, SHORN - shoreAt(x, d));
   return { fairway: f, edge: Math.min(e, away(x, d) - 34), across: s };
 }
 /** Metres beyond the playable corridor of the closest hole or path; negative inside. */
@@ -438,7 +440,9 @@ const solid = (s: Solid) => near.solid.add(s, s.x, s.z, s.hx + s.hz + s.r + 2.6)
 for (const t of TREES) solid(post(t.x, t.z, (t.r ?? 0.2) + 0.04, 99));
 for (const p of PINS) solid(post(p.x, -p.d, 0.02, 3));
 /** Sign beside each blue tee, clear of the swing. */
-const SIGNS: Stand[] = HOLES.map((_, i) => { const p = onHole(i, 3, -HOLES[i].path * (TEE_WIDTH + 2.2)); return { x: p.x, z: -p.d, yaw: headingAt(i, 0) }; });
+const SIGNS: Stand[] = HOLES.map((h, i) => { // beside the tee, on whichever side is not over the edge
+  const at = (side: number) => onHole(i, 3, side * h.path * (TEE_WIDTH + 2.2)), tee = onHole(i, 3, 0), low = (q: Spot2) => groundHeight(tee.x, -tee.d) - groundHeight(q.x, -q.d), p = plan.site && low(at(-1)) > 0.85 && Math.abs(low(at(1))) < 0.5 ? at(1) : at(-1);
+  return { x: p.x, z: -p.d, yaw: headingAt(i, 0) }; });
 for (const s of SIGNS) solid(box(s.x, s.z, 0.75, 0.12, 9, -s.yaw * DEG));
 for (const s of house?.solids ?? []) solid(s);
 /**
@@ -489,14 +493,15 @@ function lineOfPlay(hole: number, x: number, z: number): number {
   const t = Math.hypot(pin.x - x, pin.d + z) < 215 || at.a > L - 190 ? pin : onHole(hole, Math.min(at.a + 205, L), 0);
   return Math.atan2(t.x - x, t.d + z) / DEG;
 }
+const playable = (u: number, v: number, moved: boolean, drop: boolean): boolean => {
+  const s = surfaceAt(u, v);
+  if (s === 'water' || edgeOf(u, -v) > (moved ? -1.5 : -0.05) || (drop && (s === 'sand' || s === 'green')) || groundNormal(u, v).y < (moved ? 0.9 : 0.68)) return false; // played as it lies, on a steep bank too
+  const w = poolAt(u, -v); if (drop && ((w && w.sdf < 1.2) || shoreAt(u, -v) < 5)) return false;
+  return COURSE.deck(u, v) === null && !near.solid.at(u, v).some((o) => clearance(o, u, v).gap < 0.45);
+};
 /** A fair place to play from: never in water, in a tree or on a bank too steep to stand on. Searches outward, never nearer the hole. */
 function fairLie(hole: number, x: number, z: number, drop = false): { x: number; z: number } {
-  const pin = PINS[hole], far = Math.hypot(pin.x - x, pin.d + z), ok = (u: number, v: number, moved = true) => {
-    const s = surfaceAt(u, v);
-    if (s === 'water' || edgeOf(u, -v) > (moved ? -1.5 : -0.05) || (drop && (s === 'sand' || s === 'green')) || groundNormal(u, v).y < (moved ? 0.9 : 0.68)) return false; // played as it lies, on a steep bank too
-    const w = poolAt(u, -v); if (drop && ((w && w.sdf < 1.2) || shoreAt(u, -v) < 5)) return false;
-    return COURSE.deck(u, v) === null && !near.solid.at(u, v).some((o) => clearance(o, u, v).gap < 0.45);
-  };
+  const pin = PINS[hole], far = Math.hypot(pin.x - x, pin.d + z), ok = (u: number, v: number, moved = true) => playable(u, v, moved, drop);
   if (ok(x, z, drop) || (!drop && greenSdf(x, -z) < 0)) return { x: exact(x), z: exact(z) }; // beside the flagstick is fine: it comes out
   for (let r = 0.5; r < 45; r += 0.5) for (let k = 0, n = Math.ceil(r * 4) + 6; k < n; k++) {
     const a = (k / n) * Math.PI * 2, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r;
@@ -513,9 +518,11 @@ function upTop(hole: number, x: number, z: number): { x: number; z: number } | n
   const pin = PINS[hole], far = Math.hypot(pin.x - x, pin.d + z), at = placeOn(hole, x, z);
   for (const nearer of [0.5, 12]) for (let r = 3; r < 48; r += 1) for (let k = 0, n = Math.ceil(r * 2) + 6; k < n; k++) {
     const u = x + Math.cos((k / n) * Math.PI * 2) * r, v = z + Math.sin((k / n) * Math.PI * 2) * r; if (Math.hypot(pin.x - u, pin.d + v) < far - nearer || groundHeight(u, v) < y + 6) continue;
-    const p = fairLie(hole, u, v, true); if (Math.hypot(p.x - u, p.z - v) < 1 && groundHeight(p.x, p.z) > y + 6) return p;
+    if (playable(grid(u), grid(v), true, true)) return { x: grid(u), z: grid(v) };
   }
-  const p = onHole(hole, clamp(at.a - 10, 0, HOLES[hole].length - 20), 0); return { x: grid(p.x), z: grid(-p.d) };
+  // Nothing beside it: back along the hole to the last high ground.
+  for (let a = clamp(at.a - 4, 0, HOLES[hole].length - 20); a > 0; a -= 4) for (const o of [0, -10, 10]) { const q = onHole(hole, a, o), p = { x: grid(q.x), z: grid(-q.d) }; if (playable(p.x, p.z, true, true) && groundHeight(p.x, p.z) > y + 6) return p; }
+  const p = onHole(hole, 0, 0); return { x: grid(p.x), z: grid(-p.d) };
 }
 
 const COURSE: Venue = {
