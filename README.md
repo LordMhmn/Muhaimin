@@ -183,7 +183,13 @@ The first window asks whether to sign in or play as a guest. **Guests** choose a
 
 **Tee time** is dawn, day, dusk or night, chosen in the menu. It belongs to the room: friends who join get the room's light, public games match people with the same tee time, and it does not change during a round. Floodlights stand at the tees, greens and along the fairways (`FLOODS` in `shared/course.ts`, `RANGE_FLOODS` in `shared/venue.ts`), are solid to walkers and carts, and light the ground through one baked map per venue (`src/game/world/Floods.ts`), so the number of lamps does not slow the picture.
 
-**The clubhouse** (`shared/clubhouse.ts` for the shape you walk on, `src/game/world/Clubhouse.ts` for the look) has a patio, stairs and a seated gallery facing the first hole. The doors are closed for now. Balls fly through buildings and masts.
+**The clubhouse** (`shared/clubhouse.ts` for the shape you walk on, `src/game/world/Clubhouse.ts` for the look) is a single storey under one broad clay-tile roof, with a veranda and a patio that face the first tee. Its chairs, sofas and benches can be sat on (C, or the button), one golfer to a seat; the server keeps who sits where. The doors are closed for now. Balls fly through buildings and masts.
+
+**Behind the menus** (`src/game/world/Showroom.ts`, `ClubRooms.ts`) are four small rooms of the club, not the course: the reception with the first hole outside, the pro shop (Shop), the fitting room (Golfer and Bag) and the porch (carts). A course is only built when somebody goes out to play.
+
+**The cart TV** (`CartTv` in `radio.ts`) plays whatever the radio would: the same *Infotainment* window chooses for both. From the seat, in first person, the video window is laid exactly over the glass (`onto.ts`); otherwise it is small while you are seated, and it returns to its own size and place when you get out. YouTube forbids drawing its video inside the 3D picture, which is why it is laid on top.
+
+**Balls** have two colours, the ball's and the print's. The ball's (`shell`) is free.
 
 Players can sign up with a username and password; the display name is separate. Accounts keep rounds, handicap, friends and parties. They are stored in the Postgres database named by `DATABASE_URL`, or without one in a file (`DATA_FILE`). **On a host with no lasting disk, such as Render's free plan, that file is wiped at every update or restart**, so connect a database before players rely on their accounts.
 
