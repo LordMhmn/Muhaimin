@@ -19,7 +19,7 @@ import { openProfile } from './Profile';
 import { Owner } from './Owner';
 import { Shop } from './Shop';
 import { Tours } from './Tours';
-import { coinText } from './Goals';
+import { GoalBoard, coinText } from './Goals';
 import { Turn, Bag, Cart, Close, Coin, Crown, Flag, Hanger, Person, Plus, Shopping, Shuffle, Star, Trophy } from './icons';
 
 type View = 'door' | 'lobby' | 'tour' | 'golfer' | 'bag' | 'cart' | 'shop' | 'owner';
@@ -60,6 +60,7 @@ export function Menu({ game }: { game: Game }) {
         <div className="bar-end">{me ? <><button type="button" className="bar-coins" aria-label={`${coinText(me.coins)} coins. Goals of the day`} title="Goals of the day" onClick={() => setHouse('goals')}><Coin /><span>{coinText(me.coins)}</span></button><button type="button" className="bar-me" aria-label={`Clubhouse: ${me.name}${calls ? `, ${calls} waiting for you` : ''}`} title="Your profile, friends and settings" onClick={() => setHouse('club')}><Person /><span>{me.name}</span>{calls > 0 && <i>{calls}</i>}</button></> : !SOLO && <button type="button" className="bar-me" onClick={() => { asGuest = false; setView('door'); }}><Person /><span>Sign in</span></button>}</div></header>}
       {at === 'door' && <Door invited={invited} guest={() => { asGuest = true; setP(guest(p)); setView('lobby'); }} sign={(w) => setHouse(w)} />}
       {at === 'lobby' && <Lobby game={game} asked={asked} took={() => setAsked(null)} p={p} name={(name) => set({ ...p, name })} figure={member ? null : (f) => setP(guest(p, f))} invited={invited} play={play} setHour={(h) => game.setHour(h)} />}
+      {at === 'lobby' && !SOLO && <GoalBoard sign={() => setHouse('in')} />}
       {at === 'tour' && <Tours game={game} sign={() => setHouse('in')} off={() => { fromTour = true; }} />}
       {at === 'golfer' && <Locker game={game} p={p} set={setP} shop={shop} />}
       {at === 'bag' && <MyBag game={game} p={p} set={setP} shop={shop} />}

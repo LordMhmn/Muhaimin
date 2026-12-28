@@ -20,6 +20,11 @@ export function GoalList({ daily }: { daily: Daily | null }) {
     <p className="soft">New goals in {untilNew()}.</p>
   </>;
 }
+/** On the main menu: the same goals, always in sight. */
+export function GoalBoard({ sign }: { sign: () => void }) {
+  const me = useStore((s) => s.account);
+  return <section className="goal-board" aria-label="Goals of the day"><h2>Goals of the day</h2><GoalList daily={me?.daily ?? null} />{!me && <button type="button" className="textlink" onClick={sign}>Sign in to earn coins for these</button>}</section>;
+}
 const BEST = ['Best nine', 'Best eighteen'] as const;
 export const BestRounds = ({ bests }: { bests: Bests }) => <>{BEST.map((name, i) => <div key={name}><dt>{name}</dt><dd>{bests[i] === null ? 'None' : parText(bests[i]!)}</dd></div>)}</>;
 /** During a round: the goals, the coins, and what earns them. */
