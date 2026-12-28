@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dozing } from '../still';
 import { clamp } from '../../../shared/math';
 import { CLUBHOUSE, HOLES, TEE_WIDTH, onHole, pathSdf } from '../../../shared/course';
 import type { PlayerState } from '../../../shared/protocol';
@@ -67,7 +68,7 @@ export class Staff {
       const a = new Avatar(look, shadows, false, kit); a.nameless = true; if (!shapes.has(post.job)) shapes.set(post.job, tool(post.job)); const g = shapes.get(post.job);
       if (g) { const m = new THREE.Mesh(g, this.mat); m.castShadow = shadows; m.receiveShadow = true; g.computeBoundingBox(); m.userData.length = -g.boundingBox!.min.y; a.hold(m, post.job === 'mow'); } else a.hold(new THREE.Object3D());
       a.onBeat = (act) => { const w = this.crew[i]; if (w.far) return; if (act === 'rake') audio.play('rake', { at: w.at, gain: 0.5, carry: 6, reach: 20, air: 0 }); else if (act === 'sweep') audio.play('rake', { at: w.at, gain: 0.45, rate: 1.4, carry: 6, reach: 20, air: 0 }); else if (act === 'trim') audio.play('snip', { at: w.at, gain: 0.4, carry: 6, reach: 20, air: 0 }); };
-      a.perform(post.job); this.group.add(a); return { post, a, yaw: post.yaw, gait: { speed: 0, stride: i * 1.7, lift: 0 }, at: { x: post.x, z: post.z }, way: 1 as const, mood: 'work' as const, left: 0, rest: 2 + i, greeted: false, far: true, who: null, set: true, wave: false, turning: 0, parked: post.yaw };
+      a.perform(post.job); this.group.add(dozing(a)); return { post, a, yaw: post.yaw, gait: { speed: 0, stride: i * 1.7, lift: 0 }, at: { x: post.x, z: post.z }, way: 1 as const, mood: 'work' as const, left: 0, rest: 2 + i, greeted: false, far: true, who: null, set: true, wave: false, turning: 0, parked: post.yaw };
     });
     if (this.crew.some((w) => w.post.job === 'water')) {
       const n = 110, seed = new Float32Array(n * 3); for (let i = 0; i < seed.length; i++) seed[i] = Math.random(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(seed, 3));

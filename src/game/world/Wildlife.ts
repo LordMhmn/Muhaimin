@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dozing } from '../still';
 import { BUSHES, POOLS, groundHeight, poolAt } from '../../../shared/course';
 import type { Venue } from '../../../shared/venue';
 import { Sculpt, loft, smooth, type RGB } from '../body';
@@ -44,13 +45,13 @@ export class Wildlife {
   private egrets: Egret[] = []; private swift: THREE.InstancedMesh; private moth: THREE.InstancedMesh; private flowers: { x: number; y: number; z: number }[] = []; private t = 0; private look = 0; private o = new THREE.Object3D();
   constructor(private v: Venue, private audio: GameAudio, private light = false) {
     const body = hornbill(), inner = wing(0.42, 0.36, 0.36, INK, INK, 0), outer = wing(0.48, 0.36, 0.2, INK, WHITE, 0.3);
-    this.horn = Array.from({ length: 3 }, () => { const f = new Flyer(body, inner, outer, 0.42, this.mat, [0.08, 0.06, 0.07]); f.visible = false; f.scale.setScalar(1.35); this.group.add(f); return f; });
+    this.horn = Array.from({ length: 3 }, () => { const f = new Flyer(body, inner, outer, 0.42, this.mat, [0.08, 0.06, 0.07]); f.visible = false; f.scale.setScalar(1.35); this.group.add(dozing(f)); return f; });
     if (v.id === 'course') {
       const s = new Sculpt(); along(s, [[-0.26, 0.012, 0.02], [-0.14, 0.05, 0.05], [0.02, 0.075, 0.07], [0.13, 0.045, 0.04], [0.17, 0.02, 0.02]], WHITE); const eb = s.geometry(), ei = wing(0.26, 0.2, 0.2, WHITE, null, 0), eo = wing(0.3, 0.2, 0.08, WHITE, null, 0);
       const neck = new Sculpt().add(smooth([[0, 0.028, 0.026], [0.09, 0.02, 0.019, 0.05], [0.19, 0.016, 0.016, 0.01], [0.3, 0.015, 0.015, 0.045], [0.35, 0.022, 0.02, 0.07], [0.375, 0.008, 0.008, 0.085]], 9), WHITE).add(new THREE.ConeGeometry(0.009, 0.13, 6), GOLD, [0.155, 0.345, 0], [0, 0, -Math.PI / 2 - 0.08]).geometry(), legs = new Sculpt(); for (const k of [-1, 1]) legs.add(new THREE.CylinderGeometry(0.006, 0.006, 0.4, 5), INK, [k * 0.02, -0.2, k * 0.028]); const lg = legs.geometry();
       for (const p of POOLS.filter((o) => o.kind === 'lake')) for (const [n, i] of [1, Math.floor(p.pts.length * 0.6)].entries()) {
         const q = p.pts[Math.min(i, p.pts.length - 1)]; let best: THREE.Vector3 | null = null; for (let k = 0; k < 24 && !best; k++) { const a = k * 1.7 + n; for (let r = q.r * 0.5; r < q.r + 6; r += 0.4) { const x = q.x + Math.cos(a) * r, d = q.d + Math.sin(a) * r, w = poolAt(x, d); if (w && w.sdf > -0.5 && w.sdf < 0.3) { best = new THREE.Vector3(x, Math.max(groundHeight(x, -d), w.level - 0.12), -d); break; } } } if (!best) continue;
-        const bird = new Flyer(eb, ei, eo, 0.26, this.mat, [0.03, 0.04, 0.04]), nk = new THREE.Mesh(neck, this.mat), l = new THREE.Mesh(lg, this.mat); nk.position.set(0.13, 0.02, 0); bird.add(nk, l); bird.scale.setScalar(1.25); this.group.add(bird); this.egrets.push({ bird, neck: nk, legs: l, home: best, yaw: Math.random() * 6.28, state: 'stand', t: Math.random() * 9, from: best.clone(), turn: 1, peck: 3 });
+        const bird = new Flyer(eb, ei, eo, 0.26, this.mat, [0.03, 0.04, 0.04]), nk = new THREE.Mesh(neck, this.mat), l = new THREE.Mesh(lg, this.mat); nk.position.set(0.13, 0.02, 0); bird.add(nk, l); bird.scale.setScalar(1.25); this.group.add(dozing(bird)); this.egrets.push({ bird, neck: nk, legs: l, home: best, yaw: Math.random() * 6.28, state: 'stand', t: Math.random() * 9, from: best.clone(), turn: 1, peck: 3 });
       }
       this.flowers = BUSHES.filter((b) => b.kind === 2 || b.kind === 3).map((b) => ({ x: b.x, y: b.y + b.h, z: b.z }));
     }

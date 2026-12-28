@@ -14,6 +14,7 @@ import { Scatter, type Plant, type PlantKind } from './Scatter';
 import { turf, type TreeShadow } from './Terrain';
 import { canvas } from './textures';
 import { inSquares } from './split';
+import { rooted } from '../still';
 import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddlePlant, palmCrown, shrub as bushShape, solid, treeMaterial } from './Vegetation';
 import { buildSea } from './Water';
 
@@ -144,7 +145,7 @@ export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit
   const shine = () => { (holes.material as THREE.MeshBasicMaterial).color.setScalar(0.25 + 0.75 * LIGHT.day.value); house.shine(); const all = forest.everything(); all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 3, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
   progress(0.88, 'Filling the lakes'); await pause();
   const p = props(), wet = [inSquares(buildPools(kit.noise, kit.sky.cube, time), 120), buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(x, -z) / 420)]; group.add(p.group, ...wet);
-  const boats = buildBoats(q.level); group.add(boats.group); boats.update(0);
+  const boats = buildBoats(q.level); group.add(boats.group); boats.update(0); for (const o of [land.group, forest.group, pits, p.group, ...wet]) rooted(o);
   const spare = { low: 2, medium: 3, high: 4 }[q.level];
   return {
     group, shine() { shine(); boats.shine(); }, flags: [...p.flags, house.flag],

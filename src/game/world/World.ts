@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { rooted } from '../still';
 import type { Venue } from '../../../shared/venue';
 import { DEG } from '../../../shared/math';
 import type { Wind } from '../../../shared/wind';
@@ -83,7 +84,7 @@ export class World {
       const sheets: Sheet[] = this.venue.id === 'course' ? POOLS.filter((p) => p.kind === 'lake').flatMap((p) => p.pts.map((k) => ({ x: k.x, z: -k.d, r: k.r + 6, y: k.y }))) : [{ x: POND.x, z: -POND.d, r: Math.max(POND.rx, POND.rd), y: POND_LEVEL }];
       this.mirror = new Mirror(renderer, sheets, q.mirror.every, q.mirror.scale);
     }
-    this.floods = new Floods(this.venue); this.floods.shine(); scene.add(this.floods.group);
+    this.floods = new Floods(this.venue); this.floods.shine(); scene.add(rooted(this.floods.group));
     this.motes = new Motes(q.motes, this.time); scene.add(this.motes.points); this.rain = new Rain(Math.round(q.motes * 8) + 900, this.time); this.rain.group.visible = raining(LIGHT.sky); this.motes.points.visible = !raining(LIGHT.sky); scene.add(this.rain.group);
     this.lie = buildLieGrass(q.grassBlades);
     this.grown = this.lie.instanceMatrix.array.slice() as Float32Array;
