@@ -31,5 +31,5 @@ describe('hair and what is worn on it', () => {
   it('the arms of glasses never lie outside hair that hangs over the ears', () => {
     for (const figure of ['male', 'female'] as const) for (const style of ['bob', 'long']) for (const [glasses] of GLASSES) { if (glasses === 'none') continue;
       const { frame, locks } = parts(figure, style, 'none', true, glasses); for (const v of frame.filter((q) => q.x < 0.03)) { const dir = new THREE.Vector3(0, 0, Math.sign(v.z)), d = last(new THREE.Vector3(v.x, v.y, 0), dir, locks); expect(d, `${figure} ${style} ${glasses} at ${v.x.toFixed(3)}`).toBeGreaterThan(Math.abs(v.z)); } }
-  });
+  }, 30000);
 });

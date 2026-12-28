@@ -583,7 +583,7 @@ function ShotPanel() {
     </section>
   );
   return (
-    <section className={`shot panel ${open ? 'open' : ''}`} aria-label="Last shot">
+    <section className={`shot panel ${open ? 'open' : ''} ${away ? 'flying' : ''}`} aria-label="Last shot">
       <button className="shot-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>{s ? getClub(s.club).name : 'No shots yet'}</span>
         {s && away && <b className="away">In flight</b>}{s && !away && <b>{s.club === 'PT' ? near(dist(s)) : far(dist(s)).toFixed(1)}<small> {s.club === 'PT' ? nearUnit() : `${farUnit()} carry`}</small></b>}
