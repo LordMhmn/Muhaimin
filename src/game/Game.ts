@@ -20,10 +20,10 @@ import { box, clearance, type VenueId } from '../../shared/venue';
 import { VENUES } from '../../shared/venues';
 import { range as laser, type Reading, playsLike } from '../../shared/yardage';
 import { BODY_RADIUS, PLACE_REACH, RUN_SPEED, canStand, floorAt, onGrid, placeProblem, standing, walk } from '../../shared/walk';
-import { distanceOf, SHAPES, SHAPE_PATH, ballAt, LEVEL_GREEN, evaluateSwing, fromLie, handSign, lieAt, loftFor, loftStep, measured, pegAt, pureSwing, puttRoll, puttSize, type PlannedShape, type Sample, type SwingGrade, type SwingInput } from '../../shared/swing';
+import { CLUB_DISTANCE, distanceOf, SHAPES, SHAPE_PATH, ballAt, LEVEL_GREEN, evaluateSwing, fromLie, handSign, lieAt, loftFor, loftStep, measured, pegAt, pureSwing, puttRoll, puttSize, type PlannedShape, type Sample, type SwingGrade, type SwingInput } from '../../shared/swing';
 import { NetClient } from '../net/client';
 import { getState, type Resting, isTurned, persist, setState, toast, type Settings, type RosterEntry, type ShotCard } from '../store';
-import { modelOf, type Kit as Clubs } from '../../shared/gear';
+import { carried, modelOf, type Kit as Clubs } from '../../shared/gear';
 import { partsOf } from '../../shared/stuff';
 import { Studio } from './Studio';
 import { ask, flush, keep, lookOf } from '../net/account';
@@ -357,7 +357,8 @@ export class Game {
   }
 
   // ------------------------------------------------------------ player options
-  setClub(id: ClubId): void {
+  setClub(want: ClubId): void {
+    const id = this.nearest(want);
     if (getState().phase === 'swinging') return;
     if (getState().phase === 'result') this.nextBall(true);
     setState({ club: id, rehearsal: null });
@@ -365,9 +366,11 @@ export class Game {
     this.placeBall(); this.planKey = '';
     this.net.send({ t: 'set', club: id });
   }
+  /** This club, or if it was left at home the one that goes most nearly as far. */
+  private nearest(id: ClubId): ClubId { const mine = carried(this.myClubs); return mine.includes(id) ? id : mine.filter((c) => c !== 'PT').reduce((a, b) => (Math.abs(CLUB_DISTANCE[b] - CLUB_DISTANCE[id]) < Math.abs(CLUB_DISTANCE[a] - CLUB_DISTANCE[id]) ? b : a)); }
   cycleClub(step: number): void {
-    const i = CLUBS.findIndex((c) => c.id === getState().club);
-    this.setClub(CLUBS[(i + step + CLUBS.length) % CLUBS.length].id);
+    const mine = carried(this.myClubs), i = mine.indexOf(getState().club);
+    this.setClub(mine[(i + step + mine.length) % mine.length]);
   }
   /** Back to the sensible line: down the range, or along the hole. */
   aimStraight(): void { this.setAim(getState().line); }
@@ -468,7 +471,7 @@ export class Game {
     else {
       const reach = (c: ClubId) => distanceOf(c, this.myClubs) * (1 - (map.tee ? 0 : lieAt(v, from.x, from.z, c)?.loss ?? 0) / 100);
       // The shortest club that gets there, or the longest one that can be used from here.
-      const can = CLUBS.filter((c) => c.kind !== 'putter' && (c.kind !== 'driver' || on === 'tee' || !this.round) && (c.kind !== 'wood' || !this.round || on === 'tee' || on === 'fairway')).sort((a, b) => reach(a.id) - reach(b.id)), best = can.find((c) => reach(c.id) >= plays - 2) ?? can[can.length - 1];
+      const can = CLUBS.filter((c) => carried(this.myClubs).includes(c.id) && c.kind !== 'putter' && (c.kind !== 'driver' || on === 'tee' || !this.round) && (c.kind !== 'wood' || !this.round || on === 'tee' || on === 'fairway')).sort((a, b) => reach(a.id) - reach(b.id)), best = can.find((c) => reach(c.id) >= plays - 2) ?? can[can.length - 1];
       club = best.id; size = clamp(plays / reach(club), 0.05, 1); short = Math.max(0, plays - reach(club) - 2);
     }
     this.mark = p; this.book.redraw(this.bookData); this.audio.lock();
@@ -699,6 +702,8 @@ export class Game {
         const again = getState().screen === 'playing' && this.meId === m.you && getState().room === m.room, was = getState().seat; this.meId = m.you; const card = !again && getState().tour !== null; // a tournament card, carried on with in a new room
         if (again) { for (const id of [...this.remotes.keys()]) if (!m.players.some((p) => p.id === id)) this.removeRemote(id); } else this.clearRemotes();
         this.lookSent = null; const me = m.players.find((p) => p.id === m.you)!; this.day = { seed: m.day.seed, dawn: performance.now() - m.day.at * 1000 };
+        // The clubs as the server has weighed them for this round.
+        if (JSON.stringify(me.kit ?? {}) !== JSON.stringify(getState().profile.kit ?? {})) setState((s) => ({ profile: { ...s.profile, kit: me.kit } }));
         this.bay = me.bay; this.moveKey = ''; here.venue = VENUES[m.venue]; const seat = me.seat === m.you ? 'me' : me.seat; if (!(again && was === 'me' && seat === 'me')) this.cart = { ...me.cart }; if (again) { if (was !== seat) this.sitIn(seat); } else setState({ seat });
         const lost = again && this.unheard && this.clock - this.unheard.hitAt < 12 ? this.unheard : null, reached = !!lost && (m.heard ?? 0) >= lost.n;
         this.pending = null; if (!lost || reached) { if (!this.up && (!this.mine || getState().phase === 'address')) this.setRound(me.round); else this.pending = me.round; } setState({ ...(again ? {} : { tour: null }), spectating: !!me.watcher, earned: again ? getState().earned : null });
@@ -944,7 +949,7 @@ export class Game {
   /** The club most people would reach for from here. */
   private suggest(): void {
     const r = this.round; if (!r) return; const key = `${r.hole}|${r.strokes}`; if (key === this.pickedFor) return; this.pickedFor = key;
-    const { club, size } = pickClub(r.hole, r.lie); if (club !== getState().club) this.setClub(club); this.size = size;
+    const { club, size } = pickClub(r.hole, r.lie), mine = this.nearest(club); if (mine !== getState().club) this.setClub(mine); this.size = mine === club ? size : clamp((size * CLUB_DISTANCE[club]) / CLUB_DISTANCE[mine], 0.3, 1);
   }
 
   // ------------------------------------------------------------ the cart
@@ -1415,7 +1420,7 @@ export class Game {
   /** Puts something from the shop in the golfer's place, turning slowly: an item, their bag or their cart. Clothes stay on the golfer. */
   showcase(what: string | null, at: string = '', p: Profile = getState().profile): void {
     const slot = what === 'bag' || what === 'cart' ? what : what?.split(':')[0], cart = slot === 'cart' || ['paint', 'seat', 'rim', 'camera', 'cover'].includes(slot ?? ''), kind = cart ? 'cart' : slot === 'club' ? what! : slot === 'ball' || slot === 'tee' ? what! : slot === 'bag' ? 'bag' : null;
-    const shown = what === 'bag' && (at === 'ball' || at === 'tee') ? at : kind, key = shown ? JSON.stringify([shown, slot === 'cart' ? at : slot, p.kit, p.stuff, p.cartColour]) : ''; if (key === (this.stand?.key ?? '')) return;
+    const shown = what === 'bag' && (at === 'ball' || at === 'tee') ? at : kind, key = shown ? JSON.stringify([shown, slot === 'cart' ? at : slot, p.kit, p.stuff, p.cartColour]) : ''; if (key === (this.stand?.key ?? '')) return; if (!this.stand || !shown || this.stand.key.split(':')[0] !== key.split(':')[0]) { this.spun = this.standTurn = this.tilt = this.flick = 0; }
     if (this.stand) { this.world.scene.remove(this.stand.o); this.stand.o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); this.stand = null; } if (!shown) return; const o = new THREE.Group(); let size = 1, ground = false, yaw = 2.6;
     if (cart) { const c = new CartModel(p.cartColour, { x: 0, z: 0, yaw: 0, v: 0, steer: 0 }, this.quality.avatarShadows, p.kit, p.stuff); c.label(cartTitle(here.venue.id)); o.add(c); const part = slot === 'cart' ? at : slot; size = part === 'seat' ? 2.3 : part === 'camera' ? 1.05 : part === 'rim' ? 2.7 : 3.1; if (part === 'camera') c.position.z = 0.6; yaw = part === 'camera' ? 1.2 : part === 'seat' || part === 'rim' ? 1.9 : 2.6; ground = true; }
     else if (shown === 'bag') { const b = new BagModel(this.quality.avatarShadows, true); b.pack(p.stuff?.bag, p.kit); b.scale.setScalar(1.25); o.add(b); size = 1.5; ground = true; }
@@ -1425,9 +1430,12 @@ export class Game {
     this.stand = { o, key, size, ground, yaw }; this.world.scene.add(o);
   }
  
+  /** How far the golfer, or whatever is held up, has been turned by hand; it goes on a little after a flick. */ private spun = 0; private tilt = 0; private flick = 0; private turning = false; private turnedAt = -1e9;
+  turnShow(on: boolean, dx = 0, dy = 0): void { if (on && !this.turning) this.flick = 0; this.turning = on; this.turnedAt = performance.now(); if (dx) { this.spun += dx; this.flick = dx * 30; } if (dy) this.tilt = clamp(this.tilt + dy, -1.1, 1.1); }
+  private coast(dt: number): void { if (this.turning) { this.flick *= Math.exp(-dt * 8); return; } if (Math.abs(this.flick) > 0.02) { this.spun += clamp(this.flick, -7, 7) * dt; this.flick *= Math.exp(-dt * 3.4); } }
   private turnStand(dt: number): void {
-    const s = this.stand; if (this.body) this.body.visible = !s; if (!s) return; this.standTurn += dt * 0.45; const c = this.cam, wide = c.aspect > 1.1, half = Math.tan((c.fov * DEG) / 2), d = Math.max(0.5, (s.size * 0.5) / (half * (wide ? 0.52 : 0.4)) / Math.min(1, wide ? c.aspect * 0.62 : c.aspect * 1.1)), yaw = c.rotation.y, side = (wide ? 0.46 : 0) * half * c.aspect * d;
-    const x = c.position.x - Math.sin(yaw) * d + Math.cos(yaw) * side, z = c.position.z - Math.cos(yaw) * d - Math.sin(yaw) * side; s.o.position.set(x, s.ground ? floorAt(here.venue, x, z) : c.position.y - d * 0.075 + (wide ? 0 : 0.12 * half * d), z); s.o.rotation.y = s.ground ? s.yaw + Math.sin(this.standTurn) * (s.yaw < 2 ? 0.5 : 0.9) : this.standTurn * 1.3;
+    const s = this.stand; if (this.body) this.body.visible = !s; if (!s) return; const free = !this.turning && performance.now() - this.turnedAt > 6000; if (free) this.standTurn += dt * 0.14; this.coast(dt); const c = this.cam, wide = c.aspect > 1.1, half = Math.tan((c.fov * DEG) / 2), d = Math.max(0.5, (s.size * 0.5) / (half * (wide ? 0.52 : 0.4)) / Math.min(1, wide ? c.aspect * 0.62 : c.aspect * 1.1)), yaw = c.rotation.y, side = (wide ? 0.46 : 0) * half * c.aspect * d;
+    const x = c.position.x - Math.sin(yaw) * d + Math.cos(yaw) * side, z = c.position.z - Math.cos(yaw) * d - Math.sin(yaw) * side; s.o.position.set(x, s.ground ? floorAt(here.venue, x, z) : c.position.y - d * 0.075 + (wide ? 0 : 0.12 * half * d), z); s.o.rotation.set(s.ground ? 0 : this.tilt, (s.ground ? s.yaw : 0) + this.standTurn + this.spun, 0, 'XYZ');
   }
   /** On an upright screen the panel fills the lower half, so what is being looked at goes above it. */
   raise(on: boolean): void { this.raised = on; if (!on && this.cam.view?.enabled) this.cam.clearViewOffset(); }
@@ -1437,7 +1445,7 @@ export class Game {
     this.menuAngle += dt * 0.3;
     const wide = this.cam.aspect > 1.1, a = Math.sin(this.menuAngle * 0.5) * 0.05, x = this.me.x - (wide ? 1.05 : 0) + a * 3, y = floorAt(here.venue, this.me.x, this.me.z);
     this.near += ((this.closeUp ? 1 : 0) - this.near) * (1 - Math.exp(-dt * 5)); if (this.closeUp) this.low += ((this.closeUp === 'feet' ? 1 : this.closeUp === 'hands' ? 0.52 : 0) - this.low) * (1 - Math.exp(-dt * 6)); const n = this.near, tall = getState().profile.outfit.figure === 'female' ? 1.6 : 1.72;
-    this.menuYaw = Math.PI - 0.35 + Math.sin(this.menuAngle) * 0.5;
+    if (!this.stand) this.coast(dt); this.menuYaw = Math.PI - 0.35 + this.spun;
     this.cam.position.set(lerp(x, this.me.x - (wide ? 0.42 : 0) + a, n), y + lerp(1.35, lerp(tall, wide ? 0.62 : 0.8, this.low), n), this.me.z + lerp(3.5, wide ? lerp(1.35, 1.0, this.low) : lerp(1.9, 1.35, this.low), n));
     this.cam.rotation.set(-0.075 * (1 - n) - 0.52 * this.low * n, a, 0);
     const fov = wide ? 46 : 60;

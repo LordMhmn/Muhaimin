@@ -5,8 +5,10 @@ import { differential, handicapFrom, type Nine, type PlayedRound } from '../shar
 import { FIRST_PAY, advance, today, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
 import { CARDS, ROUTES } from '../shared/course';
 import type { Post } from './mail';
-import { EVERYTHING, allowed, allowedKit, allowedStuff, cleanStuff, isFirst, itemId, itemOf, owns, wearing } from '../shared/shop';
+import { EVERYTHING, isPrivate, allowed, allowedKit, allowedStuff, cleanStuff, isFirst, itemId, itemOf, owns, wearing } from '../shared/shop';
 import { dressed } from '../shared/wardrobe';
+import { type Change, type Values, applyBalance, cleanValues, knobOf } from '../shared/balance';
+import { OWNER_ITEMS } from '../shared/gear';
 import { OLD_PAINT } from './clean';
 import type { Store } from './store';
 import type { Entry } from './tour';
@@ -19,7 +21,7 @@ export interface Account {
   look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved. */ golfers?: number[];
   /** Newest last. */ rounds: PlayedRound[]; stats: { shots: number; longest: number; rounds: number }; index: number | null;
   /** Won by playing; accounts from before there were any have none. */ coins?: number; /** Best to par over nine holes and eighteen. */ bests?: Bests; daily?: Daily;
-  /** What they bought or were given. Accounts from before there was a shop have none until `belongings` has seen them. */ items?: string[]; gifts?: Gift[]; /** What the owner of the game has handed out, newest last. */ handed?: Office['log'];
+  /** What they bought or were given. Accounts from before there was a shop have none until `belongings` has seen them. */ items?: string[]; gifts?: Gift[]; /** What the owner of the game has handed out, newest last. */ handed?: Office['log']; /** The numbers the owner has changed, and when. */ balance?: { values: Values; log: Change[] };
   /** Their cards in tournaments, by the tournament's id. */ tours?: Record<string, Entry>;
   friends: string[]; /** Ids of people who asked to be friends. */ asking: string[];
 }
@@ -48,7 +50,7 @@ export class Accounts {
   private wrong = new Tries(10); private fresh = new Tries(12); private asked = new Tries(3); private askedFrom = new Tries(10);
   /** Codes sent out and not used yet, by account. Kept in memory only, and only as hashes. */ private confirms = new Map<string, Code>(); private resets = new Map<string, Code>();
   constructor(readonly store: Store<Account>, readonly post: Post, private owner?: string) {}
-  async open() { for (const a of await this.store.load()) { this.byId.set(a.id, a); this.byUser.set(a.username, a); for (const t of Object.keys(a.sessions)) this.byToken.set(t, a); } }
+  async open() { for (const a of await this.store.load()) { this.byId.set(a.id, a); this.byUser.set(a.username, a); for (const t of Object.keys(a.sessions)) this.byToken.set(t, a); } this.weigh(); }
   /** While a new version of the server takes over, the old one still saves for a moment. Picks up what it wrote. */
   async catchUp() { for (const n of await this.store.news()) { const a = this.byId.get(n.id); if (a) { for (const t of Object.keys(a.sessions)) this.byToken.delete(t); Object.assign(a, n); } const now = a ?? n; if (!a) { if (this.byUser.has(n.username)) continue; this.byId.set(n.id, n); this.byUser.set(n.username, n); } for (const t of Object.keys(now.sessions)) this.byToken.set(t, now); } }
   save(a: Account) { this.store.put(a); }
@@ -158,9 +160,21 @@ export class Accounts {
   }
   /** What an account owns. Whoever dressed their golfer before there was a shop keeps what they were wearing. */
   belongings(a: Account): string[] { return (a.items ??= a.look ? [...wearing(dressed(a.look.outfit)), ...(a.look.cartColour === 'green' || a.look.cartColour === 'navy' ? [itemId('paint', 'paint', OLD_PAINT[a.look.cartColour])] : [])] : []); }
+  /** With the clubs that are the owner's alone. */
+  things(a: Account): string[] { return this.isOwner(a) ? [...this.belongings(a), ...OWNER_ITEMS] : this.belongings(a); }
+  /** The owner's numbers, put to work when the server starts and each time they change. */
+  weigh(): void { applyBalance(this.numbers()); }
+  numbers(): Values { return (this.owner && this.byId.get(this.owner)?.balance?.values) || {}; }
+  /** `null` puts a number back to how the game was made. */
+  retune(a: Account, change: unknown): string {
+    if (!this.isOwner(a)) throw new Refusal('Nothing here.', 404); if (typeof change !== 'object' || !change) throw new Refusal('Nothing was changed.');
+    const was = a.balance?.values ?? {}, next: Record<string, unknown> = { ...was }; for (const [k, v] of Object.entries(change)) if (v === null) delete next[k]; else next[k] = v;
+    const values = cleanValues(next), what = [...new Set([...Object.keys(was), ...Object.keys(values)])].flatMap((key) => { const base = knobOf(key)?.base ?? 0, from = was[key] ?? base, to = values[key] ?? base; return from === to ? [] : [{ key, from, to }]; });
+    if (!what.length) throw new Refusal('Nothing was changed.'); a.balance = { values, log: [...(a.balance?.log ?? []), { at: Date.now(), what: what.slice(0, 40) }].slice(-60) }; this.save(a); this.weigh(); return `Saved for everybody. ${what.length} ${what.length === 1 ? 'number' : 'numbers'} changed`;
+  }
   /** The price is the shop's own, never the browser's. */
   buy(a: Account, id: unknown): string {
-    const item = itemOf(id), items = this.belongings(a); if (!item) throw new Refusal('The shop does not have that.', 404); if (owns(items, item.id)) throw new Refusal('You already have that.', 409);
+    const item = itemOf(id), items = this.belongings(a); if (!item || isPrivate(item.id)) throw new Refusal('The shop does not have that.', 404); if (owns(items, item.id)) throw new Refusal('You already have that.', 409);
     const left = (a.coins ?? 0) - item.price; if (left < 0) throw new Refusal(`That is ${-left} coins more than you have.`, 402); a.coins = left; items.push(item.id); this.save(a); return `${item.name} is yours`;
   }
 
@@ -170,7 +184,7 @@ export class Accounts {
   hand(by: Account, to: Account, coins: unknown, given: unknown, taken: unknown, note: unknown): string {
     if (!this.isOwner(by)) throw new Refusal('Nothing here.', 404);
     const n = coins === undefined || coins === null || coins === '' ? 0 : Number(coins); if (!Number.isSafeInteger(n) || Math.abs(n) > 1_000_000) throw new Refusal('Give a whole number of coins, a million at most.');
-    const ids = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).filter((i): i is string => i === EVERYTHING || itemOf(i) !== null))], had = this.belongings(to), more = ids(given).filter((i) => !had.includes(i) && !isFirst(i)), less = ids(taken).filter((i) => had.includes(i)); if (!n && !more.length && !less.length) throw new Refusal('Choose something to give.');
+    const ids = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).filter((i): i is string => i === EVERYTHING || (itemOf(i) !== null && !isPrivate(i as string))))], had = this.belongings(to), more = ids(given).filter((i) => !had.includes(i) && !isFirst(i)), less = ids(taken).filter((i) => had.includes(i)); if (!n && !more.length && !less.length) throw new Refusal('Choose something to give.');
     const words = typeof note === 'string' ? [...note.replace(/[\p{C}]/gu, ' ').trim()].slice(0, 120).join('') : '', was = to.coins ?? 0; to.coins = Math.max(0, was + n); to.items = [...had.filter((i) => !less.includes(i)), ...more]; if (less.length && to.look) to.look = { ...to.look, outfit: allowed(dressed(to.look.outfit), to.items), kit: allowedKit(to.look.kit ?? {}, to.items), stuff: allowedStuff(cleanStuff(to.look.stuff), to.items) };
     if (n > 0 || more.length) to.gifts = [...(to.gifts ?? []), { at: Date.now(), coins: Math.max(0, n), items: more, note: words }].slice(-20);
     const at = Date.now(), log = (coins: number, items: string[], gone: boolean) => { if (coins || items.length) (by.handed ??= []).push({ at, to: to.username, coins, items, taken: gone, note: words }); }; log(Math.max(0, n), more, false); log(Math.max(0, was - to.coins), less, true); by.handed = by.handed?.slice(-100);

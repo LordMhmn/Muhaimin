@@ -1,6 +1,6 @@
 /** The brands' lettering and emblems, for the clubs themselves and for the shop. */
 import * as THREE from 'three';
-import { BRANDS, brandOf, type BrandId, type Model } from '../../shared/gear';
+import { brandOf, type BrandId, type Model } from '../../shared/gear';
 
 /** Drawn in a 24 by 24 box, stroked. A tailor's button, a bat and ball, a tightrope, the sun going down, a forked tongue, a ripple. */
 export const EMBLEM: Record<BrandId, string> = {
@@ -10,21 +10,26 @@ export const EMBLEM: Record<BrandId, string> = {
   faraway: 'M2 17h20M6 17a6 6 0 0 1 12 0M12 4v3.5M4.5 8l2 2.2M19.5 8l-2 2.2M7 21h10',
   komodo: 'M12 3v10M12 13c0 4-2 5-5 8M12 13c0 4 2 5 5 8M7 5c1.5-2 8.5-2 10 0',
   mizumi: 'M12 9a3.4 1.5 0 1 0 0 3a3.4 1.5 0 1 0 0-3M12 6.2a7 4.2 0 1 0 0 8.4a7 4.2 0 1 0 0-8.4M12 3.6a10.4 7 0 1 0 0 13.8a10.4 7 0 1 0 0-13.8',
+  wilsown: 'M4 3.5h16v8.5c0 5-4.6 7.4-8 8.8c-3.4-1.4-8-3.8-8-8.8zM7.4 8l2.2 6.6L12 9.4l2.4 5.2L16.600 8', tacomo: 'M3 18.500a9 9 0 0 1 18 0zM5.600 12.300c.2-2.200 1.700-2.400 2.800-3.500c1 1 2.400.3 3.300-1c1 1.300 2.300 1.900 3.500 1c.5 1.400 2.300 1.600 3 3.500',
+  cleave: 'M3.500 4.500h12v9h-12zM15.500 6.500h5.500M4 20.500c1-1.500 1-3 1-3M9 20.500c0-1.500 1-3 1-3M14.500 20.500c0-1.500-1-3-1-3M19.500 20.500c0-1.500 1-3 1-3', shrixon: 'M12 2.500l2.500 6.600l7 .3l-5.500 4.300l1.900 6.800L12 16.600l-5.900 3.900L8 13.700L2.500 9.400l7-.3z',
+  pxxl: 'M12 2.500l8.200 4.700v9.600L12 21.500l-8.200-4.700V7.200zM8.500 8l7 8M15.500 8l-7 8', hohma: 'M12 20.500L2.800 9.500a13 13 0 0 1 18.400 0zM12 20.500V5.700M12 20.500L7 6.900M12 20.500l5-13.600',
+  owner: 'M12.300 21c.5-5 .3-8-.5-11M11.800 10c-3-2.600-6-2-8 .2M11.800 10C9.700 6.600 6.900 5.600 4.700 6.600M11.800 10c.1-3.600 2-5.600 4.600-5.900M11.800 10c2.800-2.200 5.800-1.700 7.800.8M8.300 21h8',
 };
 /** How each writes its name: font, letter spacing in ems, upper or lower case. */
 export const LETTERS: Record<BrandId, { font: string; space: number; as: (s: string) => string }> = {
   tailor: { font: 'italic 700 {}px Barlow, sans-serif', space: -0.01, as: (s) => s }, pong: { font: '700 {}px "Barlow Semi Condensed", Barlow, sans-serif', space: 0.16, as: (s) => s },
   tight: { font: '600 {}px Caveat, cursive', space: 0, as: (s) => s }, faraway: { font: '400 {}px Marcellus, serif', space: 0.03, as: (s) => s },
   komodo: { font: '700 {}px Barlow, sans-serif', space: 0.22, as: (s) => s.toLowerCase() }, mizumi: { font: '500 {}px Barlow, sans-serif', space: 0.34, as: (s) => s.toUpperCase() },
+  wilsown: { font: 'italic 700 {}px "Barlow Semi Condensed", Barlow, sans-serif', space: 0.02, as: (s) => s }, tacomo: { font: '600 {}px Barlow, sans-serif', space: 0.08, as: (s) => s.toLowerCase() }, cleave: { font: 'italic 700 {}px Barlow, sans-serif', space: 0.04, as: (s) => s.toUpperCase() },
+  shrixon: { font: '700 {}px Barlow, sans-serif', space: 0.1, as: (s) => s.toUpperCase() }, pxxl: { font: '700 {}px "Barlow Semi Condensed", Barlow, sans-serif', space: 0.3, as: (s) => s }, hohma: { font: '400 {}px Marcellus, serif', space: 0.2, as: (s) => s.toUpperCase() }, owner: { font: '400 {}px Marcellus, serif', space: 0.12, as: (s) => s },
 };
 
-const W = 384, COLS = BRANDS.length, PARTS = ['sole', 'crown', 'cavity', 'putter'] as const, PALE = '#e9ebee';
+const W = 384, COLS = 2, PARTS = ['sole', 'crown', 'cavity', 'putter'] as const, PALE = '#e9ebee';
 export type Part = (typeof PARTS)[number];
 /** Crown and sole have square cells, true to scale: as wide as the head, the face along one edge, however short the head is. The others are twice as wide as high. */
-const HIGH: Record<Part, number> = { sole: 384, crown: 384, cavity: 192, putter: 192 }, TALL = 2304;
-let sheet: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture } | null = null;
-const cell = (m: Model, part: Part) => { let y = m.cut === 'max' ? 0 : HIGH[part]; for (const p of PARTS) { if (p === part) break; y += HIGH[p] * 2; } return { x: BRANDS.findIndex((b) => b.id === m.brand) * W, y, h: HIGH[part] }; };
-/** Where on the shared sheet a model's part is drawn: u and v of its corner and its size. */
+const HIGH: Record<Part, number> = { sole: 384, crown: 384, cavity: 192, putter: 192 }, TALL = 1152;
+const cell = (m: { cut: Model['cut'] }, part: Part) => { let y = 0; for (const p of PARTS) { if (p === part) break; y += HIGH[p]; } return { x: m.cut === 'max' ? 0 : W, y, h: HIGH[part] }; };
+/** Every brand has a sheet of its own, drawn when its first club is made. Where on it a model's part is drawn: u and v of its corner and its size. */
 export function cellOf(m: Model, part: Part): { u: number; v: number; w: number; h: number } { const c = cell(m, part); return { u: c.x / (W * COLS), v: 1 - (c.y + c.h) / TALL, w: 1 / COLS, h: c.h / TALL }; }
 
 export function writeName(g: CanvasRenderingContext2D, brand: BrandId, text: string, x: number, y: number, size: number, colour: string, wide: number): void {
@@ -41,12 +46,19 @@ function crown(g: CanvasRenderingContext2D, id: BrandId, accent: string, body: s
   } else if (id === 'tight') { g.strokeStyle = 'rgba(233,235,238,.4)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, 44); g.lineTo(W, 44); g.stroke(); if (max) { g.strokeStyle = accent; g.lineWidth = 3; g.beginPath(); g.moveTo(W / 2 - 40, 44); g.lineTo(W / 2 + 40, 44); g.stroke(); }
   } else if (id === 'faraway') { const f = g.createRadialGradient(W / 2, 30, 20, W / 2, 30, 300); f.addColorStop(0, '#0d2038'); f.addColorStop(1, '#2c5c92'); g.fillStyle = f; g.fillRect(0, 0, W, W);
   } else if (id === 'komodo') { g.fillStyle = accent; for (let j = 0; j < 24; j++) for (let i = -1; i < 17; i++) { const x = i * 24 + (j % 2) * 12, y = 8 + j * 17, from = Math.abs(x - W / 2) / (W / 2), o = (from - (max ? 0.35 : 0.55)) * 0.9; if (o <= 0) continue; g.globalAlpha = Math.min(0.6, o); g.beginPath(); g.moveTo(x - 10.5, y); g.quadraticCurveTo(x - 10, y + 13, x, y + 20); g.quadraticCurveTo(x + 10, y + 13, x + 10.5, y); g.closePath(); g.fill(); } g.globalAlpha = 1;
+  } else if (id === 'wilsown') { g.fillStyle = accent; g.globalAlpha = 0.9; g.fillRect(0, 40, W, max ? 6 : 3); if (max) g.fillRect(0, 52, W, 2); g.globalAlpha = 0.1; for (let i = -W; i < W; i += 14) { g.beginPath(); g.moveTo(i, 60); g.lineTo(i + W, 60 + W); g.lineTo(i + W + 3, 60 + W); g.lineTo(i + 3, 60); g.fill(); } g.globalAlpha = 1;
+  } else if (id === 'tacomo') { g.fillStyle = accent; g.beginPath(); g.moveTo(0, 0); g.lineTo(W, 0); g.lineTo(W, 34); g.quadraticCurveTo(W / 2, max ? 96 : 62, 0, 34); g.fill();
+  } else if (id === 'cleave') { g.strokeStyle = accent; g.lineCap = 'butt'; for (const k of [-1, 1]) for (let i = 0; i < (max ? 4 : 2); i++) { g.globalAlpha = 1 - i * 0.24; g.lineWidth = 9 - i * 2; g.beginPath(); g.moveTo(W / 2 + k * (118 + i * 20), 0); g.lineTo(W / 2 + k * (78 + i * 24), 300); g.stroke(); } g.globalAlpha = 1; g.lineCap = 'round';
+  } else if (id === 'shrixon') { const f = g.createLinearGradient(0, 0, 0, W); f.addColorStop(0, '#0a2826'); f.addColorStop(1, max ? '#1c7467' : '#154e48'); g.fillStyle = f; g.fillRect(0, 0, W, W); g.strokeStyle = accent; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 26); g.lineTo(W * 0.34, 26); g.lineTo(W / 2, max ? 70 : 52); g.lineTo(W * 0.66, 26); g.lineTo(W, 26); g.stroke();
+  } else if (id === 'pxxl') { g.strokeStyle = accent; g.lineWidth = 2; const s = 21; for (let j = 0; j < 14; j++) for (let i = 0; i < 12; i++) { const x = i * s * 1.732 + (j % 2) * s * 0.866, y = j * s * 1.5 + 12, far = Math.abs(x - W / 2) / (W / 2); g.globalAlpha = Math.max(0, far - (max ? 0.25 : 0.5)) * 0.6; g.beginPath(); for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + Math.PI / 6; g.lineTo(x + Math.cos(a) * s * 0.92, y + Math.sin(a) * s * 0.92); } g.closePath(); g.stroke(); } g.globalAlpha = 1;
+  } else if (id === 'hohma') { let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; g.fillStyle = accent; for (let i = 0; i < 900; i++) { const y = r() ** 2 * W * (max ? 0.95 : 0.6), x = r() * W, k = 0.8 + r() * 3.2; g.globalAlpha = 0.25 + r() * 0.7; g.save(); g.translate(x, y); g.rotate(r() * 3); g.fillRect(-k / 2, -k / 3, k, k * 0.66); g.restore(); } g.globalAlpha = 1; g.fillRect(0, 0, W, max ? 22 : 12);
+  } else if (id === 'owner') { const f = g.createRadialGradient(W / 2, 40, 10, W / 2, 40, 320); f.addColorStop(0, '#1b5a45'); f.addColorStop(1, '#0a251c'); g.fillStyle = f; g.fillRect(0, 0, W, W); g.fillStyle = accent; g.fillRect(0, 26, W, 3); g.save(); g.globalAlpha = 0.9; emblem(g, id, W / 2, 150, 92, accent); g.restore();
   } else { const f = g.createLinearGradient(0, 0, W, W * 0.5); f.addColorStop(0, body); f.addColorStop(1, max ? '#3f7fc0' : '#2a5a92'); g.fillStyle = f; g.fillRect(0, 0, W, W); }
 }
-function draw(): void {
-  const g = sheet!.canvas.getContext('2d')!; g.clearRect(0, 0, g.canvas.width, g.canvas.height);
-  for (const b of BRANDS) for (const cut of ['max', 'tour'] as const) for (const part of PARTS) {
-    const c = cell({ brand: b.id, cut } as Model, part), line = b.line.toUpperCase(), max = cut === 'max'; g.save(); g.beginPath(); g.rect(c.x, c.y, W, c.h); g.clip(); g.translate(c.x, c.y); g.lineCap = 'round';
+function draw(id: BrandId, canvas: HTMLCanvasElement): void {
+  const g = canvas.getContext('2d')!, b = brandOf(id), light = parseInt(b.body.slice(1, 3), 16) > 160, PALE = light ? '#1d2422' : '#e9ebee'; g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+  for (const cut of ['max', 'tour'] as const) for (const part of PARTS) {
+    const c = cell({ cut }, part), line = b.line.toUpperCase(), max = cut === 'max'; g.save(); g.beginPath(); g.rect(c.x, c.y, W, c.h); g.clip(); g.translate(c.x, c.y); g.lineCap = 'round';
     if (part === 'sole') {
       // Seen from underneath with the tail up, the face along the bottom: the name across the middle, the line under it.
       if (b.id === 'faraway' || b.id === 'mizumi') { const f = g.createLinearGradient(0, W, 0, 0); f.addColorStop(0, '#0f1a29'); f.addColorStop(1, b.id === 'mizumi' ? '#2f639c' : '#1b3a62'); g.fillStyle = f; g.fillRect(0, 0, W, W); }
@@ -55,7 +67,7 @@ function draw(): void {
     } else if (part === 'crown') { crown(g, b.id, b.accent, b.body, max); g.fillStyle = b.id === 'tailor' ? '#17191d' : PALE; const y = b.id === 'tight' ? 50 : b.id === 'tailor' ? 44 : 34; g.beginPath(); if (max) { g.moveTo(W / 2 - 9, y); g.lineTo(W / 2 + 9, y); g.lineTo(W / 2, y + 15); } else g.roundRect(W / 2 - 1.5, y, 3, 18, 1.5); g.fill();
     } else if (part === 'cavity') {
       // On the floor of the cavity, or along the weight behind a blade.
-      writeName(g, b.id, b.name, W / 2, max ? 84 : 92, max ? 74 : 70, max && b.id !== 'tight' ? PALE : '#17191d', 340); g.fillStyle = b.accent; if (max) { writeName(g, b.id, line, W / 2, 142, 34, b.accent, 250); } else g.fillRect(W / 2 - 46, 140, 92, 7);
+      writeName(g, b.id, b.name, W / 2, max ? 84 : 92, max ? 74 : 70, max && b.id !== 'tight' ? '#e9ebee' : '#17191d', 340); g.fillStyle = b.accent; if (max) { writeName(g, b.id, line, W / 2, 142, 34, b.accent, 250); } else g.fillRect(W / 2 - 46, 140, 92, 7);
     } else {
       // Sight lines on a mallet, a badge on the back of a blade.
       if (max) { g.strokeStyle = PALE; g.lineWidth = 8; for (const x of [W / 2 - 62, W / 2 + 62]) { g.beginPath(); g.moveTo(x, 14); g.lineTo(x, 104); g.stroke(); } if (b.id !== 'faraway') emblem(g, b.id, W / 2, 60, 66, b.accent); }
@@ -63,14 +75,13 @@ function draw(): void {
     }
     g.restore();
   }
-  sheet!.texture.needsUpdate = true;
 }
-let paint: THREE.MeshStandardMaterial | null = null;
-/** One material for every badge on every club. */
-export function badges(): THREE.MeshStandardMaterial {
-  if (paint) return paint; const canvas = document.createElement('canvas'); canvas.width = W * COLS; canvas.height = TALL; const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8; sheet = { canvas, texture };
-  paint = new THREE.MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.42, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false });
-  draw(); void Promise.all(Object.values(LETTERS).map((l) => document.fonts.load(l.font.replace('{}', '40')))).then(draw, () => undefined); return paint;
+const paints = new Map<BrandId, THREE.MeshStandardMaterial>();
+/** One material for every badge on this brand's clubs. */
+export function badges(id: BrandId): THREE.MeshStandardMaterial {
+  const had = paints.get(id); if (had) return had; const canvas = document.createElement('canvas'); canvas.width = W * COLS; canvas.height = TALL; const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8;
+  const paint = new THREE.MeshStandardMaterial({ map: texture, transparent: true, roughness: 0.42, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false }); paints.set(id, paint);
+  const again = () => { draw(id, canvas); texture.needsUpdate = true; }; again(); void Promise.all(Object.values(LETTERS).map((l) => document.fonts.load(l.font.replace('{}', '40')))).then(again, () => undefined); return paint;
 }
 export const accentOf = (m: Model): string => brandOf(m.brand).accent;
 

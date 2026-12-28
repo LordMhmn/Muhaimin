@@ -174,7 +174,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
   });
   const join = (msg: Extract<ClientMessage, { t: 'join' }>, code: string, token: string | undefined) => {
       if (closing) { ws.close(1012, 'server restarting'); return; }
-      const who = account && accounts.byId.has(account.id) ? account : null, profile = cleanProfile(msg.profile, who && accounts.belongings(who)); if (msg.hybrid !== true) oldPages.add(ws); if (who) profile.name = who.name; const seat = who && { id: who.id, index: who.index, card: accounts.cardOf(who.id) };
+      const who = account && accounts.byId.has(account.id) ? account : null, profile = cleanProfile(msg.profile, who && accounts.things(who)); if (msg.page !== 2) oldPages.add(ws); if (who) profile.name = who.name; const seat = who && { id: who.id, index: who.index, card: accounts.cardOf(who.id) };
       const known = rooms.get(code);
       const returning = known?.byToken(token);
       if (known && returning) {

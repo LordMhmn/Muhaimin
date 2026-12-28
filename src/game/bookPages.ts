@@ -4,7 +4,7 @@ import { clamp } from '../../shared/math';
 import { BRIDGES, CARDS, CLUBHOUSE, COURSE, GREENS, PATHS, PINS, SANDS, STRIPS, TEES, TREES, bunkerSdf as courseSand, fairwaySdf, greenSdf as courseGreen, groundHeight as courseHeight, groundNormal as courseNormal, onHole, cardOf, placeOn, poolAt, shoreAt, SEA, teeSdf } from '../../shared/course';
 import { RANGE, type VenueId } from '../../shared/venue';
 import { BUNKERS, PALMS, POND, TARGETS, bunkerSdf, fairwayHalfWidth, greenSdf, groundNormal, type Ellipse } from '../../shared/range';
-import type { Kit } from '../../shared/gear';
+import { carried, type Kit } from '../../shared/gear';
 import { distanceOf } from '../../shared/swing';
 import { greenYardage, type GreenYardage } from '../../shared/yardage';
 
@@ -178,7 +178,7 @@ function arrow(g: G, x: number, y: number, ux: number, uy: number, l: number, co
 export function suggestClub(plays: number, data: BookData): { id: ClubId; distance: number } {
   let id: ClubId = 'SW', distance = Infinity, gap = Infinity;
   for (const c of CLUBS) {
-    if (c.id === 'PT') continue;
+    if (c.id === 'PT' || !carried(data.kit).includes(c.id)) continue;
     const own = data.own[c.id], d = own && own.shots >= 3 ? own.average : distanceOf(c.id, data.kit);
     if (Math.abs(d - plays) < gap) { gap = Math.abs(d - plays); id = c.id; distance = d; }
   }
@@ -211,13 +211,14 @@ function green(g: G, distance: number, data: BookData): void {
 function clubs(g: G, data: BookData): void {
   text(g, 'My clubs', 60, 156, SERIF(74));
   text(g, 'Carries', 640, 150, SANS(27, 500), FAINT, 'right'); text(g, 'My average', 936, 150, SANS(27, 500), FAINT, 'right');
-  let y = 236;
+  let y = 226;
   for (const c of CLUBS) {
+    if (!carried(data.kit).includes(c.id)) continue;
     g.fillStyle = 'rgba(35,35,29,.25)'; g.fillRect(56, y + 20, PAGE_W - 112, 2);
     text(g, c.name, 60, y, SANS(41, 500)); text(g, m(distanceOf(c.id, data.kit)), 640, y, SANS(47, 600), INK, 'right');
     const own = data.own[c.id];
     if (own) text(g, m(own.average), 936, y + 4, HAND(68), PENCIL, 'right');
-    y += 73;
+    y += 69;
   }
   text(g, Object.keys(data.own).length ? 'Pencil marks are your good full swings.' : 'Hit some good full swings and', 60, y + 4, HAND(44), PENCIL);
   if (!Object.keys(data.own).length) text(g, 'your averages get pencilled in here.', 60, y + 48, HAND(44), PENCIL);

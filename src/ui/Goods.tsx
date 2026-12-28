@@ -1,7 +1,9 @@
 /** What the shop, the wardrobe and the bag have in common: pictures of things, their colours, and their stats. */
-import { useEffect, useRef } from 'react';
-import type { ClubKind } from '../../shared/clubs';
-import { MODELS, brandOf, modelOf, statsFor, type Model } from '../../shared/gear';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { distanceOf } from '../../shared/swing';
+import { far, farUnit } from '../units';
+import type { ClubId, ClubKind } from '../../shared/clubs';
+import { HOUSE, MODELS, OWNER_MODELS, brandOf, isOwners, modelOf, statsFor, statsOf, type Model } from '../../shared/gear';
 import type { Outfit, Profile } from '../../shared/protocol';
 import { SHELF, clubItem, itemId, itemOf, owns, putOn, takeOff, worn, type Slot, type Wear } from '../../shared/shop';
 import { STUFF, type StuffSlot } from '../../shared/stuff';
@@ -31,7 +33,7 @@ export function without(p: Profile, at: Place): Profile {
 export interface Ware { key: string; name: string; colours: string[]; id: (colour: string | null) => string; model?: Model }
 /** The shelf for one place. Skirts are cut for women only. */
 export function waresOf(at: Place, o: Outfit): Ware[] {
-  if (!isWear(at) && !isStuff(at)) return MODELS.filter((m) => m.kind === at).map((m) => ({ key: m.id, name: m.name, colours: [], id: () => clubItem(m.id), model: m }));
+  if (!isWear(at) && !isStuff(at)) return [...OWNER_MODELS, ...MODELS].filter((m) => m.kind === at).map((m) => ({ key: m.id, name: m.name, colours: [], id: () => clubItem(m.id), model: m }));
   return SHELF[at].styles.filter(([k]) => k !== 'skirt' || o.figure === 'female').map(([k, name]) => ({ key: k, name, colours: [...SHELF[at].colours], id: (c) => itemId(at, k, c ?? SHELF[at].colours[0]) }));
 }
 
@@ -70,6 +72,18 @@ export function Plain({ game, at, name, says, outfit, on, pick }: { game: Game; 
 }
 /** Bars for what a club is good at, with a notch where the one in the bag stands. */
 export function StatBars({ model, against }: { model: Model; against: Model | undefined }) {
-  return <dl className="stats">{statsFor(model.kind).map(([k, name, says]) => { const v = model.stats[k], w = against?.stats[k] ?? 5, d = v - w; return (
-    <div key={k} title={says}><dt>{name}</dt><dd><span className="bar" role="img" aria-label={`${v} out of 10${d ? `, ${Math.abs(d)} ${d > 0 ? 'more' : 'less'} than yours` : ''}`}><i style={{ width: `${v * 10}%` }} /><u style={{ left: `${w * 10}%` }} /></span><em className={d > 0 ? 'up' : d < 0 ? 'down' : ''}>{d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : ''}</em></dd></div>); })}</dl>;
+  return <dl className="stats">{statsFor(model.kind).map(([k, name, says]) => { const v = statsOf(model)[k], w = against ? statsOf(against)[k] : HOUSE, d = v - w; return (
+    <div key={k} title={says}><dt>{name}</dt><dd><span className="bar" role="img" aria-label={`${v} out of ${isOwners(model) ? 15 : 10}${d ? `, ${Math.abs(d)} ${d > 0 ? 'more' : 'less'} than yours` : ''}`}><i style={{ width: `${Math.min(100, v * 10)}%` }} /><u style={{ left: `${Math.min(100, w * 10)}%` }} /></span><em className={d > 0 ? 'up' : d < 0 ? 'down' : ''}>{d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : ''}</em></dd></div>); })}</dl>;
 }
+
+/** Clubs of one kind side by side, the ones in the bag first. The best of each row stands out. */
+export function Versus({ mine, others, drop, pick, picked, price }: { /** Null for the club's own. */ mine: Model | null; others: Model[]; drop: (m: Model) => void; pick: (m: Model) => void; picked: string | null; price: (m: Model) => ReactNode }) {
+  const kind = (others[0] ?? mine)?.kind ?? 'driver', id = SAMPLE_OF[kind], all = [mine, ...others.filter((m) => m.id !== mine?.id)], kit = (m: Model | null) => (m ? { [kind]: m.id, tune: { [kind]: statsOf(m) } } : {}), row = (values: number[], text: (n: number) => string) => { const top = Math.max(...values); return values.map((v, i) => <td key={i} className={v === top && values.some((o) => o < top) ? 'best' : ''}>{text(v)}</td>); };
+  return (
+    <div className="versus"><table><thead><tr><th scope="col"><span className="hide">What</span></th>{all.map((m, i) => <th scope="col" key={m?.id ?? 'own'}>{i ? <button type="button" aria-pressed={picked === m!.id} onClick={() => pick(m!)}><small>{brandOf(m!.brand).name}</small>{m!.name}</button> : <span><small>Yours</small>{m ? m.name : 'Starter set'}</span>}</th>)}</tr></thead>
+      <tbody>{statsFor(kind).map(([k, name, says]) => <tr key={k} title={says}><th scope="row">{name}</th>{row(all.map((m) => (m ? statsOf(m)[k] : HOUSE)), String)}</tr>)}
+        <tr><th scope="row">{kind === 'putter' ? 'Full roll' : 'Carry'}</th>{row(all.map((m) => Math.round(far(distanceOf(id, kit(m))))), (n) => `${n} ${farUnit()}`)}</tr>
+        {others.length > 0 && <tr><th scope="row">Price</th>{all.map((m) => <td key={m?.id ?? 'own'}>{m && m !== mine ? price(m) : 'In use'}</td>)}</tr>}
+        {others.length > 0 && <tr><td />{all.map((m, i) => <td key={m?.id ?? 'own'}>{i > 0 && <button type="button" className="textlink" onClick={() => drop(m!)}>Remove</button>}</td>)}</tr>}</tbody></table></div>);
+}
+const SAMPLE_OF: Record<ClubKind, ClubId> = { driver: 'DR', wood: '3W', hybrid: '4H', iron: '7I', wedge: 'SW', putter: 'PT' };

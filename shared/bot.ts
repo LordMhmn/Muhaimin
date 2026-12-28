@@ -1,11 +1,11 @@
 /** Computer golfers: who they are, what they choose to do, and how far their swing falls short of what they meant. */
-import { CLUBS, type ClubId } from './clubs';
+import { CORE, type ClubId } from './clubs';
 import { COURSE, PINS, edgeOf, lineOfPlay } from './course';
 import { DEG, clamp } from './math';
 import { simulateShot, type ShotResult } from './physics';
 import type { Outfit, Spot } from './protocol';
 import { CLUB_DISTANCE, SHAPE_PATH, ballAt, evaluateSwing, fromLie, lieAt, pureSwing, puttSize, type SwingInput } from './swing';
-import { BRANDS, KINDS, type Kit } from './gear';
+import { FOUNDERS, KINDS, type Kit } from './gear';
 import { SHELF, itemId } from './shop';
 import type { Stuff } from './stuff';
 import { randomOutfit } from './wardrobe';
@@ -18,7 +18,7 @@ export function pickClub(hole: number, { x, z }: Spot): { club: ClubId; size: nu
   const reach = (c: ClubId) => CLUB_DISTANCE[c] * (1 - (lieAt(COURSE, x, z, c)?.loss ?? 0) / 100);
   let id: ClubId = 'SW', gap = Infinity;
   if (on === 'green') id = 'PT'; else if (on === 'sand') id = far > 90 ? '9I' : 'SW';
-  else for (const c of CLUBS) { if (c.kind === 'putter' || (c.kind === 'driver' && on !== 'tee') || (on !== 'tee' && on !== 'fairway' && c.kind === 'wood')) continue; const g = Math.abs(reach(c.id) - want); if (g < gap) { gap = g; id = c.id; } }
+  else for (const c of CORE) { if (c.kind === 'putter' || (c.kind === 'driver' && on !== 'tee') || (on !== 'tee' && on !== 'fairway' && c.kind === 'wood')) continue; const g = Math.abs(reach(c.id) - want); if (g < gap) { gap = g; id = c.id; } }
   return { club: id, size: id === 'PT' ? clamp(puttSize(far + 0.3), 0.08, 1) : clamp(want / reach(id), 0.3, 1) };
 }
 
@@ -34,7 +34,7 @@ export function botPerson(seed: number): BotPerson {
 }
 /** The brand they swear by, in their bag and on it, and the colour of their cart. All for show: they play like anybody else with the club's own. */
 export function botGear(seed: number): { kit: Kit; stuff: Stuff } {
-  const r = dice(seed ^ 0x51ab), any = <T,>(l: readonly T[]) => l[Math.floor(r() * l.length)], own = any(BRANDS).id, cut = r() < 0.6 ? 'max' : 'tour', kit: Kit = {}; for (const [k] of KINDS) if (r() < 0.75) kit[k] = `${r() < 0.75 ? own : any(BRANDS).id}-${k}-${cut}`;
+  const r = dice(seed ^ 0x51ab), any = <T,>(l: readonly T[]) => l[Math.floor(r() * l.length)], own = any(FOUNDERS).id, cut = r() < 0.6 ? 'max' : 'tour', kit: Kit = {}; for (const [k] of KINDS) if (r() < 0.75) kit[k] = `${r() < 0.75 ? own : any(FOUNDERS).id}-${k}-${cut}`;
   return { kit, stuff: { ...(r() < 0.7 ? { bag: itemId('bag', `${own}-${r() < 0.5 ? 'staff' : 'stand'}`, any(SHELF.bag.colours)) } : {}), paint: itemId('paint', 'paint', any(SHELF.paint.colours)), ...(r() < 0.35 ? { ball: itemId('ball', 'ball', any(SHELF.ball.colours)) } : {}), ...(r() < 0.3 ? { rim: itemId('rim', any(SHELF.rim.styles)[0], any(SHELF.rim.colours)) } : {}), ...(r() < 0.2 ? { seat: itemId('seat', any(SHELF.seat.styles)[0], any(SHELF.seat.colours)) } : {}) } };
 }
 /** Players keep these numbers to meet the same people again, so nothing above may change who a number stands for. */

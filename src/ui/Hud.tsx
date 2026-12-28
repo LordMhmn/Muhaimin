@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { brandOf, modelOf } from '../../shared/gear';
+import { brandOf, carried, modelOf } from '../../shared/gear';
 import { CLUBS, getClub } from '../../shared/clubs';
 import { CARDS, cardOf } from '../../shared/course';
 import { parText, played, strokesTotal, toPar } from '../../shared/round';
@@ -449,7 +449,7 @@ function Bag({ game, close }: { game: Game; close: () => void }) {
       <div className="bag panel" role="dialog" aria-label="Golf bag" ref={ref} tabIndex={-1}>
         <h2>Your bag <small>carry in {inYards() ? 'yards' : 'metres'}{bad ? `, from ${bad.lie === 'sand' ? 'sand' : bad.name.toLowerCase()}` : ''}</small></h2>
         <ul>
-          {CLUBS.map((c) => (
+          {CLUBS.filter((c) => carried(kit).includes(c.id)).map((c) => (
             <li key={c.id}>
               <button aria-pressed={c.id === selected} onClick={() => { game.setClub(c.id); close(); }}>
                 <b>{c.short}</b>

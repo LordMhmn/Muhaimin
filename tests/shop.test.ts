@@ -11,8 +11,9 @@ import { Post } from '../server/mail';
 import { forPage, oldPages } from '../server/room';
 import { openStore } from '../server/store';
 import { CLUBS, getClub } from '../shared/clubs';
-import { BRANDS, KINDS, MODELS, cleanKit } from '../shared/gear';
-import { ALL_ITEMS, EVERYTHING, allowed, allowedStuff, cleanStuff, clubItem, itemId, itemOf, owns, priceOf, putOn, wearing } from '../shared/shop';
+import { BAG_MAX, BRANDS, HOUSE, KINDS, MODELS, OWNER_MODELS, USUAL, carried, cleanKit, modelOf, statsOf, weighed } from '../shared/gear';
+import { applyBalance } from '../shared/balance';
+import { allowedKit, ALL_ITEMS, EVERYTHING, allowed, allowedStuff, cleanStuff, clubItem, itemId, itemOf, owns, priceOf, putOn, wearing } from '../shared/shop';
 import { evaluateSwing, distanceOf, pureSwing } from '../shared/swing';
 import { starter } from '../shared/wardrobe';
 
@@ -56,12 +57,31 @@ describe('the owner of the game', () => {
 });
 describe('computer golfers', () => { it('carry real things, the same ones every time', () => { for (let s = 1; s < 300; s++) { const g = botGear(s * 7919); expect(botGear(s * 7919)).toEqual(g); expect(cleanKit(g.kit)).toEqual(g.kit); expect(cleanStuff(g.stuff)).toEqual(g.stuff); } }); });
 describe('clubs', () => {
-  it('change a shot by a little, with something given up for everything gained', () => {
-    for (const m of MODELS) { const total = Object.values(m.stats).reduce((a, b) => a + b, 0), house = 5 * Object.keys(m.stats).length; expect(Math.abs(total - house), m.id).toBeLessThanOrEqual(4); expect(Object.values(m.stats).some((v) => v < 5) && Object.values(m.stats).some((v) => v > 5), m.id).toBe(true); }
-    for (const c of CLUBS) { if (c.kind === 'putter') continue; for (const m of MODELS.filter((x) => x.kind === c.kind)) expect(Math.abs(distanceOf(c.id, { [c.kind]: m.id }) / distanceOf(c.id) - 1), `${m.id} ${c.id}`).toBeLessThan(0.08); }
-    const pure = pureSwing(); expect(evaluateSwing(pure, 'DR', 'right', 0, 1, { driver: 'nobody' })).toEqual(evaluateSwing(pure, 'DR', 'right', 0)); expect(getClub('4H').kind).toBe('hybrid'); expect(CLUBS).toHaveLength(13);
+  it('are better than the starter set at everything, and no two brands are good at the same things', () => {
+    for (const m of [...MODELS, ...OWNER_MODELS]) for (const v of Object.values(m.stats)) { expect(v, m.id).toBeGreaterThan(HOUSE); expect(v, m.id).toBeLessThanOrEqual(10); }
+    for (const [k] of KINDS) for (const cut of ['max', 'tour']) { const l = MODELS.filter((m) => m.kind === k && m.cut === cut).map((m) => JSON.stringify(m.stats)); expect(new Set(l).size, `${k} ${cut}`).toBe(l.length); }
+    const sum = (t: string) => { const l = MODELS.filter((m) => BRANDS.find((b) => b.id === m.brand)!.tier === t); return l.reduce((a, m) => a + Object.values(m.stats).reduce((x, y) => x + y, 0), 0) / l.length; }; expect(sum('value')).toBeLessThan(sum('tour')); expect(sum('tour')).toBeLessThan(sum('premium')); expect(MODELS).toHaveLength(144);
+    for (const c of CLUBS) if (c.kind !== 'putter') for (const m of MODELS.filter((x) => x.kind === c.kind)) expect(distanceOf(c.id, { [c.kind]: m.id }), `${m.id} ${c.id}`).toBeGreaterThan(distanceOf(c.id));
   });
-  it('are named so that pages from before the hybrid understand', () => { const was = {} as never, now = {} as never; oldPages.add(was); expect(forPage(was, '{"club":"4H"}')).toBe('{"club":"5W"}'); expect(forPage(now, '{"club":"4H"}')).toBe('{"club":"4H"}'); });
+  it('change a shot by a little', () => {
+    for (const c of CLUBS) { if (c.kind === 'putter') continue; for (const m of MODELS.filter((x) => x.kind === c.kind)) expect(Math.abs(distanceOf(c.id, { [c.kind]: m.id }) / distanceOf(c.id) - 1), `${m.id} ${c.id}`).toBeLessThan(0.08); }
+    const pure = pureSwing(); expect(evaluateSwing(pure, 'DR', 'right', 0, 1, { driver: 'nobody' })).toEqual(evaluateSwing(pure, 'DR', 'right', 0)); expect(getClub('4H').kind).toBe('hybrid'); expect(CLUBS).toHaveLength(18);
+  });
+  it('are named so that older pages understand', () => { const was = {} as never, now = {} as never; oldPages.add(was); expect(forPage(was, '{"club":"LW"}')).toBe('{"club":"SW"}'); expect(forPage(now, '{"club":"LW"}')).toBe('{"club":"LW"}'); });
+  it('number fourteen at most, a putter always among them', () => {
+    expect(USUAL).toHaveLength(BAG_MAX); expect(carried(undefined)).toEqual(USUAL); const all = CLUBS.map((c) => c.id); expect(cleanKit({ carry: all }).carry).toBeUndefined(); expect(cleanKit({ carry: ['DR'] }).carry).toBeUndefined();
+    const mine = cleanKit({ carry: ['DR', '7W', '3H', '7I', 'LW', 'nothing', 'LW'] }).carry; expect(mine).toEqual(['DR', '7W', '3H', '7I', 'LW', 'PT']); expect(allowedKit({ driver: 'tight-driver-tour', carry: mine }, [])).toEqual({ carry: mine });
+  });
+  it('keep the numbers a round was started with, whatever the owner changes meanwhile', () => {
+    const kit = { driver: 'tight-driver-tour' }, before = weighed(kit); expect(before).toEqual(kit); applyBalance({ 'stat:tight-driver-tour:distance': 10, 'stat:tight-driver-tour:spin': 99, nonsense: 4 });
+    const after = weighed(kit); expect(after.tune!.driver).toMatchObject({ distance: 10, spin: 10 }); expect(weighed(kit, before)).toEqual(kit); expect(distanceOf('DR', after)).toBeGreaterThan(distanceOf('DR', kit)); expect(cleanKit(after)).toEqual(kit); applyBalance({}); expect(weighed(kit, after)).toEqual(after); expect(weighed(kit)).toEqual(kit);
+  });
+  it('of the owner are nobody else\'s, and only the owner can change numbers', async () => {
+    const { shop, boss, pat } = await club(), id = 'club:owner-driver'; expect(owns([EVERYTHING], id)).toBe(false); expect(ALL_ITEMS).not.toContain(id); expect(() => shop.buy(boss, id)).toThrow(); pat.coins = 9999; expect(() => shop.buy(pat, id)).toThrow(); expect(() => shop.hand(boss, pat, 0, [id], [], '')).toThrow();
+    expect(cleanProfile({ kit: { driver: 'owner-driver' } }, shop.things(pat)).kit).toEqual({}); expect(cleanProfile({ kit: { driver: 'owner-driver' } }, shop.things(boss)).kit).toEqual({ driver: 'owner-driver' });
+    expect(() => shop.retune(pat, { 'price:hat:cap': 1 })).toThrow('Nothing here'); shop.retune(boss, { 'price:hat:cap': 200, 'stat:owner-driver:distance': 15 }); expect(priceOf(CAP)).toBe(200); expect(statsOf(modelOf('owner-driver')!).distance).toBe(15); expect(boss.balance!.log[0].what).toHaveLength(2);
+    shop.retune(boss, { 'price:hat:cap': null, 'stat:owner-driver:distance': null }); expect(priceOf(CAP)).toBe(60); expect(shop.numbers()).toEqual({}); expect(() => shop.retune(boss, {})).toThrow('Nothing was changed');
+  });
 });
 describe('profiles', () => {
   it('of computer golfers are always the same and fit their handicap', () => {

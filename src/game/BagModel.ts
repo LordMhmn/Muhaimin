@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { CLUBS } from '../../shared/clubs';
-import { brandOf, modelOf, type BrandId, type Kit } from '../../shared/gear';
+import { KINDS, brandOf, carried, modelOf, type BrandId, type Kit } from '../../shared/gear';
 import { bagOf, partsOf } from '../../shared/stuff';
 import { CLUB_MATERIALS, club3d } from './ClubModel';
 import { Sculpt, rgb, shade, type RGB } from './body';
@@ -23,7 +23,7 @@ function cloth(id: string): THREE.MeshStandardMaterial {
   const had = cloths.get(id); if (had) return had; const p = partsOf(id)!, { brand, cut } = bagOf(p.style)!, b = brandOf(brand), W = 768, H = 512, c = document.createElement('canvas'), pale = parseInt(p.colour.slice(1, 3), 16) > 160, ink = pale ? '#17191d' : '#eceef0'; c.width = W; c.height = H; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 6; t.wrapS = THREE.RepeatWrapping;
   const draw = () => {
     const g = c.getContext('2d')!; g.fillStyle = p.colour; g.fillRect(0, 0, W, H); g.fillStyle = pale ? 'rgba(0,0,0,.03)' : 'rgba(255,255,255,.025)'; for (let y = 0; y < H; y += 4) g.fillRect(0, y, W, 2);
-    PATTERN[brand](g, W, H, b.accent, ink, cut === 'staff');
+    PATTERN[brand]?.(g, W, H, b.accent, ink, cut === 'staff');
     // Name down the front on the big bag, across the shoulder of the light one.
     if (cut === 'staff') { g.save(); g.translate(W / 2, H * 0.335); g.rotate(-Math.PI / 2); writeName(g, brand, b.name, 0, 0, 72, ink, H * 0.32); g.restore(); emblem(g, brand, W / 2, H * 0.095, 58, b.accent); for (const x of [W * 0.2, W * 0.8]) emblem(g, brand, x, H * 0.18, 84, ink); }
     else { writeName(g, brand, b.name, W / 2, H * 0.2, 54, ink, W * 0.3); for (const x of [W * 0.18, W * 0.82]) { emblem(g, brand, x, H * 0.24, 70, b.accent); } }
@@ -32,7 +32,7 @@ function cloth(id: string): THREE.MeshStandardMaterial {
   draw(); void document.fonts.ready.then(draw); const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.55, envMapIntensity: 0.7 }); cloths.set(id, m); return m;
 }
 type Paint = (g: CanvasRenderingContext2D, W: number, H: number, accent: string, ink: string, big: boolean) => void;
-const PATTERN: Record<BrandId, Paint> = {
+const PATTERN: Partial<Record<BrandId, Paint>> = {
   // Contrast panels down the sides, stitched.
   tailor: (g, W, H, accent, ink) => { g.fillStyle = ink; for (const x of [0.06, 0.7]) g.fillRect(W * x, 0, W * 0.24, H); g.globalCompositeOperation = 'multiply'; g.globalCompositeOperation = 'source-over'; g.fillStyle = accent; for (const x of [0.06, 0.29, 0.7, 0.93]) g.fillRect(W * x, 0, 7, H); g.strokeStyle = accent; g.setLineDash([9, 7]); g.lineWidth = 2; for (const x of [0.08, 0.275, 0.72, 0.915]) { g.beginPath(); g.moveTo(W * x + 4, 0); g.lineTo(W * x + 4, H); g.stroke(); } g.setLineDash([]); },
   // Chevrons rising from the foot.
@@ -48,19 +48,19 @@ const PATTERN: Record<BrandId, Paint> = {
 };
 
 // ---------------------------------------------------------------- the clubs in it
-interface Sorts { soft: THREE.BufferGeometry; metal: THREE.BufferGeometry; gloss: THREE.BufferGeometry | null; badge: THREE.BufferGeometry | null }
+interface Sorts { soft: THREE.BufferGeometry; metal: THREE.BufferGeometry; gloss: THREE.BufferGeometry | null; /** The lettering, by whose it is. */ badge: [BrandId, THREE.BufferGeometry][] }
 const sets = new Map<string, Sorts>();
 /** Longest at the back, as a caddie packs them: woods, then irons, then wedges and the putter to the front. */
-const STAND: Record<string, [x: number, z: number, turn: number]> = { DR: [-0.062, -0.085, 2.5], '3W': [0.012, -0.1, 1.45], '5W': [0.076, -0.066, 0.7], '4H': [-0.092, -0.02, 2.95], '4I': [-0.032, -0.026, 1.9], '5I': [0.032, -0.022, 1.2], '6I': [0.092, -0.004, 0.25], '7I': [-0.074, 0.038, 3.4], '8I': [-0.014, 0.036, -1.9], '9I': [0.05, 0.046, -0.5], PW: [-0.04, 0.09, 4.1], SW: [0.026, 0.096, -1.2], PT: [0.09, 0.076, -0.35] };
+const STAND: Record<string, [x: number, z: number, turn: number]> = { DR: [-0.062, -0.085, 2.5], '3W': [0.012, -0.1, 1.45], '5W': [0.076, -0.066, 0.7], '4H': [-0.092, -0.02, 2.95], '4I': [-0.032, -0.026, 1.9], '5I': [0.032, -0.022, 1.2], '6I': [0.092, -0.004, 0.25], '7I': [-0.074, 0.038, 3.4], '8I': [-0.014, 0.036, -1.9], '9I': [0.05, 0.046, -0.5], PW: [-0.04, 0.09, 4.1], GW: [-0.092, 0.07, 3.7], SW: [0.026, 0.096, -1.2], LW: [-0.004, 0.066, 1.7], '7W': [0.044, -0.082, 1.1], '3H': [-0.066, -0.052, 2.7], '5H': [-0.062, 0.006, 2.2], PT: [0.09, 0.076, -0.35] };
 function clubsIn(kit: Kit, rim: number, wide: number, fine: boolean): Sorts {
-  const key = `${JSON.stringify(Object.entries(kit).sort())}${rim}${wide}${fine}`, had = sets.get(key); if (had) return had; const all: Record<keyof Sorts, THREE.BufferGeometry[]> = { soft: [], metal: [], gloss: [], badge: [] };
+  const key = `${JSON.stringify([KINDS.map(([k]) => kit[k] ?? ''), carried(kit)])}${rim}${wide}${fine}`, had = sets.get(key); if (had) return had; const all: Record<keyof Sorts, THREE.BufferGeometry[]> = { soft: [], metal: [], gloss: [], badge: [] }, marks = new Map<BrandId, THREE.BufferGeometry[]>(), own = carried(kit);
   for (const c of CLUBS) {
-    const [x, z, turn] = STAND[c.id], g = club3d(c.id, modelOf(kit[c.kind]), fine ? 'show' : 'bag'), up = rim + 0.1 + (c.length - 0.9) * 0.72, k = wide / 0.14;
+    if (!own.includes(c.id)) continue; const model = modelOf(kit[c.kind]), [x, z, turn] = STAND[c.id], g = club3d(c.id, model, fine ? 'show' : 'bag'), up = rim + 0.1 + (c.length - 0.9) * 0.72, k = wide / 0.14;
     // Upside down, leaning out a little, its head just over the rim.
     const m = new THREE.Matrix4().makeTranslation(x * k, up, z * k).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(z * 0.9, 0, -x * 0.9))).multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeRotationX(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0, c.length, 0));
-    for (const s of ['soft', 'metal', 'gloss', 'badge'] as const) { const q = g[s]; if (q) all[s].push(q.clone().applyMatrix4(m)); }
+    for (const s of ['soft', 'metal', 'gloss', 'badge'] as const) { const q = g[s]; if (!q) continue; const p = q.clone().applyMatrix4(m); all[s].push(p); if (s === 'badge') marks.set(model!.brand, [...(marks.get(model!.brand) ?? []), p]); }
   }
-  const join = (l: THREE.BufferGeometry[]) => (l.length ? mergeGeometries(l) : null), out = { soft: join(all.soft)!, metal: join(all.metal)!, gloss: join(all.gloss), badge: join(all.badge) }; for (const l of Object.values(all)) for (const g of l) g.dispose(); sets.set(key, out); return out;
+  const join = (l: THREE.BufferGeometry[]) => (l.length ? mergeGeometries(l) : null), out = { soft: join(all.soft)!, metal: join(all.metal)!, gloss: join(all.gloss), badge: [...marks].map(([b, l]): [BrandId, THREE.BufferGeometry] => [b, mergeGeometries(l)]) }; for (const l of Object.values(all)) for (const g of l) g.dispose(); sets.set(key, out); return out;
 }
 
 const sewn = new Map<string, { soft: THREE.BufferGeometry; wall: THREE.BufferGeometry }>();
@@ -90,7 +90,7 @@ export class BagModel extends THREE.Group {
   /** `id` is the bag as the shop knows it; without one it is the club's own. */
   pack(id: string | undefined, kit: Kit = {}, full = true): void {
     const key = `${id}${JSON.stringify(kit)}${full}`; if (key === this.made) return; this.made = key; this.clear(); const p = partsOf(id), b = p && bagOf(p.style), cut = b?.cut ?? 'club', colour: RGB = p ? rgb(p.colour) : [0.028, 0.029, 0.033], g = trims(cut, colour, b ? rgb(brandOf(b.brand).accent) : BLACK, id ?? '');
-    const put = (geo: THREE.BufferGeometry | null, m: THREE.Material) => { if (!geo) return; const o = new THREE.Mesh(geo, m); o.castShadow = this.shadows && m !== badges(); o.receiveShadow = true; this.add(o); };
-    put(g.soft, softMat); put(g.wall, b ? cloth(id!) : plain); if (!full) return; const c = clubsIn(kit, SHAPES[cut].h, SHAPES[cut].top, this.fine); put(c.soft, CLUB_MATERIALS.soft); put(c.metal, CLUB_MATERIALS.metal); put(c.gloss, CLUB_MATERIALS.gloss); if (c.badge) put(c.badge, badges());
+    const put = (geo: THREE.BufferGeometry | null, m: THREE.Material) => { if (!geo) return; const o = new THREE.Mesh(geo, m); o.castShadow = this.shadows && !m.transparent; o.receiveShadow = true; this.add(o); };
+    put(g.soft, softMat); put(g.wall, b ? cloth(id!) : plain); if (!full) return; const c = clubsIn(kit, SHAPES[cut].h, SHAPES[cut].top, this.fine); put(c.soft, CLUB_MATERIALS.soft); put(c.metal, CLUB_MATERIALS.metal); put(c.gloss, CLUB_MATERIALS.gloss); for (const [b, geo] of c.badge) put(geo, badges(b));
   }
 }

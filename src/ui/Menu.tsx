@@ -19,7 +19,7 @@ import { Owner } from './Owner';
 import { Shop } from './Shop';
 import { Tours } from './Tours';
 import { coinText } from './Goals';
-import { Bag, Cart, Close, Coin, Crown, Flag, Hanger, Person, Plus, Shopping, Shuffle, Star, Trophy } from './icons';
+import { Turn, Bag, Cart, Close, Coin, Crown, Flag, Hanger, Person, Plus, Shopping, Shuffle, Star, Trophy } from './icons';
 
 type View = 'door' | 'lobby' | 'tour' | 'golfer' | 'bag' | 'cart' | 'shop' | 'owner';
 const TABS: [View, string, () => React.JSX.Element][] = [['lobby', 'Play', Flag], ['tour', 'Tournaments', Trophy], ['golfer', 'Golfer', Hanger], ['bag', 'Bag', Bag], ['cart', 'Cart', Cart], ['shop', 'Shop', Shopping], ['owner', 'Owner', Crown]];
@@ -47,8 +47,12 @@ export function Menu({ game }: { game: Game }) {
   const member = !!me || SOLO, at: View = view === 'door' && !member ? 'door' : view === 'shop' || (view === 'tour' && !SOLO) || (member && view !== 'tour' && view !== 'door' && (view !== 'owner' || me?.owner)) ? view : 'lobby', shop = (k: Place) => { setShelf(k); setView('shop'); }, last = useRef(at), calls = me ? me.asking.length + me.invites.length : 0;
   // Whatever was only being tried on goes back on the shelf.
   useEffect(() => { if (last.current === 'shop' && at !== 'shop') game.preview(p); last.current = at; }, [at]);
+  // Dragging beside the panel turns whoever or whatever is standing there.
+  const held = useRef<{ x: number; y: number } | null>(null), turns = at !== 'door' && at !== 'tour' && at !== 'owner' && !house, [turned, setTurned] = useState(false);
   return (
-    <div className={`menu at-${at}`}>
+    <div className={`menu at-${at}`} onPointerDown={(e) => { if (e.target !== e.currentTarget || !turns) return; held.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); game.turnShow(true); }}
+      onPointerMove={(e) => { const h = held.current; if (!h) return; game.turnShow(true, (e.clientX - h.x) * 0.011, (e.clientY - h.y) * 0.008); held.current = { x: e.clientX, y: e.clientY }; if (!turned) setTurned(true); }} onPointerUp={() => { held.current = null; game.turnShow(false); }} onPointerCancel={() => { held.current = null; game.turnShow(false); }}>
+      {turns && at !== 'lobby' && <div className="turner"><button type="button" aria-label="Turn left" onClick={() => game.turnShow(false, -0.5)}><Turn /></button>{!turned && <span>Drag to turn</span>}<button type="button" aria-label="Turn right" onClick={() => game.turnShow(false, 0.5)}><Turn /></button></div>}
       {at !== 'door' && <header className="menu-bar"><span className="club-mark">Concede</span>
         <nav aria-label="Menu">{TABS.filter(([k]) => (k === 'owner' ? me?.owner : k === 'tour' ? !SOLO : member || k === 'lobby' || k === 'shop')).map(([k, name, Icon]) => <button type="button" key={k} aria-current={at === k ? 'page' : undefined} onClick={() => { if (k === 'shop') setShelf('driver'); setView(k); }}><Icon /><span>{name}</span></button>)}</nav>
         <div className="bar-end">{me ? <><button type="button" className="bar-coins" aria-label={`${coinText(me.coins)} coins. Goals of the day`} title="Goals of the day" onClick={() => setHouse('goals')}><Coin /><span>{coinText(me.coins)}</span></button><button type="button" className="bar-me" aria-label={`Clubhouse: ${me.name}${calls ? `, ${calls} waiting for you` : ''}`} title="Your profile, friends and settings" onClick={() => setHouse('club')}><Person /><span>{me.name}</span>{calls > 0 && <i>{calls}</i>}</button></> : !SOLO && <button type="button" className="bar-me" onClick={() => { asGuest = false; setView('door'); }}><Person /><span>Sign in</span></button>}</div></header>}

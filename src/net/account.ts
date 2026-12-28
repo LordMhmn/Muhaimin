@@ -1,4 +1,5 @@
 /** The browser's side of accounts: asks the server, and keeps what it says in the store. */
+import { applyBalance, type Values } from '../../shared/balance';
 import type { GolferCard } from '../../shared/golfer';
 import type { Look, Me } from '../../shared/account';
 import type { TourView } from '../../shared/tour';
@@ -9,13 +10,17 @@ import { takeGolfers } from './golfers';
 import { getState, persist, setState, toast, type Settings } from '../store';
 
 const SOLO = import.meta.env.VITE_SOLO === '1';
-interface Reply { me?: Me | null; said?: string | null; error?: string; lasting?: boolean; mail?: boolean; golfer?: GolferCard; tours?: TourView[] }
+interface Reply { me?: Me | null; said?: string | null; error?: string; lasting?: boolean; mail?: boolean; golfer?: GolferCard; tours?: TourView[]; balance?: Values }
 export async function ask(path: string, body?: unknown): Promise<Reply> {
   let res: Response;
   try { res = await fetch(`/api/${path}`, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw new Error('The server could not be reached. Check your connection.'); }
   const r = await res.json().catch(() => ({ error: 'The server did not answer properly.' })) as Reply; if (!res.ok) throw new Error(r.error ?? 'Something went wrong.');
+  if (r.balance) weigh(r.balance);
   if ('me' in r) { const was = getState().account; setState({ account: r.me ?? null, ...(r.lasting === undefined ? {} : { lasting: r.lasting }), ...(r.mail === undefined ? {} : { mail: r.mail }) }); if (was && r.me) news(was, r.me); } return r;
 }
+let weighed = '';
+/** The owner's numbers, when they have changed. A round already going keeps the ones it was started with. */
+function weigh(v: Values): void { const key = JSON.stringify(v); if (key === weighed) return; weighed = key; applyBalance(v); setState((s) => ({ balance: s.balance + 1 })); }
 /** Says so when a friend or a party calls while playing. */
 function news(was: Me, now: Me): void {
   if (getState().screen !== 'playing') return;

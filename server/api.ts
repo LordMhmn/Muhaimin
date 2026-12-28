@@ -29,7 +29,7 @@ export function api(accounts: Accounts, social: Social, tours: Tours, renamed: (
       if (what === 'GET /api/live') { out(res, 200, { live: social.games() }); return; }
       if (req.method === 'POST' && !String(req.headers['content-type']).startsWith('application/json')) throw new Refusal('Send JSON.', 415);
       const b = req.method === 'POST' ? await read(req) : {};
-      const about = { lasting: accounts.store.lasting, mail: accounts.post.works };
+      const about = { lasting: accounts.store.lasting, mail: accounts.post.works, balance: accounts.numbers() };
       const enter = (t: string, said: string | null = null) => { const a = accounts.who(t)!; social.touch(a); out(res, 200, { me: social.me(a), said, ...about }, pass(t)); };
       if (what === 'POST /api/signup') { const t = await accounts.signUp(ip, b.username, b.password, b.name); enter(t, await accounts.welcome(ip, accounts.who(t)!, b.email)); return; }
       if (what === 'POST /api/signin') { enter(await accounts.signIn(ip, b.username, b.password)); return; }
@@ -37,6 +37,7 @@ export function api(accounts: Accounts, social: Social, tours: Tours, renamed: (
       if (what === 'POST /api/reset') { enter(await accounts.reset(ip, b.who, b.code, b.next)); return; }
       if (what === 'POST /api/signout') { const a = accounts.who(token); if (a) social.forget(a); accounts.signOut(token); out(res, 200, { me: null }, pass('')); return; }
       const a = accounts.who(token);
+      if (what === 'GET /api/balance') { out(res, 200, { balance: accounts.numbers() }); return; }
       if (what === 'GET /api/tours') { out(res, 200, { tours: tours.list(a) }); return; }
       if (what === 'GET /api/me') { if (a) social.touch(a); out(res, 200, { me: a && social.me(a), ...about }); return; }
       if (what === 'POST /api/profile') { const o = b.card !== undefined ? accounts.byCard(b.card) : a ? accounts.find(b.username) : undefined; if (!o) throw new Refusal('That golfer has left the club.', 404); out(res, 200, { golfer: social.card(a, o) }); return; }
@@ -45,12 +46,12 @@ export function api(accounts: Accounts, social: Social, tours: Tours, renamed: (
       switch (what) {
         case 'POST /api/me': {
           if (b.name !== undefined) { const n = cleanName(b.name); if (!n) throw new Refusal('Write a name to play under.'); if (n !== a.name) { a.name = n; renamed(a); } }
-          if (b.look !== undefined) a.look = cleanLook(b.look, accounts.belongings(a)); if (b.thanks === true) a.gifts = []; if (b.settings !== undefined) a.settings = cleanSettings(b.settings); if (b.golfers !== undefined) a.golfers = cleanGolfers(b.golfers); accounts.save(a); break;
+          if (b.look !== undefined) a.look = cleanLook(b.look, accounts.things(a)); if (b.thanks === true) a.gifts = []; if (b.settings !== undefined) a.settings = cleanSettings(b.settings); if (b.golfers !== undefined) a.golfers = cleanGolfers(b.golfers); accounts.save(a); break;
         }
         case 'POST /api/shop': said = accounts.buy(a, b.item); break;
         // For the owner of the game. Anybody else is told there is nothing here.
         case 'GET /api/office': out(res, 200, { office: social.office(a) }); return;
-        case 'POST /api/office': if (!accounts.isOwner(a)) throw new Refusal('Nothing here.', 404); said = b.do === 'say' ? social.announce(a, b.text) : accounts.hand(a, other(), b.coins, b.give, b.take, b.note); out(res, 200, { me: social.me(a), said, office: social.office(a) }); return;
+        case 'POST /api/office': if (!accounts.isOwner(a)) throw new Refusal('Nothing here.', 404); said = b.do === 'say' ? social.announce(a, b.text) : b.do === 'balance' ? accounts.retune(a, b.values) : accounts.hand(a, other(), b.coins, b.give, b.take, b.note); out(res, 200, { me: social.me(a), said, office: social.office(a), balance: accounts.numbers() }); return;
         case 'POST /api/password': enter(await accounts.changePassword(a, b.old, b.next)); return;
         case 'POST /api/email': switch (b.do) {
           case 'set': said = await accounts.setEmail(ip, a, b.email, b.password); break; case 'confirm': said = accounts.confirm(a, b.code); break; case 'remove': await accounts.dropEmail(a, b.password); break; default: throw new Refusal('Unknown request.');

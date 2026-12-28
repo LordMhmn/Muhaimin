@@ -1,6 +1,6 @@
 /** What the shop sells, what it costs, and what somebody who owns these things may wear. The same thing in another colour is another thing. */
 import type { ClubKind } from './clubs';
-import { KINDS, MODELS, modelOf, type Kit } from './gear';
+import { KINDS, MODELS, brandOf, isOwners, makers, modelOf, type Kit, type Model, type Tier } from './gear';
 import type { Outfit } from './protocol';
 import { BOTTOMS, GLASSES, GLASS_COLOURS, GLOVES, GLOVE_COLOURS, GLOVE_STYLES, HATS, HAT_COLOURS, PANTS, SHIRTS, SHOES, SHOE_COLOURS, TOPS, starter } from './wardrobe';
 
@@ -22,7 +22,8 @@ const PRICE: Record<Slot, Record<string, number>> = {
   shoes: { derby: 100, court: 100, saddle: 110, runner: 120, loafer: 120, brogue: 130, wingtip: 130, kiltie: 140, tour: 160, dial: 190 }, glove: { left: 30, right: 30, both: 50 },
   bag: { stand: 750, staff: 1350 }, ball: { ball: 50 }, tee: { tee: 25 }, paint: { paint: 1500 }, seat: { plain: 1100, stripe: 1500, quilt: 1900, palm: 1900 }, rim: { five: 1500, mesh: 2100, dish: 2400, turbine: 3000 }, camera: { dash: 2600 }, cover: { full: 3750 },
 };
-const CLUB_PRICE: Record<ClubKind, number> = { driver: 600, wood: 450, hybrid: 300, iron: 800, wedge: 350, putter: 400 };
+const CLUB_PRICE: Record<ClubKind, number> = { driver: 800, wood: 600, hybrid: 400, iron: 1100, wedge: 500, putter: 600 }, TIER: Record<Tier, number> = { value: 0.75, tour: 1, premium: 1.3 };
+const clubPrice = (m: Model) => Math.round((CLUB_PRICE[m.kind] * TIER[brandOf(m.brand).tier]) / 10) * 10;
 interface Shelf { styles: readonly (readonly [string, string])[]; colours: readonly string[] }
 export const SHELF: Record<Slot, Shelf> = {
   hat: { styles: HATS.slice(1), colours: HAT_COLOURS }, glasses: { styles: GLASSES.slice(1), colours: GLASS_COLOURS }, top: { styles: TOPS, colours: SHIRTS }, bottom: { styles: BOTTOMS, colours: PANTS }, shoes: { styles: SHOES, colours: SHOE_COLOURS },
@@ -37,10 +38,18 @@ export interface Item { id: string; name: string; price: number; slot: Slot | 'c
 /** Something on sale, or null. Nothing a browser sends is an item until it has been through here. */
 export function itemOf(id: unknown): Item | null {
   if (typeof id !== 'string' || id.length > 60) return null; const [slot, style, colour] = id.split(':');
-  if (slot === 'club') { const m = modelOf(style); return m && id === clubItem(m.id) ? { id, name: m.name, price: CLUB_PRICE[m.kind], slot: 'club', style: m.id, colour: null } : null; }
+  if (slot === 'club') { const m = modelOf(style); return m && id === clubItem(m.id) ? { id, name: m.name, price: isOwners(m) ? 0 : priced[priceKey(id)] ?? clubPrice(m), slot: 'club', style: m.id, colour: null } : null; }
   if (!Object.hasOwn(SHELF, slot)) return null; const s = slot as Slot, one = SHELF[s].styles.find(([k]) => k === style); if (!one || !SHELF[s].colours.includes(colour) || id !== itemId(s, style, colour)) return null;
-  return { id, name: one[1], price: PRICE[s][s === 'bag' ? style.split('-')[1] : style.split('.')[0]], slot: s, style, colour };
+  return { id, name: one[1], price: priced[priceKey(id)] ?? made(s, style), slot: s, style, colour };
 }
+const made = (s: Slot, style: string): number => PRICE[s][s === 'bag' ? style.split('-')[1] : style.split('.')[0]];
+/** What the owner of the game has priced differently, by `priceKey`. */
+let priced: Record<string, number> = {};
+export const setPrices = (v: Record<string, number>): void => { priced = v; };
+/** Things that always cost the same share one key: every colour, every maker's stand bag. */
+export const priceKey = (id: string): string => { const [slot, style] = id.split(':'); return `${slot}:${slot === 'bag' ? style.split('-')[1] : slot === 'glove' ? style.split('.')[0] : style}`; };
+/** The price before the owner touched it. */
+export const madePrice = (id: string): number => { const [slot, style] = id.split(':'); return slot === 'club' ? clubPrice(modelOf(style)!) : made(slot as Slot, style); };
 export const priceOf = (id: string): number => itemOf(id)?.price ?? 0;
 /** What a golfer is wearing in one place, as an item; null for nothing at all. */
 export function worn(o: Outfit, slot: Wear): string | null {
@@ -60,16 +69,18 @@ export const takeOff = (slot: Wear): Partial<Outfit> | null => (slot === 'hat' ?
 /** Everybody has these from the start. */
 const FIRST = new Set((['top', 'bottom', 'shoes'] as const).map((s) => worn(starter('male'), s)!));
 export const isFirst = (id: string): boolean => FIRST.has(id);
+/** The owner's own clubs: not on sale, not to be given away. */
+export const isPrivate = (id: string): boolean => id.startsWith('club:owner-');
 /** Stands for everything in the shop, now and later. */
 export const EVERYTHING = '*';
-export const owns = (items: readonly string[], id: string): boolean => FIRST.has(id) || items.includes(id) || (items.includes(EVERYTHING) && itemOf(id) !== null);
+export const owns = (items: readonly string[], id: string): boolean => FIRST.has(id) || items.includes(id) || (items.includes(EVERYTHING) && !isPrivate(id) && itemOf(id) !== null);
 /** Everything somebody is wearing or carrying that they did not have from the start. */
-export const wearing = (o: Outfit, kit: Kit = {}, stuff: Stuff = {}): string[] => [...SLOTS.flatMap(([s]) => worn(o, s) ?? []), ...Object.values(stuff), ...Object.values(kit).map(clubItem)].filter((id) => !FIRST.has(id));
+export const wearing = (o: Outfit, kit: Kit = {}, stuff: Stuff = {}): string[] => [...SLOTS.flatMap(([s]) => worn(o, s) ?? []), ...Object.values(stuff), ...makers(kit).map(clubItem)].filter((id) => !FIRST.has(id));
 /** The outfit with anything they do not own put back on the shelf. */
 export function allowed(o: Outfit, items: readonly string[]): Outfit {
   const first = starter(o.figure); let out = o; for (const [s] of SLOTS) { const id = worn(o, s); if (!id || owns(items, id)) continue; out = { ...out, ...(takeOff(s) ?? (s === 'top' ? { top: first.top, shirt: first.shirt } : s === 'bottom' ? { bottom: first.bottom, trousers: first.trousers } : { shoes: first.shoes, shoeColour: first.shoeColour, shoeTrim: first.shoeTrim })) }; } return out;
 }
-export const allowedKit = (kit: Kit, items: readonly string[]): Kit => Object.fromEntries(Object.entries(kit).filter(([, m]) => owns(items, clubItem(m))));
+export const allowedKit = (kit: Kit, items: readonly string[]): Kit => ({ ...Object.fromEntries(KINDS.flatMap(([k]) => (kit[k] && owns(items, clubItem(kit[k])) ? [[k, kit[k]]] : []))), ...(kit.carry ? { carry: kit.carry } : {}) });
 /** Keeps only what is on sale and goes in that place. */
 export function cleanStuff(v: unknown): Stuff { const o = (v ?? {}) as Record<string, unknown>, out: Stuff = {}; for (const s of STUFF) { const i = itemOf(o[s]); if (i?.slot === s) out[s] = i.id; } return out; }
 export const allowedStuff = (stuff: Stuff, items: readonly string[]): Stuff => Object.fromEntries(Object.entries(stuff).filter(([, id]) => owns(items, id)));

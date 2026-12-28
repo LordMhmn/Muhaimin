@@ -1,4 +1,5 @@
 import { botGear } from '../shared/bot';
+import { carried, weighed } from '../shared/gear';
 import { dressed } from '../shared/wardrobe';
 import { isClubId, type ClubId } from '../shared/clubs';
 import { clamp } from '../shared/math';
@@ -58,8 +59,9 @@ const SETTLE_MS = 9000;
 const STRIDE_MAX = 14;
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** Pages opened before there was a hybrid in the bag: they are told it is the wood next to it. */
-export const oldPages = new WeakSet<Socket>(), forPage = (ws: Socket, text: string) => (oldPages.has(ws) ? text.replaceAll('"4H"', '"5W"') : text);
+/** Pages opened before there were eighteen clubs to choose from: they are told it is the one next to it. */
+const NEXT_TO: Record<string, string> = { '7W': '5W', '3H': '4H', '5H': '4H', GW: 'PW', LW: 'SW' };
+export const oldPages = new WeakSet<Socket>(), forPage = (ws: Socket, text: string) => (oldPages.has(ws) ? text.replace(/"(7W|3H|5H|GW|LW)"/g, (_, c: string) => `"${NEXT_TO[c]}"`) : text);
 export const send = (ws: Socket | null, msg: ServerMessage) => {
   if (ws && ws.readyState === ws.OPEN) ws.send(forPage(ws, JSON.stringify(msg)));
 };
@@ -120,7 +122,7 @@ export class Room {
       stride: STRIDE_MAX, strideAt: Date.now(),
       token: randomUUID(), socket: ws, lastShotAt: 0, lastClientShot: 0, dropTimer: null,
       state: {
-        ...profile, handicap: who?.index ?? null, name: this.uniqueName(profile.name), id: randomUUID().slice(0, 8), bay,
+        ...profile, kit: weighed(profile.kit ?? {}), handicap: who?.index ?? null, name: this.uniqueName(profile.name), id: randomUUID().slice(0, 8), bay,
         x: home.x, z: home.z, yaw: home.yaw, lift: 0, ball: null, club: '7I', aim: 0, shots: 0, best: 0, connected: true,
         cart, seat: null, round: this.place === 'course' && !watcher ? newRound(bay, this.route) : null, music: null, ...(watcher ? { watcher } : {}), ...(who?.card ? { card: who.card } : {}),
       },
@@ -143,7 +145,7 @@ export class Room {
     member.stride = 1000; // they kept walking while the line was down
     member.state.connected = true;
     member.state.hand = profile.hand;
-    if (who) { member.state.outfit = profile.outfit; member.state.kit = profile.kit; member.state.stuff = profile.stuff; } member.account = who?.id ?? null; member.state.handicap = who?.index ?? null; member.state.cartColour = profile.cartColour;
+    if (who) { member.state.outfit = profile.outfit; member.state.kit = weighed(profile.kit ?? {}, member.state.kit); member.state.stuff = profile.stuff; } member.account = who?.id ?? null; member.state.handicap = who?.index ?? null; member.state.cartColour = profile.cartColour;
     if (profile.name !== member.state.name) member.state.name = this.uniqueName(profile.name, member);
     this.broadcast({ t: 'joined', player: member.state }, member); // "joined" is an upsert on the client
     this.flight?.settle(); this.welcome(member, heard);
@@ -358,6 +360,7 @@ export class Room {
     if (count <= m.lastClientShot) return reject('duplicate');
     const swing = sanitiseSwing(rawSwing);
     if (!swing || !isClubId(club) || typeof aim !== 'number' || !Number.isFinite(aim)) return reject('invalid');
+    if (!m.state.bot && !carried(m.state.kit).includes(club)) return reject('That club is not in your bag');
     const spot = m.state.ball;
     if (!spot) return reject('no-ball');
     const now = Date.now();

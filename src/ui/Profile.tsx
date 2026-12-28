@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { botCard, type GolferCard, type Spread } from '../../shared/golfer';
 import { ROUTES } from '../../shared/course';
-import { brandOf, modelOf } from '../../shared/gear';
+import { makers, brandOf, modelOf } from '../../shared/gear';
 import { indexText } from '../../shared/handicap';
 import { parText } from '../../shared/round';
 import type { Game } from '../game/Game';
@@ -18,7 +18,7 @@ const SCORES = ['Eagles', 'Birdies', 'Pars', 'Bogeys', 'Worse'], day = (t: numbe
 
 /** How somebody plays, in numbers. The same page for members, friends and computer golfers. */
 export function GolferFacts({ g }: { g: GolferCard }) {
-  const f = g.figures, holes = f.spread.reduce((a, b) => a + b, 0), clubs = Object.values(g.kit).flatMap((id) => { const m = modelOf(id); return m ? [m] : []; });
+  const f = g.figures, holes = f.spread.reduce((a, b) => a + b, 0), clubs = makers(g.kit).flatMap((id) => { const m = modelOf(id); return m ? [m] : []; });
   const big: [string, string][] = [['Handicap', indexText(g.index)], ['Best nine', f.bests[0] === null ? '–' : parText(f.bests[0])], ['Best eighteen', f.bests[1] === null ? '–' : parText(f.bests[1])], ['Longest shot', f.longest ? farText(f.longest) : '–']];
   const small: [string, string][] = [['Nines played', String(f.nines)], ['Average nine', f.average === null ? '–' : f.average === 0 ? 'Even' : `${f.average > 0 ? '+' : '−'}${Math.abs(f.average).toFixed(1)}`], ['Shots', f.shots.toLocaleString('en')], ['Holes in one', String(f.aces)]];
   return <>

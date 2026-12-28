@@ -28,7 +28,7 @@ interface Design {
   mallet: number; /** Neck of the blade putter: 0 plumber's, 1 one bend, 2 straight in the middle. */ neck: number; blade: RGB;
 }
 const PALE: RGB = [0.78, 0.79, 0.81], CHROME: RGB = [0.7, 0.71, 0.73], GUN: RGB = [0.2, 0.205, 0.215], NIGHT: RGB = [0.045, 0.047, 0.053], INK: RGB = [0.02, 0.021, 0.024];
-const DESIGN: Record<BrandId, Design> = {
+const DESIGN = {
   // Round and full, a pale band behind the face, then carbon.
   tailor: { side: 2.3, tail: 2, long: 1, face: [0.03, 0.14, 0.32], hem: null, plate: SATIN, edge: STEEL, floor: INK, toe: 1, sole: 1.05, rim: 0.0036, up: 0.36, mallet: 1, neck: 1, blade: GUN },
   // Broad shoulders drawn back to a blunt point.
@@ -41,11 +41,28 @@ const DESIGN: Record<BrandId, Design> = {
   komodo: { side: 3.1, tail: 1.75, long: 1.02, face: [0.13, 0.05, 0.27], hem: [0.2, 0.07, 0.42], plate: NIGHT, edge: [0.12, 0.12, 0.135], floor: [0.07, 0.025, 0.15], toe: 1.06, sole: 0.98, rim: 0.0044, up: 0.4, mallet: 4, neck: 1, blade: [0.05, 0.045, 0.06] },
   // Compact, blue over silver.
   mizumi: { side: 2.1, tail: 2, long: 0.95, face: [0.42, 0.45, 0.5], hem: [0.66, 0.7, 0.76], plate: CHROME, edge: [0.64, 0.69, 0.76], floor: [0.015, 0.06, 0.16], toe: 0.94, sole: 0.8, rim: 0.0026, up: 0.42, mallet: 5, neck: 1, blade: [0.5, 0.55, 0.62] },
-};
+} as Record<BrandId, Design>;
+const GOLD: RGB = [0.68, 0.47, 0.16];
+Object.assign(DESIGN, {
+  // Full and round shouldered, burgundy, with a cream line.
+  wilsown: { side: 2.5, tail: 2.05, long: 1, face: [0.3, 0.305, 0.32], hem: [0.62, 0.5, 0.3], plate: SATIN, edge: STEEL, floor: [0.16, 0.012, 0.018], toe: 1.01, sole: 1.1, rim: 0.004, up: 0.35, mallet: 6, neck: 0, blade: SATIN },
+  // Bone white over raw steel, green where it counts.
+  tacomo: { side: 2.2, tail: 2.2, long: 0.97, face: [0.05, 0.17, 0.12], hem: [0.02, 0.2, 0.13], plate: SATIN, edge: CHROME, floor: [0.02, 0.14, 0.095], toe: 0.98, sole: 0.92, rim: 0.0032, up: 0.4, mallet: 7, neck: 1, blade: PALE },
+  // Shallow, drawn out, with an orange hem.
+  cleave: { side: 1.95, tail: 1.75, long: 1.05, face: INK, hem: [0.85, 0.2, 0.03], plate: GUN, edge: SATIN, floor: INK, toe: 1.04, sole: 1.25, rim: 0.0042, up: 0.3, mallet: 8, neck: 2, blade: GUN },
+  // Neat and even, deep green.
+  shrixon: { side: 2.4, tail: 1.85, long: 0.99, face: [0.02, 0.22, 0.17], hem: null, plate: CHROME, edge: STEEL, floor: [0.008, 0.075, 0.065], toe: 0.99, sole: 0.95, rim: 0.0032, up: 0.4, mallet: 9, neck: 0, blade: [0.4, 0.42, 0.44] },
+  // Black on black, square at the shoulders, screws showing.
+  pxxl: { side: 2.9, tail: 1.9, long: 1.01, face: [0.09, 0.092, 0.1], hem: [0.32, 0.33, 0.35], plate: NIGHT, edge: [0.08, 0.082, 0.09], floor: [0.03, 0.031, 0.035], toe: 1.07, sole: 1.05, rim: 0.0048, up: 0.36, mallet: 10, neck: 0, blade: NIGHT },
+  // A round pear in black lacquer and gold.
+  hohma: { side: 2.15, tail: 2.1, long: 0.98, face: [0.3, 0.2, 0.06], hem: GOLD, plate: CHROME, edge: GOLD, floor: [0.02, 0.014, 0.008], toe: 0.96, sole: 0.88, rim: 0.003, up: 0.42, mallet: 11, neck: 1, blade: GOLD },
+  // The owner's: club green, gold edges.
+  owner: { side: 2.35, tail: 2, long: 1, face: [0.02, 0.09, 0.06], hem: GOLD, plate: CHROME, edge: PALE, floor: [0.01, 0.07, 0.045], toe: 0.98, sole: 0.88, rim: 0.003, up: 0.42, mallet: 1, neck: 1, blade: GOLD },
+} satisfies Partial<Record<BrandId, Design>>);
 const HOUSE: Design = { ...DESIGN.tailor, face: [0.3, 0.31, 0.33], plate: SATIN, edge: STEEL, floor: SATIN, neck: 0, blade: STEEL };
 
 /** Half the width, the height and the depth of each wood's head, and where its middle is out from the shaft. The driver is as wide as it is deep; the fairway woods are low; the hybrid is a short wedge of a thing. */
-const WOODS = { DR: [0.0635, 0.063, 0.119, 0.035], '3W': [0.0495, 0.038, 0.079, 0.0275], '5W': [0.047, 0.0375, 0.072, 0.0265], '4H': [0.046, 0.0375, 0.046, 0.0275] } as Partial<Record<ClubId, [number, number, number, number]>>;
+const WOODS = { DR: [0.0635, 0.063, 0.119, 0.035], '3W': [0.0495, 0.038, 0.079, 0.0275], '5W': [0.047, 0.0375, 0.072, 0.0265], '7W': [0.0455, 0.037, 0.068, 0.0262], '3H': [0.0468, 0.0375, 0.049, 0.0277], '4H': [0.046, 0.0375, 0.046, 0.0275], '5H': [0.0452, 0.0372, 0.0435, 0.0272] } as Partial<Record<ClubId, [number, number, number, number]>>;
 /** How far out from the shaft the middle of the face is. */
 export const faceAt = (id: ClubId): number => WOODS[id]?.[3] ?? 0.03;
 
@@ -135,9 +152,17 @@ function mallet(kind: number): THREE.Shape {
   else if (kind === 4) { s.moveTo(-w, 0); s.lineTo(w, 0); s.lineTo(w * 1.06, 0.022); s.lineTo(w * 0.62, 0.034); s.lineTo(w * 0.7, 0.056); s.lineTo(0, 0.086); s.lineTo(-w * 0.7, 0.056); s.lineTo(-w * 0.62, 0.034); s.lineTo(-w * 1.06, 0.022); }
   else if (kind === 5) { s.moveTo(-w, 0); s.lineTo(w, 0); s.bezierCurveTo(w * 1.02, 0.03, w * 0.5, 0.052, 0, 0.052); s.bezierCurveTo(-w * 0.5, 0.052, -w * 1.02, 0.03, -w, 0); }
   else if (kind === 2) { s.moveTo(-w, 0); s.lineTo(w, 0); s.quadraticCurveTo(w * 0.9, 0.022, w * 0.46, 0.028); s.quadraticCurveTo(w * 0.5, 0.082, 0, 0.094); s.quadraticCurveTo(-w * 0.5, 0.082, -w * 0.46, 0.028); s.quadraticCurveTo(-w * 0.9, 0.022, -w, 0); }
+  else if (kind === 6) { s.moveTo(-w, 0); s.lineTo(w, 0); s.quadraticCurveTo(w * 1.12, 0.024, w * 0.9, 0.046); s.quadraticCurveTo(w * 0.72, 0.067, w * 0.34, 0.068); s.quadraticCurveTo(w * 0.28, 0.05, 0, 0.049); s.quadraticCurveTo(-w * 0.28, 0.05, -w * 0.34, 0.068); s.quadraticCurveTo(-w * 0.72, 0.067, -w * 0.9, 0.046); s.quadraticCurveTo(-w * 1.12, 0.024, -w, 0); } // two round lobes
+  else if (kind === 7) { s.moveTo(-w, 0); s.lineTo(w, 0); s.lineTo(w * 0.96, 0.014); s.bezierCurveTo(w * 0.82, 0.062, w * 0.4, 0.082, 0, 0.082); s.bezierCurveTo(-w * 0.4, 0.082, -w * 0.82, 0.062, -w * 0.96, 0.014); const h = new THREE.Path(); h.absellipse(0, 0.063, 0.0165, 0.0065, 0, Math.PI * 2, true); s.holes.push(h); } // a full half moon with a slot
+  else if (kind === 8) { s.moveTo(-w, 0); s.lineTo(w, 0); s.lineTo(w * 0.98, 0.026); s.quadraticCurveTo(w * 0.94, 0.036, w * 0.7, 0.037); s.lineTo(w * 0.42, 0.038); s.lineTo(w * 0.36, 0.08); s.lineTo(-w * 0.36, 0.08); s.lineTo(-w * 0.42, 0.038); s.lineTo(-w * 0.7, 0.037); s.quadraticCurveTo(-w * 0.94, 0.036, -w * 0.98, 0.026); } // a tee: bar and tail
+  else if (kind === 9) { s.moveTo(-w, 0); s.lineTo(w, 0); s.lineTo(w * 0.66, 0.03); s.lineTo(w * 1.02, 0.074); s.lineTo(w * 0.4, 0.062); s.lineTo(0, 0.09); s.lineTo(-w * 0.4, 0.062); s.lineTo(-w * 1.02, 0.074); s.lineTo(-w * 0.66, 0.03); } // a star
+  else if (kind === 10) { s.moveTo(-w, 0); s.lineTo(w, 0); s.lineTo(w * 1.1, 0.012); s.lineTo(w * 1.1, 0.046); s.lineTo(w * 0.78, 0.072); s.lineTo(w * 0.52, 0.072); s.lineTo(w * 0.52, 0.04); s.lineTo(-w * 0.52, 0.04); s.lineTo(-w * 0.52, 0.072); s.lineTo(-w * 0.78, 0.072); s.lineTo(-w * 1.1, 0.046); s.lineTo(-w * 1.1, 0.012); } // a square horseshoe
+  else if (kind === 11) { s.moveTo(-w, 0); s.lineTo(w, 0); s.bezierCurveTo(w * 1.08, 0.02, w * 0.72, 0.04, w * 0.42, 0.05); s.quadraticCurveTo(w * 0.62, 0.084, w * 0.2, 0.082); s.quadraticCurveTo(0, 0.074, -w * 0.2, 0.082); s.quadraticCurveTo(-w * 0.62, 0.084, -w * 0.42, 0.05); s.bezierCurveTo(-w * 0.72, 0.04, -w * 1.08, 0.02, -w, 0); } // a carp, tail to the player
   else { s.moveTo(-w, 0); s.lineTo(w, 0); s.lineTo(w, 0.02); s.lineTo(w * 0.82, 0.07); s.lineTo(-w * 0.82, 0.07); s.lineTo(-w, 0.02); const h = new THREE.Path(); h.moveTo(-0.03, 0.05); h.lineTo(-0.027, 0.062); h.lineTo(0.027, 0.062); h.lineTo(0.03, 0.05); h.closePath(); s.holes.push(h); }
   s.closePath(); return s;
 }
+/** Flat top and bottom, whatever the rounded edge does beside them. */
+function level(g: THREE.BufferGeometry): void { const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i += 3) { const z = p.getZ(i); if (Math.abs(p.getZ(i + 1) - z) < 1e-6 && Math.abs(p.getZ(i + 2) - z) < 1e-6) for (let k = 0; k < 3; k++) n.setXYZ(i + k, 0, 0, z > 0.005 ? 1 : -1); } }
 /** A flat label twice as wide as it is high, seen from behind the blade: heel at the left. */
 function card(w: number, z: number, x: number, y: number, turn: number, c: { u: number; v: number; w: number; h: number }): THREE.BufferGeometry { const g = new THREE.PlaneGeometry(w, w / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, c.u + uv.getX(i) * c.w, c.v + uv.getY(i) * c.h); return g.rotateZ(turn).translate(x, y, z); }
 /** Set while clubs are made for a bag, where only their heads show and from a few steps away. */
@@ -185,7 +210,7 @@ function build(id: ClubId, model?: Model) {
     const lip = -L + sit + (big ? 0.034 : 0.028); metal.add(new THREE.CylinderGeometry(0.0072, 0.0072, big ? 0.003 : 0.0016, lite ? 8 : 24), accent ?? STEEL, [0, lip, 0]); soft.add(new THREE.CylinderGeometry(0.0052, 0.007, 0.016, lite ? 8 : 20), DARK, [0, lip + 0.009, 0]);
   } else if (model && max && club.kind === 'putter') {
     // A mallet: a face bar in front, a dark body drawn out behind it, sight lines on top.
-    const back = toCreasedNormals(new THREE.ExtrudeGeometry(eased(mallet(look.mallet)), { depth: 0.017, bevelEnabled: true, bevelThickness: 0.0022, bevelSize: 0.0018, bevelSegments: lite ? 1 : 4, curveSegments: lite ? 6 : 22 }), 0.7).rotateX(Math.PI / 2);
+    const back = toCreasedNormals(new THREE.ExtrudeGeometry(eased(mallet(look.mallet)), { depth: 0.017, bevelEnabled: true, bevelThickness: 0.0022, bevelSize: 0.0018, bevelSegments: lite ? 1 : 4, curveSegments: lite ? 6 : 22 }), 0.7); level(back); back.rotateX(Math.PI / 2);
     head(gloss, back, body!, [0.03, 0.0215, 0.006]); lacquer = true; head(metal, new RoundedBoxGeometry(0.108, 0.0255, 0.0115, 3, 0.0022), look.plate, [0.03, 0.0135, 0.0005]); head(soft, new THREE.BoxGeometry(0.066, 0.015, 0.0005), shade(accent!, 0.75), [0.03, 0.0135, -0.0055]);
     const r = new THREE.Matrix4().makeRotationZ(tilt), v = (a: number, b: number, c: number) => new THREE.Vector3(a, b, c).applyMatrix4(r); badge.push(lay([back], v(0.03, 0.03, 0.04).add(new THREE.Vector3(0, -L, 0)), v(0.1, 0, 0), v(0, 0, -0.056), v(0, -1, 0), cellOf(model, 'putter'), 24, 16));
     // Two pale discs behind the ball, for lining it up.
@@ -260,6 +285,6 @@ export class ClubModel extends THREE.Group {
     const g = club3d(id, model);
     this.soft.geometry = g.soft; this.metal.geometry = g.metal; this.gloss.visible = !!g.gloss; if (g.gloss) this.gloss.geometry = g.gloss;
     // The mesh for the lettering is only there for bags that have some.
-    if (g.badge && !this.badge) { this.badge = new THREE.Mesh(g.badge, badges()); this.badge.receiveShadow = false; this.badge.frustumCulled = this.soft.frustumCulled; this.add(this.badge); } if (this.badge) { this.badge.visible = !!g.badge; if (g.badge) this.badge.geometry = g.badge; }
+    if (g.badge && !this.badge) { this.badge = new THREE.Mesh(g.badge); this.badge.receiveShadow = false; this.badge.frustumCulled = this.soft.frustumCulled; this.add(this.badge); } if (this.badge) { this.badge.visible = !!g.badge; if (g.badge) { this.badge.geometry = g.badge; this.badge.material = badges(model!.brand); } }
   }
 }

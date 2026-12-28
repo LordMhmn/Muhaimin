@@ -177,7 +177,7 @@ export function sanitiseSwing(v: unknown): SwingInput | null {
 }
 
 /** How hard each club curves the ball. Shorter clubs are in the air for less time over less ground, so they lean over further. */
-const BEND: Record<ClubId, number> = { DR: 70, '3W': 64, '5W': 62, '4H': 61, '4I': 60, '5I': 58, '6I': 58, '7I': 58, '8I': 58, '9I': 60, PW: 62, SW: 64, PT: 0 };
+const BEND: Record<ClubId, number> = { DR: 70, '3W': 64, '5W': 62, '7W': 61, '3H': 61, '4H': 61, '5H': 60, '4I': 60, '5I': 58, '6I': 58, '7I': 58, '8I': 58, '9I': 60, PW: 62, GW: 63, SW: 64, LW: 66, PT: 0 };
 
 const soften = (deg: number, dead: number) => Math.sign(deg) * Math.max(0, Math.abs(deg) - dead);
 
@@ -249,9 +249,9 @@ export function ballOrigin(bay: number, clubId: ClubId): Vec3 { const p = bayPos
 type Lie = 'rough' | 'jungle' | 'sand';
 /** Share of its carry each club loses from a poor lie, in percent. Low lofts and long shafts catch the most grass and sand; wedges are built for it. */
 export const LIE_LOSS: Record<Lie, Record<ClubId, number>> = {
-  rough: { DR: 32, '3W': 26, '5W': 22, '4H': 15, '4I': 20, '5I': 18, '6I': 16, '7I': 14, '8I': 12, '9I': 10, PW: 8, SW: 6, PT: 0 },
-  jungle: { DR: 55, '3W': 48, '5W': 43, '4H': 34, '4I': 38, '5I': 35, '6I': 32, '7I': 29, '8I': 26, '9I': 23, PW: 20, SW: 17, PT: 0 },
-  sand: { DR: 60, '3W': 50, '5W': 45, '4H': 41, '4I': 38, '5I': 34, '6I': 30, '7I': 26, '8I': 23, '9I': 20, PW: 16, SW: 10, PT: 0 },
+  rough: { DR: 32, '3W': 26, '5W': 22, '7W': 18, '3H': 17, '4H': 15, '5H': 14, '4I': 20, '5I': 18, '6I': 16, '7I': 14, '8I': 12, '9I': 10, PW: 8, GW: 7, SW: 6, LW: 6, PT: 0 },
+  jungle: { DR: 55, '3W': 48, '5W': 43, '7W': 39, '3H': 36, '4H': 34, '5H': 32, '4I': 38, '5I': 35, '6I': 32, '7I': 29, '8I': 26, '9I': 23, PW: 20, GW: 18, SW: 17, LW: 17, PT: 0 },
+  sand: { DR: 60, '3W': 50, '5W': 45, '7W': 43, '3H': 42, '4H': 41, '5H': 38, '4I': 38, '5I': 34, '6I': 30, '7I': 26, '8I': 23, '9I': 20, PW: 16, GW: 13, SW: 10, LW: 11, PT: 0 },
 };
 const LIE_SPIN: Record<Lie, number> = { rough: 0.68, jungle: 0.5, sand: 0.75 };
 /** The poor lie at a spot, if it is one, and what this club loses there. */
@@ -305,7 +305,7 @@ const PLAIN: Ground = {
 const pure = (id: ClubId, kit?: Kit) => simulateShot(evaluateSwing(PURE, id, 'right', 0, 1, kit).launch, ballOrigin(4, id), 0, PLAIN);
 /** What a pure full swing with each club carries through the air, on the level. Roll is never counted, except for a putt, which is all roll. */
 export const CLUB_DISTANCE: Record<ClubId, number> = Object.fromEntries(CLUBS.map((c) => { const r = pure(c.id); return [c.id, c.kind === 'putter' ? r.total : r.carry]; })) as Record<ClubId, number>;
-const flown = new Map<string, { carry: number; apex: number }>(), madeBy = (id: ClubId, kit?: Kit) => kit?.[getClub(id).kind] ?? '';
+const flown = new Map<string, { carry: number; apex: number }>(), madeBy = (id: ClubId, kit?: Kit) => { const k = getClub(id).kind; return kit?.[k] ? kit[k] + (kit.tune?.[k] ? JSON.stringify(kit.tune[k]) : '') : ''; };
 /** What a pure full swing does when it is hit lower or higher than usual: how far through the air, and how high. */
 export function flightAt(id: ClubId, loft: number, kit?: Kit): { carry: number; apex: number } {
   const key = `${id}${loft.toFixed(3)}${madeBy(id, kit)}`; let had = flown.get(key); if (had) return had;

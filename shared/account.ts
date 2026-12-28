@@ -1,5 +1,6 @@
 /** What the browser and the server tell each other about accounts, friends and parties. */
 import type { Route } from './course';
+import type { Change } from './balance';
 import type { Kit } from './gear';
 import type { Stuff } from './stuff';
 import type { PlayedRound } from './handicap';
@@ -18,7 +19,7 @@ export interface LiveGame { room: string | null; venue: VenueId; route: Route; k
 export interface Gift { at: number; coins: number; items: string[]; note: string; prize?: boolean }
 /** A player as the owner sees them. No address, no password. */
 export interface Known { username: string; name: string; since: number; coins: number; items: string[]; rounds: number; index: number | null; online: boolean }
-export interface Office { players: Known[]; log: { at: number; to: string; coins: number; items: string[]; taken: boolean; note: string }[] }
+export interface Office { players: Known[]; log: { at: number; to: string; coins: number; items: string[]; taken: boolean; note: string }[]; /** What was changed on the balance page, newest first. */ changes: Change[] }
 export interface Me {
   username: string; name: string; /** Confirmed address for a forgotten password, and one still waiting for its code. Only ever sent to its owner. */ email: string | null; emailWaiting: string | null; since: number; index: number | null; nines: number; rounds: PlayedRound[];
   stats: { shots: number; longest: number; rounds: number }; look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved; null when they never have. */ golfers?: number[] | null;

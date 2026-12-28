@@ -93,7 +93,7 @@ export interface ShotEvent {
 export type JoinMode = 'quick' | 'create' | 'code' | 'alone' | 'tour';
 
 export type ClientMessage =
-  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The tee time wanted; a room joined by its code keeps its own. */ hour?: Hour; /** Which holes, on the course. */ route?: Route; /** The kind of game, for whoever opens a private one. */ rules?: Rules; /** Only to watch. */ watch?: boolean; /** The tournament to play in, with mode `tour`. */ tour?: string; /** This page knows the hybrid; older ones are told it is a wood. */ hybrid?: boolean }
+  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The tee time wanted; a room joined by its code keeps its own. */ hour?: Hour; /** Which holes, on the course. */ route?: Route; /** The kind of game, for whoever opens a private one. */ rules?: Rules; /** Only to watch. */ watch?: boolean; /** The tournament to play in, with mode `tour`. */ tour?: string; /** 2: this page knows all eighteen clubs and everything the shop has sold since; older ones are told the nearest thing they know. */ page?: number }
   | { t: 'set'; club?: ClubId; aim?: number; hand?: Hand }
   /** Walking about, or standing over `ball`. The server checks it and answers with 'placed' if it disagrees. */
   | ({ t: 'move' } & Place)

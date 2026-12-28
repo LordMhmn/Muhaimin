@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CLUBS, type ClubId } from '../shared/clubs';
+import { CORE, CLUBS, type ClubId } from '../shared/clubs';
 import { BallSim, simulateShot, type BallEvent, type Launch } from '../shared/physics';
 import { BUNKERS, PALMS, POND, SEA_LEVEL, TARGETS, groundHeight, surfaceAt } from '../shared/range';
 import { CLUB_DISTANCE, ballOrigin, evaluateSwing, pureSwing, type Hand, type SwingInput } from '../shared/swing';
@@ -75,7 +75,8 @@ describe('ball flight', () => {
 
 describe('clubs', () => {
   it('full swings are ordered from driver to putter at believable distances', () => {
-    const d = CLUBS.map((c) => CLUB_DISTANCE[c.id]);
+    // The seven wood and the hybrids overlap, as they do in real bags.
+    const d = CORE.map((c) => CLUB_DISTANCE[c.id]);
     for (let i = 1; i < d.length; i++) expect(d[i]).toBeLessThan(d[i - 1]);
     expect(CLUB_DISTANCE.DR).toBeGreaterThan(215); expect(CLUB_DISTANCE.DR).toBeLessThan(250);
     expect(CLUB_DISTANCE['7I']).toBeGreaterThan(145); expect(CLUB_DISTANCE['7I']).toBeLessThan(165);
@@ -85,7 +86,7 @@ describe('clubs', () => {
     const flat = { height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'fairway' as const, waterLevel: () => -99, trunks: [], trunksNear: () => [] };
     for (const c of CLUBS) if (c.kind !== 'putter') {
       const r = simulateShot(evaluateSwing(pureSwing(), c.id, 'right', 0).launch, ballOrigin(4, c.id), 0, flat);
-      expect(CLUB_DISTANCE[c.id]).toBeCloseTo(r.carry, 6); expect(r.total).toBeGreaterThan(r.carry);
+      expect(CLUB_DISTANCE[c.id]).toBeCloseTo(r.carry, 6); if (c.id !== 'LW') expect(r.total).toBeGreaterThan(r.carry); // a lob wedge may spin back
     }
   });
   it('wedges fly higher relative to distance and roll less than woods', () => {
