@@ -33,6 +33,11 @@ describe('the shop', () => {
     const { shop, pat } = await club(); expect(shop.belongings(pat)).toEqual([]); expect(() => shop.buy(pat, CAP)).toThrow(/more than you have/); expect(pat.coins ?? 0).toBe(0);
     pat.coins = priceOf(CAP) + 5; shop.buy(pat, CAP); expect(pat.coins).toBe(5); expect(pat.items).toEqual([CAP]); expect(() => shop.buy(pat, CAP)).toThrow(/already/); expect(() => shop.buy(pat, 'hat:cap:#123456')).toThrow(); expect(pat.coins).toBe(5);
   });
+  it('sells each part of a bag by itself, once the bag is theirs', async () => {
+    const { shop, pat } = await club(), bag = 'bag:malbun-staff:#17191d', blue = 'bag:malbun-staff:#1f3a63', part = 'trim:malbun-staff:#ff8a2a'; pat.coins = 5000; expect(() => shop.buy(pat, part)).toThrow('Buy the bag first'); expect(pat.coins).toBe(5000);
+    shop.buy(pat, bag); expect(pat.coins).toBe(5000 - priceOf(bag)); shop.buy(pat, part); shop.buy(pat, blue); expect(pat.coins).toBe(5000 - priceOf(bag) - 2 * priceOf(part)); expect(priceOf(part)).toBeLessThan(priceOf(bag) / 5);
+    expect(allowedStuff(cleanStuff({ bag: blue, trim: part, panel: 'panel:malbun-staff:#ff8a2a', headdriver: 'headwood:tiger:#1f3a63' }), pat.items!)).toEqual({ bag: blue, trim: part }); expect(itemOf('bag:tailor-staff:#7c2230')).not.toBeNull();
+  });
   it('lets nobody wear, swing or fit what they do not own', () => {
     const on = { ...starter('male'), ...putOn('hat', 'cap', CAP.split(':')[2]) }; expect(allowed(on, []).hat).toBe('none'); expect(allowed(on, [CAP]).hat).toBe('cap'); expect(allowed(on, [EVERYTHING]).hat).toBe('cap'); const other = ALL_ITEMS.filter((i) => i.startsWith('hat:cap:'))[1]; expect(allowed(on, [other]).hat).toBe('none');
     const p = cleanProfile({ outfit: on, kit: { driver: 'tight-driver-tour', putter: 'nobody', iron: 'tight-driver-tour' }, stuff: { paint: ALL_ITEMS.find((i) => i.startsWith('paint:')), ball: CAP } }, [DRIVER]); expect(p.kit).toEqual({ driver: 'tight-driver-tour' }); expect(p.stuff ?? {}).toEqual({});

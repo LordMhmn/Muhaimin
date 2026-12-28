@@ -1,9 +1,10 @@
 /** The brands' lettering and emblems, for the clubs themselves and for the shop. */
 import * as THREE from 'three';
 import { brandOf, type BrandId, type Model } from '../../shared/gear';
+import type { MakerId } from '../../shared/stuff';
 
 /** Drawn in a 24 by 24 box, stroked. A tailor's button, a bat and ball, a tightrope, the sun going down, a forked tongue, a ripple. */
-export const EMBLEM: Record<BrandId, string> = {
+export const EMBLEM: Record<MakerId, string> = {
   tailor: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M9 9h.01M15 9h.01M9 15h.01M15 15h.01M9 9l6 6M15 9l-6 6',
   pong: 'M9.5 3.5a6 6 0 1 0 0 12a6 6 0 1 0 0-12M13.5 14l5.5 6.5M19.5 5.5a1.4 1.4 0 1 0 0 2.8a1.4 1.4 0 1 0 0-2.8',
   tight: 'M2 16h20M4 21V9M20 21V9M12 4.2a1.6 1.6 0 1 0 0 .02M12 7v5M7.5 8.5L12 9.5l4.5-1M12 12l-1.6 4M12 12l1.8 4',
@@ -14,14 +15,20 @@ export const EMBLEM: Record<BrandId, string> = {
   cleave: 'M3.500 4.500h12v9h-12zM15.500 6.500h5.500M4 20.500c1-1.500 1-3 1-3M9 20.500c0-1.500 1-3 1-3M14.500 20.500c0-1.500-1-3-1-3M19.500 20.500c0-1.500 1-3 1-3', shrixon: 'M12 2.500l2.500 6.600l7 .3l-5.500 4.300l1.900 6.800L12 16.600l-5.900 3.900L8 13.700L2.500 9.400l7-.3z',
   pxxl: 'M12 2.500l8.200 4.700v9.600L12 21.500l-8.200-4.700V7.200zM8.500 8l7 8M15.500 8l-7 8', hohma: 'M12 20.500L2.800 9.500a13 13 0 0 1 18.400 0zM12 20.500V5.700M12 20.500L7 6.900M12 20.500l5-13.600',
   owner: 'M12.300 21c.5-5 .3-8-.5-11M11.800 10c-3-2.600-6-2-8 .2M11.800 10C9.700 6.600 6.900 5.600 4.700 6.600M11.800 10c.1-3.600 2-5.600 4.600-5.900M11.800 10c2.800-2.200 5.800-1.700 7.800.8M8.300 21h8',
+  malbun: 'M3 12a9 7.500 0 0 1 18 0zM2.500 15.500h19M4 18.500c.5 2.200 15.500 2.200 16 0M9 8.300h.01M15 8.300h.01M10.200 9.600c1 1 2.600 1 3.600 0', jfour: 'M12 2.500a9.500 9.500 0 1 0 0 19a9.500 9.500 0 1 0 0-19M14 17.500V6.500L7.500 14h9.500',
+  gudgud: 'M10.500 8.300a4 4 0 1 0 0 5.400v-2.200H7.800M21 8.300a4 4 0 1 0 0 5.400v-2.200h-2.700M4.500 18.500c4.500 2.800 10.500 2.800 15 0', manner: 'M4 9h13v4.500a6.500 6 0 0 1-13 0zM17 10.500h1.500a2.200 2.200 0 0 1 0 4.400H16.500M3.500 21.500h14M8.500 3c-1.200 1.300 1.200 2.200 0 3.600M12.500 3c-1.200 1.300 1.200 2.200 0 3.600',
+  greysome: 'M4 2.500l4 4.500h8l4-4.500v9.500l-8 9.500l-8-9.500zM8 11.500l2.300 1.400M16 11.500l-2.300 1.400M10.500 17.500h3', eastslice: 'M3 6.500c5.500-4 12.500-4 18 0L12 21.500zM4.800 9.400c4.700-3 9.700-3 14.400 0M10 12.300h.01M14 13h.01M12 16.300h.01',
+  vassal: 'M2.500 14.500h19l-3.500 6H6zM12 14.500V3l6.500 8.500H12M9.500 5.500L5 11.500h4.500z', ghosted: 'M5 20.500V11a7 7 0 0 1 14 0v9.500l-2.400-2.100l-2.300 2.100L12 18.400l-2.300 2.100l-2.300-2.100zM9.500 11h.01M14.500 11h.01',
 };
 /** How each writes its name: font, letter spacing in ems, upper or lower case. */
-export const LETTERS: Record<BrandId, { font: string; space: number; as: (s: string) => string }> = {
+export const LETTERS: Record<MakerId, { font: string; space: number; as: (s: string) => string }> = {
   tailor: { font: 'italic 700 {}px Barlow, sans-serif', space: -0.01, as: (s) => s }, pong: { font: '700 {}px "Barlow Semi Condensed", Barlow, sans-serif', space: 0.16, as: (s) => s },
   tight: { font: '600 {}px Caveat, cursive', space: 0, as: (s) => s }, faraway: { font: '400 {}px Marcellus, serif', space: 0.03, as: (s) => s },
   komodo: { font: '700 {}px Barlow, sans-serif', space: 0.22, as: (s) => s.toLowerCase() }, mizumi: { font: '500 {}px Barlow, sans-serif', space: 0.34, as: (s) => s.toUpperCase() },
   wilsown: { font: 'italic 700 {}px "Barlow Semi Condensed", Barlow, sans-serif', space: 0.02, as: (s) => s }, tacomo: { font: '600 {}px Barlow, sans-serif', space: 0.08, as: (s) => s.toLowerCase() }, cleave: { font: 'italic 700 {}px Barlow, sans-serif', space: 0.04, as: (s) => s.toUpperCase() },
   shrixon: { font: '700 {}px Barlow, sans-serif', space: 0.1, as: (s) => s.toUpperCase() }, pxxl: { font: '700 {}px "Barlow Semi Condensed", Barlow, sans-serif', space: 0.3, as: (s) => s }, hohma: { font: '400 {}px Marcellus, serif', space: 0.2, as: (s) => s.toUpperCase() }, owner: { font: '400 {}px Marcellus, serif', space: 0.12, as: (s) => s },
+  malbun: { font: '700 {}px Barlow, sans-serif', space: 0, as: (s) => s.toLowerCase() }, jfour: { font: '700 {}px "Barlow Semi Condensed", Barlow, sans-serif', space: 0.06, as: (s) => s }, gudgud: { font: 'italic 700 {}px "Barlow Semi Condensed", Barlow, sans-serif', space: 0, as: (s) => s }, manner: { font: '400 {}px Marcellus, serif', space: 0.08, as: (s) => s.toUpperCase() },
+  greysome: { font: '500 {}px Barlow, sans-serif', space: 0.26, as: (s) => s.toUpperCase() }, eastslice: { font: '600 {}px Caveat, cursive', space: 0, as: (s) => s }, vassal: { font: '600 {}px Barlow, sans-serif', space: 0.2, as: (s) => s.toUpperCase() }, ghosted: { font: '700 {}px Barlow, sans-serif', space: 0.12, as: (s) => s.toLowerCase() },
 };
 
 const W = 384, COLS = 2, PARTS = ['sole', 'crown', 'cavity', 'putter'] as const, PALE = '#e9ebee';
@@ -32,11 +39,11 @@ const cell = (m: { cut: Model['cut'] }, part: Part) => { let y = 0; for (const p
 /** Every brand has a sheet of its own, drawn when its first club is made. Where on it a model's part is drawn: u and v of its corner and its size. */
 export function cellOf(m: Model, part: Part): { u: number; v: number; w: number; h: number } { const c = cell(m, part); return { u: c.x / (W * COLS), v: 1 - (c.y + c.h) / TALL, w: 1 / COLS, h: c.h / TALL }; }
 
-export function writeName(g: CanvasRenderingContext2D, brand: BrandId, text: string, x: number, y: number, size: number, colour: string, wide: number): void {
+export function writeName(g: CanvasRenderingContext2D, brand: MakerId, text: string, x: number, y: number, size: number, colour: string, wide: number): void {
   const l = LETTERS[brand], t = l.as(text); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = colour; let s = size;
   for (;;) { g.font = l.font.replace('{}', String(s)); const c = [...t], gap = l.space * s, w = c.reduce((n, k) => n + g.measureText(k).width + gap, -gap); if (w <= wide || s < 12) { if (!l.space) g.fillText(t, x, y, wide); else { g.textAlign = 'left'; let at = x - w / 2; for (const k of c) { g.fillText(k, at, y); at += g.measureText(k).width + gap; } } return; } s -= 2; }
 }
-export function emblem(g: CanvasRenderingContext2D, brand: BrandId, x: number, y: number, size: number, colour: string): void { g.save(); g.translate(x - size / 2, y - size / 2); g.scale(size / 24, size / 24); g.strokeStyle = colour; g.lineWidth = 1.9; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(EMBLEM[brand])); g.restore(); }
+export function emblem(g: CanvasRenderingContext2D, brand: MakerId, x: number, y: number, size: number, colour: string): void { g.save(); g.translate(x - size / 2, y - size / 2); g.scale(size / 24, size / 24); g.strokeStyle = colour; g.lineWidth = 1.9; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(EMBLEM[brand])); g.restore(); }
 
 /** The top of a wood: the face along the upper edge, heel at the left. Where the tail ends depends on the club. */
 function crown(g: CanvasRenderingContext2D, id: BrandId, accent: string, body: string, max: boolean): void {

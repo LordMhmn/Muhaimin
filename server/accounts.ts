@@ -5,7 +5,7 @@ import { differential, handicapFrom, type Nine, type PlayedRound } from '../shar
 import { FIRST_PAY, advance, today, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
 import { CARDS, ROUTES } from '../shared/course';
 import type { Post } from './mail';
-import { EVERYTHING, isPrivate, allowed, allowedKit, allowedStuff, cleanStuff, isFirst, itemId, itemOf, owns, wearing } from '../shared/shop';
+import { EVERYTHING, isPrivate, needsBag, priceFor, allowed, allowedKit, allowedStuff, cleanStuff, isFirst, itemId, itemOf, owns, wearing } from '../shared/shop';
 import { dressed } from '../shared/wardrobe';
 import { type Change, type Values, applyBalance, cleanValues, knobOf } from '../shared/balance';
 import { OWNER_ITEMS } from '../shared/gear';
@@ -175,7 +175,7 @@ export class Accounts {
   /** The price is the shop's own, never the browser's. */
   buy(a: Account, id: unknown): string {
     const item = itemOf(id), items = this.belongings(a); if (!item || isPrivate(item.id)) throw new Refusal('The shop does not have that.', 404); if (owns(items, item.id)) throw new Refusal('You already have that.', 409);
-    const left = (a.coins ?? 0) - item.price; if (left < 0) throw new Refusal(`That is ${-left} coins more than you have.`, 402); a.coins = left; items.push(item.id); this.save(a); return `${item.name} is yours`;
+    if (needsBag(items, item.id)) throw new Refusal('Buy the bag first, in any colour.'); const left = (a.coins ?? 0) - priceFor(items, item.id); if (left < 0) throw new Refusal(`That is ${-left} coins more than you have.`, 402); a.coins = left; items.push(item.id); this.save(a); return item.slot === 'panel' || item.slot === 'trim' ? 'That colour is yours' : `${item.name} is yours`;
   }
 
   // ------------------------------------------------------------ the owner of the game

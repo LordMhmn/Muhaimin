@@ -50,7 +50,8 @@ import { Post } from './Post';
 import { PUSHERS } from './world/Vegetation';
 import { World, type Kit } from './world/World';
 import { BagModel } from './BagModel';
-import { ClubModel } from './ClubModel';
+import { CLUB_MATERIALS, ClubModel } from './ClubModel';
+import { headcover } from './covers';
 import { CartModel, cartTitle } from './CartModel';
 import { Marker, metresText } from './Marker';
 import { farText, gapText, nearText } from '../units';
@@ -1419,13 +1420,14 @@ export class Game {
   private stand: { o: THREE.Object3D; key: string; size: number; ground: boolean; yaw: number } | null = null; private standTurn = 0;
   /** Puts something from the shop in the golfer's place, turning slowly: an item, their bag or their cart. Clothes stay on the golfer. */
   showcase(what: string | null, at: string = '', p: Profile = getState().profile): void {
-    const slot = what === 'bag' || what === 'cart' ? what : what?.split(':')[0], cart = slot === 'cart' || ['paint', 'seat', 'rim', 'camera', 'cover'].includes(slot ?? ''), kind = cart ? 'cart' : slot === 'club' ? what! : slot === 'ball' || slot === 'tee' ? what! : slot === 'bag' ? 'bag' : null;
+    const slot = what === 'bag' || what === 'cart' ? what : what?.split(':')[0], cart = slot === 'cart' || ['paint', 'seat', 'rim', 'camera', 'cover'].includes(slot ?? ''), kind = cart ? 'cart' : slot === 'club' || slot?.startsWith('head') ? what! : slot === 'panel' || slot === 'trim' ? 'bag' : slot === 'ball' || slot === 'tee' ? what! : slot === 'bag' ? 'bag' : null;
     const shown = what === 'bag' && (at === 'ball' || at === 'tee') ? at : kind, key = shown ? JSON.stringify([shown, slot === 'cart' ? at : slot, p.kit, p.stuff, p.cartColour]) : ''; if (key === (this.stand?.key ?? '')) return; if (!this.stand || !shown || this.stand.key.split(':')[0] !== key.split(':')[0]) { this.spun = this.standTurn = this.tilt = this.flick = 0; }
     if (this.stand) { this.world.scene.remove(this.stand.o); this.stand.o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); this.stand = null; } if (!shown) return; const o = new THREE.Group(); let size = 1, ground = false, yaw = 2.6;
     if (cart) { const c = new CartModel(p.cartColour, { x: 0, z: 0, yaw: 0, v: 0, steer: 0 }, this.quality.avatarShadows, p.kit, p.stuff); c.label(cartTitle(here.venue.id)); o.add(c); const part = slot === 'cart' ? at : slot; size = part === 'seat' ? 2.3 : part === 'camera' ? 1.05 : part === 'rim' ? 2.7 : 3.1; if (part === 'camera') c.position.z = 0.6; yaw = part === 'camera' ? 1.2 : part === 'seat' || part === 'rim' ? 1.9 : 2.6; ground = true; }
-    else if (shown === 'bag') { const b = new BagModel(this.quality.avatarShadows, true); b.pack(p.stuff?.bag, p.kit); b.scale.setScalar(1.25); o.add(b); size = 1.5; ground = true; }
+    else if (shown === 'bag') { const b = new BagModel(this.quality.avatarShadows, true); b.pack(p.stuff, p.kit); b.scale.setScalar(1.25); o.add(b); size = 1.5; ground = true; }
     else if (shown === 'ball' || shown.startsWith('ball:')) { const b = makeBall(shown === 'ball' ? p.stuff?.ball : shown); b.scale.setScalar(6); o.add(b); size = 0.42; }
     else if (shown === 'tee' || shown.startsWith('tee:')) { const t = teePeg(partsOf(shown === 'tee' ? p.stuff?.tee : shown)?.colour); t.scale.setScalar(7); t.position.y = -0.08; o.add(t); size = 0.5; }
+    else if (shown.startsWith('head')) { const q = partsOf(shown)!, m = new THREE.Mesh(headcover(shown.split(':')[0].slice(4) as 'driver', q.style, q.colour, 0.2), CLUB_MATERIALS.soft), t = new THREE.Group(); m.castShadow = this.quality.avatarShadows; m.position.y = 0.03; t.add(m); t.scale.setScalar(2.4); o.add(t); size = 0.6; }
     else { const m = modelOf(shown.split(':')[1])!, id = ({ driver: 'DR', wood: '3W', hybrid: '4H', iron: '7I', wedge: 'SW', putter: 'PT' } as const)[m.kind], c = new ClubModel(false, { [m.kind]: m.id }), t = new THREE.Group(), woods = ['driver', 'wood', 'hybrid'].includes(m.kind); c.set(id); c.position.set(-0.025, c.length - 0.03, -0.02); t.add(c); t.scale.setScalar(3); if (woods) t.rotation.x = -1.25; else t.rotation.x = 0.35; o.add(t); size = m.kind === 'driver' ? 0.62 : 0.5; }
     this.stand = { o, key, size, ground, yaw }; this.world.scene.add(o);
   }

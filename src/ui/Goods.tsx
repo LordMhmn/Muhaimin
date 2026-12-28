@@ -6,7 +6,7 @@ import type { ClubId, ClubKind } from '../../shared/clubs';
 import { HOUSE, MODELS, OWNER_MODELS, brandOf, isOwners, modelOf, statsFor, statsOf, type Model } from '../../shared/gear';
 import type { Outfit, Profile } from '../../shared/protocol';
 import { SHELF, clubItem, itemId, itemOf, owns, putOn, takeOff, worn, type Slot, type Wear } from '../../shared/shop';
-import { STUFF, type StuffSlot } from '../../shared/stuff';
+import { BAG_PARTS, STUFF, bagOf, partsOf, type MakerId, type StuffSlot } from '../../shared/stuff';
 import type { Game } from '../game/Game';
 import { dressed } from '../outfits';
 import { useStore } from '../store';
@@ -30,11 +30,11 @@ export function using(p: Profile, id: string): Profile {
 export function without(p: Profile, at: Place): Profile {
   if (isWear(at)) return { ...p, outfit: dressed({ ...p.outfit, ...(takeOff(at) ?? {}) }) }; if (isStuff(at)) { const { [at]: _, ...stuff } = p.stuff ?? {}; return { ...p, stuff, ...(at === 'paint' ? { cartColour: 'white' as const } : {}) }; } const { [at as ClubKind]: _, ...kit } = p.kit ?? {}; return { ...p, kit };
 }
-export interface Ware { key: string; name: string; colours: string[]; id: (colour: string | null) => string; model?: Model }
+export interface Ware { key: string; name: string; colours: string[]; id: (colour: string | null) => string; model?: Model; /** Whose bag or clothes these are. */ maker?: MakerId }
 /** The shelf for one place. Skirts are cut for women only. */
 export function waresOf(at: Place, o: Outfit): Ware[] {
   if (!isWear(at) && !isStuff(at)) return [...OWNER_MODELS, ...MODELS].filter((m) => m.kind === at).map((m) => ({ key: m.id, name: m.name, colours: [], id: () => clubItem(m.id), model: m }));
-  return SHELF[at].styles.filter(([k]) => k !== 'skirt' || o.figure === 'female').map(([k, name]) => ({ key: k, name, colours: [...SHELF[at].colours], id: (c) => itemId(at, k, c ?? SHELF[at].colours[0]) }));
+  return SHELF[at].styles.filter(([k]) => k !== 'skirt' || o.figure === 'female').map(([k, name]) => ({ key: k, name, colours: [...SHELF[at].colours], id: (c) => itemId(at, k, c ?? SHELF[at].colours[0]), maker: at === 'bag' ? bagOf(k)?.brand : undefined }));
 }
 
 export function Picture({ game, id, outfit }: { game: Game; id: string; outfit: Outfit }) {
@@ -46,14 +46,19 @@ const COLOUR_NAMES: [string, string][] = [['#ffffff', 'white'], ['#c4c8cc', 'sil
 /** The nearest everyday name of a colour. */
 export function colourName(hex: string): string { const c = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), a = c(hex); return COLOUR_NAMES.map(([h, n]) => { const b = c(h); return [a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0), n] as const; }).sort((x, y) => x[0] - y[0])[0][1]; }
 /** An item in words, for a receipt or a gift. */
-export function itemText(id: string): string { if (id === '*') return 'Everything in the shop'; const i = itemOf(id); if (!i) return 'Something'; if (i.slot === 'club') { const m = modelOf(i.style)!; return `${brandOf(m.brand).name} ${i.name}`; } return `${i.name}, ${colourName(i.colour!)}`; }
+export function itemText(id: string): string { if (id === '*') return 'Everything in the shop'; const i = itemOf(id); if (!i) return 'Something'; if (i.slot === 'club') { const m = modelOf(i.style)!; return `${brandOf(m.brand).name} ${i.name}`; } const what = i.slot === 'panel' ? ' second colour' : i.slot === 'trim' ? ' trim' : i.slot.startsWith('head') ? ` ${i.slot.slice(4)} cover` : ''; return `${i.name}${what}, ${colourName(i.colour!)}`; }
 
 /** The ware an item belongs to. */
 export const wareWith = (all: Ware[], id: string | null): Ware | undefined => all.find((w) => (w.colours.length ? w.colours.some((c) => w.id(c) === id) : w.id(null) === id));
+/** A bag's other parts, each with colours of its own. `made` leaves a part as its maker does it. */
+export function BagParts({ p, bag, colours, pick, made, items }: { p: Profile; /** `malbun-staff` */ bag: string; colours: (slot: 'panel' | 'trim') => readonly string[]; pick: (id: string) => void; made: (slot: 'panel' | 'trim') => void; items: readonly string[] }) {
+  return <>{BAG_PARTS.map(([s, name]) => { const q = partsOf(p.stuff?.[s]), on = q?.style === bag ? q.colour : null, all = colours(s); return all.length > 0 && (
+    <div key={s} className="dots"><span>{name}<small>{on ? colourName(on) : 'As made'}</small></span><div role="radiogroup" aria-label={name}><button type="button" role="radio" aria-checked={!on} aria-label="As made" title="As made" className="as-made" onClick={() => made(s)} />{all.map((c) => { const id = itemId(s, bag, c), mine = owns(items, id); return <button type="button" key={c} role="radio" aria-checked={c === on} aria-label={`${colourName(c)}${mine ? ', yours' : ''}`} title={colourName(c)} className={mine ? 'mine' : ''} style={{ background: c }} onClick={() => pick(id)} />; })}</div></div>); })}</>;
+}
 /** Every colour a thing comes in; each is an item of its own. */
-export function Dots({ ware, picked, pick, items }: { ware: Ware; picked: string | null; pick: (id: string) => void; /** Marks the ones owned. */ items?: readonly string[] }) {
+export function Dots({ ware, picked, pick, items, name }: { ware: Ware; /** When there are several rows. */ name?: string; picked: string | null; pick: (id: string) => void; /** Marks the ones owned. */ items?: readonly string[] }) {
   const on = ware.colours.find((c) => ware.id(c) === picked);
-  return <div className="dots"><span>{on ? colourName(on) : 'Colour'}</span><div role="radiogroup" aria-label={`${ware.name} colours`}>{ware.colours.map((c) => <button type="button" key={c} role="radio" aria-checked={c === on} aria-label={`${colourName(c)}${items && owns(items, ware.id(c)) ? ', yours' : ''}`} title={colourName(c)} className={items && owns(items, ware.id(c)) ? 'mine' : ''} style={{ background: c }} onClick={() => pick(ware.id(c))} />)}</div></div>;
+  return <div className="dots"><span>{name ?? (on ? colourName(on) : 'Colour')}{name && on && <small>{colourName(on)}</small>}</span><div role="radiogroup" aria-label={`${ware.name} colours`}>{ware.colours.map((c) => <button type="button" key={c} role="radio" aria-checked={c === on} aria-label={`${colourName(c)}${items && owns(items, ware.id(c)) ? ', yours' : ''}`} title={colourName(c)} className={items && owns(items, ware.id(c)) ? 'mine' : ''} style={{ background: c }} onClick={() => pick(ware.id(c))} />)}</div></div>;
 }
 /** One thing on the shelf: its picture, its name and what it costs. */
 export function Card({ game, ware, outfit, items, now, picked, pick, price }: { game: Game; ware: Ware; outfit: Outfit; items: readonly string[]; /** The id in use. */ now: string | null; picked: string | null; pick: (id: string) => void; price?: (id: string) => number }) {
@@ -68,7 +73,7 @@ export function Card({ game, ware, outfit, items, now, picked, pick, price }: { 
 }
 /** What stands there when nothing of one's own does. */
 export function Plain({ game, at, name, says, outfit, on, pick }: { game: Game; at: Place; name: string; says: string; outfit: Outfit; on: boolean; pick: () => void }) {
-  return <button type="button" className="ware plain" aria-pressed={on} onClick={pick}><span className="snap">{['hat', 'glasses', 'glove', 'camera', 'cover'].includes(at) ? <None /> : <Picture game={game} id={`own:${at}`} outfit={outfit} />}{on && <i><Check /></i>}</span><b>{name}</b><span className="ware-more"><small>{says}</small></span></button>;
+  return <button type="button" className="ware plain" aria-pressed={on} onClick={pick}><span className="snap">{['hat', 'glasses', 'glove', 'camera', 'cover'].includes(at) || at.startsWith('head') ? <None /> : <Picture game={game} id={`own:${at}`} outfit={outfit} />}{on && <i><Check /></i>}</span><b>{name}</b><span className="ware-more"><small>{says}</small></span></button>;
 }
 /** Bars for what a club is good at, with a notch where the one in the bag stands. */
 export function StatBars({ model, against }: { model: Model; against: Model | undefined }) {

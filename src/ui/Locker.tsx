@@ -6,10 +6,11 @@ import { ask } from '../net/account';
 import { useStore } from '../store';
 import { far, farUnit } from '../units';
 import type { Outfit, Profile } from '../../shared/protocol';
-import { itemOf, owns } from '../../shared/shop';
+import { itemId, itemOf, owns } from '../../shared/shop';
+import { PART_COLOURS } from '../../shared/stuff';
 import type { Game } from '../game/Game';
 import { FACES, HAIRSTYLES, HAIR_COLOURS, SHOE_COLOURS, SKINS, dressed, randomOutfit } from '../outfits';
-import { Card, Dots, Plain, StatBars, inUse, useOwned, using, wareWith, waresOf, without, type Place } from './Goods';
+import { BagParts, Card, Dots, Plain, StatBars, inUse, useOwned, using, wareWith, waresOf, without, type Place } from './Goods';
 import { Seg } from './Menu';
 import { Room } from './Room';
 import { Shuffle } from './icons';
@@ -18,10 +19,10 @@ type Tab = 'face' | 'hair' | 'set' | Place;
 /** Tabs with no shelf of things behind them. */ const free = (t: Tab): t is 'face' | 'hair' | 'set' => t === 'face' || t === 'hair' || t === 'set';
 interface Props { game: Game; p: Profile; set: (p: Profile) => void; shop: (at: Place) => void }
 const GOLFER: [Tab, string][] = [['face', 'Face'], ['hair', 'Hair'], ['hat', 'Hat'], ['glasses', 'Glasses'], ['top', 'Top'], ['bottom', 'Bottom'], ['glove', 'Gloves'], ['shoes', 'Shoes']];
-const BAG: [Tab, string][] = [['set', 'My 14 clubs'], ...KINDS.map(([k, name]): [Tab, string] => [k, name]), ['bag', 'Bag'], ['ball', 'Ball'], ['tee', 'Tee']];
+const BAG: [Tab, string][] = [['set', 'My 14 clubs'], ...KINDS.map(([k, name]): [Tab, string] => [k, name]), ['bag', 'Bag'], ['headdriver', 'Driver cover'], ['headwood', 'Wood covers'], ['headhybrid', 'Hybrid covers'], ['headputter', 'Putter cover'], ['ball', 'Ball'], ['tee', 'Tee']];
 const CART: [Tab, string][] = [['paint', 'Colour'], ['seat', 'Seats'], ['rim', 'Rims'], ['camera', 'Camera'], ['cover', 'Cover']];
 /** What stands there when nothing of one's own does. Tops, bottoms and shoes always have something. */
-const OWN: Partial<Record<Tab, [string, string]>> = { hat: ['No hat', ''], glasses: ['No glasses', ''], glove: ['No glove', ''], bag: ['Club bag', 'Plain black'], ball: ['White ball', 'Standard'], tee: ['Plain wood', 'Standard'], paint: ['White', 'Standard'], seat: ['Cream seats', 'Standard'], rim: ['Standard rims', 'Silver'], camera: ['No camera', ''], cover: ['No cover', ''] };
+const OWN: Partial<Record<Tab, [string, string]>> = { hat: ['No hat', ''], glasses: ['No glasses', ''], glove: ['No glove', ''], bag: ['Club bag', 'Plain black'], headdriver: ['No cover', ''], headwood: ['No covers', ''], headhybrid: ['No covers', ''], headputter: ['No cover', ''], ball: ['White ball', 'Standard'], tee: ['Plain wood', 'Standard'], paint: ['White', 'Standard'], seat: ['Cream seats', 'Standard'], rim: ['Standard rims', 'Silver'], camera: ['No camera', ''], cover: ['No cover', ''] };
 
 /** The wardrobe, the golf bag and the garage: what is owned, used as it is picked. */
 function Closet({ game, p, set, shop, title, tabs, first }: Props & { title: string; tabs: [Tab, string][]; first: Tab }) {
@@ -39,7 +40,8 @@ function Closet({ game, p, set, shop, title, tabs, first }: Props & { title: str
       side={golfer && (tab === 'face' || tab === 'hair') ? <button type="button" className="textlink" onClick={shuffle}><Shuffle />Surprise me</button> : <button type="button" className="textlink" onClick={() => shop(tab === 'set' ? 'driver' : at)}>{label === 'Bag' ? 'Shop for bags' : tab === 'set' ? 'Shop for clubs' : 'Shop for more'}</button>}
       foot={now && using_ ? <>
         <div className="foot-words">{held && <small className="maker">{brandOf(held.brand).name}</small>}<b>{using_.name}</b>{held && <p>{brandOf(held.brand).sells}.</p>}</div>
-        {used && used.colours.length > 1 && <Dots ware={used} picked={now} pick={(id) => set(using(p, id))} />}
+        {used && used.colours.length > 1 && <Dots ware={used} name={tab === 'bag' ? 'Bag' : undefined} picked={now} pick={(id) => set(using(p, id))} />}
+        {tab === 'bag' && <BagParts p={p} bag={using_.style} items={items} colours={(s) => PART_COLOURS.filter((c) => owns(items, itemId(s, using_.style, c)))} pick={(id) => set(using(p, id))} made={(s) => set(without(p, s))} />}
         {tab === 'shoes' && <Colours label="Second colour" options={SHOE_COLOURS} value={o.shoeTrim} pick={(shoeTrim) => wear({ shoeTrim })} />}
         {held && (isOwners(held) ? <Tuner model={held} /> : <StatBars model={held} against={undefined} />)}
       </> : undefined}>

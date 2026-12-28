@@ -64,11 +64,34 @@ const balls = new Map<string, THREE.MeshStandardMaterial>(), pegs = new Map<stri
 
 const WHITE_BALL = '#fafaf7';
 /** A ball with real dimples from a small bump map, white unless it was bought in another colour. */
-function ballMaterial(colour: string): THREE.MeshStandardMaterial {
-  let m = balls.get(colour); if (!m) { m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.32, bumpMap: (dimples ??= dimpled()), bumpScale: 1.6, envMapIntensity: 0.75 }); m.emissive.set(colour).multiplyScalar(glow); balls.set(colour, m); } return m;
+function ballMaterial(item?: string): THREE.MeshStandardMaterial {
+  const p = partsOf(item), printed = p && p.style !== 'ball' && PRINT[p.style] ? p : null, key = printed ? `${printed.style}${printed.colour}` : p?.colour ?? WHITE_BALL; let m = balls.get(key);
+  if (!m) { const map = printed ? print(printed.style, printed.colour) : null; m = new THREE.MeshStandardMaterial({ color: map ? '#ffffff' : key, map, emissiveMap: map, roughness: 0.32, bumpMap: (dimples ??= dimpled()), bumpScale: 1.6, envMapIntensity: 0.75 }); m.userData.shine = map ? '#ffffff' : key; m.emissive.set(m.userData.shine).multiplyScalar(glow); balls.set(key, m); } return m;
+}
+const near = (d: number) => Math.min(1, Math.max(0, 0.5 + d * 80)), mod = (a: number, n: number) => ((a % n) + n) % n;
+/** What each design prints, for a point on the ball: 0 is bare white, 1 the colour, -1 black. */
+const PRINT: Record<string, (x: number, y: number, z: number) => number> = {
+  line: (_x, y) => Math.max(near(0.055 - Math.abs(y)), near(0.02 - Math.abs(Math.abs(y) - 0.11))), triple: (_x, y) => { const d = Math.abs(y); return d < 0.07 ? near(0.045 - d) : -near(0.022 - Math.abs(d - 0.14)); }, half: (_x, y) => (y > 0.035 ? near(y - 0.05) : 0),
+  panels: (x, y, z) => { const t = 1.618034, l = Math.hypot(1, t); let a = 0; for (const [p, q, r] of [[0, 1, t], [0, 1, -t], [1, t, 0], [1, -t, 0], [t, 0, 1], [-t, 0, 1]]) a = Math.max(a, Math.abs(p * x + q * y + r * z) / l); return near(a - 0.925); },
+  swirl: (x, y, z) => near(Math.sin(Math.atan2(z, x) * 3 + y * 5.5) * 0.3 * Math.sqrt(1 - y * y) - 0.02), check: (x, y, z) => { const a = Math.atan2(z, x) / (Math.PI / 6), b = Math.asin(y) / (Math.PI / 6), e = (v: number) => { const f = mod(v, 1); return Math.min(f, 1 - f); }; return mod(Math.floor(a) + Math.floor(b), 2) ? near(Math.min(e(a) * Math.sqrt(1 - y * y), e(b)) * 0.5) : 0; },
+  stars: (x, y, z) => spots(x, y, z, (u, v, n) => { const r = Math.hypot(u, v), a = Math.abs(mod(Math.atan2(u, v) + n, Math.PI * 0.4) - Math.PI * 0.2), px = r * Math.cos(a), py = r * Math.sin(a), R = 0.29, q = R * 0.42, ex = R * Math.cos(Math.PI / 5), ey = R * Math.sin(Math.PI / 5), nx = ey, ny = q - ex, l = Math.hypot(nx, ny); return -((px - q) * nx + py * ny) / l; }), smile: (x, y, z) => { let out = 0; for (const s of [1, -1]) { const px = x * s, pz = z * s; if (pz < 0) continue; const r = Math.hypot(px, y); if (r > 0.64) continue; const eye = Math.max(near(0.07 - Math.hypot((px - 0.2) * 1.3, (y - 0.17) * 0.8)), near(0.07 - Math.hypot((px + 0.2) * 1.3, (y - 0.17) * 0.8))), grin = y < -0.06 ? near(0.032 - Math.abs(Math.hypot(px, y + 0.02) - 0.34)) : 0; out = Math.max(eye, grin) > 0.4 ? -Math.max(eye, grin) : near(0.6 - r); } return out; },
+  melon: (x, y, z) => { const a = Math.atan2(z, x) + Math.sin(y * 17) * 0.05 + Math.sin(y * 31) * 0.02; return 1 - 2 * near(Math.sin(a * 7) * 0.16 * Math.sqrt(1 - y * y) - 0.03); }, camo: (x, y, z) => { const n = Math.sin(x * 5.1 + Math.sin(y * 4.3) * 1.6) + Math.sin(y * 6.2 + Math.sin(z * 5.1) * 1.4) + Math.sin(z * 4.7 + Math.sin(x * 6.1) * 1.5); return n > 0.62 ? near((n - 0.62) * 0.2) : n < -0.75 ? 0.45 * near((-0.75 - n) * 0.2) : 0; },
+  palm: (x, y, z) => spots(x, y, z, (u, v, n) => { const e = Math.sin(n) * 0.5, c = Math.cos(e) / 1.75, s = Math.sin(e) / 1.75, p = u * c - v * s, q = u * s + v * c + 0.05, trunk = q < 0.02 && q > -0.22 ? 0.017 - Math.abs(p + q * q * 0.9) : -1; let leaf = -1; for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + 0.3, along = p * Math.cos(a) + (q - 0.02) * Math.sin(a), off = -p * Math.sin(a) + (q - 0.02) * Math.cos(a) + along * along * 1.4 * Math.sign(Math.cos(a)); if (along > 0 && along < 0.19) leaf = Math.max(leaf, 0.034 * Math.sin((along / 0.19) * Math.PI) - Math.abs(off)); } return Math.max(trunk, leaf); }),
+};
+/** The same small figure at twelve places evenly round the ball, turned a little differently at each. */
+const PLACES = Array.from({ length: 14 }, (_, i) => { const y = 1 - ((i + 0.5) / 14) * 2, w = Math.sqrt(1 - y * y), a = i * 2.39996; return new THREE.Vector3(Math.cos(a) * w, y, Math.sin(a) * w); });
+function spots(x: number, y: number, z: number, shape: (u: number, v: number, n: number) => number): number {
+  let best = -1, at = 0; PLACES.forEach((p, i) => { const d = p.x * x + p.y * y + p.z * z; if (d > best) { best = d; at = i; } }); const p = PLACES[at], h = Math.hypot(p.x, p.z), ux = p.z / h, uz = -p.x / h, u = x * ux + z * uz, wx = -(p.y * p.x) / h, wy = h, wz = -(p.y * p.z) / h; return near(shape(u, x * wx + y * wy + z * wz, at * 1.7));
+}
+/** The design wrapped round the ball, worked out for every point of it, so that nothing is squeezed at the poles. */
+function print(style: string, colour: string): THREE.Texture {
+  const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!, d = g.createImageData(W, H), f = PRINT[style], n = parseInt(colour.slice(1), 16), ink = [n >> 16, (n >> 8) & 255, n & 255], white = [250, 250, 247], black = [24, 26, 30];
+  for (let j = 0; j < H; j++) { const la = ((j + 0.5) / H) * Math.PI, y = Math.cos(la), w = Math.sin(la); for (let i = 0; i < W; i++) { const lo = ((i + 0.5) / W) * Math.PI * 2, k = f(-Math.cos(lo) * w, y, Math.sin(lo) * w), to = k < 0 ? black : ink, a = Math.abs(k), under = k < 0 && (style === 'smile' || style === 'melon') ? ink : white, q = (j * W + i) * 4; for (let e = 0; e < 3; e++) d.data[q + e] = under[e] + (to[e] - under[e]) * a; d.data[q + 3] = 255; } }
+  g.putImageData(d, 0, 0); if (style !== 'smile' && style !== 'melon' && style !== 'camo') { g.fillStyle = '#17191d'; g.font = '700 26px Marcellus, serif'; g.textAlign = 'center'; for (const x of [W * 0.25, W * 0.75]) if (style === 'line' || style === 'triple' || style === 'half') g.fillText('CONCEDE', x, H * (style === 'half' ? 0.56 : 0.63)); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 /** Under the floodlights every ball shines a little by itself. */
-export function shineBalls(k: number): void { glow = k; for (const [c, m] of balls) m.emissive.set(c).multiplyScalar(k); }
+export function shineBalls(k: number): void { glow = k; for (const m of balls.values()) m.emissive.set(m.userData.shine).multiplyScalar(k); }
 function dimpled(): THREE.Texture {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
   const g = c.getContext('2d')!;
@@ -90,14 +113,13 @@ function dimpled(): THREE.Texture {
 }
 /** `item` is the ball, or the tee, as the shop knows it. */
 const tint = (item: string | undefined, own: string) => partsOf(item)?.colour ?? own;
-export const ballMesh = (colour: string) => new THREE.Mesh(ballGeo, ballMaterial(colour));
-export function dyeBall(ball: THREE.Mesh, item?: string): void { ball.material = ballMaterial(tint(item, WHITE_BALL)); }
+export function dyeBall(ball: THREE.Mesh, item?: string): void { ball.material = ballMaterial(item); }
 const pegMaterial = (c: string) => { let m = pegs.get(c); if (!m) pegs.set(c, (m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, side: THREE.DoubleSide }))); return m; };
 export function dyeTee(tee: THREE.Mesh, item?: string): void { tee.material = pegMaterial(tint(item, '#e8e0cc')); }
 export function teePeg(colour = '#e8e0cc'): THREE.Mesh {
   return new THREE.Mesh(new THREE.LatheGeometry([[0.0022, -0.02], [0.0024, 0.028], [0.0062, 0.0385], [0.0066, 0.042], [0.005, 0.0405]].map(([x, y]) => new THREE.Vector2(x, y)), 14), pegMaterial(colour));
 }
-export const makeBall = (item?: string) => { const m = new THREE.Mesh(ballGeo, ballMaterial(tint(item, WHITE_BALL))); m.castShadow = true; return m; };
+export const makeBall = (item?: string) => { const m = new THREE.Mesh(ballGeo, ballMaterial(item)); m.castShadow = true; return m; };
 
 /** How many times its true size a ball is drawn: true size up close, and never less than a couple of pixels from far away. */
 export const ballSize = (at: THREE.Vector3, camera: THREE.PerspectiveCamera, res: THREE.Vector2): number => Math.max(1, (((camera.position.distanceTo(at) * Math.tan((camera.fov * DEG) / 2) * 2) / res.y) * 1.9) / BALL_RADIUS);

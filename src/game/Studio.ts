@@ -7,7 +7,8 @@ import type { ClubId } from '../../shared/clubs';
 import type { Outfit } from '../../shared/protocol';
 import { BUILDS, openHand } from './Avatar';
 import { BagModel } from './BagModel';
-import { ballMesh, teePeg } from './BallView';
+import { makeBall, teePeg } from './BallView';
+import { headcover } from './covers';
 import { CartModel } from './CartModel';
 import { ClubModel } from './ClubModel';
 import { clothMaterial, rgb } from './body';
@@ -58,8 +59,9 @@ export class Studio {
       // Woods show the sole, irons the back, putters are seen over the golfer's shoulder.
       if (wood) return [c, { at: [0.012, 0.02, 0.028], from: [0.012 + 0.128 * k, 0.02 - 0.32 * k, 0.028 + 0.16 * k], up: [0, 0, 1] }]; return [c, m.kind === 'putter' ? { at: [0.026, 0.028, 0.02], from: [0.11, 0.25, 0.31] } : { at: [0.03, 0.034, 0.01], from: [0.07, 0.066, 0.31] }];
     }
-    if (slot === 'bag') { const b = new BagModel(false, true); b.pack(id, {}, false); b.userData.own = true; b.rotation.y = -0.42; return [b, { at: [0, 0.37, 0], from: [0, 0.75, 2.15], fov: 26 }]; }
-    if (slot === 'ball') { const b = ballMesh(colour); return [b, { at: [0, 0, 0], from: [0.03, 0.05, 0.16], fov: 28 }]; }
+    if (slot === 'bag') { const b = new BagModel(false, true); b.pack({ bag: id }, {}, false); b.userData.own = true; b.rotation.y = -0.42; return [b, { at: [0, 0.37, 0], from: [0, 0.75, 2.15], fov: 26 }]; }
+    if (slot === 'ball') { const b = makeBall(id); return [b, { at: [0, 0, 0], from: [0.03, 0.05, 0.16], fov: 28 }]; }
+    if (slot.startsWith('head')) { const kind = slot.slice(4) as 'driver', m = new THREE.Mesh(headcover(kind, style, colour, 0.15), this.cloth); m.rotation.y = 0.42; return [m, { at: [0, -0.012, 0], from: [0, 0.07, kind === 'driver' ? 0.52 : kind === 'wood' ? 0.45 : 0.39], fov: 24 }]; }
     if (slot === 'tee') { const g = new THREE.Group(); for (const [x, z, a] of [[-0.016, 0, 0.25], [0, 0.006, 0], [0.017, -0.002, -0.3]]) { const t = teePeg(colour); t.position.set(x, -0.008, z); t.rotation.z = a; g.add(t); } return [g, { at: [0, 0.004, 0], from: [0.02, 0.07, 0.2], fov: 24 }]; }
     if (['paint', 'seat', 'rim', 'camera', 'cover'].includes(slot)) {
       const c = new CartModel('white', { x: 0, z: 0, yaw: 0, v: 0, steer: 0 }, false, {}, { [slot]: id });

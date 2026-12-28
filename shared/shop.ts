@@ -4,23 +4,24 @@ import { KINDS, MODELS, brandOf, isOwners, makers, modelOf, type Kit, type Model
 import type { Outfit } from './protocol';
 import { BOTTOMS, GLASSES, GLASS_COLOURS, GLOVES, GLOVE_COLOURS, GLOVE_STYLES, HATS, HAT_COLOURS, PANTS, SHIRTS, SHOES, SHOE_COLOURS, TOPS, starter } from './wardrobe';
 
-import { BAGS, BAG_COLOURS, BALL_COLOURS, CAMERAS, CAMERA_COLOURS, COVERS, COVER_COLOURS, PAINTS, RIMS, RIM_COLOURS, SEATS, SEAT_COLOURS, STUFF, TEE_COLOURS, type Stuff, type StuffSlot } from './stuff';
+import { BAGS, BALL_COLOURS, HEADS, HEAD_COLOURS, PART_COLOURS, PRINTS, CAMERAS, CAMERA_COLOURS, COVERS, COVER_COLOURS, PAINTS, RIMS, RIM_COLOURS, SEATS, SEAT_COLOURS, STUFF, TEE_COLOURS, type Stuff, type StuffSlot } from './stuff';
 
 export type Wear = 'hat' | 'glasses' | 'top' | 'bottom' | 'shoes' | 'glove';
 export type Slot = Wear | StuffSlot;
 export const SLOTS: readonly (readonly [Wear, string, string])[] = [['hat', 'Headwear', 'Hats'], ['glasses', 'Glasses', 'Glasses'], ['top', 'Tops', 'Tops'], ['bottom', 'Bottoms', 'Bottoms'], ['shoes', 'Footwear', 'Shoes'], ['glove', 'Gloves', 'Gloves']];
 /** `[slot, name of the shelf, name of the club's own]`. */
-export const STUFF_SLOTS: readonly (readonly [StuffSlot, string, string])[] = [['bag', 'Golf bags', 'Club bag'], ['ball', 'Golf balls', 'White'], ['tee', 'Tees', 'Plain wood'], ['paint', 'Cart colours', 'White'], ['seat', 'Seat covers', 'Cream'], ['rim', 'Rims', 'Standard'], ['camera', 'Camera', 'None'], ['cover', 'Weather cover', 'None']];
+export const STUFF_SLOTS: readonly (readonly [StuffSlot, string, string])[] = [['bag', 'Golf bags', 'Club bag'], ['ball', 'Golf balls', 'White'], ['tee', 'Tees', 'Plain wood'], ['paint', 'Cart colours', 'White'], ['seat', 'Seat covers', 'Cream'], ['rim', 'Rims', 'Standard'], ['camera', 'Camera', 'None'], ['cover', 'Weather cover', 'None'], ['panel', 'Bag second colours', 'As made'], ['trim', 'Bag trim colours', 'As made'], ['headdriver', 'Driver covers', 'None'], ['headwood', 'Wood covers', 'None'], ['headhybrid', 'Hybrid covers', 'None'], ['headputter', 'Putter covers', 'None']];
 /**
  * What things cost, set against what golfers earn (`shared/rewards.ts`). A day of one or two nines brings a casual player about
  * 350 to 450 coins, and 100 to 200 more for making the cut in a tournament: an outfit, or a club. A good player fills a bag of all
  * six kinds (2,900) in one good day. A cart with everything on it (about 12,000) is for those who have the rest.
  */
+const PARTS = { stand: 90, staff: 120 }, HEAD = { knit: 60, racer: 70, barrel: 80, argyle: 80, tiger: 160, lion: 160, gorilla: 160, panda: 150, shark: 150, frog: 140, eagle: 150, gopher: 150 }, PRINT = { ball: 50, line: 60, triple: 70, panels: 80, half: 60, swirl: 80, check: 80, stars: 80, palm: 90, smile: 90, melon: 90, camo: 80 };
 const PRICE: Record<Slot, Record<string, number>> = {
   hat: { visor: 50, cap: 60, beanie: 60, bucket: 70, flat: 80, straw: 90 }, glasses: { round: 70, square: 70, wrap: 85, aviator: 100 },
   top: { tee: 60, longtee: 75, polo: 90, longpolo: 100, vest: 110, sweater: 130 }, bottom: { shorts: 65, skirt: 75, trousers: 80, skinny: 80, baggy: 80 },
   shoes: { derby: 100, court: 100, saddle: 110, runner: 120, loafer: 120, brogue: 130, wingtip: 130, kiltie: 140, tour: 160, dial: 190 }, glove: { left: 30, right: 30, both: 50 },
-  bag: { stand: 750, staff: 1350 }, ball: { ball: 50 }, tee: { tee: 25 }, paint: { paint: 1500 }, seat: { plain: 1100, stripe: 1500, quilt: 1900, palm: 1900 }, rim: { five: 1500, mesh: 2100, dish: 2400, turbine: 3000 }, camera: { dash: 2600 }, cover: { full: 3750 },
+  bag: { stand: 750, staff: 1350 }, panel: PARTS, trim: PARTS, headdriver: HEAD, headwood: HEAD, headhybrid: HEAD, headputter: HEAD, ball: PRINT, tee: { tee: 25 }, paint: { paint: 1500 }, seat: { plain: 1100, stripe: 1500, quilt: 1900, palm: 1900 }, rim: { five: 1500, mesh: 2100, dish: 2400, turbine: 3000 }, camera: { dash: 2600 }, cover: { full: 3750 },
 };
 const CLUB_PRICE: Record<ClubKind, number> = { driver: 800, wood: 600, hybrid: 400, iron: 1100, wedge: 500, putter: 600 }, TIER: Record<Tier, number> = { value: 0.75, tour: 1, premium: 1.3 };
 const clubPrice = (m: Model) => Math.round((CLUB_PRICE[m.kind] * TIER[brandOf(m.brand).tier]) / 10) * 10;
@@ -28,7 +29,7 @@ interface Shelf { styles: readonly (readonly [string, string])[]; colours: reado
 export const SHELF: Record<Slot, Shelf> = {
   hat: { styles: HATS.slice(1), colours: HAT_COLOURS }, glasses: { styles: GLASSES.slice(1), colours: GLASS_COLOURS }, top: { styles: TOPS, colours: SHIRTS }, bottom: { styles: BOTTOMS, colours: PANTS }, shoes: { styles: SHOES, colours: SHOE_COLOURS },
   glove: { styles: GLOVES.slice(1).flatMap(([hand, on]) => GLOVE_STYLES.map(([s, name]) => [`${hand}.${s}`, `${name}, ${on.toLowerCase()}`] as const)), colours: GLOVE_COLOURS },
-  bag: { styles: BAGS, colours: BAG_COLOURS }, ball: { styles: [['ball', 'Tour ball']], colours: BALL_COLOURS }, tee: { styles: [['tee', 'Tees']], colours: TEE_COLOURS }, paint: { styles: [['paint', 'Cart paint']], colours: PAINTS },
+  bag: { styles: BAGS, colours: PART_COLOURS }, panel: { styles: BAGS, colours: PART_COLOURS }, trim: { styles: BAGS, colours: PART_COLOURS }, headdriver: { styles: HEADS, colours: HEAD_COLOURS }, headwood: { styles: HEADS, colours: HEAD_COLOURS }, headhybrid: { styles: HEADS, colours: HEAD_COLOURS }, headputter: { styles: HEADS, colours: HEAD_COLOURS }, ball: { styles: PRINTS, colours: BALL_COLOURS }, tee: { styles: [['tee', 'Tees']], colours: TEE_COLOURS }, paint: { styles: [['paint', 'Cart paint']], colours: PAINTS },
   seat: { styles: SEATS, colours: SEAT_COLOURS }, rim: { styles: RIMS, colours: RIM_COLOURS }, camera: { styles: CAMERAS, colours: CAMERA_COLOURS }, cover: { styles: COVERS, colours: COVER_COLOURS },
 };
 /** `top:polo:#1b2850`, or `club:tight-iron-tour`. */
@@ -42,15 +43,20 @@ export function itemOf(id: unknown): Item | null {
   if (!Object.hasOwn(SHELF, slot)) return null; const s = slot as Slot, one = SHELF[s].styles.find(([k]) => k === style); if (!one || !SHELF[s].colours.includes(colour) || id !== itemId(s, style, colour)) return null;
   return { id, name: one[1], price: priced[priceKey(id)] ?? made(s, style), slot: s, style, colour };
 }
-const made = (s: Slot, style: string): number => PRICE[s][s === 'bag' ? style.split('-')[1] : style.split('.')[0]];
+const byCut = (s: string) => s === 'bag' || s === 'panel' || s === 'trim';
+const made = (s: Slot, style: string): number => PRICE[s][byCut(s) ? style.split('-')[1] : style.split('.')[0]];
 /** What the owner of the game has priced differently, by `priceKey`. */
 let priced: Record<string, number> = {};
 export const setPrices = (v: Record<string, number>): void => { priced = v; };
 /** Things that always cost the same share one key: every colour, every maker's stand bag. */
-export const priceKey = (id: string): string => { const [slot, style] = id.split(':'); return `${slot}:${slot === 'bag' ? style.split('-')[1] : slot === 'glove' ? style.split('.')[0] : style}`; };
+export const priceKey = (id: string): string => { const [slot, style] = id.split(':'); return `${slot === 'trim' ? 'panel' : slot.startsWith('head') ? 'head' : slot}:${byCut(slot) ? style.split('-')[1] : slot === 'glove' ? style.split('.')[0] : style}`; };
 /** The price before the owner touched it. */
 export const madePrice = (id: string): number => { const [slot, style] = id.split(':'); return slot === 'club' ? clubPrice(modelOf(style)!) : made(slot as Slot, style); };
 export const priceOf = (id: string): number => itemOf(id)?.price ?? 0;
+/** What it costs somebody who has these things already: another colour for a bag they own costs no more than any other part of it. */
+export const priceFor = (items: readonly string[], id: string): number => { const [slot, style, colour] = id.split(':'); return slot === 'bag' && items.some((i) => i.startsWith(`bag:${style}:`)) ? priceOf(itemId('panel', style, colour)) : priceOf(id); };
+/** Colours for the parts of a bag are of use only with the bag. */
+export const needsBag = (items: readonly string[], id: string): boolean => { const [slot, style] = id.split(':'); return (slot === 'panel' || slot === 'trim') && !items.includes(EVERYTHING) && !items.some((i) => i.startsWith(`bag:${style}:`)); };
 /** What a golfer is wearing in one place, as an item; null for nothing at all. */
 export function worn(o: Outfit, slot: Wear): string | null {
   switch (slot) {

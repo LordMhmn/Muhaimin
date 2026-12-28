@@ -202,7 +202,7 @@ export class CartModel extends THREE.Group {
   /** Its paint, and everything its owner has fitted. */
   recolor(color: CartColour, kit: Kit = {}, stuff: Stuff = {}): void {
     const key = JSON.stringify([color, kit, stuff]); if (key === this.look) return; this.look = key; const v = this.fader.value; this.fader.set(1);
-    this.body.geometry = bodyOf(partsOf(stuff.paint)?.colour ?? CART_PAINT[color]); this.bag.pack(stuff.bag, kit); const seat = partsOf(stuff.seat), rim = partsOf(stuff.rim), cam = partsOf(stuff.camera), cover = partsOf(stuff.cover);
+    this.body.geometry = bodyOf(partsOf(stuff.paint)?.colour ?? CART_PAINT[color]); this.bag.pack(stuff, kit); const seat = partsOf(stuff.seat), rim = partsOf(stuff.rim), cam = partsOf(stuff.camera), cover = partsOf(stuff.cover);
     this.seats.geometry = seatOf(seat?.colour ?? null); for (const w of this.wheels) (w.children[0].children[1] as THREE.Mesh).geometry = rimOf(rim?.style ?? '', rim?.colour ?? null);
     for (const o of this.extra) this.remove(o); this.extra = []; const add = (o: THREE.Mesh | null, cast = true) => { if (!o) return; o.castShadow = cast && this.shadows; o.receiveShadow = true; this.extra.push(o); this.add(o); };
     if (seat) add(printed(seat.style, seat.colour), false); if (cam) { let g = cameras.get(cam.colour); if (!g) cameras.set(cam.colour, (g = cameraOf(cam.colour))); add(new THREE.Mesh(g, softMat)); }
@@ -210,7 +210,7 @@ export class CartModel extends THREE.Group {
   }
   /** The bags on the back: the owner's unless it is away on somebody else's cart, and that of whoever rides along. They pop up and drop away. */
   carry(mine: boolean, rider: { kit?: Kit; stuff?: Stuff } | null, dt: number): void {
-    if (rider) { const key = JSON.stringify([rider.stuff?.bag, rider.kit]); if (key !== this.guestLook) { this.guestLook = key; const v = this.fader.value; this.fader.set(1); this.theirs.pack(rider.stuff?.bag, rider.kit); this.fader.set(v); } }
+    if (rider) { const key = JSON.stringify([rider.stuff, rider.kit]); if (key !== this.guestLook) { this.guestLook = key; const v = this.fader.value; this.fader.set(1); this.theirs.pack(rider.stuff, rider.kit); this.fader.set(v); } }
     const pop = (o: THREE.Object3D, was: number, on: boolean): number => { const k = Math.max(0, Math.min(1, was + (on ? dt / 0.45 : -dt / 0.22))); if (k !== was) { o.visible = k > 0; o.scale.setScalar(Math.max(0.01, 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2)); } return k; };
     this.popped.mine = pop(this.bag, this.popped.mine, mine); this.popped.guest = pop(this.guest, this.popped.guest, !!rider);
   }
