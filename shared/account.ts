@@ -13,7 +13,7 @@ export interface Look { hand: Hand; outfit: Outfit; cartColour: CartColour; kit?
 export interface Whereabouts { online: boolean; playing: null | { venue: VenueId; route: Route; kind: 'public' | 'private' | 'alone'; /** Room code, when you may join. */ room: string | null; hole: number | null; players: number } }
 export interface Friend extends Whereabouts { username: string; name: string; index: number | null }
 export interface PartyView { id: string; leader: string; members: Friend[]; invited: string[] }
-export interface LiveGame { room: string | null; venue: VenueId; route: Route; kind: 'public' | 'friends'; players: { name: string; status: string; friend: boolean }[]; full: boolean }
+export interface LiveGame { room: string | null; venue: VenueId; route: Route; kind: 'public' | 'friends'; players: { name: string; status: string; friend: boolean; card?: string }[]; full: boolean }
 /** Something the owner of the game gave. */
 export interface Gift { at: number; coins: number; items: string[]; note: string }
 /** A player as the owner sees them. No address, no password. */

@@ -169,11 +169,11 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
   });
   const join = (msg: Extract<ClientMessage, { t: 'join' }>, code: string, token: string | undefined) => {
       if (closing) { ws.close(1012, 'server restarting'); return; }
-      const who = account && accounts.byId.has(account.id) ? account : null, profile = cleanProfile(msg.profile, who && accounts.belongings(who)); if (msg.hybrid !== true) oldPages.add(ws); if (who) profile.name = who.name;
+      const who = account && accounts.byId.has(account.id) ? account : null, profile = cleanProfile(msg.profile, who && accounts.belongings(who)); if (msg.hybrid !== true) oldPages.add(ws); if (who) profile.name = who.name; const seat = who && { id: who.id, index: who.index, card: accounts.cardOf(who.id) };
       const known = rooms.get(code);
       const returning = known?.byToken(token);
       if (known && returning) {
-        known.resume(returning, ws, profile, who);
+        known.resume(returning, ws, profile, seat);
         session = { room: known, member: returning };
         return;
       }
@@ -188,7 +188,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
         if (room.packed && (room.full || msg.watch)) return fail('full', room.place === 'course' ? 'That round is full, and so is the gallery.' : 'All ten places in that game are taken.');
       } else return fail('bad-request', 'Unknown join request.');
       if (!room) return fail('busy', 'The server is full right now. Please try again shortly.');
-      session = { room, member: room.join(ws, profile, who, show || (msg.mode === 'code' && msg.watch === true)) };
+      session = { room, member: room.join(ws, profile, seat, show || (msg.mode === 'code' && msg.watch === true)) };
   };
   const act = (msg: Exclude<ClientMessage, { t: 'join' | 'ping' }>) => {
     if (!session) return;

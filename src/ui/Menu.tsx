@@ -13,11 +13,11 @@ import { getState, persist, setState, useStore } from '../store';
 import { GolferSheet, Keep } from './Golfers';
 import { Clubhouse } from './Clubhouse';
 import { Garage, Locker, MyBag } from './Locker';
-import { SOLO, itemText } from './Goods';
+import { SOLO, itemText, type Place } from './Goods';
+import { openProfile } from './Profile';
 import { Owner } from './Owner';
 import { Shop } from './Shop';
 import { coinText } from './Goals';
-import { goalsOf, today, type Daily } from '../../shared/rewards';
 import { Bag, Cart, Close, Coin, Crown, Flag, Hanger, Person, Plus, Shopping, Shuffle, Star } from './icons';
 
 type View = 'door' | 'lobby' | 'golfer' | 'bag' | 'cart' | 'shop' | 'owner';
@@ -31,29 +31,29 @@ let asGuest = false;
 const guest = (p: Profile, figure: Figure = p.outfit.figure): Profile => ({ ...p, cartColour: 'white', kit: {}, stuff: {}, outfit: starter(figure, p.outfit.skin) });
 const lastGame = (): { who: Who; rules: Rules } => { try { const v = JSON.parse(localStorage.getItem('palmera.game') ?? '{}'), who: Who = ['public', 'private', 'alone', 'watch'].includes(v.who) ? v.who : 'public'; return { who, rules: cleanRules(v.rules, botsFor(who)) }; } catch { return { who: 'public', rules: cleanRules(null) }; } };
 
-const reached = (d: Daily) => { const t = today(d, Date.now()); return goalsOf(t.day).filter((g, i) => t.done[i] >= g.need).length; };
-
 export function Menu({ game }: { game: Game }) {
   const saved = useStore((s) => s.profile), me = useStore((s) => s.account);
   const invited = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 4);
-  const [p, set] = useState<Profile>(saved), [view, setView] = useState<View>(asGuest || SOLO ? 'lobby' : 'door'), [house, setHouse] = useState<'in' | 'new' | 'club' | 'goals' | null>(null), [asked, setAsked] = useState<number | null>(null);
+  const [p, set] = useState<Profile>(saved), [view, setView] = useState<View>(asGuest || SOLO ? 'lobby' : 'door'), [shelf, setShelf] = useState<Place>('driver'), [house, setHouse] = useState<'in' | 'new' | 'club' | 'goals' | null>(null), [asked, setAsked] = useState<number | null>(null);
   // The golfer standing on the tee tries everything on straight away.
   const setP = (n: Profile) => { set(n); game.preview(n); if (me || SOLO) { setState({ profile: n }); persist('palmera.profile', n); } keep({ look: lookOf(n) }); };
   useEffect(() => { set(saved); }, [saved]); // signing in brings the account's own clothes and name
   useEffect(() => { if (!me && !SOLO) { const n = guest(p); set(n); game.preview(n); if (!asGuest) setView('door'); } else if (me) setView((v) => (v === 'door' ? 'lobby' : v)); }, [!me]);
   const play = (mode: JoinMode | 'solo', code: string, rules?: Rules, watch = false) => { const n = { ...p, name: p.name.trim() || 'Golfer' }; persist('palmera.profile', n); void game.play(mode, n, getState().venue, code, rules, watch); };
-  const member = !!me || SOLO, at: View = view === 'door' && !member ? 'door' : view === 'shop' || (member && view !== 'door' && (view !== 'owner' || me?.owner)) ? view : 'lobby', shop = () => setView('shop'), last = useRef(at);
+  const member = !!me || SOLO, at: View = view === 'door' && !member ? 'door' : view === 'shop' || (member && view !== 'door' && (view !== 'owner' || me?.owner)) ? view : 'lobby', shop = (k: Place) => { setShelf(k); setView('shop'); }, last = useRef(at), calls = me ? me.asking.length + me.invites.length : 0;
   // Whatever was only being tried on goes back on the shelf.
   useEffect(() => { if (last.current === 'shop' && at !== 'shop') game.preview(p); last.current = at; }, [at]);
   return (
     <div className={`menu at-${at}`}>
-      {at !== 'door' && <nav className="menu-bar" aria-label="Menu">{TABS.filter(([k]) => (k === 'owner' ? me?.owner : member || k === 'lobby' || k === 'shop')).map(([k, name, Icon]) => <button type="button" key={k} aria-current={at === k ? 'page' : undefined} onClick={() => setView(k)}><Icon /><span>{name}</span></button>)}{me && <button type="button" className="bar-coins" aria-label={`${coinText(me.coins)} coins. Goals of the day`} onClick={() => setHouse('goals')}><Coin /><span>{coinText(me.coins)}</span></button>}</nav>}
+      {at !== 'door' && <header className="menu-bar"><span className="club-mark">Concede</span>
+        <nav aria-label="Menu">{TABS.filter(([k]) => (k === 'owner' ? me?.owner : member || k === 'lobby' || k === 'shop')).map(([k, name, Icon]) => <button type="button" key={k} aria-current={at === k ? 'page' : undefined} onClick={() => { if (k === 'shop') setShelf('driver'); setView(k); }}><Icon /><span>{name}</span></button>)}</nav>
+        <div className="bar-end">{me ? <><button type="button" className="bar-coins" aria-label={`${coinText(me.coins)} coins. Goals of the day`} title="Goals of the day" onClick={() => setHouse('goals')}><Coin /><span>{coinText(me.coins)}</span></button><button type="button" className="bar-me" aria-label={`Clubhouse: ${me.name}${calls ? `, ${calls} waiting for you` : ''}`} title="Your profile, friends and settings" onClick={() => setHouse('club')}><Person /><span>{me.name}</span>{calls > 0 && <i>{calls}</i>}</button></> : !SOLO && <button type="button" className="bar-me" onClick={() => { asGuest = false; setView('door'); }}><Person /><span>Sign in</span></button>}</div></header>}
       {at === 'door' && <Door invited={invited} guest={() => { asGuest = true; setP(guest(p)); setView('lobby'); }} sign={(w) => setHouse(w)} />}
-      {at === 'lobby' && <Lobby game={game} asked={asked} took={() => setAsked(null)} p={p} name={(name) => set({ ...p, name })} figure={member ? null : (f) => setP(guest(p, f))} invited={invited} play={play} setHour={(h) => game.setHour(h)} clubhouse={() => setHouse(me ? 'club' : 'in')} goals={() => setHouse('goals')} back={member ? null : () => { asGuest = false; setView('door'); }} />}
+      {at === 'lobby' && <Lobby game={game} asked={asked} took={() => setAsked(null)} p={p} name={(name) => set({ ...p, name })} figure={member ? null : (f) => setP(guest(p, f))} invited={invited} play={play} setHour={(h) => game.setHour(h)} />}
       {at === 'golfer' && <Locker game={game} p={p} set={setP} shop={shop} />}
       {at === 'bag' && <MyBag game={game} p={p} set={setP} shop={shop} />}
       {at === 'cart' && <Garage game={game} p={p} set={setP} shop={shop} />}
-      {at === 'shop' && <Shop game={game} p={p} set={setP} sign={() => setHouse('in')} />}
+      {at === 'shop' && <Shop game={game} p={p} set={setP} first={shelf} sign={() => setHouse('in')} />}
       {at === 'owner' && <Owner />}
       {!!me?.gifts?.length && !house && <Gifts gifts={me.gifts} />}
       {house && <Clubhouse game={game} way={house === 'club' ? 'in' : house} close={() => setHouse(null)} bring={(seed) => { setHouse(null); setView('lobby'); setAsked(seed); }} join={(c, watch) => { setHouse(null); play('code', c, undefined, watch); }} />}
@@ -79,10 +79,10 @@ function Door({ invited, guest, sign }: { invited: string; guest: () => void; si
   );
 }
 
-interface LobbyProps { game: Game; /** A computer golfer asked along from the clubhouse. */ asked: number | null; took: () => void; p: Profile; name: (n: string) => void; figure: ((f: Figure) => void) | null; invited: string; play: (m: JoinMode | 'solo', code: string, rules?: Rules, watch?: boolean) => void; clubhouse: () => void; goals: () => void; setHour: (h: Hour) => void; back: (() => void) | null }
-function Lobby({ game, asked, took, p, name, figure, invited, play, clubhouse, goals, setHour, back }: LobbyProps) {
+interface LobbyProps { game: Game; /** A computer golfer asked along from the clubhouse. */ asked: number | null; took: () => void; p: Profile; name: (n: string) => void; figure: ((f: Figure) => void) | null; invited: string; play: (m: JoinMode | 'solo', code: string, rules?: Rules, watch?: boolean) => void; setHour: (h: Hour) => void }
+function Lobby({ game, asked, took, p, name, figure, invited, play, setHour }: LobbyProps) {
   const joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), route = useStore((s) => s.route), course = venue === 'course', hour = useStore((s) => s.hour);
-  const [last] = useState(lastGame), [who, setWho] = useState<Who>(SOLO && last.who !== 'watch' ? 'alone' : last.who), [rules, setRules] = useState<Rules>(last.rules), [code, setCode] = useState(invited), calls = me ? me.asking.length + me.invites.length : 0;
+  const [last] = useState(lastGame), [who, setWho] = useState<Who>(SOLO && last.who !== 'watch' ? 'alone' : last.who), [rules, setRules] = useState<Rules>(last.rules), [code, setCode] = useState(invited);
   const choose = (w: Who, r: Rules) => {
     const bots = r.bots.slice(0, botsFor(w)); if (w === 'watch' && who !== 'watch') while (bots.length < PLAYERS_MAX) bots.push(newSeed()); else if ((w === 'watch' || (w === 'alone' && r.format !== 'stroke')) && !bots.length) bots.push(newSeed());
     const n = { ...r, bots }; setWho(w); setRules(n); persist('palmera.game', { who: w, rules: n }); }, clear = () => setState({ menuError: null });
@@ -97,9 +97,7 @@ function Lobby({ game, asked, took, p, name, figure, invited, play, clubhouse, g
   const set = course && who !== 'public' && !code, crowd = (who === 'watch' ? rules.bots.length > 1 : rules.bots.length > 0) || who === 'private';
   return (<>
     <div className="menu-card" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) start(); }}>
-      <header><h1 className="wordmark">Concede</h1>{SOLO && <p>Solo preview: playing with others needs the full game with its server.</p>}</header>
-      {me ? <div className="me-row"><button type="button" className="who" onClick={clubhouse}><Person /><span><b>{me.name}</b><small>{me.index === null ? 'No handicap yet' : `Handicap ${indexText(me.index)}`}{calls ? `, ${calls} waiting for you` : me.party ? `, party of ${me.party.members.length}` : ''}</small></span><em>Clubhouse</em></button><button type="button" className="who purse-row" onClick={goals}><Coin /><span><b>{coinText(me.coins)} coins</b><small>{reached(me.daily)} of 3 goals reached today</small></span><em>Goals</em></button></div>
-        : back && <div className="guest-line"><span>Guests do not earn coins</span><button type="button" className="textlink" onClick={back}>Sign in instead</button></div>}
+      {SOLO && <p className="soft">Solo preview: playing with others needs the full game with its server.</p>}
       {!me && <div className={figure ? 'pair' : ''}>
         <label className="field"><span>Your name</span><input value={p.name} maxLength={16} placeholder="Golfer" autoComplete="nickname" onChange={(e) => name(e.target.value)} /></label>
         {figure && <Seg label="Golfer" value={p.outfit.figure} options={[['male', 'Male'], ['female', 'Female']]} pick={figure} />}
@@ -118,7 +116,7 @@ function Lobby({ game, asked, took, p, name, figure, invited, play, clubhouse, g
         <small className="soft">{FORMATS.find(([k]) => k === rules.format)![2]}</small>
         {crowd && <><Seg label="Who hits when" value={rules.order} options={ORDERS} pick={(order) => choose(who, { ...rules, order })} /><small className="soft">{ORDERS.find(([k]) => k === rules.order)![2]}</small></>}
         <div className="field"><span>Computer golfers</span>
-          <ul className="bots">{rules.bots.map((seed, i) => { const b = botPerson(seed), only = (who === 'watch' || (who === 'alone' && rules.format !== 'stroke')) && rules.bots.length === 1; return <li key={i}><i style={{ background: b.outfit.shirt }} /><b>{b.name}</b><small>Handicap {indexText(b.handicap)}</small>
+          <ul className="bots">{rules.bots.map((seed, i) => { const b = botPerson(seed), only = (who === 'watch' || (who === 'alone' && rules.format !== 'stroke')) && rules.bots.length === 1; return <li key={i}><i style={{ background: b.outfit.shirt }} /><b><button type="button" className="name-link" onClick={() => openProfile({ seed })}>{b.name}</button></b><small>Handicap {indexText(b.handicap)}</small>
             <Keep seed={seed} name={b.name} />
             <button type="button" className="icon" aria-label={`Someone else instead of ${b.name}`} title="Someone else" onClick={() => choose(who, { ...rules, bots: rules.bots.map((s, j) => (j === i ? newSeed() : s)) })}><Shuffle /></button>
             {!only && <button type="button" className="icon" aria-label={`Leave ${b.name} out`} title="Leave out" onClick={() => choose(who, { ...rules, bots: rules.bots.filter((_, j) => j !== i) })}><Close /></button>}</li>; })}</ul>

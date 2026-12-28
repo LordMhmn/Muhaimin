@@ -24,7 +24,7 @@ export function pickClub(hole: number, { x, z }: Spot): { club: ClubId; size: nu
 
 export interface BotPerson { name: string; handicap: number; outfit: Outfit }
 const HIM = ['Arif', 'Ben', 'Hafiz', 'Jason', 'Marcus', 'Rizal', 'Wei Jie', 'Tom', 'Danish', 'Kumar', 'Luca', 'Ravi'], HER = ['Aina', 'Mei Ling', 'Sofia', 'Priya', 'Nadia', 'Grace', 'Hana', 'Emma', 'Sue Ann', 'Farah', 'Lily', 'Yuki'];
-const dice = (seed: number) => { let s = (Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) >>> 0) || 1; const r = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; r(); return r; };
+export const dice = (seed: number) => { let s = (Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) >>> 0) || 1; const r = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; r(); return r; };
 /** The same number always gives the same person, so what the menu shows is who turns up. */
 export function botPerson(seed: number): BotPerson {
   const r = dice(seed), figure = r() < 0.5 ? 'male' : 'female', names = figure === 'male' ? HIM : HER, name = names[Math.floor(r() * names.length)], u = r();

@@ -23,7 +23,9 @@ export interface ShotCard {
 }
 /** What a practice swing would have done. `trace` is the club's path into the ball, in fractions of a full swing. */
 export interface Rehearsal { id: number; club: ClubId; power: number; metres: number; offline: number; path: number; bend: number; tempo: string; shape: Shape; grade: string; trace: [number, number][] }
-export interface RosterEntry { id: string; name: string; you: boolean; bay: number; shots: number; best: number; connected: boolean; color: string; last: string | null; round: Round | null; handicap: number | null; bot: boolean; /** Which computer golfer it is, to save them by. */ seed: number | null; /** Came to watch. */ watcher: boolean }
+export interface RosterEntry { id: string; name: string; you: boolean; bay: number; shots: number; best: number; connected: boolean; color: string; last: string | null; round: Round | null; handicap: number | null; bot: boolean; /** Which computer golfer it is, to save them by. */ seed: number | null; /** Came to watch. */ watcher: boolean; /** A member's number, to open their profile by. */ card?: string }
+/** Whose profile is open: a member, a friend or a computer golfer; a guest has only a name. */
+export type ProfileOf = { card: string } | { username: string } | { seed: number } | { guest: string };
 export interface Settings { sound: boolean; /** Birds, wind and water, 0 to 1. */ ambience: number; /** The speakers in the carts, 0 to 1. */ music: number; /** The small window that follows each shot, and the clip it makes. */ clip: boolean; ballCam: boolean; /** Seen from behind while walking and watching the ball. */ third: boolean; height: number; /** How far the view and the pointer move for the same hand movement. */ mouse: number; quality: 'auto' | 'low' | 'medium' | 'high'; /** Distances in metres or yards. */ units: 'm' | 'yd' }
 
 export interface UiState {
@@ -58,7 +60,7 @@ export interface UiState {
   phase: 'address' | 'swinging' | 'flight' | 'result';
   shots: number; best: number;
   current: ShotCard | null; history: ShotCard[];
-  roster: RosterEntry[]; watching: string | null;
+  roster: RosterEntry[]; watching: string | null; profileOf: ProfileOf | null;
   /** What the golfer is holding instead of concentrating on the swing. */
   tool: 'none' | 'book' | 'scope';
   /** The spot marked in the yardage book, and what it takes to hit it there. `mine` when it is measured from the player's own ball or feet. */
@@ -85,7 +87,7 @@ let state: UiState = {
   emoting: false, tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto', units: 'm' }),
   account: null, lasting: true, mail: false, written: CARDS.map(() => null),
   net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
-  club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', loft: 1, spectating: false, earned: null, golfers: read('palmera.golfers', { saved: [] as number[], met: [] as number[] }), daily: null, coins: 0, venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
+  club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', loft: 1, spectating: false, earned: null, profileOf: null, golfers: read('palmera.golfers', { saved: [] as number[], met: [] as number[] }), daily: null, coins: 0, venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
 };
 try { state.route = cleanRoute(JSON.parse(localStorage.getItem('palmera.route') ?? '"front"')); } catch { /* private mode */ }
 try { state.hour = cleanHour(JSON.parse(localStorage.getItem('palmera.hour') ?? '"day"')); } catch { /* private mode */ }

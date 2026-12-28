@@ -31,7 +31,7 @@ export interface Ledger {
   finished(account: string, scores: number[], others: string[], nine: Nine): number | null; tally(account: string, shots: number, longest: number): void;
   /** Counts what a player did toward the goals of the day, and pays what they have earned. */ did(account: string, deeds: Deed[], pay?: (best: Bests) => Earned[], best?: { eighteen: boolean; par: number }): { items: Earned[]; coins: number; daily: Daily } | null;
 }
-type Who = { id: string; index: number | null } | null;
+type Who = { id: string; index: number | null; card?: string } | null;
 export interface Member {
   /** Whose account they are signed in to. */ account: string | null;
   state: PlayerState;
@@ -117,7 +117,7 @@ export class Room {
       state: {
         ...profile, handicap: who?.index ?? null, name: this.uniqueName(profile.name), id: randomUUID().slice(0, 8), bay,
         x: home.x, z: home.z, yaw: home.yaw, lift: 0, ball: null, club: '7I', aim: 0, shots: 0, best: 0, connected: true,
-        cart, seat: null, round: this.place === 'course' && !watcher ? newRound(bay, this.route) : null, music: null, ...(watcher ? { watcher } : {}),
+        cart, seat: null, round: this.place === 'course' && !watcher ? newRound(bay, this.route) : null, music: null, ...(watcher ? { watcher } : {}), ...(who?.card ? { card: who.card } : {}),
       },
     };
     this.members.set(member.state.id, member); this.flight?.arrived(member);
@@ -128,7 +128,7 @@ export class Room {
   /** Same player, new socket: keep bay and stats, retire the old connection. */
   resume(member: Member, ws: Socket, profile: Profile, who: Who = null): void {
     if (member.dropTimer) { clearTimeout(member.dropTimer); member.dropTimer = null; }
-    const old = member.socket;
+    if (who?.card) member.state.card ??= who.card; const old = member.socket;
     member.socket = ws;
     if (old && old !== ws) {
       send(old, { t: 'error', code: 'replaced', message: 'You opened the range in another tab.' });

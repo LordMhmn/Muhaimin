@@ -37,6 +37,7 @@ export function api(accounts: Accounts, social: Social, renamed: (a: Account) =>
       if (what === 'POST /api/signout') { const a = accounts.who(token); if (a) social.forget(a); accounts.signOut(token); out(res, 200, { me: null }, pass('')); return; }
       const a = accounts.who(token);
       if (what === 'GET /api/me') { if (a) social.touch(a); out(res, 200, { me: a && social.me(a), ...about }); return; }
+      if (what === 'POST /api/profile') { const o = b.card !== undefined ? accounts.byCard(b.card) : a ? accounts.find(b.username) : undefined; if (!o) throw new Refusal('That golfer has left the club.', 404); out(res, 200, { golfer: social.card(a, o) }); return; }
       if (!a) throw new Refusal('Sign in first.', 401); social.touch(a); let said: string | null = null;
       const other = () => { const o = accounts.find(b.username); if (!o) throw new Refusal('Nobody has that username.', 404); return o; };
       switch (what) {
@@ -54,7 +55,7 @@ export function api(accounts: Accounts, social: Social, renamed: (a: Account) =>
         } break;
         case 'POST /api/delete': await accounts.remove(a, b.password); social.forget(a); out(res, 200, { me: null }, pass('')); return;
         case 'POST /api/friends': switch (b.do) {
-          case 'ask': said = accounts.befriend(a, b.username); break; case 'accept': accounts.accept(a, other().id); break; case 'decline': accounts.decline(a, other().id); break;
+          case 'ask': said = accounts.befriend(a, b.card !== undefined ? accounts.byCard(b.card)?.username : b.username); break; case 'accept': accounts.accept(a, other().id); break; case 'decline': accounts.decline(a, other().id); break;
           case 'cancel': accounts.cancel(a, other()); break; case 'remove': accounts.unfriend(a, other()); break; default: throw new Refusal('Unknown request.');
         } break;
         case 'POST /api/party': switch (b.do) {

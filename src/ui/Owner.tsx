@@ -4,6 +4,8 @@ import { ALL_ITEMS, EVERYTHING, STUFF_SLOTS, SLOTS, itemOf } from '../../shared/
 import { ask } from '../net/account';
 import { coinText } from './Goals';
 import { itemText } from './Goods';
+import { openProfile } from './Profile';
+import { Room } from './Room';
 import { Close, Coin, Plus } from './icons';
 
 const KINDS = [['', 'All'], ['club', 'Clubs'], ...[...SLOTS, ...STUFF_SLOTS].map(([k, name]) => [k, name] as const)] as const;
@@ -18,9 +20,9 @@ export function Owner() {
   const found = useMemo(() => { const w = seek.trim().toLowerCase().split(/\s+/); return NAMED.filter((i) => (!kind || i.slot === kind) && w.every((k) => i.text.toLowerCase().includes(k))); }, [kind, seek]), n = Math.trunc(Number(coins)) || 0;
   const hand = async (sign: 1 | -1) => { if (await send({ username: who, coins: sign * Math.abs(n), give: sign > 0 ? give : [], note })) { setCoins(''); setGive([]); setNote(''); } };
   return (
-    <div className="menu-card wide owner">
-      <header><h2>Owner's office</h2><p className="soft">Only your account can open this</p></header>
-      <nav role="tablist" aria-label="Owner's office">{([['give', 'Give'], ['say', 'Tell everybody'], ['log', 'History']] as const).map(([k, name]) => <button type="button" key={k} role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setSaid(null); }}>{name}</button>)}</nav>
+    <Room name="Owner's office" groups={[{ name: "Owner's office", kinds: [['give', 'Give'], ['say', 'Announce'], ['log', 'History']] }]} at={tab} go={(k) => { setTab(k); setSaid(null); }} title={tab === 'give' ? (to ? 'Give' : 'Players') : tab === 'say' ? 'Tell everybody' : 'What was given'}
+      side={tab === 'give' && to ? <button type="button" className="textlink" onClick={() => setWho(null)}>All players</button> : office && tab === 'give' ? <span className="soft">{office.players.length} {office.players.length === 1 ? 'player' : 'players'}</span> : undefined}
+      foot={said ? <p className={bad ? 'error' : 'soft'} role="status">{said}</p> : undefined}>
       <div className="office">
         {tab === 'give' && !to && <>
           <label className="field"><span>Find a player</span><input value={find} placeholder="Name or username" autoComplete="off" onChange={(e) => setFind(e.target.value)} /></label>
@@ -28,7 +30,7 @@ export function Owner() {
           {office && !players.length && <p className="soft">Nobody by that name.</p>}
         </>}
         {tab === 'give' && to && <>
-          <div className="to"><span><b>{to.name}</b><small>{to.username}, {coinText(to.coins)} coins, {to.items.includes(EVERYTHING) ? 'everything in the shop' : `${to.items.length} ${to.items.length === 1 ? 'item' : 'items'}`}</small></span><button type="button" className="textlink" onClick={() => setWho(null)}>Someone else</button></div>
+          <div className="to"><span><b>{to.name}</b><small>{to.username}, {coinText(to.coins)} coins, {to.items.includes(EVERYTHING) ? 'everything in the shop' : `${to.items.length} ${to.items.length === 1 ? 'item' : 'items'}`}</small></span><button type="button" className="textlink" onClick={() => openProfile({ username: to.username })}>Profile</button></div>
           <div className="field"><span>Coins</span><div className="sum"><input inputMode="numeric" value={coins} placeholder="0" aria-label="Coins" onChange={(e) => setCoins(e.target.value.replace(/\D/g, '').slice(0, 7))} />{[500, 1000, 5000, 25000].map((k) => <button type="button" className="btn" key={k} onClick={() => setCoins(String(Math.min(1_000_000, n + k)))}>+{coinText(k)}</button>)}</div></div>
           <div className="field"><span>Items</span>
             {give.length > 0 && <ul className="given">{give.map((id) => <li key={id}>{itemText(id)}<button type="button" aria-label={`Leave out ${itemText(id)}`} onClick={() => setGive(give.filter((g) => g !== id))}><Close /></button></li>)}</ul>}
@@ -42,7 +44,6 @@ export function Owner() {
         {tab === 'say' && <><label className="field"><span>Shown on screen to everybody playing</span><input value={word} maxLength={140} placeholder="Tournament starts in ten minutes" autoComplete="off" onChange={(e) => setWord(e.target.value)} /></label><button type="button" className="btn primary" disabled={busy || !word.trim()} onClick={() => void send({ do: 'say', text: word }).then((ok) => { if (ok) setWord(''); })}>Send</button></>}
         {tab === 'log' && (office?.log.length ? <ul className="log">{office.log.map((l, i) => <li key={i}><span><b>{l.taken ? 'Taken from' : 'Given to'} {l.to}</b><small>{[l.coins ? `${coinText(l.coins)} coins` : '', ...l.items.slice(0, 4).map(itemText), l.items.length > 4 ? `${l.items.length - 4} more` : ''].filter(Boolean).join(' · ')}{l.note ? ` “${l.note}”` : ''}</small></span><time>{day(l.at)}</time></li>)}</ul> : <p className="soft">Nothing given yet.</p>)}
       </div>
-      {said && <p className={bad ? 'error' : 'soft'} role="status">{said}</p>}
-    </div>
+    </Room>
   );
 }

@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Office, Friend, LiveGame, Me, PartyView, Whereabouts } from '../shared/account';
 import { CARDS } from '../shared/course';
+import { figuresOf, lastOf, type GolferCard } from '../shared/golfer';
 import { today } from '../shared/rewards';
 import { Refusal, type Account, type Accounts } from './accounts';
 import type { Room } from './room';
@@ -42,7 +43,7 @@ export class Social {
     for (const r of this.rooms.values()) {
       const on = [...r.members.values()].filter((m) => m.state.connected && !m.state.bot), mates = a ? on.some((m) => m.account && m.account !== a.id && a.friends.includes(m.account)) : false, party = a ? on.some((m) => m.account && this.together(m.account, a.id)) : false;
       if (!on.length || (!r.isPublic && !mates && !party)) continue;
-      out.push({ room: !(r.full && r.packed) && (r.isPublic || party) ? r.code : null, venue: r.place, route: r.route, kind: r.isPublic ? 'public' : 'friends', full: r.full, players: on.map((m) => ({ name: m.state.name, friend: !!a && !!m.account && a.friends.includes(m.account), status: m.state.watcher ? 'Watching' : m.state.round ? (m.state.round.done ? 'Finished' : `Hole ${m.state.round.hole + 1}`) : `${m.state.shots} shot${m.state.shots === 1 ? '' : 's'}` })) });
+      out.push({ room: !(r.full && r.packed) && (r.isPublic || party) ? r.code : null, venue: r.place, route: r.route, kind: r.isPublic ? 'public' : 'friends', full: r.full, players: on.map((m) => ({ name: m.state.name, card: m.state.card, friend: !!a && !!m.account && a.friends.includes(m.account), status: m.state.watcher ? 'Watching' : m.state.round ? (m.state.round.done ? 'Finished' : `Hole ${m.state.round.hole + 1}`) : `${m.state.shots} shot${m.state.shots === 1 ? '' : 's'}` })) });
     }
     return out.sort((x, y) => y.players.length - x.players.length).slice(0, 40);
   }
@@ -52,6 +53,12 @@ export class Social {
     if (!this.accounts.isOwner(a)) throw new Refusal('Nothing here.', 404);
     const players = [...this.accounts.byId.values()].map((p) => ({ username: p.username, name: p.name, since: p.since, coins: p.coins ?? 0, items: this.accounts.belongings(p), rounds: p.rounds.length, index: p.index, online: this.where(p.id, a.id).online }));
     return { players: players.sort((x, y) => Number(y.online) - Number(x.online) || y.since - x.since).slice(0, 2000), log: [...(a.handed ?? [])].reverse() };
+  }
+  /** What anybody may see of a member: their golf, never their address, and their username only between friends. */
+  card(a: Account | null, b: Account): GolferCard {
+    const friend = !!a && a.friends.includes(b.id), you = a?.id === b.id, at = this.where(b.id, a?.id ?? ''), look = b.look;
+    return { name: b.name, computer: false, username: you || friend || this.accounts.isOwner(a) ? b.username : null, since: b.since, index: b.index, last: lastOf(b.rounds), outfit: look?.outfit ?? null, kit: look?.kit ?? {}, online: you || at.online, tie: !a ? null : you ? 'you' : friend ? 'friend' : b.asking.includes(a.id) ? 'asked' : a.asking.includes(b.id) ? 'asking' : 'none',
+      figures: figuresOf(b.rounds, { nines: b.stats.rounds, bests: this.accounts.bests(b), longest: b.stats.longest, shots: b.stats.shots }) };
   }
   /** Tells everybody who is playing something. */
   announce(a: Account, text: unknown): string {

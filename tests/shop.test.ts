@@ -1,3 +1,5 @@
+import { botCard } from '../shared/golfer';
+import { Social } from '../server/social';
 import { botGear } from '../shared/bot';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -60,4 +62,15 @@ describe('clubs', () => {
     const pure = pureSwing(); expect(evaluateSwing(pure, 'DR', 'right', 0, 1, { driver: 'nobody' })).toEqual(evaluateSwing(pure, 'DR', 'right', 0)); expect(getClub('4H').kind).toBe('hybrid'); expect(CLUBS).toHaveLength(13);
   });
   it('are named so that pages from before the hybrid understand', () => { const was = {} as never, now = {} as never; oldPages.add(was); expect(forPage(was, '{"club":"4H"}')).toBe('{"club":"5W"}'); expect(forPage(now, '{"club":"4H"}')).toBe('{"club":"4H"}'); });
+});
+describe('profiles', () => {
+  it('of computer golfers are always the same and fit their handicap', () => {
+    const cards = Array.from({ length: 200 }, (_, i) => botCard(i * 7919 + 1)); expect(botCard(1)).toEqual(cards[0]);
+    for (const c of cards) { expect(c.figures.spread.reduce((a, b) => a + b, 0)).toBe(c.figures.nines * 9); expect(c.figures.bests[1]!).toBeGreaterThanOrEqual(c.figures.bests[0]! * 2); expect(Math.abs(c.figures.average! - c.index! / 2), c.name).toBeLessThan(4.5); expect(c.figures.longest).toBeGreaterThan(180); }
+  });
+  it('show golf and nothing private', async () => {
+    const { shop, boss, pat } = await club(), social = new Social(shop, new Map()); pat.email = 'pat@example.com'; shop.finished(pat.id, [4, 4, 3, 5, 4, 4, 3, 4, 5], [], 'front'); const seen = JSON.stringify(social.card(null, pat));
+    for (const secret of ['pat@example.com', pat.id, pat.username === pat.name ? '"username":"' : pat.username, 'coins', 'sessions']) expect(seen).not.toContain(secret); expect(social.card(null, pat).figures.nines).toBe(1); expect(social.card(pat, pat).tie).toBe('you'); expect(social.card(boss, pat).username).toBe(pat.username);
+    const n = shop.cardOf(pat.id); expect(n).not.toContain(pat.id); expect(new Accounts(shop.store, shop.post).byCard(n)).toBeUndefined(); expect(shop.byCard(n)).toBe(pat); expect(shop.byCard('nobody')).toBeUndefined();
+  });
 });

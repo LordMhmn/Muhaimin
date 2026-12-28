@@ -14,9 +14,9 @@ import { clothMaterial, rgb } from './body';
 import { glovesOn } from './gloves';
 import { buildHead } from './head';
 import { buildShoe } from './shoes';
-import { tailor } from './tailor';
+import { restBones, tailor } from './tailor';
 
-const W = 300, H = 220, BACK = '#16413a';
+const W = 300, H = 220, BACK = '#44695e';
 type View = { at: [number, number, number]; from: [number, number, number]; up?: [number, number, number]; fov?: number };
 const SAMPLE: Record<string, ClubId> = { driver: 'DR', wood: '3W', hybrid: '4H', iron: '7I', wedge: 'SW', putter: 'PT' };
 
@@ -25,7 +25,7 @@ export class Studio {
   constructor(private r: THREE.WebGLRenderer) {}
   /** Draws the item on `canvas`, now if there is a picture of it already. `o` is who would wear it. */
   picture(id: string, o: Outfit, canvas: HTMLCanvasElement): () => void {
-    canvas.width = W; canvas.height = H; const wear = /^(hat|glasses|top|bottom)/.test(id), key = id + (wear ? `${o.figure}${o.skin}${/^(hat|glasses)/.test(id) ? o.hair + o.hairstyle : ''}${id.startsWith('top') ? '' : ''}` : id.startsWith('glove') ? o.skin : ''), had = this.done.get(key);
+    canvas.width = W; canvas.height = H; const wear = /^(hat|glasses|top|bottom)/.test(id), key = id + (id === 'portrait' ? JSON.stringify(o) : wear ? `${o.figure}${o.skin}${/^(hat|glasses)/.test(id) ? o.hair + o.hairstyle : ''}${id.startsWith('top') ? '' : ''}` : id.startsWith('glove') ? o.skin : ''), had = this.done.get(key);
     if (had) { canvas.getContext('2d')!.drawImage(had, 0, 0); return () => undefined; }
     let w = this.waiting.get(key); if (!w) this.waiting.set(key, (w = { take: () => this.pose(id, o), show: new Set() })); w.show.add(canvas); return () => { w.show.delete(canvas); if (!w.show.size) this.waiting.delete(key); };
   }
@@ -44,10 +44,19 @@ export class Studio {
   private mesh(...gs: THREE.BufferGeometry[]): THREE.Group { const o = new THREE.Group(); for (const g of gs) o.add(new THREE.Mesh(g, g.groups.length ? [this.cloth, this.cloth] : this.cloth)); o.userData.own = true; return o; }
   private pose(id: string, who: Outfit): [THREE.Object3D, View] {
     const [slot, style, colour] = id.split(':');
+    if (slot === 'portrait') {
+      const g = tailor(who, BUILDS[who.figure]), m = this.mesh(g.upper), at = restBones(BUILDS[who.figure])[2], head = new THREE.Mesh(buildHead(who).geometry(), this.cloth), p = new THREE.Vector3().setFromMatrixPosition(at); g.lower.dispose(); head.position.copy(p); head.scale.set(1.08, 1.05, 1.22); m.add(head);
+      return [m, { at: [p.x, p.y - 0.045, 0], from: [p.x + 1.3, p.y + 0.02, 0.62], fov: 21 }];
+    }
+    if (slot === 'own') { // what stands there before anything has been bought
+      if (SAMPLE[style]) { const c = new ClubModel(false, {}), k = style === 'driver' ? 1 : style === 'wood' ? 0.86 : 0.74; c.set(SAMPLE[style]); c.position.y = c.length; if (k !== 0.74 || style === 'hybrid') return [c, { at: [0.012, 0.02, 0.028], from: [0.012 + 0.128 * k, 0.02 - 0.32 * k, 0.028 + 0.16 * k], up: [0, 0, 1] }]; return [c, style === 'putter' ? { at: [0.026, 0.028, 0.02], from: [0.11, 0.25, 0.31] } : { at: [0.03, 0.034, 0.01], from: [0.07, 0.066, 0.31] }]; }
+      if (style === 'bag') { const b = new BagModel(false, true); b.pack(undefined, {}, false); b.userData.own = true; b.rotation.y = -0.42; return [b, { at: [0, 0.37, 0], from: [0, 0.75, 2.15], fov: 26 }]; }
+      return this.pose(style === 'ball' ? 'ball:ball:#ffffff' : style === 'tee' ? 'tee:tee:#d8b98a' : `${style}:none:#ffffff`, who);
+    }
     if (slot === 'club') {
       const m = modelOf(style)!, c = new ClubModel(false, { [m.kind]: m.id }); c.set(SAMPLE[m.kind]); c.position.y = c.length; const wood = ['driver', 'wood', 'hybrid'].includes(m.kind), k = m.kind === 'driver' ? 1 : m.kind === 'wood' ? 0.86 : 0.74;
       // Woods show the sole, irons the back, putters are seen over the golfer's shoulder.
-      if (wood) return [c, { at: [0.012, 0.02, 0.028], from: [0.012 + 0.16 * k, 0.02 - 0.4 * k, 0.028 + 0.2 * k], up: [0, 0, 1] }]; return [c, m.kind === 'putter' ? { at: [0.022, 0.045, 0.02], from: [0.14, 0.32, 0.42] } : { at: [0.034, 0.045, 0.01], from: [0.09, 0.09, 0.46] }];
+      if (wood) return [c, { at: [0.012, 0.02, 0.028], from: [0.012 + 0.128 * k, 0.02 - 0.32 * k, 0.028 + 0.16 * k], up: [0, 0, 1] }]; return [c, m.kind === 'putter' ? { at: [0.026, 0.028, 0.02], from: [0.11, 0.25, 0.31] } : { at: [0.03, 0.034, 0.01], from: [0.07, 0.066, 0.31] }];
     }
     if (slot === 'bag') { const b = new BagModel(false, true); b.pack(id, {}, false); b.userData.own = true; b.rotation.y = -0.42; return [b, { at: [0, 0.37, 0], from: [0, 0.75, 2.15], fov: 26 }]; }
     if (slot === 'ball') { const b = ballMesh(colour); return [b, { at: [0, 0, 0], from: [0.03, 0.05, 0.16], fov: 28 }]; }

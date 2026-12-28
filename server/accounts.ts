@@ -52,6 +52,10 @@ export class Accounts {
   save(a: Account) { this.store.put(a); }
   find(username: unknown): Account | undefined { return typeof username === 'string' ? this.byUser.get(username.trim().toLowerCase().replace(/^@/, '')) : undefined; }
 
+  private cards = new Map<string, string>();
+  /** A member's public number: enough to look at their profile, and nothing else. */
+  cardOf(id: string): string { const c = hash(`card ${id}`).slice(0, 16); this.cards.set(c, id); return c; }
+  byCard(card: unknown): Account | undefined { if (typeof card !== 'string') return undefined; const had = this.cards.get(card); if (had) return this.byId.get(had); for (const id of this.byId.keys()) if (this.cardOf(id) === card) return this.byId.get(id); return undefined; }
   private check(password: unknown): string { if (typeof password !== 'string' || [...password].length < PASSWORD_MIN) throw new Refusal(`Use at least ${PASSWORD_MIN} characters for the password.`); if (password.length > 200) throw new Refusal('That password is too long.'); return password; }
   private async seal(password: string) { const salt = randomBytes(16).toString('hex'); return `${salt}:${(await stretch(password, salt)).toString('hex')}`; }
   private async matches(a: Account | undefined, password: unknown) {

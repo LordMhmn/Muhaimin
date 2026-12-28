@@ -4,6 +4,7 @@ import { isTurned, setState, useStore } from '../store';
 import { watchAccount } from '../net/account';
 import { Hud } from './Hud';
 import { Menu } from './Menu';
+import { ProfileSheet } from './Profile';
 
 declare global { interface Window { __game?: Game } }
 
@@ -46,6 +47,7 @@ export function App() {
       )}
       {screen === 'menu' && game && <Menu game={game} />}
       {screen === 'playing' && game && <Hud game={game} />}
+      {game && <ProfileSheet game={game} />}
       {fatal && <div className="fatal" role="alert"><p>{fatal}</p><button className="btn primary" onClick={() => location.reload()}>Reload</button></div>}
     </main>
   );

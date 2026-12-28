@@ -1,4 +1,5 @@
 /** The browser's side of accounts: asks the server, and keeps what it says in the store. */
+import type { GolferCard } from '../../shared/golfer';
 import type { Look, Me } from '../../shared/account';
 import type { Profile } from '../../shared/protocol';
 import { allowed, allowedKit, allowedStuff } from '../../shared/shop';
@@ -7,7 +8,7 @@ import { takeGolfers } from './golfers';
 import { getState, persist, setState, toast, type Settings } from '../store';
 
 const SOLO = import.meta.env.VITE_SOLO === '1';
-interface Reply { me?: Me | null; said?: string | null; error?: string; lasting?: boolean; mail?: boolean }
+interface Reply { me?: Me | null; said?: string | null; error?: string; lasting?: boolean; mail?: boolean; golfer?: GolferCard }
 export async function ask(path: string, body?: unknown): Promise<Reply> {
   let res: Response;
   try { res = await fetch(`/api/${path}`, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw new Error('The server could not be reached. Check your connection.'); }

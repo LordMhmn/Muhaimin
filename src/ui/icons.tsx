@@ -20,6 +20,8 @@ export const Minus = () => <P d="M5 12h14" />;
 export const Save = () => <P d="M12 4v11M7 10.500 12 15.500l5-5M5 20h14" />;
 export const Check = () => <P d="m5 12.500 4.500 4.500L19 7.500" />;
 export const Flag = () => <P d="M7 21V3.500l10 4-10 4" />;
+/** A thing left off. */
+export const None = () => <P d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM6.500 6.500l11 11" />;
 export const Coin = () => <P d="M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17ZM12 16.500a4.500 4.500 0 1 0 0-9 4.500 4.500 0 0 0 0 9Z" />;
 export const Goal = () => <P d="M7 4h10v5a5 5 0 0 1-10 0ZM7 5.500H3.500C3.500 9 5 10.500 7.500 11M17 5.500h3.500C20.500 9 19 10.500 16.500 11M12 14v4M8 20.500h8M9.500 18h5" />;
 export const Loft = () => <P d="M3 20h18M4 17C8 8 13 5 20 5M16.500 2.500 20 5l-2.500 3.500" />;

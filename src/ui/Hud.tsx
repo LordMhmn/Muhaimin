@@ -13,6 +13,7 @@ import { indexText } from '../../shared/handicap';
 import { PLAYERS_MAX, matchScore, mustWait } from '../../shared/game';
 import { botPerson } from '../../shared/bot';
 import { Keep } from './Golfers';
+import { openProfile } from './Profile';
 import { MusicSheet, Tube } from './Music';
 import { Scorecard } from './Scorecard';
 import { SettingsSheet } from './SettingsSheet';
@@ -90,7 +91,7 @@ function useHold(): string | null {
 }
 function useMatch() { const g = useStore((s) => s.game), id = useStore((s) => s.myId), side = g?.sides?.[id]; return g?.sides && side !== undefined ? { ...matchScore(g.won, side, cardOf(g.route).holes.length), side, sides: g.sides } : null; }
 function Roster({ game }: { game: Game }) {
-  const g = useStore((s) => s.game), myId = useStore((s) => s.myId), match = useMatch();
+  const g = useStore((s) => s.game), myId = useStore((s) => s.myId), match = useMatch(), me = useStore((s) => s.account);
   const roster = useStore((s) => s.roster), net = useStore((s) => s.net), room = useStore((s) => s.room), pub = useStore((s) => s.isPublic), watching = useStore((s) => s.watching), privately = useStore((s) => s.privately);
   const [open, setOpen] = useState(() => Math.min(innerWidth, innerHeight) > 440);
   const share = async () => {
@@ -114,7 +115,7 @@ function Roster({ game }: { game: Game }) {
           {roster.map((p) => (
             <li key={p.id} className={`${p.connected ? '' : 'away'} ${g?.turn && g.turn === (p.you ? myId : p.id) ? 'turn' : ''}`}>
               <i style={{ background: p.color }} />
-              <span className="name"><span>{p.name}</span>{p.you && <em> (you)</em>}{p.bot && p.handicap !== null && <em> {indexText(p.handicap)}</em>}{match && !p.you && match.sides[p.id] === match.side && <em> partner</em>}</span>
+              <span className="name"><button className="name-link" title={`Profile of ${p.name}`} onClick={() => openProfile(p.you ? (me ? { username: me.username } : { guest: p.name }) : p.seed !== null ? { seed: p.seed } : p.card ? { card: p.card } : { guest: p.name })}>{p.name}</button>{p.you && <em> (you)</em>}{p.bot && p.handicap !== null && <em> {indexText(p.handicap)}</em>}{match && !p.you && match.sides[p.id] === match.side && <em> partner</em>}</span>
               <span className="stat">{!p.connected ? 'reconnecting' : p.watcher ? 'Watching' : p.round ? (p.round.done ? `Done, ${strokesTotal(p.round)}` : `Hole ${p.round.hole + 1}${played(p.round) ? `, ${parText(toPar(p.round))}` : ''}`) : p.last ?? (p.shots ? `${p.shots} shot${p.shots > 1 ? 's' : ''}` : `Bay ${p.bay + 1}`)}</span>
               {p.seed !== null && <Keep seed={p.seed} name={botPerson(p.seed).name} />}
               {!p.you && <button className="watch" aria-pressed={watching === p.id} aria-label={`Look at ${p.name}`} onClick={() => game.watch(p.id)}><Eye /></button>}
@@ -466,9 +467,9 @@ export function useDialog(close: () => void, game: Game) {
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     ref.current?.focus(); game.pointer.suspend(true);
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    const key = (e: KeyboardEvent) => { const open = document.querySelectorAll('[role=dialog]'); if (e.key === 'Escape' && open[open.length - 1] === ref.current) close(); };
     addEventListener('keydown', key);
-    return () => { removeEventListener('keydown', key); before?.focus?.(); game.pointer.suspend(false); };
+    return () => { removeEventListener('keydown', key); before?.focus?.(); game.pointer.suspend(!!document.querySelector('[role=dialog]')); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return ref;

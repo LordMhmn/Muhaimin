@@ -1,15 +1,14 @@
 /** What the shop, the wardrobe and the bag have in common: pictures of things, their colours, and their stats. */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ClubKind } from '../../shared/clubs';
 import { MODELS, brandOf, modelOf, statsFor, type Model } from '../../shared/gear';
 import type { Outfit, Profile } from '../../shared/protocol';
 import { SHELF, clubItem, itemId, itemOf, owns, putOn, takeOff, worn, type Slot, type Wear } from '../../shared/shop';
 import { STUFF, type StuffSlot } from '../../shared/stuff';
-import { EMBLEM } from '../game/brand';
 import type { Game } from '../game/Game';
 import { dressed } from '../outfits';
 import { useStore } from '../store';
-import { Check, Coin } from './icons';
+import { Check, Coin, None } from './icons';
 import { coinText } from './Goals';
 
 export const SOLO = import.meta.env.VITE_SOLO === '1';
@@ -47,21 +46,27 @@ export function colourName(hex: string): string { const c = (h: string) => [1, 3
 /** An item in words, for a receipt or a gift. */
 export function itemText(id: string): string { if (id === '*') return 'Everything in the shop'; const i = itemOf(id); if (!i) return 'Something'; if (i.slot === 'club') { const m = modelOf(i.style)!; return `${brandOf(m.brand).name} ${i.name}`; } return `${i.name}, ${colourName(i.colour!)}`; }
 
-export function Emblem({ model }: { model: Model }) { const b = brandOf(model.brand); return <span className="maker" style={{ color: b.accent }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={EMBLEM[b.id]} /></svg><em className={`mark-${b.id}`}>{b.name}</em></span>; }
-/** A card with a picture. Its colours are picked right on it. */
-export function Card({ game, ware, outfit, items, now, picked, pick, price, children }: { game: Game; ware: Ware; outfit: Outfit; items: readonly string[]; /** The id in use. */ now: string | null; picked: string | null; pick: (id: string) => void; price?: (id: string) => number; children?: ReactNode }) {
-  const first = ware.colours.find((c) => ware.id(c) === picked || ware.id(c) === now) ?? ware.colours[0] ?? null, [colour, setColour] = useState(first), id = ware.id(ware.colours.includes(colour ?? '') ? colour : first), mine = owns(items, id);
+/** The ware an item belongs to. */
+export const wareWith = (all: Ware[], id: string | null): Ware | undefined => all.find((w) => (w.colours.length ? w.colours.some((c) => w.id(c) === id) : w.id(null) === id));
+/** Every colour a thing comes in; each is an item of its own. */
+export function Dots({ ware, picked, pick, items }: { ware: Ware; picked: string | null; pick: (id: string) => void; /** Marks the ones owned. */ items?: readonly string[] }) {
+  const on = ware.colours.find((c) => ware.id(c) === picked);
+  return <div className="dots"><span>{on ? colourName(on) : 'Colour'}</span><div role="radiogroup" aria-label={`${ware.name} colours`}>{ware.colours.map((c) => <button type="button" key={c} role="radio" aria-checked={c === on} aria-label={`${colourName(c)}${items && owns(items, ware.id(c)) ? ', yours' : ''}`} title={colourName(c)} className={items && owns(items, ware.id(c)) ? 'mine' : ''} style={{ background: c }} onClick={() => pick(ware.id(c))} />)}</div></div>;
+}
+/** One thing on the shelf: its picture, its name and what it costs. */
+export function Card({ game, ware, outfit, items, now, picked, pick, price }: { game: Game; ware: Ware; outfit: Outfit; items: readonly string[]; /** The id in use. */ now: string | null; picked: string | null; pick: (id: string) => void; price?: (id: string) => number }) {
+  const colour = ware.colours.find((c) => ware.id(c) === picked) ?? ware.colours.find((c) => ware.id(c) === now) ?? ware.colours[0] ?? null, id = ware.id(colour), used = now === id, n = ware.colours.length;
   return (
-    <div className={`ware${picked === id ? ' picked' : ''}${now === id ? ' now' : ''}`}>
-      <button type="button" className="ware-main" aria-pressed={picked === id} aria-label={`${ware.name}${colour ? `, ${colourName(colour)}` : ''}`} onClick={() => pick(id)}>
-        <Picture game={game} id={id} outfit={outfit} />
-        {ware.model && <Emblem model={ware.model} />}<b>{ware.name}</b>
-        {price && <span className="tag">{now === id ? 'In use' : mine ? <><Check />Yours</> : <><Coin />{coinText(price(id))}</>}</span>}{!price && now === id && <span className="tag"><Check />In use</span>}
-      </button>
-      {ware.colours.length > 1 && <div className="dots" role="radiogroup" aria-label={`${ware.name} colours`}>{ware.colours.map((c) => <button type="button" key={c} role="radio" aria-checked={c === colour} aria-label={colourName(c)} title={colourName(c)} className={owns(items, ware.id(c)) && price ? 'mine' : ''} style={{ background: c }} onClick={() => { setColour(c); pick(ware.id(c)); }} />)}</div>}
-      {children}
-    </div>
+    <button type="button" className="ware" aria-pressed={picked === id} aria-label={`${ware.model ? `${brandOf(ware.model.brand).name} ` : ''}${ware.name}${colour ? `, ${colourName(colour)}` : ''}`} onClick={() => pick(id)}>
+      <span className="snap"><Picture game={game} id={id} outfit={outfit} />{used && <i><Check /></i>}</span>
+      {ware.model && <small className="maker">{brandOf(ware.model.brand).name}</small>}<b>{ware.name}</b>
+      <span className="ware-more">{price && (used ? 'In use' : owns(items, id) ? 'Yours' : <><Coin />{coinText(price(id))}</>)}{n > 1 && <small>{n} colours</small>}{!price && n <= 1 && used && 'In use'}</span>
+    </button>
   );
+}
+/** What stands there when nothing of one's own does. */
+export function Plain({ game, at, name, says, outfit, on, pick }: { game: Game; at: Place; name: string; says: string; outfit: Outfit; on: boolean; pick: () => void }) {
+  return <button type="button" className="ware plain" aria-pressed={on} onClick={pick}><span className="snap">{['hat', 'glasses', 'glove', 'camera', 'cover'].includes(at) ? <None /> : <Picture game={game} id={`own:${at}`} outfit={outfit} />}{on && <i><Check /></i>}</span><b>{name}</b><span className="ware-more"><small>{says}</small></span></button>;
 }
 /** Bars for what a club is good at, with a notch where the one in the bag stands. */
 export function StatBars({ model, against }: { model: Model; against: Model | undefined }) {

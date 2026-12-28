@@ -881,7 +881,7 @@ export class Game {
     setState({
       roster: (s.spectating ? (l: RosterEntry[]) => [...l.slice(1), l[0]] : (l: RosterEntry[]) => l)([me, ...[...this.remotes.values()].filter((r) => !r.state.gone).map((r) => ({
         id: r.state.id, name: r.state.name, you: false, bay: r.state.bay, shots: r.state.shots, best: r.state.best,
-        connected: r.state.connected, color: r.state.outfit.shirt, last: r.last, round: r.state.round, handicap: r.state.handicap, bot: !!r.state.bot, seed: r.state.seed ?? null, watcher: !!r.state.watcher,
+        connected: r.state.connected, color: r.state.outfit.shirt, last: r.last, round: r.state.round, handicap: r.state.handicap, bot: !!r.state.bot, seed: r.state.seed ?? null, watcher: !!r.state.watcher, card: r.state.card,
       }))]),
     });
   }
@@ -1292,7 +1292,7 @@ export class Game {
     this.cam.updateMatrixWorld(); if (screen === 'playing') this.film(dt);
     this.world.update(this.clock, this.cam, this.res.y / (2 * Math.tan((this.cam.fov * DEG) / 2)));
     if (getState().tool !== 'book') this.world.reflect(this.cam, this.res.x, this.res.y, this.privately);
-    if (screen !== 'playing') this.studio.work();
+    this.studio.work();
     if (this.post) this.post.render(this.world.scene, this.cam, this.res.x, this.res.y, 'main', this.rig.mode !== 'scope'); else this.renderer.render(this.world.scene, this.cam);
   };
   /** Draw the ball cam's picture first, copy it to its window, then let the main view paint over it. */
@@ -1406,7 +1406,7 @@ export class Game {
     const slot = what === 'bag' || what === 'cart' ? what : what?.split(':')[0], cart = slot === 'cart' || ['paint', 'seat', 'rim', 'camera', 'cover'].includes(slot ?? ''), kind = cart ? 'cart' : slot === 'club' ? what! : slot === 'ball' || slot === 'tee' ? what! : slot === 'bag' ? 'bag' : null;
     const shown = what === 'bag' && (at === 'ball' || at === 'tee') ? at : kind, key = shown ? JSON.stringify([shown, slot === 'cart' ? at : slot, p.kit, p.stuff, p.cartColour]) : ''; if (key === (this.stand?.key ?? '')) return;
     if (this.stand) { this.world.scene.remove(this.stand.o); this.stand.o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); this.stand = null; } if (!shown) return; const o = new THREE.Group(); let size = 1, ground = false, yaw = 2.6;
-    if (cart) { const c = new CartModel(p.cartColour, { x: 0, z: 0, yaw: 0, v: 0, steer: 0 }, this.quality.avatarShadows, p.kit, p.stuff); c.label(cartTitle(here.venue.id)); o.add(c); const part = slot === 'cart' ? at : slot; size = part === 'seat' ? 2.3 : part === 'camera' ? 1.6 : part === 'rim' ? 2.7 : 3.1; yaw = part === 'camera' ? -0.75 : part === 'seat' || part === 'rim' ? 1.9 : 2.6; ground = true; }
+    if (cart) { const c = new CartModel(p.cartColour, { x: 0, z: 0, yaw: 0, v: 0, steer: 0 }, this.quality.avatarShadows, p.kit, p.stuff); c.label(cartTitle(here.venue.id)); o.add(c); const part = slot === 'cart' ? at : slot; size = part === 'seat' ? 2.3 : part === 'camera' ? 1.05 : part === 'rim' ? 2.7 : 3.1; if (part === 'camera') c.position.z = 0.6; yaw = part === 'camera' ? 1.2 : part === 'seat' || part === 'rim' ? 1.9 : 2.6; ground = true; }
     else if (shown === 'bag') { const b = new BagModel(this.quality.avatarShadows, true); b.pack(p.stuff?.bag, p.kit); b.scale.setScalar(1.25); o.add(b); size = 1.5; ground = true; }
     else if (shown === 'ball' || shown.startsWith('ball:')) { const b = makeBall(shown === 'ball' ? p.stuff?.ball : shown); b.scale.setScalar(6); o.add(b); size = 0.42; }
     else if (shown === 'tee' || shown.startsWith('tee:')) { const t = teePeg(partsOf(shown === 'tee' ? p.stuff?.tee : shown)?.colour); t.scale.setScalar(7); t.position.y = -0.08; o.add(t); size = 0.5; }

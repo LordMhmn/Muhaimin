@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import type { GolferCard } from '../../shared/golfer';
 import type { Friend, LiveGame, Me, Whereabouts } from '../../shared/account';
 import { CARDS, ROUTES, cardOf, type Route } from '../../shared/course';
 import { NINES_NEEDED, indexText } from '../../shared/handicap';
@@ -6,16 +7,16 @@ import { parText } from '../../shared/round';
 import type { Game } from '../game/Game';
 import { ask, wearAccount } from '../net/account';
 import { toast, useStore } from '../store';
-import { farText } from '../units';
 import { PLAYERS_MAX } from '../../shared/game';
 import { PAY, PICKUPS_MAX } from '../../shared/rewards';
 import { BestRounds, GoalList, coinText } from './Goals';
 import { useDialog } from './Hud';
 import { GolferList } from './Golfers';
+import { GolferFacts, openProfile } from './Profile';
 import { SettingsFields } from './SettingsSheet';
 import { Close, Coin } from './icons';
 
-const TABS = [['goals', 'Goals'], ['history', 'History'], ['friends', 'Friends'], ['golfers', 'Computer golfers'], ['party', 'Party'], ['live', 'Live now'], ['settings', 'Settings'], ['account', 'Account']] as const;
+const TABS = [['history', 'Profile'], ['goals', 'Goals'], ['friends', 'Friends'], ['golfers', 'Computer golfers'], ['party', 'Party'], ['live', 'Live now'], ['settings', 'Settings'], ['account', 'Account']] as const;
 type Tab = (typeof TABS)[number][0];
 interface Doing { busy: boolean; error: string | null; said: string | null; run: (path: string, body: unknown, after?: (r: { said?: string | null }) => void) => void; clear: () => void }
 function useAsk(): Doing {
@@ -80,14 +81,12 @@ function Goals({ me }: { me: Me }) {
 }
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 function History({ me }: { me: Me }) {
-  const left = NINES_NEEDED - me.nines, par = cardOf('front').par;
+  const left = NINES_NEEDED - me.nines, par = cardOf('front').par, [g, setG] = useState<GolferCard | null>(null);
+  useEffect(() => { let on = true; ask('profile', { username: me.username }).then((r) => on && setG(r.golfer ?? null), () => undefined); return () => { on = false; }; }, [me.stats.rounds, me.stats.shots]);
   return <>
-    <dl className="figures">
-      <div><dt>Handicap index</dt><dd>{indexText(me.index)}</dd></div><div><dt>Nines finished</dt><dd>{me.stats.rounds}</dd></div>
-      <div><dt>Shots played</dt><dd>{me.stats.shots}</dd></div><div><dt>Longest shot</dt><dd>{me.stats.longest ? farText(me.stats.longest) : 'None'}</dd></div>
-    </dl>
+    {g && <GolferFacts g={{ ...g, last: [] }} />}
     {left > 0 && <p className="soft">A handicap needs three rounds of 18 or six of nine. {left} more {left === 1 ? 'nine' : 'nines'} to go.</p>}
-    {me.rounds.length ? <div className="scroller"><table className="past"><thead><tr><th scope="col">Date</th><th scope="col">Nine</th>{Array.from({ length: 9 }, (_, i) => <th scope="col" key={i}>{i + 1}<small>{i + 10}</small></th>)}<th scope="col">Total</th><th scope="col">With</th></tr></thead>
+    {me.rounds.length > 0 && <h3>Past rounds</h3>}{me.rounds.length ? <div className="scroller"><table className="past"><thead><tr><th scope="col">Date</th><th scope="col">Nine</th>{Array.from({ length: 9 }, (_, i) => <th scope="col" key={i}>{i + 1}<small>{i + 10}</small></th>)}<th scope="col">Total</th><th scope="col">With</th></tr></thead>
       <tbody>{me.rounds.map((r) => { const t = r.scores.reduce((a, b) => a + b, 0), nine = ROUTES[r.nine ?? 'front']; return <tr key={r.id}><th scope="row">{day(r.at)}</th><td className="with">{nine.name.replace(' Nine', '')}</td>{r.scores.map((s, i) => <td key={i} className={s < CARDS[nine.first + i].par ? 'under' : ''}>{s}</td>)}<td><b>{t}</b> {parText(t - par)}</td><td className="with">{r.with.join(', ') || 'Alone'}</td></tr>; })}</tbody></table></div>
       : <p className="soft">Rounds you finish while signed in are kept here, each nine on a line of its own. Play at least one shot on every hole.</p>}
   </>;
@@ -95,7 +94,7 @@ function History({ me }: { me: Me }) {
 
 const venue = (v: string, r: Route) => (v === 'course' ? ROUTES[r].name : 'Driving range');
 const whereText = (w: Whereabouts) => { const p = w.playing; return !p ? (w.online ? 'Online' : 'Offline') : `${venue(p.venue, p.route)}${p.hole ? `, hole ${p.hole}` : ''}${p.kind === 'alone' ? ', alone' : p.kind === 'private' ? ', private game' : ''}`; };
-const Person = ({ f, children }: { f: Friend; children?: ReactNode }) => <li className={f.online ? 'on' : ''}><span><b>{f.name}</b><small>@{f.username} · {whereText(f)}</small></span><em>{f.index === null ? '' : indexText(f.index)}</em>{children}</li>;
+const Person = ({ f, children }: { f: Friend; children?: ReactNode }) => <li className={f.online ? 'on' : ''}><span><b><button className="name-link" onClick={() => openProfile({ username: f.username })}>{f.name}</button></b><small>@{f.username} · {whereText(f)}</small></span><em>{f.index === null ? '' : indexText(f.index)}</em>{children}</li>;
 
 function Friends({ me, join }: { me: Me; join: (c: string) => void }) {
   const [who, setWho] = useState(''), [sure, setSure] = useState<string | null>(null), d = useAsk(), go = (what: string, username: string, after?: () => void) => d.run('friends', { do: what, username }, after);
@@ -120,7 +119,7 @@ function Party({ me, join }: { me: Me; join: (c: string) => void }) {
   </>;
 }
 function Live({ games, join }: { games: LiveGame[]; join: (c: string, watch?: boolean) => void }) {
-  return games.length ? <ul className="people games">{games.map((g, i) => <li key={g.room ?? i} className="on"><span><b>{venue(g.venue, g.route)}</b><small>{g.players.map((p) => `${p.name} (${p.status})`).join(', ')}</small></span><em>{g.players.filter((p) => p.status !== 'Watching').length}/{g.venue === 'course' ? PLAYERS_MAX : 10}</em>{g.room ? <>{g.venue === 'course' && <button className="btn" onClick={() => join(g.room!, true)}>Watch</button>}{!g.full && <button className="btn primary" onClick={() => join(g.room!)}>Join</button>}</> : <span className="soft">{g.full ? 'Full' : 'Private'}</span>}</li>)}</ul>
+  return games.length ? <ul className="people games">{games.map((g, i) => <li key={g.room ?? i} className="on"><span><b>{venue(g.venue, g.route)}</b><small>{g.players.map((p, j) => <Fragment key={j}>{j > 0 && ', '}{p.card ? <button className="name-link" onClick={() => openProfile({ card: p.card! })}>{p.name}</button> : p.name} ({p.status})</Fragment>)}</small></span><em>{g.players.filter((p) => p.status !== 'Watching').length}/{g.venue === 'course' ? PLAYERS_MAX : 10}</em>{g.room ? <>{g.venue === 'course' && <button className="btn" onClick={() => join(g.room!, true)}>Watch</button>}{!g.full && <button className="btn primary" onClick={() => join(g.room!)}>Join</button>}</> : <span className="soft">{g.full ? 'Full' : 'Private'}</span>}</li>)}</ul>
     : <p className="soft">Nobody is playing right now. Start a public game and others can find it here.</p>;
 }
 /** The address that gets a code when the password is forgotten. */

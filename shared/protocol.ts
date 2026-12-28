@@ -56,6 +56,7 @@ export interface PlayerState extends Profile, Place {
   seat: string | null;
   /** A computer golfer's number: who they are, wherever they turn up. */
   seed?: number;
+  /** A member's number, to open their profile by. It says nothing about their account. */ card?: string;
   /** What they are reading just now. */
   look?: Look | null;
   /** Their round, on the course. */

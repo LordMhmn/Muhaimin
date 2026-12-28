@@ -4,6 +4,7 @@ import type { Game } from '../game/Game';
 import { saveGolfer } from '../net/golfers';
 import { toast, useStore } from '../store';
 import { useDialog } from './Hud';
+import { openProfile } from './Profile';
 import { Close, Star } from './icons';
 
 /** Keep a computer golfer, or let them go. */
@@ -16,7 +17,7 @@ export function Keep({ seed, name }: { seed: number; name: string }) {
 /** The saved ones, then those met lately. `pick` asks one along. */
 export function GolferList({ pick }: { pick: { word: string; go: (seed: number) => void; in: number[]; room: boolean } }) {
   const { saved, met } = useStore((s) => s.golfers), lately = met.filter((s) => !saved.includes(s));
-  const row = (seed: number) => { const b = botPerson(seed), here = pick.in.includes(seed); return <li key={seed}><i style={{ background: b.outfit.shirt }} /><span><b>{b.name}</b><small>Handicap {indexText(b.handicap)}</small></span><Keep seed={seed} name={b.name} /><button type="button" className="btn" disabled={here || !pick.room} aria-label={`${pick.word} ${b.name}`} onClick={() => pick.go(seed)}>{here ? 'Coming' : pick.word}</button></li>; };
+  const row = (seed: number) => { const b = botPerson(seed), here = pick.in.includes(seed); return <li key={seed}><i style={{ background: b.outfit.shirt }} /><span><b><button type="button" className="name-link" onClick={() => openProfile({ seed })}>{b.name}</button></b><small>Handicap {indexText(b.handicap)}</small></span><Keep seed={seed} name={b.name} /><button type="button" className="btn" disabled={here || !pick.room} aria-label={`${pick.word} ${b.name}`} onClick={() => pick.go(seed)}>{here ? 'Coming' : pick.word}</button></li>; };
   return <>
     <h3>Saved</h3>{saved.length ? <ul className="people golfers">{saved.map(row)}</ul> : <p className="soft">Press the star beside a computer golfer to save them. They keep their name, clothes and handicap.</p>}
     {lately.length > 0 && <><h3>Met lately</h3><ul className="people golfers">{lately.map(row)}</ul></>}
