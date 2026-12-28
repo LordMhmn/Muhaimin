@@ -24,6 +24,7 @@ export interface Account {
   /** Won by playing; accounts from before there were any have none. */ coins?: number; /** Best to par over nine holes and eighteen. */ bests?: Bests; daily?: Daily;
   /** What they bought or were given. Accounts from before there was a shop have none until `belongings` has seen them. */ items?: string[]; gifts?: Gift[]; /** What the owner of the game has handed out, newest last. */ handed?: Office['log']; /** The numbers the owner has changed, and when. */ balance?: { values: Values; log: Change[]; /** The tournament numbers since each time they changed: those already open go on with the ones they opened with. */ tours?: { at: number; v: Values }[] };
   /** Their cards in tournaments, by the tournament's id. */ tours?: Record<string, Entry>;
+  /** Who accepted them as a friend, until they have been told. */ news?: { at: number; who: string }[];
   friends: string[]; /** Ids of people who asked to be friends. */ asking: string[];
 }
 const SESSION_MS = 90 * 86_400_000, KEEP = 200;
@@ -201,8 +202,8 @@ export class Accounts {
     if (a.asking.includes(b.id)) { this.accept(a, b.id); return `You and ${b.name} are now friends`; }
     if (!b.asking.includes(a.id)) { if (b.asking.length >= 100) throw new Refusal(`${b.name} has too many requests waiting.`); b.asking.push(a.id); this.save(b); } return `Asked ${b.name}`;
   }
-  accept(a: Account, id: string) { const b = this.byId.get(id); if (!b || !a.asking.includes(id)) return; a.asking = a.asking.filter((x) => x !== id); b.asking = b.asking.filter((x) => x !== a.id); if (!a.friends.includes(id)) a.friends.push(id); if (!b.friends.includes(a.id)) b.friends.push(a.id); this.save(a); this.save(b); }
+  accept(a: Account, id: string) { const b = this.byId.get(id); if (!b || !a.asking.includes(id)) return; a.asking = a.asking.filter((x) => x !== id); b.asking = b.asking.filter((x) => x !== a.id); if (!a.friends.includes(id)) a.friends.push(id); if (!b.friends.includes(a.id)) { b.friends.push(a.id); b.news = [...(b.news ?? []).filter((n) => n.who !== a.id), { at: Date.now(), who: a.id }].slice(-20); } this.save(a); this.save(b); }
   decline(a: Account, id: string) { a.asking = a.asking.filter((x) => x !== id); this.save(a); }
   cancel(a: Account, b: Account) { b.asking = b.asking.filter((x) => x !== a.id); this.save(b); }
-  unfriend(a: Account, b: Account) { a.friends = a.friends.filter((x) => x !== b.id); b.friends = b.friends.filter((x) => x !== a.id); this.save(a); this.save(b); }
+  unfriend(a: Account, b: Account) { a.friends = a.friends.filter((x) => x !== b.id); b.friends = b.friends.filter((x) => x !== a.id); a.news = a.news?.filter((n) => n.who !== b.id); b.news = b.news?.filter((n) => n.who !== a.id); this.save(a); this.save(b); }
 }

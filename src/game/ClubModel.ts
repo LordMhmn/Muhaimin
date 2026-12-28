@@ -163,6 +163,8 @@ function mallet(kind: number): THREE.Shape {
   s.closePath(); return s;
 }
 /** The outline of a mallet from above, x from the middle of the face and y away from it. */
+/** How the head of a putter is joined to its shaft; one without a maker has a plumber's neck. */
+export const neckOf = (m: Model | undefined): number => (m ? (m.cut === 'max' ? 3 : DESIGN[m.brand].neck) : 0);
 export const malletBack = (m: Model): THREE.Vector2[] => mallet(DESIGN[m.brand].mallet).getPoints(10);
 /** Turns something made round a club's head, sole flat, into the space of the club. */
 export const headSpace = (id: ClubId): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(0, -getClub(id).length, 0).multiply(new THREE.Matrix4().makeRotationZ(-(90 - lieAngle(getClub(id))) * DEG));

@@ -8,13 +8,15 @@ import { ClubModel, lieAngle } from './ClubModel';
 import { Fader } from './fade';
 import { glovesOn } from './gloves';
 import { paintOf } from '../../shared/stuff';
+import { isSkirt } from '../../shared/wardrobe';
 import { HOLD, LEAD_WRIST, TRAIL_WRIST, buildHands, handOf } from './hands';
 import { Sculpt, bone, clothMaterial, orient, rgb, shade, solveJoint, type RGB } from './body';
 import { printed } from './print';
 import { SPREAD, restBones, tailor, type Build } from './tailor';
 import { SwingAnimator, handsAhead } from './SwingAnimator';
 import { handheld } from './handheld';
-import { buildHead, tailOf, type StaffHat } from './head';
+import { buildHead, type StaffHat } from './head';
+import { tailOf } from './hair';
 
 /** What the course staff wear to work, on top of an ordinary outfit. No player can put it on. */
 export interface Uniform { hat: StaffHat; over: 'pockets' | 'apron' | 'waistcoat'; /** Bright vest for whoever drives a machine. */ bright?: boolean }
@@ -131,16 +133,16 @@ export class Avatar extends THREE.Group {
   look(at: Look | null): void { this.wanted = at; }
   /** Set by whoever places them: standing at their ball with something in hand, they straighten up. */ private upright = false;
   private time = 0;
-  private flick = 0; private her = false;
+  private flick = 0; private her = false; /** One when a skirt stands out beside the hips: the hands and the club hang clear of it. */ private skirt = 0;
 
   /** `self` makes the player's own body: a shadow on the grass, their feet when they look down, and all of it in third person. */
-  constructor(p: PlayerState, shadows: boolean, private self = false, uniform?: Uniform) {
+  constructor(p: PlayerState, shadows: boolean, private self = false, uniform?: Uniform, /** Seen from close by. A crowd is made of lighter heads. */ near = !uniform) {
     super();
-    const o = p.outfit, skin = rgb(o.skin), gloves = glovesOn(o, p.hand), her = o.figure === 'female', b = this.b = BUILDS[o.figure]; this.her = her;
+    const o = p.outfit, skin = rgb(o.skin), gloves = glovesOn(o, p.hand), her = o.figure === 'female', b = this.b = BUILDS[o.figure]; this.her = her; this.skirt = +isSkirt(o.bottom);
     const wear = (m: THREE.Mesh) => { m.castShadow = shadows; m.receiveShadow = true; this.rig.add(m); return m; }, mesh = (s: Sculpt) => wear(new THREE.Mesh(s.geometry(), this.mat)), pair = (f: (side: 0 | 1) => Sculpt) => [mesh(f(0)), mesh(f(1))];
     const joint = () => { const j = new THREE.Bone(); this.rig.add(j); return j; }; this.pelvis = joint(); this.torso = joint(); this.upper = [joint(), joint()]; this.fore = [joint(), joint()]; this.thigh = [joint(), joint()]; this.shin = [joint(), joint()]; this.cap = [joint(), joint()];
 
-    this.head = mesh(buildHead(o, uniform?.hat, p.hand === 'left')); this.head.scale.set(1.08, 1.05, 1.22);
+    this.head = mesh(buildHead(o, uniform?.hat, p.hand === 'left', near)); this.head.scale.set(1.08, 1.05, 1.22);
     const tail = uniform?.hat === 'field' ? null : tailOf(o); if (tail) this.tail = mesh(tail); this.tailAt = uniform || o.hat !== 'none' ? 0 : 0.05;
     const size = her ? 0.82 : 1.05; this.palms = [0, 1].map((side) => wear(new THREE.Mesh(handOf(skin, gloves[side], false, size), this.mat))); this.handSize = [size, size]; this.flat = this.palms.map((p) => p.geometry); this.shut = [0, 1].map((side) => handOf(skin, gloves[side], true, size));
     { const boot: RGB = [0.2, 0.105, 0.045]; this.shoe = pair(() => buildShoe({ shoes: uniform ? 'derby' : o.shoes, colour: uniform ? boot : rgb(o.shoeColour), trim: uniform ? shade(boot, 0.8) : rgb(o.shoeTrim), her })); }
@@ -505,16 +507,15 @@ export class Avatar extends THREE.Group {
       const k = i ? 1 : -1, way = i ? 1 : -1, much = i ? 0.62 : 1, lag = way * Math.cos(g.stride - late), ahead = way * Math.cos(g.stride - 0.12);
       const swing = lerp(ahead * (her ? 0.46 : 0.36) + 0.02, ahead * 0.72 - 0.22, run) * go * much, bend = lerp(0.16 + ((her ? 0.2 : 0.24) + (her ? 0.24 : 0.14) * lag) * go, (i ? 1.0 : 1.5) + 0.2 * lag, run), open = lerp(her ? 0.13 : 0.19, 0.2, run);
       const top = 1 - Math.abs(up), rise = Math.max(0, up), fall = Math.max(0, -up), m = i ? 0.65 : 1;
-      const a = swing * on + air * m * lerp(rise * 0.75 + top * 0.55 + fall * 0.1, (i === this.leader ? -0.55 : 0.75) * (1 - 0.6 * fall), go) - give * 0.35 * m, e = bend * on + air * lerp(0.75 * rise + 0.6 * top + 0.45 * fall, 0.9, go) + give * 0.5, o = open * on + air * (0.22 + 0.4 * top + 0.5 * fall) * (i ? 0.7 : 1) + give * 0.2;
+      const a = swing * on + air * m * lerp(rise * 0.75 + top * 0.55 + fall * 0.1, (i === this.leader ? -0.55 : 0.75) * (1 - 0.6 * fall), go) - give * 0.35 * m, e = bend * on + air * lerp(0.75 * rise + 0.6 * top + 0.45 * fall, 0.9, go) + give * 0.5, o = open * on + air * (0.22 + 0.4 * top + 0.5 * fall) * (i ? 0.7 : 1) + give * 0.2 + this.skirt * 0.13;
       const limb = (q: number, w: number, l: number) => v3(Math.sin(q) * Math.cos(w), -Math.cos(q) * Math.cos(w), k * Math.sin(w)).multiplyScalar(l), upper = limb(a, o, b.upper), wrist = upper.clone().add(limb(a + e, o * 0.55 - 0.22 * run * on * Math.max(0, ahead), b.fore));
       outs.push(upper.clone().addScaledVector(wrist, -0.5).add(v3(-0.02, -0.004, k * 0.01))); flop.push(i ? 0 : ((her ? 0.42 : 0.2) * walk + 0.1 * run) * way * Math.sin(g.stride - late) * on - 0.12);
       return wrist.add(sh[i]);
     });
     const push = this.stands ? this.grip : 0; if (push) wrists.forEach((w, i) => { w.lerp(v3(0.43, 0.99, (i ? 1 : -1) * 0.19), push); outs[i].normalize().lerp(v3(-0.6, -1, (i ? 1 : -1) * 0.6), push); });
     this.arms(sh, wrists, outs, f);
-    for (let i = 0; i < 2; i++) { this.palms[i].position.copy(wrists[i]); this.palms[i].quaternion.setFromAxisAngle(OUT_Z, flop[i] * (1 - push)).multiply(this.fore[i].quaternion); this.palms[i].scale.set(1, 1, i ? -1 : 1); }
-    const D = v3(1, -0.3 + c * 0.1 * go * on + 0.25 * Math.max(run, air), 0.05).normalize(), hand = v3(0.012, -0.075, -0.012).applyQuaternion(this.fore[1].quaternion).add(wrists[1]);
-    this.placeClub(hand.addScaledVector(D, -Math.min(0.36, this.club.length * 0.36)), D, v3(0.3, 1, 0));
+    for (let i = 0; i < 2; i++) { this.palms[i].position.copy(wrists[i]); this.palms[i].quaternion.setFromAxisAngle(OUT_Z, flop[i] * (1 - push)).multiply(this.fore[i].quaternion); this.palms[i].scale.set(1, 1, i ? 1 : -1); }
+    this.carryClub(v3(1, -0.3 + c * 0.1 * go * on + 0.25 * Math.max(run, air), 0.05), this.club.length * 0.25, v3(0.3, 1, 0), push > 0);
   }
 
   /** Where the club head meets the ground when it is slammed. */
@@ -523,7 +524,7 @@ export class Avatar extends THREE.Group {
   private poseAct(act: Act, t: number): void {
     const b = this.b, breath = Math.sin(this.time * 1.5 + this.phase), wave = (f: number, o = 0) => Math.sin(t * f + o), L = this.club.length;
     let lean = 0.03, sink = 0, turn = this.glance * 0.45, nod = 0.02, look = this.glance * 0.65, hop = 0, spread = 0.1, stagger = 0.02, shrug = 0, tilt = 0, handsShut = false; const len: number = this.tool?.userData.length ?? 0, long = len > 1, lead = v3(), trail = v3(); let out = [v3(-1, -0.35, -0.5), v3(-1, -0.35, 0.5)], stick: [THREE.Vector3, THREE.Vector3] | null = null;
-    const hang = (i: number) => v3(0.05, -(b.upper + b.fore) * 0.985, (i ? 1 : -1) * 0.075);
+    const hang = (i: number) => v3(0.05, -(b.upper + b.fore) * (0.985 - this.skirt * 0.012), (i ? 1 : -1) * (0.075 + this.skirt * 0.058));
     // First as offsets from each shoulder; later measured from the ground when the hands hold something.
     let from: 'shoulder' | 'ground' = 'shoulder'; lead.copy(hang(0)); trail.copy(hang(1));
     if (act === 'clap') {
@@ -573,12 +574,19 @@ export class Avatar extends THREE.Group {
       if (from === 'ground') wrists.forEach((w, i) => { const y = b.stand / 0.952; w.y *= y; w.add(v3(0, 0.035, (i ? 1 : -1) * 0.02)); }); }
     if (blend) { wrists.forEach(easedAt); if (stick) { easedAt(stick[0]); easedAt(stick[1]).normalize(); } blend.last = now; }
     this.arms(sh, wrists, out, fwd);
-    for (let i = 0; i < 2; i++) { this.palms[i].position.copy(wrists[i]); this.palms[i].quaternion.copy(this.fore[i].quaternion); this.palms[i].scale.set(1, 1, i ? -1 : 1); }
-    if (this.tool) { if (stick) place(this.tool, stick[0], stick[1], v3(0.2, 1, 0)); }
+    for (let i = 0; i < 2; i++) { this.palms[i].position.copy(wrists[i]); this.palms[i].quaternion.copy(this.fore[i].quaternion); this.palms[i].scale.set(1, 1, i ? 1 : -1); }
+    this.palms.forEach((p, i) => { p.geometry = this.flat[i]; }); if (this.tool) { if (stick) place(this.tool, stick[0], stick[1], v3(0.2, 1, 0)); }
     else if (act === 'clap') this.placeClub(C.clone().add(v3(-0.16, -0.05, -b.shoulder - 0.05)), v3(0.72, -0.7, -0.06).normalize(), v3(0.3, 1, 0)); // tucked under the arm
-    else if (!handsShut) { const hand = v3(0.012, -0.075, -0.012).applyQuaternion(this.fore[1].quaternion).add(wrists[1]), D = (act === 'cheer' ? v3(-0.25, 1, 0.12) : v3(0.55, -0.85, 0.12)).normalize(); this.placeClub(hand.addScaledVector(D, act === 'cheer' ? -0.16 : -Math.min(0.2, L * 0.2)), D, v3(1, 0.2, 0)); }
+    else if (!handsShut) this.carryClub(act === 'cheer' ? v3(-0.25, 1, 0.12) : v3(0.55, -0.85, 0.12), act === 'cheer' ? 0.13 : Math.min(0.2, L * 0.2), v3(1, 0.2, 0));
   }
 
+  /** The club in the closed trail hand, `down` metres below its end. It points along `dir`, as far as a wrist will turn. */
+  private carryClub(dir: THREE.Vector3, down: number, toe: THREE.Vector3, busy = false): void {
+    const hand = this.palms[1], size = this.handSize[1], shut = !this.tool && !busy; this.palms[0].geometry = this.flat[0]; hand.geometry = (shut ? this.shut : this.flat)[1]; if (!shut) { this.placeClub(hand.position.clone(), dir.normalize(), toe); return; }
+    const y = v3(0, 1, 0).applyQuaternion(hand.quaternion), x = v3(1, 0, 0).applyQuaternion(hand.quaternion), D = dir.clone().normalize(), off = clamp(D.dot(y), -0.62, 0.62), flat = D.clone().addScaledVector(y, -D.dot(y)); if (flat.lengthSq() < 0.04) flat.copy(x);
+    D.copy(flat.normalize()).multiplyScalar(Math.sqrt(1 - off * off)).addScaledVector(y, off); const X = D.clone().multiplyScalar(D.dot(x) < 0 ? -1 : 1), Yy = y.addScaledVector(X, -y.dot(X)).normalize();
+    hand.quaternion.setFromRotationMatrix(M4.makeBasis(X, Yy, v3().crossVectors(X, Yy))); this.placeClub(v3(0, -HOLD.y * size, -HOLD.z * size).applyQuaternion(hand.quaternion).add(hand.position).addScaledVector(D, -down), D, toe);
+  }
   /** Butt of the grip, direction of the shaft, and which way the toe points. */
   private placeClub(butt: THREE.Vector3, dir: THREE.Vector3, toe: THREE.Vector3): void { place(this.club, butt, dir, toe); }
 

@@ -2,7 +2,7 @@ import type { BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { STATIONS } from '../shared/game';
 import { BOTTOMS, FACES, GLASSES, HAIRSTYLES, HATS, SHOES, TOPS, dressed, garment, isSkirt, randomGuest } from '../shared/wardrobe';
-import { buildHead, tailOf } from '../src/game/head';
+import { buildHead } from '../src/game/head'; import { tailOf } from '../src/game/hair';
 import { buildShoe } from '../src/game/shoes';
 import { RADIO_RATE, compose } from '../src/game/sound/radio';
 import { tailor } from '../src/game/tailor';

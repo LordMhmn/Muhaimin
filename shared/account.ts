@@ -23,7 +23,7 @@ export interface Office { players: Known[]; log: { at: number; to: string; coins
 export interface Me {
   username: string; name: string; /** Confirmed address for a forgotten password, and one still waiting for its code. Only ever sent to its owner. */ email: string | null; emailWaiting: string | null; since: number; index: number | null; nines: number; rounds: PlayedRound[];
   stats: { shots: number; longest: number; rounds: number }; look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved; null when they never have. */ golfers?: number[] | null;
-  coins: number; bests: Bests; daily: Daily; /** Bought or given: ids from `shop.ts`. */ items?: string[]; /** The owner of the game. */ owner?: boolean; /** Gifts not looked at yet. */ gifts?: Gift[];
+  coins: number; bests: Bests; daily: Daily; /** Bought or given: ids from `shop.ts`. */ items?: string[]; /** The owner of the game. */ owner?: boolean; /** Gifts not looked at yet. */ gifts?: Gift[]; /** People who said yes, not yet told. */ news?: { at: number; username: string; name: string }[];
   friends: Friend[]; asking: { username: string; name: string }[]; asked: { username: string; name: string }[];
   party: PartyView | null; invites: { id: string; from: string }[]; live: LiveGame[];
 }

@@ -30,7 +30,8 @@ function paint(floods: Flood[], course: boolean): void {
 /** The masts, and after dark the glare of their lamps: one draw for all the steel, one for all the glow. */
 export class Floods {
   readonly group = new THREE.Group(); private glass = new THREE.MeshStandardMaterial({ color: 0xaeb6b4, roughness: 0.25, emissive: new THREE.Color(1, 0.98, 0.9), emissiveIntensity: 0 }); private glow: THREE.Points; private u = { uPx: { value: 600 }, uOn: { value: 0 } };
-  constructor(venue: Venue) {
+  /** Its light on the ground, painted again after another venue had the map. */ again(): void { paint(this.venue.floods, this.venue.id === 'course'); }
+  constructor(private venue: Venue) {
     const s = new Solids(), g = new Solids(), at: number[] = [], look: number[] = []; paint(venue.floods, venue.id === 'course');
     for (const f of venue.floods) {
       const a = (f.yaw * Math.PI) / 180, fx = Math.sin(a), fz = -Math.cos(a), top = f.y + f.h, across = (u: number, ahead: number): [number, number] => [f.x + Math.cos(a) * u + fx * ahead, f.z + Math.sin(a) * u + fz * ahead];

@@ -50,6 +50,7 @@ import { Wildlife } from './world/Wildlife';
 import type { Around } from './sound/Audio';
 import { Post } from './Post';
 import { PUSHERS } from './world/Vegetation';
+import { LOUNGE, Showroom, type Room } from './world/Showroom';
 import { World, type Kit } from './world/World';
 import { BagModel } from './BagModel';
 import { ClubModel } from './ClubModel';
@@ -191,7 +192,7 @@ export class Game {
     this.renderer.shadowMap.enabled = true; this.studio = new Studio(this.renderer);
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.post = this.quality.post && new Post(this.renderer, this.quality.post.samples, this.quality.post.taps);
-    here.venue = VENUES[getState().venue];
+    here.venue = LOUNGE;
     this.pointer = new Pointer(canvas, () => getState().screen === 'playing', (captured) => setState({ captured }));
     this.adaptive = new AdaptiveResolution(() => this.resize(), () => {
       if (getState().settings.quality === 'auto' && learnLighter(this.quality.level)) toast('Lighter graphics will load next time to keep play smooth');
@@ -246,7 +247,7 @@ export class Game {
     this.ping = new Marker(this.stage, 'arrow'); this.lieMark = new Marker(this.stage, 'arrow', 0.9); this.pinMark = new Marker(this.stage, 'flag');
     this.tee = teePeg(); this.replay = new Replay(this.stage, teePeg(), this.res); this.contact = contactShadow();
     this.stage.add(this.book, this.view, this.ball, this.tee, this.contact, this.scars);
-    await this.openVenue(getState().venue);
+    this.lounge = new Showroom(this.renderer, this.quality, this.kit); await this.lounge.build((progress, label) => setState({ loading: { progress, label } })); this.lounge.scene.add(this.stage); this.world = this.lounge; this.wipe(); this.nightfall();
     this.dress(getState().profile); this.warmFades();
     this.applySettings(getState().settings);
     this.startAt(this.bay);
@@ -278,19 +279,27 @@ export class Game {
     const r = this.round!, f = this.mine?.flight && s.phase !== 'address' ? this.mine.flight : null, eyes = f && !f.sim.done ? f.position : this.me, on = here.venue.surface(r.lie.x, r.lie.z);
     this.crowd.update(dt, this.cam, { hole: r.hole, lie: r.lie, tee: !r.strokes, putting: on === 'green', hush: s.mode === 'ball' && s.phase === 'address', eyes: { x: eyes.x, z: eyes.z }, flying: !!f }, [this.me, ...this.others, this.cart]);
   }
-  private staff!: Staff; private wild!: Wildlife;
+  private staff: Staff | null = null; private wild: Wildlife | null = null;
+  /** Where the menu lives. */ private lounge!: Showroom; /** The course or range last played on. It is not drawn from the menu. */ private out: World | null = null;
+  /** Into the pro shop, or out on the terrace. */ walkInto(room: Room): void { this.lounge?.enter(room); }
+  private wipe(): void {
+    for (const f of this.flights) f.dispose(); this.flights.clear(); this.up = null; this.closeClip(); this.grid.hide(); this.landed.clear(); this.ping.hide(); this.pinged = null; this.scars.clear(); this.divots = new Divots(this.scars); this.tracks = new Tracks(this.scars);
+  }
+  /** Throws the course away. */
+  private pack(): void { this.crowd?.dispose(); this.crowd = null; if (this.staff) this.staff.dispose(); if (this.out) { this.out.scene.remove(this.stage); this.out.dispose(); } this.staff = this.wild = this.out = null; }
+  /** Back in the club. A phone gives the memory of the course back; a computer keeps it, so the next round there starts at once. */
+  private goHome(): void { this.wipe(); this.crowd?.dispose(); this.crowd = null; here.venue = LOUNGE; if (this.quality.level === 'low') this.pack(); this.lounge.scene.add(this.stage); this.world = this.lounge; this.lounge.back(); this.nightfall(); }
   /** Build a venue and move everyone into it. The one before is thrown away: a phone cannot hold both. */
   private async openVenue(id: VenueId): Promise<void> {
     here.venue = VENUES[id];
-    if (this.world?.venue.id === id) return;
+    if (this.world !== this.lounge && this.world?.venue === here.venue) return;
+    if (this.out?.venue === here.venue) { const { hour, sky } = getState(); this.out.scene.add(this.stage); this.world = this.out; this.out.setHour(hour, sky, true); this.nightfall(); return; }
     setState({ screen: 'loading', loading: { progress: 0.02, label: id === 'course' ? 'Heading for the hills' : 'Warming up' } });
-    const old = this.world; if (old) { old.scene.remove(this.stage); old.dispose(); }
-    for (const f of this.flights) f.dispose(); this.flights.clear(); this.up = null; this.closeClip(); this.grid.hide(); this.landed.clear(); this.ping.hide(); this.pinged = null;
-    this.scars.clear(); this.divots = new Divots(this.scars); this.tracks = new Tracks(this.scars);
+    this.pack(); this.wipe();
     const world = new World(this.renderer, this.quality, here.venue, this.kit);
     await world.build((progress, label) => setState({ loading: { progress, label } }));
-    this.staff?.dispose(); this.staff = new Staff(here.venue, this.quality.avatarShadows, this.audio); this.wild = new Wildlife(here.venue, this.audio, this.quality.level === 'low');
-    world.scene.add(this.stage, this.staff.group, this.wild.group); this.world = world; this.nightfall();
+    this.staff = new Staff(here.venue, this.quality.avatarShadows, this.audio); this.wild = new Wildlife(here.venue, this.audio, this.quality.level === 'low');
+    world.scene.add(this.stage, this.staff.group, this.wild.group); this.world = this.out = world; this.nightfall();
     const p = here.venue.start(this.bay, this.round ? ROUTES[this.round.route].first : 0); this.cam.position.set(p.x, here.venue.height(p.x, p.z) + 1.7, p.z); this.cam.rotation.set(-0.1, -p.yaw * DEG, 0); this.cam.updateMatrixWorld(); world.settle(this.cam);
     this.post?.prepare(world.scene, this.cam); if (!this.post) this.renderer.compile(world.scene, this.cam);
   }
@@ -317,7 +326,7 @@ export class Game {
   private listen(): void {
     const c = this.cam.position; if (this.clock > this.aroundNext) {
       this.aroundNext = this.clock + 0.6; const v = here.venue; let sea = 1e3; for (const r of [25, 60, 120, 220, 360]) for (let a = 0; a < 6.2 && sea > r; a += 0.785) if (v.height(c.x + Math.sin(a) * r, c.z + Math.cos(a) * r) < (v.id === 'course' ? 0 : -15)) sea = r;
-      this.around = { water: v.id === 'course' ? poolAt(c.x, -c.z)?.sdf ?? 1e3 : Math.hypot(c.x - POND.x, c.z + POND.d) - Math.min(POND.rx, POND.rd), sea, wind: this.windNow().speed, trees: Math.min(1, v.trunksNear(c.x, c.z).length / 5) };
+      this.around = v === LOUNGE ? { water: 1e3, sea: this.lounge.room === 'shop' ? 1e3 : 130, wind: 0, trees: 0 } : { water: v.id === 'course' ? poolAt(c.x, -c.z)?.sdf ?? 1e3 : Math.hypot(c.x - POND.x, c.z + POND.d) - Math.min(POND.rx, POND.rd), sea, wind: this.windNow().speed, trees: Math.min(1, v.trunksNear(c.x, c.z).length / 5) };
     }
     this.audio.listen(c.x, c.z, -this.yawOf(), this.around);
   }
@@ -363,7 +372,7 @@ export class Game {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     this.setSky(getState().skyWanted); this.net.leave(); this.clearRemotes(); this.mine = this.up = null; this.closeClip(); this.setRound(null); this.ping.hide(); this.pinged = null; this.music = null; this.speaker.stop(); this.pending = null;
     setState({ screen: 'menu', spectating: false, tour: null, earned: null, game: null, myId: 'me', tunable: null, privately: false, seat: null, cartNear: null, loose: false, room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none', practice: false, rehearsal: null, mode: 'walk', aiming: false });
-    this.pointer.let(); this.letGo(); this.rig.riding = false; this.body?.stand(); this.rig.stepBack = 0; this.book.show(false); this.setAim(0); this.startAt(this.bay); this.showOff(true);
+    this.pointer.let(); this.letGo(); this.rig.riding = false; this.body?.stand(); this.rig.stepBack = 0; this.book.show(false); this.goHome(); this.setAim(0); this.startAt(this.bay); this.showOff(true);
     this.onLive?.(null); void this.refresh();
   }
   /** An update never interrupts a game. Back at the menu, a page from before it starts afresh. */
@@ -410,7 +419,7 @@ export class Game {
   }
   applySettings(s: Settings): void {
     const relabel = getState().settings.units !== s.units; persist('palmera.settings', s);
-    setState({ settings: s }); keep({ settings: s }); if (relabel) { this.world?.relabel(); this.planKey = ''; if (this.pinged) this.ping.text(farText(this.pinged.distance), this.pinged.kind === 'flag' ? 'Flag' : ''); if (getState().tool === 'book') this.book.redraw(this.bookData); }
+    setState({ settings: s }); keep({ settings: s }); if (relabel) { this.out?.relabel(); this.planKey = ''; if (this.pinged) this.ping.text(farText(this.pinged.distance), this.pinged.kind === 'flag' ? 'Flag' : ''); if (getState().tool === 'book') this.book.redraw(this.bookData); }
     this.audio.setMuted(!s.sound); this.audio.setAmbience(s.ambience);
     this.pointer.sensitivity = s.mouse; this.rig.zoom = s.ballCam; this.rig.third = s.third; this.rig.height = s.height;
     this.view.setEye(this.rig.layout(this.cam.aspect));
@@ -666,7 +675,7 @@ export class Game {
   private launch(launch: Launch, origin: MyShot['origin'], color: string, width: number, wind: Wind, ball?: THREE.Mesh, item?: string): Flight {
     const f = new Flight(this.stage, launch, origin, color, width * Math.min(this.renderer.getPixelRatio(), 2), (e) => {
       this.effects.ball(e);
-      this.audio.ball(e); if (e.type === 'splash') this.wild.startle(e.pos.x, e.pos.z);
+      this.audio.ball(e); if (e.type === 'splash') this.wild?.startle(e.pos.x, e.pos.z);
     }, weather(wind), ball, item);
     this.flights.add(f);
     return f;
@@ -690,7 +699,7 @@ export class Game {
     }));
     if (this.mine === shot) { if (next?.outcome === 'holed') this.audio.cup(r.rest); this.audio.chime(next?.outcome === 'holed' || (card.quality > 0.83 && next?.outcome !== 'water' && next?.outcome !== 'out')); }
     if (before && this.mine === shot && this.crowd) { const near = next && r.surface === 'green' && Math.hypot(r.rest.x - PINS[next.round.hole].x, r.rest.z + PINS[next.round.hole].d) < 6; if (next?.outcome === 'holed') this.crowd.applaud(r.rest, before.strokes + 1 < CARDS[before.hole].par ? 2 : 1); else if (club !== 'PT' && (near || (r.surface === 'green' && r.carry > 60) || (r.surface === 'fairway' && r.carry > 170))) this.crowd.applaud(r.rest, 1); }
-    if (next?.outcome === 'holed' || (r.surface === 'green' && club !== 'PT')) this.staff.admire(r.rest.x, r.rest.z, () => this.me, 45);
+    if (next?.outcome === 'holed' || (r.surface === 'green' && club !== 'PT')) this.staff?.admire(r.rest.x, r.rest.z, () => this.me, 45);
     this.refreshRoster();
   }
 
@@ -847,7 +856,7 @@ export class Game {
     const had = keep ? this.remotes.get(p.id) : undefined;
     if (had && JSON.stringify([had.state.outfit, had.state.cartColour, had.state.hand, had.state.name, had.state.kit, had.state.stuff]) === JSON.stringify([p.outfit, p.cartColour, p.hand, p.name, p.kit, p.stuff])) { Object.assign(had.state, p, { ball: p.ball }); had.avatar.setConnected(p.connected); had.avatar.setClub(p.club); this.placeRemoteBall(had); return; }
     this.removeRemote(p.id);
-    const avatar = new Avatar(p, this.quality.avatarShadows); avatar.onBeat = () => this.slam(avatar);
+    const avatar = new Avatar(p, this.quality.avatarShadows, false, undefined, this.quality.level !== 'low'); avatar.onBeat = () => this.slam(avatar);
     const r: Remote = { turn: null, state: { ...p }, avatar, ball: makeBall(p.stuff?.ball), tee: teePeg(partsOf(p.stuff?.tee)?.colour), shadow: contactShadow(), last: null, flight: null, gone: false, cart: new CartModel(p.cartColour, p.cart, this.quality.avatarShadows, p.kit, p.stuff), holdTill: 0, released: false, lastShot: '', hitting: false, lies: '', rest: null, aloft: null, sits: 0, tag: new Marker(this.stage, 'name'), at: { x: p.x, z: p.z, lift: 0, yaw: p.yaw * DEG, vx: 0, vz: 0, vy: 0 }, gait: { speed: 0, stride: 0, lift: 0 } };
     this.stage.add(avatar, r.ball, r.tee, r.shadow, r.cart);
     this.remotes.set(p.id, r);
@@ -1128,7 +1137,7 @@ export class Game {
     if (!this.body?.doing) this.bodyYaw = spinTo(this.bodyYaw, speed > 0.4 ? Math.atan2(m.vx, -m.vz) : a, 1 - Math.exp(-dt * (speed > 0.4 ? 11 : 6)));
     this.gait.speed = speed < 0.05 ? 0 : speed; this.gait.lift = m.lift; this.gait.stride += (speed * dt * Math.PI) / (2 * strideLength(speed));
     const ground = here.venue.surface(m.x, m.z);
-    { const off = this.staff.bump(m.x, m.z) ?? this.crowd?.bump(m.x, m.z); if (off && canStand(here.venue, m.x + off.x, m.z + off.z)) { m.x += off.x; m.z += off.z; } }
+    { const off = this.staff?.bump(m.x, m.z) ?? this.crowd?.bump(m.x, m.z); if (off && canStand(here.venue, m.x + off.x, m.z + off.z)) { m.x += off.x; m.z += off.z; } }
     if (speed > 0.6 && this.body?.doing) this.body.perform(null);
     if (m.lift === 0 && (before > 0 || (speed > 0.6 && Math.floor(this.gait.stride / Math.PI) !== Math.floor(step / Math.PI)))) { this.audio.step(speed > 3.4 || before > 0, ground); if (here.venue.bush?.(m.x, m.z)) this.audio.rustle(0.25); }
     const f = this.rig.feet, ease = 1 - Math.exp(-dt * 16);
@@ -1301,8 +1310,9 @@ export class Game {
     this.standAt(aim);
     this.showLook(); this.rig.show = !!this.body?.doing;
     for (const r of this.remotes.values()) if (r.avatar.doing && r.gait.speed > 0.6) r.avatar.perform(null);
-    this.claps = this.claps.filter((c) => c.at > this.clock || (this.staff.admire(c.x, c.z, c.who), false));
-    { this.staff.update(dt, this.cam, screen === 'playing' ? this.me : { x: 1e6, z: 1e6 }, [...this.remotes.values()].map((r) => r.at)); this.watchers(dt); this.wild.update(dt, this.cam, this.cam.position); this.listen(); this.listenToCarts(); }
+    this.claps = this.claps.filter((c) => c.at > this.clock || (this.staff?.admire(c.x, c.z, c.who), false));
+    if (this.world !== this.lounge) { this.staff?.update(dt, this.cam, screen === 'playing' ? this.me : { x: 1e6, z: 1e6 }, [...this.remotes.values()].map((r) => r.at)); this.watchers(dt); this.wild?.update(dt, this.cam, this.cam.position); }
+    this.listen(); this.listenToCarts();
     this.view.update(dt, aim, this.rig.down);
     this.divots.update(dt); this.part();
     this.effects.update(dt, this.res.y / (2 * Math.tan((this.cam.fov * DEG) / 2)));
@@ -1443,8 +1453,8 @@ export class Game {
   showcase(what: string | null, at: string = '', p: Profile = getState().profile): void {
     const slot = what === 'bag' || what === 'cart' ? what : what?.split(':')[0], cart = slot === 'cart' || ['paint', 'seat', 'rim', 'camera', 'radio', 'cover'].includes(slot ?? ''), kind = cart ? 'cart' : slot === 'club' || slot?.startsWith('head') ? what! : slot === 'panel' || slot === 'trim' ? 'bag' : slot === 'ball' || slot === 'tee' || slot === 'grip' || slot === 'shaft' ? what! : slot === 'bag' ? 'bag' : null;
     const shown = what === 'bag' && (at === 'ball' || at === 'tee' || at === 'grip' || at === 'shaft') ? at : kind, key = shown ? JSON.stringify([shown, slot === 'cart' ? at : slot, p.kit, p.stuff, p.cartColour]) : ''; if (key === (this.stand?.key ?? '')) return; if (!this.stand || !shown || this.stand.key.split(':')[0] !== key.split(':')[0]) { this.spun = this.standTurn = this.tilt = this.flick = 0; }
-    if (this.stand) { this.world.scene.remove(this.stand.o); this.stand.o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); this.stand = null; } if (!shown) return; const o = new THREE.Group(); let size = 1, ground = false, sway = false, yaw = 2.6;
-    if (cart) { const c = new CartModel(p.cartColour, { x: 0, z: 0, yaw: 0, v: 0, steer: 0 }, this.quality.avatarShadows, p.kit, p.stuff); c.label(cartTitle(here.venue.id)); o.add(c); const part = slot === 'cart' ? at : slot; size = part === 'seat' ? 2.3 : part === 'radio' ? 2.3 : part === 'camera' ? 1.05 : part === 'rim' ? 2.7 : 3.1; if (part === 'camera' || part === 'radio') c.position.z = 0.6; sway = part === 'camera' || part === 'radio'; yaw = part === 'radio' ? 0.72 : part === 'camera' ? 1.0 : part === 'seat' || part === 'rim' ? 1.9 : 2.6; ground = true; }
+    if (this.stand) { this.stand.o.removeFromParent(); this.stand.o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); this.stand = null; } if (!shown) return; const o = new THREE.Group(); let size = 1, ground = false, sway = false, yaw = 2.6;
+    if (cart) { const c = new CartModel(p.cartColour, { x: 0, z: 0, yaw: 0, v: 0, steer: 0 }, this.quality.avatarShadows, p.kit, p.stuff); c.label(cartTitle('course')); o.add(c); const part = slot === 'cart' ? at : slot; size = part === 'seat' ? 2.3 : part === 'radio' ? 2.3 : part === 'camera' ? 1.05 : part === 'rim' ? 2.7 : 3.1; if (part === 'camera' || part === 'radio') c.position.z = 0.6; sway = part === 'camera' || part === 'radio'; yaw = part === 'radio' ? 0.72 : part === 'camera' ? 1.0 : part === 'seat' || part === 'rim' ? 1.9 : 2.6; ground = true; }
     else if (shown === 'bag') { const b = new BagModel(this.quality.avatarShadows, true); b.pack(p.stuff, p.kit); b.scale.setScalar(1.25); o.add(b); size = 1.5; ground = true; }
     else if (shown === 'ball' || shown.startsWith('ball:')) { const b = makeBall(shown === 'ball' ? p.stuff?.ball : shown); b.scale.setScalar(6); o.add(b); size = 0.42; }
     else if (shown === 'tee' || shown.startsWith('tee:')) { const t = teePeg(partsOf(shown === 'tee' ? p.stuff?.tee : shown)?.colour); t.scale.setScalar(7); t.position.y = -0.08; o.add(t); size = 0.5; }

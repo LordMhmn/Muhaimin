@@ -80,6 +80,13 @@ describe('handicaps', () => {
   });
 });
 
+describe('being told', () => {
+  it('that somebody said yes, until it has been heard', async () => {
+    const a = await fresh('hana', 'Hana'), b = await fresh('igor', 'Igor'); await a.ask('friends', { do: 'ask', username: 'igor' }); expect((await b.ask('me')).me.asking).toEqual([{ username: 'hana', name: 'Hana' }]);
+    await b.ask('friends', { do: 'accept', username: 'hana' }); const { me } = await a.ask('me'); expect(me.news).toMatchObject([{ username: 'igor', name: 'Igor' }]); expect((await b.ask('me')).me.news).toEqual([]);
+    expect((await a.ask('me', { heard: [me.news![0].at] })).me.news).toEqual([]); expect((await a.ask('me')).me.news).toEqual([]);
+  });
+});
 describe('accounts', () => {
   it('sign up, in and out, keep the password safe and outlast a restart', async () => {
     const a = await fresh('Ann.One', 'Ann'); expect((await a.ask('me')).me).toMatchObject({ username: 'ann.one', name: 'Ann', index: null });

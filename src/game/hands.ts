@@ -56,7 +56,7 @@ const TRAIL = gripping(1, TRAIL_WRIST, [[-0.083, 0.010, 0.0135, 0.9, 0.45], [-0.
 
 /** The bar the closed hand holds runs across its fingers, this far down from the wrist and this far in front of the palm. */
 export const HOLD = { y: 0.098, z: 0.027 };
-/** A loose hand at the origin, fingers down -Y, the palm toward -Z and the thumb on the +X side. */
+/** A loose right hand at the origin, fingers down -Y, the palm toward -Z and the thumb on the +X side. Mirrored in any one direction it is a left hand. */
 function loose(shut: boolean): Shape {
   // Little finger first: where its knuckle is, its three lengths, how thick it is and how far it hangs bent, in degrees a joint.
   const row: [number, number, number, number[], number, number[], number][] = [[-0.0268, -0.0765, -0.001, [0.031, 0.0195, 0.0165], 0.86, [20, 27, 17], -0.12], [-0.0098, -0.0855, 0.0018, [0.0385, 0.0255, 0.019], 0.95, [16, 24, 15], -0.045], [0.0082, -0.089, 0.0024, [0.0425, 0.0275, 0.0195], 1, [13, 21, 13], 0.02], [0.0256, -0.0845, 0.0008, [0.038, 0.0235, 0.0185], 0.97, [10, 17, 11], 0.085]];

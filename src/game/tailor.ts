@@ -220,6 +220,8 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit, gloves: [Glove | nul
   // ---------------------------------------------------------------- arms: a sleeve set into the armhole, and the arm in it
   const a = her ? 0.84 : 1.04, U = b.upper, F = b.fore, loose = top === 'sweater' ? 1.1 : 1, sleeve = top === 'vest' ? under : shirt, rest = restBones(b), yc = c - (her ? 0.024 : 0.028), hy = her ? 0.048 : 0.056, hx = her ? 0.054 : 0.065;
   const arm = table([[0, 0.048 * a, 0.047 * a], [0.08, 0.049 * a, 0.0485 * a], [U * 0.6, 0.0435 * a, 0.0445 * a], [U, 0.0365 * a, 0.0375 * a], [U + 0.06, 0.0398 * a, 0.0395 * a], [U + 0.15, 0.0335 * a, 0.0345 * a], [U + F, 0.0245 * a, 0.027 * a]]);
+  // Bare, it runs on into the hand, which is modelled to the same size there.
+  const hand = her ? 0.82 : 1.05, limb: typeof arm = (d, k = 1) => lerp(arm(d, k), (k === 2 ? 0.0233 : 0.026) * hand - 0.006 * smoothstep(U + F - 0.013, U + F + 0.008, d), smoothstep(U + F - 0.12, U + F - 0.014, d));
   const cloth = table(long ? [[0, 0.055 * a, 0.054 * a], [0.08, 0.0555 * a, 0.055 * a], [U * 0.6, 0.0505 * a * loose, 0.0515 * a * loose], [U, 0.0455 * a * loose, 0.0465 * a * loose], [U + 0.08, 0.0455 * a * loose, 0.046 * a * loose], [U + F * 0.72, 0.0395 * a * loose, 0.0405 * a * loose], [U + F - 0.02, 0.0345 * a, 0.0365 * a]] : [[0, 0.055 * a, 0.054 * a], [0.08, 0.056 * a, 0.0555 * a], [U * 0.62, 0.0545 * a, 0.0555 * a]]);
   const n = 28, tmp = new THREE.Vector3();
   for (const i of [0, 1]) {
@@ -237,7 +239,7 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit, gloves: [Glove | nul
     up.sheet(rows, (_p, r) => (r >= rows.length - 2 ? (top === 'vest' ? null : second) ?? shade(sleeve, 0.82) : sleeve), (_p, r) => (r < total ? elbow(0, (r / total) ** 1.15) : elbow(ds[r - total], 1)), { flip: k < 0, first: face });
     up.sheet([ring(cloth, end), ring(cloth, end, -0.003), ring(cloth, end - 0.02, long ? -0.006 : -0.0085)], shade(sleeve, 0.5), () => elbow(end), { flip: k < 0 });
     if (top === 'vest') up.solid(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hole.map((h, j) => new THREE.Vector3(h[0] + face[j][0] * 0.0008, h[1] + face[j][1] * 0.0008, h[2] + face[j][2] * 0.0008)), true), 56, 0.004, 6, true), second ?? shade(shirt, 0.74), () => [[BONES.torso, 1]]);
-    const from = long ? U + F - 0.05 : U * 0.42; up.sheet(span(from, U + F + 0.004, long ? 3 : 18).map((d) => ring(arm, d)), skin, (_p, r) => elbow(from + ((U + F + 0.004 - from) * r) / (long ? 3 : 18)), { flip: k < 0 });
+    const from = long ? U + F - 0.05 : U * 0.42; const ds2 = [...span(from, U + F - 0.013, long ? 4 : 20), U + F - 0.006, U + F + 0.001, U + F + 0.008]; up.sheet(ds2.map((d) => ring(limb, d)), skin, (_p, r) => elbow(ds2[r]), { flip: k < 0 });
     if (gloves[i]) { const w = [U + F - 0.03, U + F - 0.028, U + F + 0.006]; up.sheet([ring(arm, w[0], 0.0004), ring(arm, w[1], 0.0022), ring(arm, w[2], 0.0022)], cuffOf(gloves[i]!), () => elbow(U + F), { flip: k < 0 }); } // glove
   }
 

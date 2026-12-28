@@ -46,7 +46,7 @@ export function api(accounts: Accounts, social: Social, tours: Tours, renamed: (
       switch (what) {
         case 'POST /api/me': {
           if (b.name !== undefined) { const n = cleanName(b.name); if (!n) throw new Refusal('Write a name to play under.'); if (n !== a.name) { a.name = n; renamed(a); } }
-          if (b.look !== undefined) a.look = cleanLook(b.look, accounts.things(a)); if (b.thanks === true) a.gifts = []; if (b.settings !== undefined) a.settings = cleanSettings(b.settings); if (b.golfers !== undefined) a.golfers = cleanGolfers(b.golfers); accounts.save(a); break;
+          if (b.look !== undefined) a.look = cleanLook(b.look, accounts.things(a)); if (b.thanks === true) a.gifts = []; const heard = b.heard; if (Array.isArray(heard)) a.news = a.news?.filter((n) => !heard.includes(n.at)); if (b.settings !== undefined) a.settings = cleanSettings(b.settings); if (b.golfers !== undefined) a.golfers = cleanGolfers(b.golfers); accounts.save(a); break;
         }
         case 'POST /api/shop': said = accounts.buy(a, b.item); break;
         // For the owner of the game. Anybody else is told there is nothing here.

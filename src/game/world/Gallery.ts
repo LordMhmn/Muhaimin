@@ -43,7 +43,7 @@ export class Gallery {
   constructor(private v: Venue, count: number, seed: number, private audio: GameAudio) {
     this.dark = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, vertexShader: 'varying vec2 u; void main(){ u=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 u; void main(){ gl_FragColor=vec4(0.,.012,.006,.42*pow(max(0.,1.-dot(u,u)),1.6)); }' });
     const r = dice(seed); this.fans = Array.from({ length: count }, (_, i) => {
-      const who = botPerson(2 ** 31 + Math.floor(r() * 1e9)), a = new Avatar({ id: `fan${i}`, name: who.name, club: '7I', hand: 'right', outfit: { ...who.outfit, glove: 'none' } } as unknown as PlayerState, false); a.nameless = true; a.hold(new THREE.Object3D()); a.perform('idle'); a.fader.set(0);
+      const who = botPerson(2 ** 31 + Math.floor(r() * 1e9)), a = new Avatar({ id: `fan${i}`, name: who.name, club: '7I', hand: 'right', outfit: { ...who.outfit, glove: 'none' } } as unknown as PlayerState, false, false, undefined, false); a.nameless = true; a.hold(new THREE.Object3D()); a.perform('idle'); a.fader.set(0);
       const blob = new THREE.Mesh(this.patch, this.dark); blob.renderOrder = 1; this.group.add(a, blob);
       return { a, blob, at: { x: 0, z: 0 }, to: { x: 0, z: 0 }, yaw: r() * 6, gait: { speed: 0, stride: i, lift: 0 }, own: [r(), r(), r()], pace: 1.35 + r() * 0.35, clapping: 0, wait: 0, hidden: true, stuck: 0 };
     });

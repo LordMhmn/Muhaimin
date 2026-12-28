@@ -1,4 +1,5 @@
 import { cleanHour, type Hour } from '../shared/hours';
+import type { Note } from './net/notes';
 import { cleanSky, type Sky } from '../shared/sky';
 import { useSyncExternalStore } from 'react';
 import type { Me } from '../shared/account';
@@ -70,7 +71,7 @@ export interface UiState {
   /** The shot that has just finished, shown for a moment. */ finished: { id: number; club: ClubId; total: number; carry: number; /** What it came to rest on. */ place: Resting; note: string; /** What the wind did to it. */ gust: string | null } | null;
   /** Stepped back from the ball: swings are measured but nothing is hit. */
   practice: boolean; rehearsal: Rehearsal | null;
-  toast: { id: number; text: string } | null;
+  toast: { id: number; text: string } | null; /** What friends and the club have to say, at the side of the screen. */ notes: Note[];
   /** The leaderboard of the tournament being played. */ tour: TourNow | null;
   /** On the course only to watch. */ spectating: boolean; /** Coins won since this round began, shown until put away. */ earned: Earned[] | null; /** Computer golfers saved, and those met lately. */ golfers: { saved: number[]; met: number[] }; /** The day's goals and the purse, as the server last told them. */ daily: Daily | null; coins: number; /** Goes up when the owner has changed prices or clubs. */ balance: number;
   /** The game the group is playing, and which player in it this is. */ game: GameState | null; myId: string;
@@ -88,7 +89,7 @@ let state: UiState = {
   screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null, upright: false,
   profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomGuest(), cartColour: 'white' }),
   emoting: false, tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, crowd: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto', units: 'm' }),
-  account: null, lasting: true, mail: false, written: CARDS.map(() => null),
+  notes: [], account: null, lasting: true, mail: false, written: CARDS.map(() => null),
   net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
   skyWanted: 'sunny', sky: 'sunny',
   club: '7I', aim: 0, line: 0, mode: 'walk', aiming: false, shape: 'Straight', loft: 1, spectating: false, tour: null, earned: null, profileOf: null, golfers: read('palmera.golfers', { saved: [] as number[], met: [] as number[] }), daily: null, coins: 0, balance: 0, venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',

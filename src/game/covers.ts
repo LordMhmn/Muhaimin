@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Model } from '../../shared/gear';
 import { rgb, shade, type RGB } from './body';
 import { FACE, aces, bolt, cash, cherry, dice, eyes2, flush, hole, read, skull, smile, sunset, target, words, type Art, type Ink } from './coverArt';
-import { malletBack } from './ClubModel';
+import { malletBack, neckOf } from './ClubModel';
 import { Figure, cord, egg, stick, type P3 } from './soft';
 
 export interface Cover { geo: THREE.BufferGeometry; mat: THREE.Material }
@@ -179,6 +179,19 @@ export function putterCover(model: Model | undefined, fine: boolean): THREE.Buff
   const flat = all.map((p) => new THREE.Vector2(p.x, -p.y)).reverse(); let s = flat; for (let i = 0; i < 2; i++) s = new THREE.Shape(s).getSpacedPoints(90).slice(0, 90).map((p, j, a) => { const b = a[(j + 89) % 90], d = a[(j + 1) % 90]; return new THREE.Vector2((b.x + 2 * p.x + d.x) / 4, (b.y + 2 * p.y + d.y) / 4); });
   return pad(s, 0.044, 0.0104, WIDE, fine).rotateX(-Math.PI / 2).translate(0.03, 0.0135, 0.006);
 }
+/** The way a putter's shaft goes up from its head. */ const SHAFT = new THREE.Vector3(-Math.sin((20 * Math.PI) / 180), Math.cos((20 * Math.PI) / 180), 0);
+/** The sleeve that closes over the neck, whatever shape that has, with a piped end. It is cut from the plain corner of the hide. */
+export function collarFor(neck: number, fine: boolean): THREE.BufferGeometry {
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), foot = [v(-0.0175, 0.026, 0.0055), v(-0.0172, 0.029, 0.001), v(0.0125, 0.024, 0.001), v(-0.0122, 0.029, 0.006)][neck], bend = neck === 0 ? v(-0.0203, 0.0575, 0.0035) : SHAFT.clone().multiplyScalar(0.058).setZ(0.001);
+  const line = new THREE.CatmullRomCurve3([foot, neck === 2 ? v(0.0085, 0.0375, 0.001) : foot.clone().lerp(bend, 0.45).add(v(0, 0.002, 0)), bend, SHAFT.clone().multiplyScalar(0.076), SHAFT.clone().multiplyScalar(0.098)], false, 'centripetal'), wide = neck === 0 ? 0.0101 : 0.0108, /** A plumber's neck is deeper than it is wide, and its sleeve follows it. */ deeper = neck === 0 ? 0.0027 : 0, n = fine ? 34 : 9, m = fine ? 36 : 12, pos: number[] = [], uv: number[] = [], idx: number[] = [], c = v(0, 0, 0), up = v(0, 0, 0), a = v(0, 0, 0), b = v(0, 0, 0), fold = (t: number) => Math.abs((((t % 2) + 2) % 2) - 1);
+  const ring = (t: number, r: number, trim: boolean, more = 0) => { line.getPointAt(Math.min(1, t), c); line.getTangentAt(Math.min(1, t), up); a.set(0, 0, 1).addScaledVector(up, -up.z).normalize(); b.crossVectors(up, a); for (let j = 0; j <= m; j++) { const q = (j / m) * TAU; pos.push(c.x + a.x * Math.cos(q) * (r + more) + b.x * Math.sin(q) * r, c.y + a.y * Math.cos(q) * (r + more) + b.y * Math.sin(q) * r, c.z + a.z * Math.cos(q) * (r + more) + b.z * Math.sin(q) * r); if (trim) uv.push(0.012, 0.988); else uv.push(0.945 + 0.045 * fold((j / m) * 6), 0.012 + 0.045 * fold(t * 6)); } };
+  let rows = 0; const add = (t: number, r: number, trim = false, more = 0) => { ring(t, r, trim, more); rows++; };
+  for (let i = 0; i <= n; i++) { const t = (i / n) * 0.94, s = neck === 0 ? Math.min(1, Math.max(0, (t - 0.55) / 0.33)) : Math.min(1, t / 0.62); add(t, wide + (0.0088 - wide) * s * s * (3 - 2 * s) + [0, 0.0025, 0.0015, 0.007][neck] * Math.max(0, 1 - t / 0.3) ** 2.2, false, deeper * (1 - s * s * (3 - 2 * s))); }
+  const end = fine ? 8 : 4; for (let i = 0; i <= end; i++) { const q = (i / end) * Math.PI; add(0.94 + 0.022 * (1 - Math.cos(q)), 0.0088 + 0.0014 * Math.sin(q), true); } add(0.984, 0.005, true);
+  for (let i = 0; i < rows - 1; i++) for (let j = 0; j < m; j++) { const p = i * (m + 1) + j, q = p + m + 1; idx.push(p, p + 1, q, q, p + 1, q + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); const nor = g.attributes.normal; for (let i = 0; i < rows; i++) { const p = i * (m + 1), q = p + m; const s = v(nor.getX(p) + nor.getX(q), nor.getY(p) + nor.getY(q), nor.getZ(p) + nor.getZ(q)).normalize(); nor.setXYZ(p, s.x, s.y, s.z); nor.setXYZ(q, s.x, s.y, s.z); } return g;
+}
+/** In the bag a blade hangs upside down, so its cover is sewn to be read that way. */ const TURNED = new THREE.Matrix4().makeTranslation(0.03, 0.0135, 0).multiply(new THREE.Matrix4().makeRotationZ(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(-0.03, -0.0135, 0));
 function putterHide(style: string, colour: string, model: Model | undefined, fine: boolean): THREE.MeshStandardMaterial {
   const S = 1100, U = S / WIDE, k = inksOf(colour), mallet = model?.cut === 'max', own = new Hide(S, S, fine ? 1 : 0.45), { c, b } = own, art = mallet ? 2.5 : 1.24, line = (() => { const g = putterCover(model, false).translate(-0.03, 0, 0), u = g.attributes.uv, n = 41, at = 5 * n; return Array.from({ length: 40 }, (_, i) => { return [u.getX(at + i) * S, (1 - u.getY(at + i)) * S] as const; }); })();
   const out = line.map(([x, y], i) => { const a = line[(i + 38) % 40], q = line[(i + 2) % 40], l = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1; return [x, y, (q[1] - a[1]) / l, -(q[0] - a[0]) / l]; }), turn = out.reduce((s, [x, y, u, v]) => s + (x - S / 2) * u + (y - S / 2) * v, 0) > 0 ? 1 : -1;
@@ -195,7 +208,7 @@ function putterHide(style: string, colour: string, model: Model | undefined, fin
     else if (style === 'camo') { let s = 41; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (const col of [hue(colour, 0.28), hue(colour, -0.34), mix(colour, '#c9b48a', 0.55), hue(colour, -0.6)]) for (let i = 0; i < 24; i++) { const x = r() * S, y = r() * S, big = 34 + r() * 46; c.fillStyle = col; c.beginPath(); for (let a = 0; a <= 48; a++) { const t = (a / 48) * TAU, m = big * (0.7 + 0.42 * Math.sin(t * 3 + i) * Math.cos(t * 2 + i * 2)); c.lineTo(x + Math.cos(t) * m * 1.5, y + Math.sin(t) * m * 0.8); } c.fill(); } }
     else if (style === 'barrel') own.sew(...mid, art, (g) => { g.fillStyle = k.ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '400 46px Marcellus, serif'; g.fillText('Concede', 0, 0); g.font = '600 16px Barlow, sans-serif'; g.fillText('PALMERA GOLF CLUB', 0, 36); g.strokeStyle = k.back; g.lineWidth = 4; g.beginPath(); g.moveTo(-60, -36); g.lineTo(60, -36); g.stroke(); }, k);
     else { const A: Record<string, Art> = { hole, target, gimme: words('THAT IS', 'Good'), line: read, skull, cash, dice: eyes2, cards: flush, cherry, ...FACE }; own.sew(...mid, art * (style === 'gimme' ? (mallet ? 0.92 : 1.25) : style === 'line' ? 1.1 : style === 'cards' || style === 'dice' ? (mallet ? 0.9 : 1.02) : 0.98), A[style] ?? skull, k); }
-    c.restore(); b.restore(); c.save(); c.strokeStyle = colour; own.stitch(round(0.0098), k.ink, 3.2); own.piping(round(0.0142), k.back, 10); c.restore();
+    c.restore(); b.restore(); c.save(); c.strokeStyle = colour; own.stitch(round(0.0098), k.ink, 3.2); own.piping(round(0.0142), k.back, 10); c.restore(); c.fillStyle = k.back; c.fillRect(0, 0, 30, 30);
   };
   draw(); const m = own.done(); void document.fonts?.ready.then(() => { draw(); m.map!.needsUpdate = m.bumpMap!.needsUpdate = true; }); return m;
 }
@@ -210,4 +223,4 @@ export function headcover(kind: Exclude<CoverKind, 'putter'>, style: string, col
   return { geo: kept(geos, 40, key, () => (beast ? character(style, colour, reach, fine) : skin(reach, fine, style === 'knit')).scale(k, k, k), (g) => g.dispose()), mat: beast ? plush() : kept(hides, 26, `${style}${colour}${fine}`, () => leather(style, colour, fine), drop) };
 }
 /** A cover for the putter, where its head is when the club stands with its sole on y = 0. */
-export function putterSleeve(style: string, colour: string, model: Model | undefined, fine = true): Cover { const shape = model?.cut === 'max' ? model.brand : 'blade'; return { geo: kept(geos, 40, `putter${shape}${fine}`, () => putterCover(model, fine), (g) => g.dispose()), mat: kept(hides, 26, `putter${style}${colour}${shape}${fine}`, () => putterHide(style, colour, model, fine), drop) }; }
+export function putterSleeve(style: string, colour: string, model: Model | undefined, fine = true, /** Upside down in a bag. */ hung = false): Cover { const mallet = model?.cut === 'max', shape = mallet ? model.brand : 'blade', neck = neckOf(model), over = hung && !mallet; return { geo: kept(geos, 40, `putter${shape}${neck}${over}${fine}`, () => { const g = putterCover(model, fine); if (over) g.applyMatrix4(TURNED); return mergeGeometries([g, collarFor(neck, fine)])!; }, (g) => g.dispose()), mat: kept(hides, 26, `putter${style}${colour}${shape}${fine}`, () => putterHide(style, colour, model, fine), drop) }; }

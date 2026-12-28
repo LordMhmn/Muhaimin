@@ -32,13 +32,13 @@ export class World {
   readonly time = { value: 0 };
   /** What the flags and trees show. The range has a light sea breeze that is only for looks. */ wind: Wind = { to: 105, speed: 2.4 };
   readonly sun: THREE.DirectionalLight;
-  private readonly skyLight = new THREE.HemisphereLight(); private floods!: Floods; private reshade: (() => void) | null = null;
+  protected readonly skyLight = new THREE.HemisphereLight(); private floods!: Floods; private reshade: (() => void) | null = null;
   private props!: Props;
   private lie!: THREE.InstancedMesh;
   private grown!: Float32Array;
   private course: CourseScene | null = null; private wet: THREE.Object3D | null = null; private mirror: Mirror | null = null; private motes!: Motes; private rain!: Rain; private then = 0;
 
-  constructor(private renderer: THREE.WebGLRenderer, private q: Quality, readonly venue: Venue, private kit: Partial<Kit>) {
+  constructor(protected renderer: THREE.WebGLRenderer, protected q: Quality, readonly venue: Venue, protected kit: Partial<Kit>) {
     this.scene.fog = new THREE.FogExp2(HAZE, LIGHT.fog);
     this.sun = new THREE.DirectionalLight(LIGHT.sun, LIGHT.sunPower);
     this.sun.castShadow = true;
@@ -92,15 +92,15 @@ export class World {
   }
 
   /** Puts the colours of the tee time on the lights and the air. */
-  private tint(): void {
+  protected tint(): void {
     const { scene } = this, sky = this.kit.sky!, fog = scene.fog as THREE.FogExp2; scene.background = sky.cube; scene.environment = sky.env; scene.environmentIntensity = LIGHT.env; fog.color.copy(HAZE); fog.density = LIGHT.fog;
     this.sun.color.copy(LIGHT.sun); this.sun.intensity = LIGHT.sunPower; this.skyLight.color.copy(LIGHT.skyLight); this.skyLight.groundColor.copy(LIGHT.groundLight); this.skyLight.intensity = LIGHT.fill; this.renderer.toneMappingExposure = LIGHT.exposure;
   }
   /** Paints the distances on the signs again, in the units now chosen. */
   relabel(): void { this.scene.traverse((o) => { const draw = o.userData.sign as (() => THREE.Texture) | undefined; if (!draw) return; const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; m.map?.dispose(); m.map = draw(); }); }
   /** Another tee time, in the world as it stands. */
-  setHour(hour: Hour, sky: Weather): void {
-    if (LIGHT.hour === hour && LIGHT.sky === sky) return; setLight(hour, sky); this.rain.group.visible = raining(sky); this.motes.points.visible = !raining(sky); this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.tint(); this.course?.shine(); this.reshade?.(); this.floods.shine();
+  setHour(hour: Hour, sky: Weather, /** The light changed while this world was put away. */ again = false): void {
+    if (LIGHT.hour === hour && LIGHT.sky === sky && !again) return; setLight(hour, sky); this.rain.group.visible = raining(sky); this.motes.points.visible = !raining(sky); if (this.kit.sky?.hour !== LIGHT.hour + LIGHT.sky) this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.tint(); this.course?.shine(); this.reshade?.(); this.floods.shine(); if (again) this.floods.again();
     const { x, z } = this.lit; this.lit.set(1e6, 0, 0); this.light(x, z);
   }
   /** Everything this view needs, before it is shown. */
@@ -147,7 +147,7 @@ export class World {
     const r = Math.round(t.dot(RIGHT) / px) * px, u = Math.round(t.dot(UP) / py) * py; to.copy(SUN).multiplyScalar(t.dot(SUN)).addScaledVector(RIGHT, r).addScaledVector(UP, u);
     this.sun.position.copy(to).addScaledVector(SUN, 42); this.sun.target.updateMatrixWorld();
   }
-  private lit = new THREE.Vector3(1e6, 0, 0);
+  protected lit = new THREE.Vector3(1e6, 0, 0);
 
   /** Show what the ball cam can see instead of what the player can; null puts it back. */
   bush(x: number, z: number): boolean { return this.venue.bush?.(x, z) ?? false; }
