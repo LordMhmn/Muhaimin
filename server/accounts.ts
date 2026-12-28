@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { type Gift, type Office, EMAIL, PASSWORD_MIN, USERNAME, cleanName, type Look } from '../shared/account';
 import { differential, handicapFrom, type Nine, type PlayedRound } from '../shared/handicap';
-import { advance, today, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
+import { FIRST_PAY, advance, today, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
 import { CARDS, ROUTES } from '../shared/course';
 import type { Post } from './mail';
 import { EVERYTHING, allowed, allowedKit, allowedStuff, cleanStuff, isFirst, itemId, itemOf, owns, wearing } from '../shared/shop';
@@ -150,6 +150,7 @@ export class Accounts {
   did(id: string, deeds: Deed[], pay?: (best: Bests) => Earned[], best?: { eighteen: boolean; par: number }): { items: Earned[]; coins: number; daily: Daily } | null {
     const a = this.byId.get(id); if (!a) return null; let daily = today(a.daily, Date.now()); const was = JSON.stringify(daily.done), bests = a.bests ??= this.bests(a), items = pay ? pay(bests) : [];
     for (const d of deeds) { const n = advance(daily, d); daily = n.daily; items.push(...n.paid); }
+    if (pay && !daily.round && !deeds.some((d) => d.t === 'win')) { daily = { ...daily, round: true }; items.push({ what: 'First round of the day', coins: FIRST_PAY }); }
     if (best) { const k = best.eighteen ? 1 : 0; bests[k] = Math.min(bests[k] ?? Infinity, best.par); }
     a.daily = daily; a.coins = (a.coins ?? 0) + items.reduce((s, i) => s + i.coins, 0); if (!items.length && !best && JSON.stringify(daily.done) === was) return null; this.save(a); return { items, coins: a.coins, daily };
   }

@@ -296,9 +296,18 @@ export class Room {
     if (whole) { m.paid = true; if (!team) deeds.push({ t: 'round', full, par: toPar(r!) }); }
     this.pay(m, deeds, whole ? (best) => payFor(r!, best[full ? 1 : 0]).slice(0, team ? 1 : 9) : undefined, whole && !team ? { eighteen: full, par: toPar(r!) } : undefined); this.wins();
   }
-  /** Beating every computer golfer is settled when the last of them has holed out. */
+  /**
+   * Beating every computer golfer is settled when the last of them has holed out. With none of those, it is about beating the
+   * members who have finished, once nobody is still on the last hole. Only a round that counts is worth beating.
+   */
   private wins(): void {
-    if (this.flight?.state.format === 'scramble') return; const all = [...this.members.values()], bots = all.filter((o) => o.state.bot && o.state.round).map((o) => o.state.round!); if (!bots.length || bots.some((b) => !b.done)) return;
+    if (this.flight?.state.format === 'scramble') return; const all = [...this.members.values()], bots = all.filter((o) => o.state.bot && o.state.round).map((o) => o.state.round!);
+    if (!bots.length) {
+      const people = all.filter((o) => o.account && o.state.round); if (people.some((o) => !o.state.round!.done && o.state.round!.hole === ROUTES[o.state.round!.route].last)) return;
+      for (const m of people) if (m.paid && !m.won && m.state.round!.done && beats(m.state.round!, people.filter((o) => o.account !== m.account && o.paid && o.state.round!.done).map((o) => o.state.round!))) { m.won = true; const r = m.state.round!; this.pay(m, [{ t: 'win' }], () => [payForWin(r, true)]); }
+      return;
+    }
+    if (bots.some((b) => !b.done)) return;
     for (const m of all) { const r = m.state.round; if (!m.account || !m.paid || m.won !== undefined || !r?.done) continue; m.won = beats(r, bots); if (m.won) this.pay(m, [{ t: 'win' }], () => [payForWin(r)]); }
   }
   private pay(m: Member, deeds: Deed[], items?: (best: Bests) => Earned[], best?: { eighteen: boolean; par: number }): void { if (!deeds.length && !items) return; const got = this.ledger.did(m.account!, deeds, items, best); if (got) send(m.socket, { t: 'earned', ...got }); }

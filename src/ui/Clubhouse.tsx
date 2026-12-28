@@ -8,7 +8,7 @@ import type { Game } from '../game/Game';
 import { ask, wearAccount } from '../net/account';
 import { toast, useStore } from '../store';
 import { PLAYERS_MAX } from '../../shared/game';
-import { PAY, PICKUPS_MAX } from '../../shared/rewards';
+import { FIRST_PAY, PAY, PICKUPS_MAX } from '../../shared/rewards';
 import { BestRounds, GoalList, coinText } from './Goals';
 import { useDialog } from './Hud';
 import { GolferList } from './Golfers';
@@ -70,7 +70,7 @@ const CodeField = ({ code, set }: { code: string; set: (c: string) => void }) =>
 
 /** Coins, the goals of the day, and everything that pays. */
 function Goals({ me }: { me: Me }) {
-  const rows: [string, number, number][] = [['Finish the round', ...PAY.finish], ['Beat the computer golfers', ...PAY.beat], ['Finish under par', ...PAY.under], ['Your best round under par', ...PAY.record]];
+  const rows: [string, number, number][] = [['Finish the round', ...PAY.finish], ['First round of the day, on top', FIRST_PAY, FIRST_PAY], ['Beat the computer golfers, or other members', ...PAY.beat], ['Finish under par', ...PAY.under], ['Your best round under par', ...PAY.record]];
   return <>
     <h3>Goals of the day</h3><GoalList daily={me.daily} />
     <h3>Every round</h3>

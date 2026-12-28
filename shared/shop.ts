@@ -11,14 +11,18 @@ export type Slot = Wear | StuffSlot;
 export const SLOTS: readonly (readonly [Wear, string, string])[] = [['hat', 'Headwear', 'Hats'], ['glasses', 'Glasses', 'Glasses'], ['top', 'Tops', 'Tops'], ['bottom', 'Bottoms', 'Bottoms'], ['shoes', 'Footwear', 'Shoes'], ['glove', 'Gloves', 'Gloves']];
 /** `[slot, name of the shelf, name of the club's own]`. */
 export const STUFF_SLOTS: readonly (readonly [StuffSlot, string, string])[] = [['bag', 'Golf bags', 'Club bag'], ['ball', 'Golf balls', 'White'], ['tee', 'Tees', 'Plain wood'], ['paint', 'Cart colours', 'White'], ['seat', 'Seat covers', 'Cream'], ['rim', 'Rims', 'Standard'], ['camera', 'Camera', 'None'], ['cover', 'Weather cover', 'None']];
-/** Prices are placeholders until the owner settles them. */
+/**
+ * What things cost, set against what golfers earn (`shared/rewards.ts`). A day of one or two nines brings a casual player about
+ * 350 to 450 coins: an outfit, or a club. A good player fills a bag of all six kinds (2,000) in one good day. A cart with
+ * everything on it (about 8,000) is for those who have the rest.
+ */
 const PRICE: Record<Slot, Record<string, number>> = {
-  hat: { flat: 250, cap: 150, visor: 120, bucket: 200, straw: 300, beanie: 150 }, glasses: { wrap: 300, aviator: 350, round: 250, square: 250 },
-  top: { polo: 250, longpolo: 300, tee: 150, longtee: 200, sweater: 400, vest: 350 }, bottom: { trousers: 250, skinny: 250, baggy: 250, shorts: 200, skirt: 250 },
-  shoes: { derby: 400, saddle: 450, wingtip: 500, tour: 600, runner: 450, dial: 700, kiltie: 550, brogue: 500, court: 400, loafer: 450 }, glove: { left: 100, right: 100, both: 180 },
-  bag: { staff: 1800, stand: 1200 }, ball: { ball: 80 }, tee: { tee: 40 }, paint: { paint: 600 }, seat: { plain: 350, stripe: 450, quilt: 550, palm: 550 }, rim: { five: 500, mesh: 700, dish: 800, turbine: 900 }, camera: { dash: 900 }, cover: { full: 1000 },
+  hat: { visor: 50, cap: 60, beanie: 60, bucket: 70, flat: 80, straw: 90 }, glasses: { round: 70, square: 70, wrap: 85, aviator: 100 },
+  top: { tee: 60, longtee: 75, polo: 90, longpolo: 100, vest: 110, sweater: 130 }, bottom: { shorts: 65, skirt: 75, trousers: 80, skinny: 80, baggy: 80 },
+  shoes: { derby: 100, court: 100, saddle: 110, runner: 120, loafer: 120, brogue: 130, wingtip: 130, kiltie: 140, tour: 160, dial: 190 }, glove: { left: 30, right: 30, both: 50 },
+  bag: { stand: 500, staff: 900 }, ball: { ball: 50 }, tee: { tee: 25 }, paint: { paint: 1000 }, seat: { plain: 750, stripe: 1000, quilt: 1250, palm: 1250 }, rim: { five: 1000, mesh: 1400, dish: 1600, turbine: 2000 }, camera: { dash: 1750 }, cover: { full: 2500 },
 };
-const CLUB_PRICE: Record<ClubKind, number> = { driver: 2500, wood: 2000, hybrid: 1200, iron: 3500, wedge: 1500, putter: 1400 };
+const CLUB_PRICE: Record<ClubKind, number> = { driver: 450, wood: 300, hybrid: 200, iron: 550, wedge: 240, putter: 260 };
 interface Shelf { styles: readonly (readonly [string, string])[]; colours: readonly string[] }
 export const SHELF: Record<Slot, Shelf> = {
   hat: { styles: HATS.slice(1), colours: HAT_COLOURS }, glasses: { styles: GLASSES.slice(1), colours: GLASS_COLOURS }, top: { styles: TOPS, colours: SHIRTS }, bottom: { styles: BOTTOMS, colours: PANTS }, shoes: { styles: SHOES, colours: SHOE_COLOURS },

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CARDS, ROUTES } from '../shared/course';
 import { newRound, type Round } from '../shared/round';
-import { GOAL_PAY, advance, beats, dayOf, goalsOf, payFor, payForWin, today, type Deed } from '../shared/rewards';
+import { KINDS, MODELS } from '../shared/gear';
+import { cleanRules } from '../shared/game';
+import { randomGuest } from '../shared/wardrobe';
+import { SHELF, clubItem, itemId, priceOf, type Slot } from '../shared/shop';
+import { Room } from '../server/room';
+import { FIRST_PAY, GOAL_PAY, PAY, advance, beats, dayOf, goalsOf, payFor, payForWin, today, type Deed } from '../shared/rewards';
 import { Accounts, type Account } from '../server/accounts';
 import { Post } from '../server/mail';
 import type { Store } from '../server/store';
@@ -35,7 +40,22 @@ describe('the account', () => {
   it('adds coins up and remembers the best', async () => {
     const all = new Accounts(store, new Post(undefined)); await all.signUp('1', 'sam', 'password1', 'Sam'); const id = all.find('sam')!.id;
     const go = (par: number) => all.did(id, [], (b) => payFor(played('front', par), b[0]), { eighteen: false, par })!;
-    expect(go(2).coins).toBe(100); expect(go(-1).coins).toBe(500); expect(go(-1).coins).toBe(700); expect(go(-2).coins).toBe(1100); expect(all.find('sam')!.bests).toEqual([-2, null]);
+    expect(go(2).items.map((e) => e.what)).toEqual(['Finished nine holes', 'First round of the day']); expect(all.find('sam')!.coins).toBe(250); expect(go(-1).coins).toBe(650); expect(go(-1).coins).toBe(850); expect(go(-2).coins).toBe(1250); expect(all.find('sam')!.bests).toEqual([-2, null]);
     expect(all.did('nobody', [{ t: 'win' }])).toBeNull();
   });
+});
+
+describe('what coins buy', () => {
+  const bag = KINDS.reduce((s, [k]) => s + priceOf(clubItem(MODELS.find((m) => m.kind === k)!.id)), 0), casual = PAY.finish[0] + FIRST_PAY + GOAL_PAY[0] + 50, outfit = ['hat:cap', 'top:polo', 'bottom:trousers', 'shoes:saddle'].reduce((s, k) => { const slot = k.split(':')[0] as Slot; return s + priceOf(`${k}:${SHELF[slot].colours[0].toLowerCase()}`); }, 0);
+  it('an outfit in a casual day, and about half of one for a good round', () => { expect(outfit).toBeGreaterThan(casual * 0.8); expect(outfit).toBeLessThanOrEqual(casual); expect(PAY.finish[0] + PAY.under[0] + PAY.beat[0]).toBeGreaterThanOrEqual(outfit / 2); });
+  it('a full bag for two good eighteens with everything the day has to give, not for one', () => { const good = PAY.finish[1] + PAY.under[1] + PAY.beat[1], day = FIRST_PAY + GOAL_PAY.reduce((a, b) => a + b, 0); expect(good + day).toBeLessThan(bag); expect(3 * good + day).toBeGreaterThanOrEqual(bag); });
+  it('everything on sale has a price', () => { for (const [slot, { styles, colours }] of Object.entries(SHELF)) for (const [s] of styles) for (const c of colours) expect(priceOf(itemId(slot as Slot, s, c)), `${slot} ${s}`).toBeGreaterThan(0); });
+});
+describe('a round between members', () => {
+  const finish = (scores: number[]) => {
+    const got: string[][] = scores.map(() => []), r = new Room('DUEL', true, 'course', () => undefined, { finished: () => null, tally: () => undefined, did: (id: string, _d: Deed[], pay?: (b: [null, null]) => { what: string; coins: number }[]) => { if (pay) got[+id].push(...pay([null, null]).map((e) => e.what)); return null; } } as never, false, cleanRules({}));
+    const ms = scores.map((_, i) => r.join({ readyState: 1, OPEN: 1, close: () => undefined, send: () => undefined } as never, { name: `P${i}`, hand: 'right', cartColour: 'white', outfit: randomGuest() }, { id: String(i), index: null, card: null } as never));
+    for (const m of ms) m.state.round = { ...played('front', 0), done: false }; ms.forEach((m, i) => { m.state.round = played('front', scores[i]); r.reward(m, null, []); }); r.flight?.close(); return got.map((g) => g.filter((w) => /^Won/.test(w)).length);
+  };
+  it('pays whoever wins it once, when the last is in, and nobody for a tie', () => { expect(finish([2, 5])).toEqual([1, 0]); expect(finish([5, 2])).toEqual([0, 1]); expect(finish([3, 3])).toEqual([0, 0]); expect(finish([4, 1, 6])).toEqual([0, 1, 0]); expect(finish([2])).toEqual([0]); });
 });
