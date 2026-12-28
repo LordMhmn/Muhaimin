@@ -3,6 +3,7 @@ import type { BallEvent } from '../../../shared/physics';
 import { RADIO_RATE, compose } from './radio';
 import Maker from './maker?worker&inline';
 import { make, type SoundName } from './synth';
+import crowd from '../../assets/cheer.mp3';
 
 export interface At { x: number; z: number }
 interface Play { gain?: number; at?: At | null; rate?: number; delay?: number; /** How much of the open air comes back. */ air?: number; /** Distance at which it has halved. */ carry?: number; /** Distance beyond which it cannot be heard at all: people nearby, not across the course. */ reach?: number }
@@ -10,6 +11,7 @@ const TAKES: Partial<Record<SoundName, number>> = { blast: 3, cup: 3, wood: 3, i
 /** Which sounds are ready the moment play starts; the rest are made the first time they are heard, or in spare moments. */
 const FIRST: SoundName[] = ['iron', 'driver', 'wood', 'wedge', 'putter', 'whoosh', 'thud', 'firm', 'turf', 'stepGrass', 'clap'];
 const LATER: SoundName[] = ['dull', 'sand', 'blast', 'bush', 'leaves', 'trunk', 'splash', 'cup', 'stepHard', 'stepSand', 'hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'cicada', 'frog', 'gibbon', 'cheer', 'aww', 'slam', 'grunt'];
+/** The recording of the crowd: seconds to a take, and how loud it is played. */ const TAKE = 2.8, CHEER = 0.16;
 /** What there is to hear round the player. */
 export interface Around { /** Metres to fresh water and to the sea. */ water: number; sea: number; /** Wind in m/s. */ wind: number; /** 0 in the open, 1 deep in the trees. */ trees: number }
 
@@ -53,7 +55,7 @@ export class GameAudio {
     };
     this.beds = { breeze: bed('lowpass', 330, 0.5, 0.11, 0.45), canopy: bed('bandpass', 3600, 0.5, 0.17, 0.6), stream: bed('bandpass', 1050, 0.6, 0.9, 0.12), surf: bed('lowpass', 520, 0.4, 0.1, 0.75), rain: bed('bandpass', 2600, 0.35, 0.07, 0.12) };
     for (const s of FIRST) this.buffer(s, 0); for (const s of [...FIRST, ...LATER]) for (let i = 0; i < (TAKES[s] ?? 1); i++) this.queue.push([s, i]);
-    this.hire();
+    this.hire(); void this.fetchCrowd();
   }
   /** Where the slider for the surroundings stands, 0 to 1. 0.5 is normal. */
   setAmbience(v: number): void { this.ambience = loudness(v); if (this.ctx) this.nature.gain.setTargetAtTime(this.ambience, this.ctx.currentTime, 0.05); }
@@ -129,6 +131,20 @@ export class GameAudio {
   applaud(at: At | null, hands: number, sec: number, gain = 0.3, reach = 30): void { for (let h = 0; h < hands; h++) { const beat = 0.19 + Math.random() * 0.06; for (let t = Math.random() * 0.2; t < sec; t += beat * (0.92 + Math.random() * 0.16)) this.play('clap', { at, delay: t, gain: gain * (0.7 + Math.random() * 0.4) * Math.min(1, (sec - t) / (sec * 0.35)), rate: 0.9 + (h % 3) * 0.1, carry: 8, reach, air: 0.03 }); } }
   /** A voice, one's own or somebody's nearby. */
   voice(name: 'cheer' | 'aww' | 'grunt', at: At | null, gain: number, delay = 0): void { this.play(name, { at, gain, delay, carry: 8, reach: 38, air: 0.04 }); }
+
+  /** People really cheering, for the golfer's own cheer: a recording with three takes in it, one after another. */
+  private crowd: AudioBuffer | null = null; private asked = false;
+  private async fetchCrowd(): Promise<void> {
+    if (this.asked || !this.ctx) return; this.asked = true;
+    try { const data = crowd.startsWith('data:') ? Uint8Array.from(atob(crowd.slice(crowd.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer : await (await fetch(crowd)).arrayBuffer(); this.crowd = await this.ctx.decodeAudioData(data); } catch { this.asked = false; }
+  }
+  /** Raised voices all round. For her they are higher and brighter, for him deeper: the same people, tuned as a tape is. */
+  hooray(at: At | null, her: boolean): void {
+    this.applaud(at, 2, 2.2, 0.12); const c = this.ctx, b = this.crowd; if (!c || !b) { void this.fetchCrowd(); this.voice('cheer', at, 0.32, 0.2); return; } if (c.state !== 'running') return;
+    const dx = at ? at.x - this.ear.x : 0, dz = at ? at.z - this.ear.z : 0, dist = Math.hypot(dx, dz), gain = (CHEER / (1 + dist / 8)) * nearness(dist, 60); if (gain < 0.002) return;
+    const s = c.createBufferSource(), tone = c.createBiquadFilter(), low = c.createBiquadFilter(), g = c.createGain(), rate = (her ? 1.24 : 0.9) * (0.98 + Math.random() * 0.04), take = Math.floor(Math.random() * 3) * TAKE; s.buffer = b; s.playbackRate.value = rate; low.type = 'highpass'; low.frequency.value = her ? 330 : 120; tone.type = 'peaking'; tone.frequency.value = her ? 2700 : 480; tone.Q.value = 0.8; tone.gain.value = her ? 4 : 3; g.gain.value = gain;
+    let last: AudioNode = s.connect(low).connect(tone).connect(g); if (dist > 0.6 && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = Math.sin(Math.atan2(dx, -dz) - this.ear.yaw) * Math.min(0.85, dist / 5); last = last.connect(p); } last.connect(this.out); const w = c.createGain(); w.gain.value = 0.05; last.connect(w).connect(this.hall); s.start(c.currentTime + 0.12, take, TAKE - 0.05);
+  }
 
   private hum: { a: OscillatorNode; b: OscillatorNode; g: GainNode; roll: GainNode } | null = null; private jolt = 1;
   /** Electric motor and tyres, 0 stopped to 1 flat out. */

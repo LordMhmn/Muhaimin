@@ -6,7 +6,7 @@ import type { ClubId, ClubKind } from '../../shared/clubs';
 import { HOUSE, MODELS, OWNER_MODELS, brandOf, isOwners, modelOf, statsFor, statsOf, type Model } from '../../shared/gear';
 import type { Outfit, Profile } from '../../shared/protocol';
 import { SHELF, TRIM_OF, clubItem, itemId, itemOf, owns, putOn, takeOff, worn, type Slot, type Wear } from '../../shared/shop';
-import { BAG_PARTS, ballOf, HEAD_GROUPS, PUTTER_GROUPS, STUFF, bagOf, makerOf, paintName, partsOf, type MakerId, type StuffSlot } from '../../shared/stuff';
+import { BAG_PARTS, ballOf, HEAD_GROUPS, IRON_GROUPS, PUTTER_GROUPS, STUFF, bagOf, makerOf, paintName, partsOf, type MakerId, type StuffSlot } from '../../shared/stuff';
 import { GLOVE_COLOURS, HAT_COLOURS, PANTS, SHIRTS, SHOE_COLOURS, SHOE_STYLES, garment, isSkirt } from '../../shared/wardrobe';
 import type { Game } from '../game/Game';
 import { dressed } from '../outfits';
@@ -52,7 +52,7 @@ const CUT_NAMES: Partial<Record<Place, [string, string[]][]>> = {
 };
 /** A shelf by kind of thing: the plain ones and everybody's designs of the same cut together. Empty where there is nothing to divide. */
 export function sectionsOf(at: Place, wares: Ware[]): [string, Ware[]][] {
-  const heads = at === 'headputter' ? PUTTER_GROUPS : at.startsWith('head') ? HEAD_GROUPS : null, groups: [string, string[]][] = heads ? heads.map(([n, l]) => [n, l.map(([k]) => k)]) : CUT_NAMES[at] ?? [], kind = (w: Ware) => (at === 'top' || at === 'bottom' || at === 'hat' ? garment(w.key, at).cut : at === 'glove' ? w.key.split('.')[0] : at === 'bag' ? w.key.split('-')[1] : w.key);
+  const heads = at === 'headputter' ? PUTTER_GROUPS : at === 'headiron' ? IRON_GROUPS : at.startsWith('head') ? HEAD_GROUPS : null, groups: [string, string[]][] = heads ? heads.map(([n, l]) => [n, l.map(([k]) => k)]) : CUT_NAMES[at] ?? [], kind = (w: Ware) => (at === 'top' || at === 'bottom' || at === 'hat' ? garment(w.key, at).cut : at === 'glove' ? w.key.split('.')[0] : at === 'bag' ? w.key.split('-')[1] : w.key);
   return groups.map(([n, l]): [string, Ware[]] => [n, wares.filter((w) => l.includes(kind(w))).sort((a, b) => (at === 'top' || at === 'bottom' || at === 'hat' ? l.indexOf(kind(a)) - l.indexOf(kind(b)) : 0))]).filter(([, l]) => l.length);
 }
 /** The sections of a shelf in a row, to go straight to one. The row slides: by hand, with the wheel, or with the arrows at its ends. */

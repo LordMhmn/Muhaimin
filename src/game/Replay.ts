@@ -12,7 +12,7 @@ import { weather } from '../../shared/wind';
 export class Replay {
   readonly group = new THREE.Group(); readonly drone = new Drone();
   private ball = makeBall(); private effects = new Effects(this.group);
-  private t = 0; private beat = 0; private flight: Flight | null = null; private take: Take | null = null; private actor: Avatar | null = null; private struck = false;
+  private t = 0; private beat = 0; private flight: Flight | null = null; private take: Take | null = null; actor: Avatar | null = null; private struck = false;
 
   constructor(scene: THREE.Object3D, private tee: THREE.Mesh, private res: THREE.Vector2) { this.group.visible = false; this.group.add(this.ball, tee); scene.add(this.group); }
   /** Who swings. The last one is let go. */

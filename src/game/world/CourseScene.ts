@@ -20,7 +20,7 @@ import { buildSea } from './Water';
 type V = [number, number, number];
 /** Metres out to sea, for the colour of the water: pale over the sand, then deep. */
 const shelf = (x: number, d: number) => Math.max(0, Math.min(capeSdf(x, d), Math.max(-x - 250, d - 960, -d - 800)) + 20) * 1.6;
-export interface CourseScene extends Props { /** Follow a new tee time. */ shine(): void; update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number): void; settle(cam: THREE.PerspectiveCamera): void; /** Put away the water and show only light plants, for a reflection; null puts all back. */ mirrored(cam: THREE.PerspectiveCamera | null): void }
+export interface CourseScene extends Props { /** Follow a new tee time. */ shine(): void; update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number, light?: boolean): void; settle(cam: THREE.PerspectiveCamera): void; /** Put away the water and show only light plants, for a reflection; null puts all back. */ mirrored(cam: THREE.PerspectiveCamera | null): void }
 
 /** A trunk one metre high and one metre across the base; instances stretch and lean it. */
 function trunk(sides: number, rings: number, palm: boolean): THREE.BufferGeometry {
@@ -149,7 +149,7 @@ export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit
   return {
     group, shine() { shine(); boats.shine(); }, flags: [...p.flags, house.flag],
     update(cam) { boats.update(time.value); look(cam); land.update(cam, spare); forest.update(cam); house.update(cam); },
-    drone(cam, budget) { if (cam) { look(cam); land.update(cam, budget); } forest.second(cam); if (cam) house.update(cam); },
+    drone(cam, budget, light) { if (cam) { look(cam); land.update(cam, budget); } forest.second(cam, 'drone', light ? 0.12 : 0.45); if (cam) house.update(cam); },
     mirrored(cam) { forest.second(cam, 'mirror', 0); for (const w of wet) w.visible = !cam; },
     settle(cam) { for (let i = 0; i < 12; i++) { land.update(cam, 400); if (!land.waiting) break; } forest.update(cam, true); },
   };

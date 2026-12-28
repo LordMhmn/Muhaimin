@@ -3,8 +3,9 @@ import type { Surface, Target } from './range';
 import type { Venue } from './venue';
 import { CLUBS, type ClubId } from './clubs';
 import { clamp, type Vec3 } from './math';
-import { BALL_RADIUS, BallSim, simulateShot, type Ground } from './physics';
-import { LEVEL_GREEN, evaluateSwing, pureSwing } from './swing';
+import { BALL_RADIUS, BallSim, CALM, simulateShot, type Ground } from './physics';
+import { LEVEL_GREEN, distanceOf, evaluateSwing, pureSwing } from './swing';
+import type { Kit } from './gear';
 
 export interface GreenYardage { target: Target; flag: number; front: number; back: number; depth: number; width: number; rise: number; plays: number }
 
@@ -41,13 +42,37 @@ export function playsLike(flat: number, rise: number, stop = false): number {
   return Math.max(0, flat - (fallAt(last, rise) - last.card)); // out of reach: only the hill counts
 }
 
-export function greenYardage(v: Venue, t: Target, from: { x: number; z: number }): GreenYardage {
+/** The clubs in this bag, and how wet it is out there. */
+export interface Playing { kit?: Kit; wet?: number }
+const played = new Map<string, number>();
+/**
+ * The carry to choose to finish by a flag. A ball that lands on the green runs, one that lands short of it in the grass hardly does, so the
+ * clubs that could be right are each played over the real ground and the answer lies between the one that stays short and the one that
+ * goes past. Trees do not count, and nor does the wind: that is for the golfer to judge.
+ */
+export function playsTo(v: Venue, from: { x: number; z: number }, x: number, z: number, { kit, wet = 0 }: Playing = {}): number {
+  const flat = Math.hypot(x - from.x, z - from.z), rise = v.height(x, z) - v.height(from.x, from.z), guess = playsLike(flat, rise, true); if (flat < 12) return guess;
+  const key = `${v.id}${[from.x, from.z, x, z, wet].map((n) => n.toFixed(1)).join()}${JSON.stringify(kit ?? null)}`, had = played.get(key); if (had !== undefined) return had;
+  const open = Object.create(v, { trunksNear: { value: () => [] }, bushesNear: { value: () => [] } }) as Venue, ux = (x - from.x) / flat, uz = (z - from.z) / flat, aim = (Math.atan2(ux, -uz) * 180) / Math.PI, start = { x: from.x, y: v.height(from.x, from.z) + BALL_RADIUS, z: from.z };
+  const full = CLUBS.filter((c) => c.kind !== 'putter').map((c) => ({ id: c.id, size: 1, card: distanceOf(c.id, kit) })).sort((a, b) => a.card - b.card), short = full[0], all = [...[0.25, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9].map((size) => ({ id: short.id, size, card: NaN })), ...full];
+  /** How far along the line it comes to rest, and what it carried on the club card. */
+  const ends = all.map((): { card: number; end: number } | null | undefined => undefined), play = (i: number) => { if (i < 0 || i >= all.length) return null; const had = ends[i]; if (had !== undefined) return had; const { id, size, card } = all[i], launch = evaluateSwing({ ...pureSwing(), length: size, speed: 2.2 + 2.4 * size }, id, 'right', aim, 1, kit).launch, r = simulateShot(launch, start, aim, open, wet ? { ...CALM, wet } : CALM); return (ends[i] = r.surface === 'water' ? null : { card: Number.isNaN(card) ? simulateShot(launch, { x: 0, y: BALL_RADIUS, z: 0 }, 0, LEVEL_GREEN).carry : card, end: (r.rest.x - from.x) * ux + (r.rest.z - from.z) * uz }); };
+  let i = all.findIndex((c, k) => (k < 7 ? short.card * c.size : c.card) >= guess); let plays = guess;
+  if (i >= 0) {
+    // From the likeliest club outward: the nearest pair with the flag between them.
+    let best: [{ card: number; end: number }, { card: number; end: number }] | null = null; for (const k of [0, 1, -1, 2, -2, 3]) { const a = play(i + k - 1), b = play(i + k); if (a && b && a.end <= flat && b.end >= flat) { best = [a, b]; break; } }
+    if (best) { const [a, b] = best; plays = b.end - a.end < 24 ? a.card + ((b.card - a.card) * (flat - a.end)) / Math.max(0.1, b.end - a.end) : flat - a.end < b.end - flat ? a.card : b.card; }
+  }
+  if (played.size > 300) played.clear(); played.set(key, plays); return plays;
+}
+
+export function greenYardage(v: Venue, t: Target, from: { x: number; z: number }, playing?: Playing): GreenYardage {
   const dx = t.x - from.x, dd = t.d + from.z, flag = Math.max(0.01, Math.hypot(dx, dd)), ux = dx / flag, ud = dd / flag;
   const edge = (x: number, d: number, sx: number, sd: number) => { let r = 0; while (r < 40 && v.greenSdf(x + sx * r, d + sd * r) < 0) r += 0.25; return r; };
   const front = flag - edge(t.x, t.d, -ux, -ud), back = flag + edge(t.x, t.d, ux, ud);
   const width = edge(t.x, t.d, ud, -ux) + edge(t.x, t.d, -ud, ux);
   const rise = v.height(t.x, -t.d) - v.height(from.x, from.z);
-  return { target: t, flag, front, back, depth: back - front, width, rise, plays: playsLike(flag, rise, true) };
+  return { target: t, flag, front, back, depth: back - front, width, rise, plays: playsTo(v, from, t.x, -t.d, playing) };
 }
 
 export type Reading =
@@ -58,9 +83,9 @@ export type Reading =
 const FLAG_TOLERANCE = 0.0065; // radians either side of the stick
 
 /** What a laser held at `eye` and pointed along unit vector `dir` would hit. Distances are from the ball at `ball`. */
-export function range(v: Venue, eye: Vec3, dir: Vec3, ball: Vec3): Reading {
+export function range(v: Venue, eye: Vec3, dir: Vec3, ball: Vec3, playing?: Playing): Reading {
   const flat = Math.hypot(dir.x, dir.z) || 1e-6;
-  const read = (x: number, y: number, z: number, stop = false) => { const distance = Math.hypot(x - ball.x, z - ball.z); return { distance, plays: playsLike(distance, y - ball.y, stop), at: { x, y, z } }; };
+  const read = (x: number, y: number, z: number, stop = false) => { const distance = Math.hypot(x - ball.x, z - ball.z); return { distance, plays: stop ? playsTo(v, ball, x, z, playing) : playsLike(distance, y - ball.y), at: { x, y, z } }; };
   // Pin lock: a flag close to the crosshair wins over whatever is behind it.
   let best: Reading | null = null, off = Infinity;
   for (const t of v.targets) {

@@ -11,7 +11,7 @@ import { greenYardage, type GreenYardage } from '../../shared/yardage';
 export const PAGE_W = 1024, PAGE_H = 1420;
 export interface OwnDistance { average: number; shots: number }
 /** `from` is where the distances are measured from: the ball, or the player's feet. */
-export interface BookData { venue: VenueId; /** The hole being played, 0 to 17. */ hole: number | null; from: { x: number; z: number }; atBall: boolean; own: Partial<Record<ClubId, OwnDistance>>; /** The spot tapped on a map. */ mark?: Spot | null; /** Whose clubs they are. */ kit?: Kit }
+export interface BookData { venue: VenueId; /** The hole being played, 0 to 17. */ hole: number | null; from: { x: number; z: number }; atBall: boolean; own: Partial<Record<ClubId, OwnDistance>>; /** The spot tapped on a map. */ mark?: Spot | null; /** Whose clubs they are. */ kit?: Kit; /** How wet the ground is. */ wet?: number }
 type Spot = { x: number; z: number };
 /** A map on the page, so a tap on the paper can be turned into a place on the ground. */
 export interface PageMap { x: number; y: number; w: number; h: number; /** Page pixels in a metre. */ k: number; at(px: number, py: number): Spot; /** Where its distances start, and the flag it is about. */ from: Spot; tee: boolean; pin: Spot | null }
@@ -126,7 +126,7 @@ function overview(g: G, data: BookData): void {
   text(g, 'To the flag from', 604, 184, SANS(27, 500), FAINT); text(g, data.atBall ? `your ball, in ${unit()}` : `here, in ${unit()}`, 604, 217, SANS(27, 500), FAINT);
   let y = 296;
   for (const t of TARGETS) {
-    const q = greenYardage(RANGE, t, data.from);
+    const q = greenYardage(RANGE, t, data.from, { kit: data.kit });
     g.fillStyle = t.color; g.strokeStyle = INK; g.lineWidth = 2.5; g.beginPath(); g.moveTo(610, y - 40); g.lineTo(650, y - 25); g.lineTo(610, y - 10); g.closePath(); g.fill(); g.stroke();
     g.beginPath(); g.moveTo(610, y - 42); g.lineTo(610, y + 8); g.stroke();
     text(g, m(q.flag), 676, y, SANS(54, 600)); text(g, `plays ${m(q.plays)}`, 802, y, SANS(31, 500), RED);
@@ -186,7 +186,7 @@ export function suggestClub(plays: number, data: BookData): { id: ClubId; distan
 }
 
 function green(g: G, distance: number, data: BookData): void {
-  const q = greenYardage(RANGE, TARGETS.find((t) => t.distance === distance)!, data.from), t = q.target;
+  const q = greenYardage(RANGE, TARGETS.find((t) => t.distance === distance)!, data.from, { kit: data.kit }), t = q.target;
   plan(g, [44, 86, 440, 1130], t.d + Math.max(16, t.rd * 1.4), (t.x + clamp(data.from.x, -30, 30)) / 2, data, distance);
   greenDetail(g, [516, 86, 464, 470], q, data, data.from, false);
   const rows: [number, string][] = [[q.back, 'back'], [q.flag, 'flag'], [q.front, 'front']];
@@ -260,7 +260,7 @@ function nine(g: G, data: BookData, which: 'front' | 'back'): void {
 
 /** One hole: its plan from tee to green, how it climbs, and the green itself. */
 function hole(g: G, i: number, data: BookData): void {
-  const c = CARDS[i], pin = PINS[i], playing = data.hole === i, tee = TEES.find((t) => t.hole === i && t.tee === 'blue')!, from = playing ? data.from : { x: tee.x, z: -tee.d }, q = greenYardage(COURSE, pin, from);
+  const c = CARDS[i], pin = PINS[i], playing = data.hole === i, tee = TEES.find((t) => t.hole === i && t.tee === 'blue')!, from = playing ? data.from : { x: tee.x, z: -tee.d }, q = greenYardage(COURSE, pin, from, { kit: data.kit, wet: data.wet });
   // Turned so the hole runs up the page.
   const a = onHole(i, 0, 0), b = onHole(i, c.length, 0), th = Math.atan2(b.x - a.x, b.d - a.d), ct = Math.cos(th), st = Math.sin(th), un = (x: number, d: number): [number, number] => [(x - a.x) * ct - (d - a.d) * st, (x - a.x) * st + (d - a.d) * ct];
   let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (let l = 0; l <= c.length; l += 10) { const p = onHole(i, l, 0), [u, v] = un(p.x, p.d); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }

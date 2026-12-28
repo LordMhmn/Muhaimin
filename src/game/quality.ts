@@ -22,11 +22,19 @@ export const QUALITY: Record<QualityLevel, Quality> = {
   high: { level: 'high', maxPixelRatio: 2, terrainStep: 1, shadowMap: 2048, treeShadow: 4096, grassBlades: 12000, shrubs: 1, canopy: 1, skySize: 1024, avatarShadows: true, post: { samples: 4, taps: 14 }, mirror: { every: 1, scale: 0.5 }, softShadow: 14, motes: 380 },
 };
 
-/** The middle level as phones and tablets draw it: they heat up and slow down, so no second drawing of the scene in the lakes, and a lighter finish. */
-const POCKET: Quality = { ...QUALITY.medium, maxPixelRatio: 1.5, shadowMap: 1024, grassBlades: 4000, shrubs: 0.5, canopy: 0.4, post: { samples: 2, taps: 5 }, mirror: null, softShadow: 6, motes: 120 };
-export const qualityOf = (level: QualityLevel, touch = matchMedia('(pointer: coarse)').matches): Quality => (level === 'medium' && touch ? POCKET : QUALITY[level]);
+/**
+ * The three levels as phones and tablets draw them. They heat up and slow down, and have far less memory, so nothing is drawn twice
+ * a frame; what sets the levels apart there is how sharp the picture is, how much grows, and the shade and sunbeams.
+ */
+const POCKET: Record<QualityLevel, Quality> = {
+  low: { ...QUALITY.low, maxPixelRatio: 1.1, shadowMap: 768, grassBlades: 1500, shrubs: 0.35, canopy: 0.25, motes: 50 },
+  medium: { ...QUALITY.medium, maxPixelRatio: 1.5, shadowMap: 1024, grassBlades: 4000, shrubs: 0.5, canopy: 0.4, post: { samples: 2, taps: 5 }, mirror: null, softShadow: 6, motes: 120 },
+  high: { ...QUALITY.high, maxPixelRatio: 2.2, terrainStep: 1.5, shadowMap: 1536, treeShadow: 2048, grassBlades: 8000, shrubs: 0.8, canopy: 0.7, skySize: 768, post: { samples: 4, taps: 10 }, mirror: { every: 4, scale: 0.35 }, softShadow: 10, motes: 220 },
+};
+export const isPocket = () => matchMedia('(pointer: coarse)').matches;
+export const qualityOf = (level: QualityLevel, touch = isPocket()): Quality => (touch ? POCKET : QUALITY)[level];
 
-const LEARNED = 'palmera.tier.2';
+const LEARNED = 'palmera.tier.3';
 
 /**
  * How much a device can take, from the name of its graphics chip. Real graphics cards and Apple's computer chips get
@@ -67,27 +75,35 @@ export function learnLighter(from: QualityLevel): boolean {
   return true;
 }
 
-/** Trades resolution for frame rate while playing, so slower devices stay smooth. */
+/**
+ * Trades sharpness for frame rate while playing. Changing the size of the picture costs a skipped frame by itself, so it is done in
+ * two bold steps rather than many small ones, never in the middle of a swing, and it is taken back where it turns out not to help:
+ * on a phone that shows no more than 30 pictures a second to save its battery, or when it is not the picture that takes the time.
+ */
 export class AdaptiveResolution {
-  private ema = 16.7;
-  private cooldown = 2.5;
   scale = 1;
-  private struggling = 0;
-  /** `giveUp` fires once if even the lowest resolution stays under ~35 fps. */
+  /** As far as it may go. Higher when the player chose the level themselves. */ floor = 0.62;
+  private ema = 16.7; private jitter = 0; private rest = 2.5; private from: { ema: number } | null = null; private settling = 0; private locked = 0; private calm = 0; private patience = 12; private struggling = 0; private fails = 0;
+  /** `giveUp` fires once if nothing brings it over ~35 pictures a second. */
   constructor(private apply: (scale: number) => void, private giveUp: () => void) {}
-  /** `moving`: riding a cart. Changing the size of the picture costs a skipped frame, so then it only goes down, and rarely. */
-  tick(dt: number, moving = false): void {
+  /** A different level: start again from full sharpness. */
+  reset(): void { this.scale = 1; this.ema = 16.7; this.jitter = 0; this.rest = 2.5; this.from = null; this.locked = this.calm = this.struggling = this.fails = 0; this.patience = 12; }
+  private get steps() { return [1, (1 + this.floor) / 2, this.floor]; }
+  /** Held to 30 a second by the device itself: every frame takes the same 33 ms. */
+  private get capped() { return Math.abs(this.ema - 33.3) < 1.2 && this.jitter < 1.6; }
+  tick(dt: number, /** Not now: a swing, or a ride. */ hold = false): void {
     if (dt > 0.25) return; // tab switch, not a slow frame
-    this.ema += (dt * 1000 - this.ema) * 0.05;
-    this.cooldown -= dt;
-    if (this.scale < 0.6 && this.ema > 28) { this.struggling += dt; if (this.struggling > 8) { this.struggling = -1e9; this.giveUp(); } }
-    if (this.cooldown > 0) return;
-    if (this.ema > 21 && this.scale > 0.55) this.set(this.scale - (moving ? 0.2 : 0.12), moving ? 5 : 1.5);
-    else if (!moving && this.ema < 14 && this.scale < 1) this.set(this.scale + 0.06);
+    this.ema += (dt * 1000 - this.ema) * 0.05; this.jitter += (Math.abs(dt * 1000 - this.ema) - this.jitter) * 0.05; this.rest -= dt; this.locked -= dt;
+    const slow = this.ema > 28 && !this.capped, low = this.scale <= this.floor + 0.01;
+    if (slow && (low || this.locked > 0)) { this.struggling += dt; if (this.struggling > 10) { this.struggling = -1e9; this.giveUp(); } }
+    if (this.rest > 0 || hold) return;
+    if (low && this.from) { // all the way down: was it worth it?
+      this.settling += dt; if (this.settling < 1) return; const helped = this.ema < this.from.ema * 0.9; this.from = null;
+      if (!helped) { this.locked = 90 * ++this.fails; this.set(1); } return;
+    }
+    if (this.ema > 21.5 && !low && this.locked <= 0) { this.from ??= { ema: this.ema }; if (this.calm < 0) this.patience = Math.min(120, this.patience * 2); this.settling = 0; this.set(this.steps.find((s) => s < this.scale - 0.01)!); this.calm = 0; return; }
+    if (this.ema > 18.5) { this.calm = Math.min(0, this.calm); return; }
+    this.from = null; this.calm += dt * (this.ema < 12 ? 4 : 1); if (this.scale < 1 && this.calm > this.patience) { this.set([...this.steps].reverse().find((s) => s > this.scale + 0.01)!); this.calm = -10; }
   }
-  private set(s: number, rest = 1.5) {
-    this.scale = Math.min(1, Math.max(0.5, s));
-    this.cooldown = rest;
-    this.apply(this.scale);
-  }
+  private set(s: number) { this.scale = s; this.rest = 1.6; this.apply(s); }
 }

@@ -111,7 +111,7 @@ describe('second colours, putter covers and painted clubs', () => {
   });
   it('still knows every cover that was sold before, on every club', () => {
     for (const slot of ['headdriver', 'headwood', 'headhybrid', 'headputter']) for (const s of ['knit', 'barrel', 'racer', 'argyle', 'tiger', 'lion', 'gorilla', 'panda', 'shark', 'frog', 'eagle', 'gopher']) for (const c of ['#1f3a63', '#17191d', '#eceae4', '#a3262a', '#1f5c46', '#ff8a2a', '#e79ab4', '#7ec3dd']) expect(itemOf(`${slot}:${s}:${c}`)?.slot).toBe(slot);
-    expect(itemOf('headputter:hole:#1f3a63')).toBeTruthy(); expect(itemOf('headdriver:hole:#1f3a63')).toBeFalsy();
+    expect(itemOf('headputter:hole:#1f3a63')).toBeTruthy(); expect(itemOf('headiron:tiger:#1f3a63')?.slot).toBe('headiron'); expect(itemOf('headiron:hole:#1f3a63')).toBeFalsy(); expect(itemOf('headdriver:hole:#1f3a63')).toBeFalsy();
   });
   it('reads the paint of the clubs from what is fitted', () => { expect(paintOf(undefined)).toBeUndefined(); expect(paintOf(cleanStuff({ grip: 'grip:grip:#a3262a', shaft: 'shaft:shaft:#nope' }))).toEqual({ grip: '#a3262a', shaft: undefined }); });
 });

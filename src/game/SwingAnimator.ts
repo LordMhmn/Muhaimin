@@ -17,6 +17,8 @@ export class SwingAnimator {
   private t = 0;
   /** Seconds the finish is held before the club comes back down. */
   pose = 1.3;
+  /** The ball is away and the eyes have come up after it, until the club comes back down. */
+  watching = false;
   private from = 0;
   private live = 0;
   private hand = 0;
@@ -54,7 +56,7 @@ export class SwingAnimator {
   }
 
   update(dt: number): void {
-    this.t += dt;
+    this.t += dt; this.watching = this.mode === 'hold' || (this.mode === 'through' && this.t > 0.5);
     const top = -(0.32 + 0.68 * this.power) * this.reach;
     switch (this.mode) {
       case 'live':
@@ -99,6 +101,8 @@ export class SwingAnimator {
       case 'idle': this.s = 0; this.open = 0;
     }
   }
+  /** Walked off: the next swing starts afresh. */
+  reset(): void { this.mode = 'idle'; this.s = this.open = this.live = this.lowest = 0; this.watching = false; this.onImpact = null; }
   /** Cut short the finish when the player is ready for the next ball. */
   ready(): void {
     if (this.mode === 'through' || this.mode === 'hold') { this.mode = 'return'; this.from = this.s; this.t = 0; }

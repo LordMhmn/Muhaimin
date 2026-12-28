@@ -56,7 +56,7 @@ export function SettingsFields({ game }: { game: Game }) {
           <div className="seg" role="radiogroup">
             {(['auto', 'low', 'medium', 'high'] as const).map((q) => <button key={q} role="radio" aria-checked={s.quality === q} onClick={() => set({ quality: q })}>{q === 'auto' ? `Auto: ${detectQuality()}` : q[0].toUpperCase() + q.slice(1)}</button>)}
           </div>
-          <small>Applies the next time the page loads.</small>
+          <small>{{ low: 'Lightest scenery and a softer picture. The coolest and smoothest.', medium: 'Shade, sunbeams and fuller planting.', high: 'Sharpest picture, thickest planting, reflections in the lakes. Needs a strong device.' }[s.quality === 'auto' ? detectQuality() : s.quality]} Changes at once, after a few seconds of loading.</small>
         </div>
         <dl className="keys">
           <dt>Walking</dt><dd>Mouse look, W A S D move, Shift run, Space jump, F put a ball down or play your shot, C get in or out of a cart or sit in a chair, V first or third person</dd>

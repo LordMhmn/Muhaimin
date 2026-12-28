@@ -9,7 +9,7 @@ import { BUILDS } from './Avatar';
 import { handOf } from './hands';
 import { BagModel } from './BagModel';
 import { makeBall, teePeg } from './BallView';
-import { headcover, putterSleeve } from './covers';
+import { headcover, ironTrio, putterSleeve } from './covers';
 import { CartModel } from './CartModel';
 import { ClubModel } from './ClubModel';
 import { clothMaterial, rgb } from './body';
@@ -65,6 +65,7 @@ export class Studio {
     if (slot === 'ball') { const b = makeBall(id); return [b, { at: [0, 0, 0], from: [0.03, 0.05, 0.16], fov: 28 }]; }
     if (slot === 'headputter') { const model = modelOf(putter), v = putterSleeve(style, colour, model), m = new THREE.Mesh(v.geo, v.mat), flat = model?.cut === 'max', g = new THREE.Group(); m.position.set(-0.03, -0.0135, flat ? -0.022 : -0.0085); g.add(m); g.rotation.set(flat ? 1.0 : 0.16, flat ? 0 : Math.PI + 0.3, 0, 'XYZ'); return [g, { at: [0, flat ? 0.004 : 0.018, 0], from: [0, flat ? 0.034 : 0.05, 0.47], fov: 20 }]; }
     if (slot === 'grip' || slot === 'shaft') { const c = new ClubModel(false, {}, style === 'none' ? undefined : { [slot]: colour }), g = new THREE.Group(); c.set(slot === 'grip' ? '7I' : 'DR'); g.add(c); if (slot === 'grip') { c.position.y = 0.135; g.rotation.set(0.5, 0, 0.72); return [g, { at: [0, 0, 0], from: [0, 0, 0.56], fov: 30 }]; } c.position.y = c.length - 0.1; g.rotation.set(0.9, 0.5, 0.66); return [g, { at: [-0.05, 0.05, 0], from: [-0.05, 0.05, 0.62], fov: 30 }]; }
+    if (slot === 'headiron') return [ironTrio(style, colour), { at: [0.004, -0.004, 0], from: [0, 0.07, 0.55], fov: 24 }];
     if (slot.startsWith('head')) { const kind = slot.slice(4) as 'driver', v = headcover(kind, style, colour, 0.15), m = new THREE.Mesh(v.geo, v.mat); m.rotation.y = 0.42; if (style === 'knit') return [m, { at: [0, 0.008, 0], from: [0, 0.08, kind === 'driver' ? 0.62 : kind === 'wood' ? 0.54 : 0.46], fov: 24 }]; return [m, { at: [0, -0.012, 0], from: [0, 0.07, kind === 'driver' ? 0.52 : kind === 'wood' ? 0.45 : 0.39], fov: 24 }]; }
     if (slot === 'tee') { const g = new THREE.Group(); for (const [x, z, a] of [[-0.016, 0, 0.25], [0, 0.006, 0], [0.017, -0.002, -0.3]]) { const t = teePeg(colour); t.position.set(x, -0.008, z); t.rotation.z = a; g.add(t); } return [g, { at: [0, 0.004, 0], from: [0.02, 0.07, 0.2], fov: 24 }]; }
     if (['paint', 'seat', 'rim', 'camera', 'radio', 'tv', 'cover'].includes(slot)) {

@@ -85,7 +85,8 @@ export class BallCam {
   private tape: Beat[] = []; private clock = 0; private begun = 0; private hitAt = 0; private due = 0; private ready = false;
   private canvas: HTMLCanvasElement | null = null; private g: CanvasRenderingContext2D | null = null; private key = '';
 
-  constructor(private level: 'low' | 'medium' | 'high', private tell: (s: CamState) => void) { this.size = new THREE.Vector2(...({ low: [384, 216], medium: [576, 324], high: [768, 432] } as const)[level]); }
+  constructor(private level: 'low' | 'medium' | 'high', private tell: (s: CamState) => void, /** On a phone, where drawing the course a second time is most of the work: a smaller picture, and fewer of them. */ private pocket = false) { this.size = new THREE.Vector2(); this.grade(level); }
+  grade(level: 'low' | 'medium' | 'high'): void { this.level = level; const w = (this.pocket ? { low: 320, medium: 448, high: 576 } : { low: 384, medium: 576, high: 768 })[level]; this.size.set(w, (w * 9) / 16); if (this.canvas) this.attach(this.canvas); }
 
   attach(c: HTMLCanvasElement | null): void { this.canvas = c; this.g = null; if (c) { c.width = this.size.x; c.height = this.size.y; this.g = c.getContext('2d', { alpha: false }); this.due = 0; } }
   get open() { return this.stage !== 'off' && this.canvas !== null; }
@@ -117,10 +118,11 @@ export class BallCam {
     this.clock += dt; if (this.stage === 'flight' && this.take && this.clock - this.hitAt < 2.6) { this.take.beats.push([this.clock - this.hitAt, s, open]); return; }
     if (!this.ready) return; this.tape.push([this.clock, s, open]); if (this.tape.length > 2400) this.tape.splice(0, 600);
   }
-  /** True when the window wants a new picture. */
-  wants(dt: number): boolean {
-    this.due -= dt; if (this.due > 0 || !this.g) return false; const fast = this.level === 'low' ? 1 / 24 : 1 / 30;
-    this.due = Math.max(this.due + (this.stage === 'address' ? { low: 1 / 10, medium: 1 / 18, high: 1 / 30 }[this.level] : fast), 0); return true;
+  private stirred = 0; /** Frames since the last picture: on a phone never two of them in a row, or everything slows down together. */ private gap = 0;
+  /** True when the window wants a new picture. `moving`: the golfer in it is doing something; one who stands still over the ball looks the same from one second to the next. */
+  wants(dt: number, moving = true): boolean {
+    this.due -= dt; this.stirred = moving ? 1.2 : this.stirred - dt; if (!this.g) return false; const still = this.stage === 'address' && this.stirred <= 0, rate = this.pocket ? (still ? 1 : this.stage === 'address' ? 12 : 15) : this.stage === 'address' ? (still ? 6 : { low: 10, medium: 18, high: 30 }[this.level]) : this.level === 'low' ? 24 : 30;
+    if (moving) this.due = Math.min(this.due, 1 / rate); this.gap++; if (this.due > 0 || (this.pocket && this.gap < 3)) return false; this.gap = 0; this.due = Math.max(this.due + 1 / rate, 0); return true;
   }
   /** Take the picture just drawn in the corner of the main canvas. */
   copy(from: HTMLCanvasElement, height: number): void {

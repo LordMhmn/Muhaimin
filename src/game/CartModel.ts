@@ -191,9 +191,9 @@ export class CartModel extends THREE.Group {
     this.add(this.body, soft, glass, badge);
     for (const [x, z] of [[-0.53, -0.83], [0.53, -0.83], [-0.53, 0.83], [0.53, 0.83]]) { const w = new THREE.Group(), spin = new THREE.Group(); spin.add(new THREE.Mesh(p.wheel, softMat), new THREE.Mesh(rimOf('', null), metalMat)); w.add(spin); w.position.set(x, 0.234, z); this.wheels.push(w); this.add(w); }
     this.helm.add(new THREE.Mesh(p.helm, softMat)); this.helm.position.set(-0.28, 0.24 + WHEEL.up, 0.2 - WHEEL.ahead); this.helm.rotation.set(-WHEEL.lean, 0, 0); this.add(this.helm, new THREE.Mesh(COLUMN, softMat));
-    this.seats = new THREE.Mesh(seatOf(null), softMat); this.bag = new BagModel(shadows, false, true); this.bag.position.set(0.16, 0.418, 0.944); this.bag.rotation.x = -0.045; this.add(this.seats, this.bag);
-    // Whoever rides along has a place for theirs beside it, with a rest of its own.
-    this.theirs = new BagModel(shadows, false, true); this.theirs.rotation.x = -0.045; this.guest.position.set(-0.205, 0.418, 0.944); this.guest.visible = false; this.guest.add(this.theirs, new THREE.Mesh(STRAP, softMat)); this.add(this.guest);
+    this.seats = new THREE.Mesh(seatOf(null), softMat); this.bag = new BagModel(shadows, false, true); this.bag.position.set(-0.185, 0.418, 0.944); this.bag.rotation.x = -0.045; this.add(this.seats, this.bag);
+    // Each bag stands behind its owner: the driver's on the driver's side, and that of whoever rides along on theirs, with a rest of its own.
+    this.theirs = new BagModel(shadows, false, true); this.theirs.rotation.x = -0.045; this.guest.position.set(0.185, 0.418, 0.944); this.guest.visible = false; this.guest.add(this.theirs, new THREE.Mesh(STRAP, softMat)); this.add(this.guest);
     this.traverse((o) => { if (o instanceof THREE.Mesh && o !== glass && o !== badge) { o.castShadow = shadows; o.receiveShadow = true; } }); this.recolor(color, kit, stuff);
   }
   private told: CartPose | null = null; private since = 0; readonly fader = new Fader(this);

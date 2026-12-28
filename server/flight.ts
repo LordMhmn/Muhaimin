@@ -14,7 +14,7 @@ import type { Member, Room } from './room';
 
 const TICK = 100;
 /** Further than this and they take the cart. */ const BY_CART = 30;
-/** How long a golfer holds the finish before stepping away. */ const ADMIRE_MS = 2300;
+/** The least a golfer holds the finish before stepping away. They hold it until their ball is down. */ const ADMIRE_MS = 2300;
 /** Someone this far off is not seen to appear or disappear. */ const UNSEEN = 170;
 /** After a shot they step this far away from the ball, slowly and with their eyes on it. */ const STEP_AWAY = 1.15, SHUFFLE = 0.48;
 /** After the last putt: a word with the others, then home. */ const FAREWELL_MS = 6500, LEAVING_MS = 9000;
@@ -84,7 +84,7 @@ export class Flight {
     if (this.state.format === 'scramble') { this.tries.set(m, { ...next, rest: { x: r.rest.x, z: r.rest.z }, surface: r.surface }); mine = { ...before, wait: true }; }
     if (this.state.together) { this.state.moving = this.state.order === 'turns'; this.inAir = Math.max(this.inAir, Date.now() + ms); if (this.landing) clearTimeout(this.landing); this.landing = setTimeout(() => { this.landing = null; this.settle(); }, this.inAir - Date.now()); }
     this.watch = { m, yaw: m.state.aim, until: Date.now() + Math.min(ms, 7000) };
-    const b = this.brains.get(m); if (b) { const now = Date.now(); b.plan = null; b.next = now + ms + 900 + Math.random() * 1200; b.still = now + ADMIRE_MS; b.hitAt = now; b.was = before.hole; b.trip = b.walk = null; this.stepAway(m, b, r, now + ms + 300 + Math.random() * 900); }
+    const b = this.brains.get(m); if (b) { const now = Date.now(); b.plan = null; b.next = now + ms + 900 + Math.random() * 1200; b.still = now + Math.max(ADMIRE_MS, ms + 500); b.hitAt = now; b.was = before.hole; b.trip = b.walk = null; this.stepAway(m, b, r, now + ms + 300 + Math.random() * 900); }
     this.feel(m, before, next, r, ms); return mine;
   }
   /** Where they stand to watch the ball go: a couple of steps back from where it lay. After a putt they stay where they are. */

@@ -362,6 +362,7 @@ export class Room {
     if (typeof s === 'number' && Number.isFinite(s)) this.broadcast({ t: 'pose', id: m.state.id, s: clamp(s, -1, 0) }, m);
   }
 
+  gaze(m: Member, on: unknown): void { if (m.state.ball && typeof on === 'boolean') this.broadcast({ t: 'gaze', id: m.state.id, on }, m); }
   /** Somebody raises the rangefinder, opens the book or the card, or puts it away. */
   look(m: Member, at: unknown): void { const to = LOOKS.includes(at as Look) ? (at as Look) : null; if (to === (m.state.look ?? null)) return; m.state.look = to; this.broadcast({ t: 'look', id: m.state.id, at: to }, m); }
   private felt = new WeakMap<Member, number>();
@@ -440,6 +441,7 @@ export function dispatch(room: Room, member: Member, msg: ClientMessage): void {
     case 'pose': room.pose(member, msg.s); break;
     case 'emote': room.emote(member, msg.e); break;
     case 'look': room.look(member, msg.at); break;
+    case 'gaze': room.gaze(member, msg.on); break;
     case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing, msg.at, msg.height); break;
     case 'seat': room.seat(member, msg.cart); break;
     case 'rest': room.rest(member, msg.chair); break;

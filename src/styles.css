@@ -115,6 +115,8 @@ input::placeholder { color: rgba(251, 246, 234, .45); }
 .metres small { font-size: .42em; margin-left: .12em; }
 .readout p { font-size: 17px; }
 .readout .skip { font-size: 14px; opacity: .9; }
+.readout .struck { display: inline-flex; align-items: center; gap: 10px; margin: 5px 0 3px; padding: 3px 14px 4px; border-radius: 99px; background: rgba(8, 34, 28, .72); font: 600 18px/1.35 var(--num); text-shadow: none; animation: land .3s cubic-bezier(.2, .9, .3, 1); } .readout .struck + .skip { margin-top: 1px; } .readout .struck span::before { content: ''; display: inline-block; width: 4px; height: 4px; margin: 0 10px 3px 0; border-radius: 50%; background: currentColor; opacity: .55; }
+.shot-head b.away { font-size: 15px; opacity: .8; }
 .grade { display: block; font: 600 27px/1.2 var(--num); }
 .readout.finished { animation: land .35s cubic-bezier(.2, .9, .3, 1), gone .9s ease-in 2.9s forwards; } .readout .carry { font: 600 21px/1.3 var(--num); } .readout .carry + .skip { margin-top: 2px; }
 @keyframes gone { to { opacity: 0; transform: translateY(-10px); } }

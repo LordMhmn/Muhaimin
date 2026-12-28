@@ -7,7 +7,7 @@ import { HEAD_SLOTS, bagOf, makerOf, paintOf, partsOf, type Paint as ClubPaint, 
 import { CLUB_MATERIALS, club3d, headSpace } from './ClubModel';
 import { CLUB, SHAPES, beltOf, bodyOf, cloth, fittings, keep, type Colours } from './bags';
 import { badges } from './brand';
-import { headcover, putterSleeve, type Cover } from './covers';
+import { headcover, ironSleeve, putterSleeve, type Cover } from './covers';
 
 
 
@@ -25,12 +25,12 @@ function clubsIn(kit: Kit, rim: number, wide: number, fine: boolean, heads: Head
   for (const c of CLUBS) {
     if (!own.includes(c.id)) continue; const model = modelOf(kit[c.kind]), covering = c.kind === 'putter' && !!heads.putter, [x, z, turn] = covering ? [...COVERED.PT, ASIDE] : STAND[c.id], g = club3d(c.id, model, fine ? 'show' : 'bag', paint), up = rim + 0.1 + (c.length - 0.9) * 0.72, k = wide / 0.14;
     // Upside down, leaning out a little, its head just over the rim.
-    const cover = partsOf(heads[c.kind as keyof Heads]); if (cover && c.kind !== 'putter') {
+    const cover = partsOf(heads[c.kind as keyof Heads]); if (cover && c.kind !== 'putter' && c.kind !== 'iron' && c.kind !== 'wedge') {
       const n = own.filter((o) => CLUBS.find((q) => q.id === o)!.kind === c.kind).indexOf(c.id), [cx, cz] = COVERED[c.id] ?? [x, z], y = up + (c.kind === 'driver' ? 0.05 : -n * 0.05 - (c.kind === 'hybrid' ? 0.045 : 0)), kind = c.kind as 'driver';
       on.push([headcover(kind, cover.style, cover.colour, y - rim + 0.03, fine), new THREE.Matrix4().makeTranslation(cx * k, y, cz * k).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(cz * 0.8, cx * 3.2, -cx * 1.6, 'YXZ')))]); continue;
     }
     const m = new THREE.Matrix4().makeTranslation(x * k, up, z * k).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(z * 0.9, 0, -x * 0.9))).multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeRotationX(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0, c.length, 0));
-    if (cover) on.push([putterSleeve(cover.style, cover.colour, model, fine, true), m.clone().multiply(headSpace(c.id))]);
+    if (cover) on.push([c.kind === 'putter' ? putterSleeve(cover.style, cover.colour, model, fine, true) : ironSleeve(cover.style, cover.colour, c.id, fine), m.clone().multiply(headSpace(c.id))]);
     for (const s of ['soft', 'metal', 'gloss', 'badge'] as const) { const q = g[s]; if (!q) continue; const p = q.clone().applyMatrix4(m); all[s].push(p); if (s === 'badge') marks.set(model!.brand, [...(marks.get(model!.brand) ?? []), p]); }
   }
   const join = (l: THREE.BufferGeometry[]) => (l.length ? mergeGeometries(l) : null), out = { soft: join(all.soft)!, metal: join(all.metal)!, gloss: join(all.gloss), badge: [...marks].map(([b, l]): [BrandId, THREE.BufferGeometry] => [b, mergeGeometries(l)]), covers: on }; for (const l of Object.values(all)) for (const g of l) g.dispose(); keep(sets, key, out, (o) => { for (const g of [o.soft, o.metal, o.gloss, ...o.badge.map(([, b]) => b)]) g?.dispose(); }); return out;

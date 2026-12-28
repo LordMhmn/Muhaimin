@@ -340,6 +340,12 @@ const scenarios = {
   async touch(b, port) { await phone(b, port, devices['Pixel 7'], true); },
   /** The same phone already held sideways. */
   async landscape(b, port) { await phone(b, port, devices['Pixel 7 landscape'], false); },
+  /** Another graphics level during a round: at once, and without losing the round or the place. */
+  async graphics(b, port) {
+    const p = await open(b, port, { venue: 'course' }); await begin(p, 'Just me', 'Play alone'); await skipIntro(p); await sleep(1500); const see = () => p.evaluate(() => { const g = window.__game, c = g.renderer.domElement; return { level: g.stats().quality, wide: c.width, shade: !!g.post, shadow: g.world.sun.shadow.mapSize.x, x: Math.round(g.me.x), z: Math.round(g.me.z), hole: g.round.hole, screen: document.querySelector('.hud') !== null }; }), was = await see();
+    await p.click('[aria-label="Settings"]'); await p.click('.seg >> text="Medium"'); await p.waitForFunction(() => window.__game.stats().quality === 'medium' && document.querySelector('.hud'), null, { timeout: 90000 }); await sleep(1500); const now = await see();
+    check(was.level === 'low' && now.level === 'medium' && now.shade && !was.shade && now.shadow > was.shadow, `the picture changes at once: ${JSON.stringify([was, now])}`); check(now.x === was.x && now.z === was.z && now.hole === was.hole && now.screen, 'and the round goes on where it was'); check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
   async multiplayer(b, port) {
     const [a, c] = await Promise.all([open(b, port, { name: 'Aisha' }), open(b, port, { name: 'Ben' })]);
     await begin(a, 'Friends', 'Create private room'); await a.waitForSelector('.room'); const code = (await a.textContent('.room')).trim();
@@ -350,9 +356,10 @@ const scenarios = {
     check((await stats(a)).bay !== (await stats(c)).bay, 'each player has their own bay');
     await a.click('[aria-label="Look at Ben"]'); await sleep(1800); await a.screenshot({ path: `${OUT}/watching-other-player.png` }); check((await stats(a)).cameraMode === 'watch', 'A can turn to watch B');
     // Watched from inside the page: two games on a slow machine answer too late to be asked from outside.
-    await a.evaluate(() => { const g = window.__game, w = window.watched = { path: [], ground: 0 }, f = () => { const b = g.stats().flightPositions[0]; if (b) w.path.push([b.y, b.z]); requestAnimationFrame(f); }; f(); });
+    await a.evaluate(() => { const g = window.__game, w = window.watched = { path: [], ground: 0, held: [], after: null }, f = () => { const b = g.stats().flightPositions[0], r = [...g.remotes.values()][0]; if (b) w.path.push([b.y, b.z]); if (r && r.flight) w.held.push(r.avatar.anim.s); else if (r && w.held.length) w.after = r.avatar.anim.s; requestAnimationFrame(f); }; f(); });
     await swing(c); await a.waitForFunction(() => { const p = window.watched.path; return p.length > 3 && p[0][1] - p[p.length - 1][1] > 30; }, null, { timeout: 45000 });
     check(await a.evaluate(() => Math.max(...window.watched.path.map((p) => p[0])) > 1), 'A watches B\'s ball fly');
+    await a.waitForFunction(() => window.watched.after === 0, null, { timeout: 45000 }); check(await a.evaluate(() => { const h = window.watched.held, up = h.findIndex((s) => s > 0.7); return up >= 0 && h.slice(up).every((s) => s > 0.7); }), 'A sees B hold the finish until the ball is down, and only then lower the club');
     check((await stats(a)).phase === 'address', 'B\'s shot does not disturb A'); check((await stats(a)).scars === 1, 'A sees B\'s divot');
     await swing(a); await until(a, (s) => s.flights === 2 || s.phase === 'flight', 'both practising at once'); check(true, 'both can play at the same time');
     await until(a, (s) => s.phase === 'flight', 'A in flight'); await a.keyboard.press('n'); await sleep(250); check((await stats(a)).phase === 'flight', 'nobody can skip a shot while others are playing');

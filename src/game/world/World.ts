@@ -153,7 +153,8 @@ export class World {
   bush(x: number, z: number): boolean { return this.venue.bush?.(x, z) ?? false; }
   /** Headlights, once it is dark enough to want them. */
   headlights(at: { x: number; z: number; yaw: number } | null): void { if (at && LIGHT.lamps.value.x > 0) FLOOD.beam.value.set(at.x, at.z, at.yaw, 0.35 + 0.65 * LIGHT.lamps.value.x); else FLOOD.beam.value.w = 0; }
-  drone(cam: THREE.PerspectiveCamera | null, land = 2): void { this.course?.drone(cam, land); }
+  drone(cam: THREE.PerspectiveCamera | null, land = 2, light = false): void { this.course?.drone(cam, land, light); if (light) { const on = !cam; if (cam) this.near = this.lie.visible; this.lie.visible = on && this.near; this.motes.points.visible = on && !raining(LIGHT.sky); } }
+  private near = false;
   /** Where the crisp shadows are; given back later to put them there again. */
   shine(to?: [THREE.Vector3, THREE.Vector3]): [THREE.Vector3, THREE.Vector3] {
     if (to) { this.sun.position.copy(to[0]); this.sun.target.position.copy(to[1]); this.sun.target.updateMatrixWorld(); this.lit.set(1e6, 0, 0); } return [this.sun.position.clone(), this.sun.target.position.clone()];

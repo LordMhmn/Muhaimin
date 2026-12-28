@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { squares } from '../src/game/world/split';
 import { describe, expect, it } from 'vitest';
-import { rate } from '../src/game/quality';
+import { AdaptiveResolution, qualityOf, rate } from '../src/game/quality';
 
 describe('starting graphics level', () => {
   const pc = (g: string, cores = 8, mem = 8) => rate(g, false, cores, mem), phone = (g: string, cores = 8, mem = 8) => rate(g, true, cores, mem);
@@ -25,4 +25,20 @@ describe('ground cut into squares', () => {
     const parts = squares(g.clone(), 60); expect(parts.length).toBeGreaterThan(15); expect(parts.reduce((s, q) => s + q.index!.count, 0)).toBe(g.index!.count); expect(parts.reduce((s, q) => s + area(q), 0)).toBeCloseTo(60000, 0);
     for (const q of parts) { expect(q.boundingSphere!.radius).toBeLessThan(65); expect(Object.keys(q.attributes)).toEqual(Object.keys(g.attributes)); }
   });
+});
+
+describe('sharpness while playing', () => {
+  /** A device that needs `work` milliseconds a frame at full sharpness, `fixed` of them whatever the size of the picture, on a 60 Hz screen that may be held to 30. */
+  const play = (work: number, fixed: number, floor = 0.62, cap = 16.7, seconds = 60) => {
+    let changes = 0, gave = 0; const a = new AdaptiveResolution(() => changes++, () => gave++); a.floor = floor; const seen: number[] = [];
+    for (let t = 0, i = 0; t < seconds; i++) { const ms = Math.max(cap, fixed + (work - fixed) * a.scale ** 2) + (cap > 20 ? 0 : Math.sin(i * 2.4) * 1.5); a.tick(ms / 1000); t += ms / 1000; seen.push(a.scale); } return { scale: a.scale, changes, gave, lowest: Math.min(...seen) };
+  };
+  it('leaves a device alone that keeps up', () => expect(play(12, 3)).toMatchObject({ scale: 1, changes: 0, gave: 0 }));
+  it('takes two steps at most where that helps, and stays there', () => { const r = play(30, 4); expect(r.scale).toBeLessThan(0.85); expect(r.changes).toBeLessThanOrEqual(3); expect(r.gave).toBe(0); });
+  it('gives the sharpness back where it does not help', () => { const cpu = play(27, 25); expect(cpu.scale).toBe(1); expect(cpu.changes).toBeLessThan(5); const saver = play(20, 3, 0.62, 33.3); expect(saver).toMatchObject({ scale: 1, gave: 0 }); });
+  it('keeps a level the player chose sharper than one chosen for them', () => expect(play(60, 5, 0.78).lowest).toBeCloseTo(0.78));
+  it('says so when nothing is enough', () => expect(play(70, 40).gave).toBe(1));
+});
+describe('levels on a phone', () => {
+  it('are clearly apart, in sharpness and in what grows', () => { const [l, m, h] = (['low', 'medium', 'high'] as const).map((q) => qualityOf(q, true)); for (const [a, b] of [[l, m], [m, h]]) { expect(b.maxPixelRatio / a.maxPixelRatio).toBeGreaterThan(1.3); expect(b.grassBlades).toBeGreaterThan(a.grassBlades * 1.8); expect(b.canopy).toBeGreaterThan(a.canopy * 1.4); } expect(l.post).toBeNull(); expect(h.treeShadow).toBeLessThan(qualityOf('high', false).treeShadow); });
 });

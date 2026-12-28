@@ -1,14 +1,15 @@
 /**
  * Headcovers. The ones for the woods are stitched leather over a knitted sock, or a character sculpted in one soft skin; they
  * stand on the sock and look toward +Z, the middle of the head at the origin. The ones for the putter are cut to the putter:
- * a folded sleeve for a blade, a cap for a mallet.
+ * a folded sleeve for a blade, a cap for a mallet. Irons and wedges get a set of sleeves, each with its own number sewn on.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Model } from '../../shared/gear';
 import { rgb, shade, type RGB } from './body';
 import { FACE, aces, bolt, cash, cherry, dice, eyes2, flush, hole, read, skull, smile, sunset, target, words, type Art, type Ink } from './coverArt';
-import { malletBack, neckOf } from './ClubModel';
+import { getClub, type ClubId } from '../../shared/clubs';
+import { inset, malletBack, neckOf, outline } from './ClubModel';
 import { Figure, cord, egg, stick, type P3 } from './soft';
 
 export interface Cover { geo: THREE.BufferGeometry; mat: THREE.Material }
@@ -192,15 +193,15 @@ export function collarFor(neck: number, fine: boolean): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); const nor = g.attributes.normal; for (let i = 0; i < rows; i++) { const p = i * (m + 1), q = p + m; const s = v(nor.getX(p) + nor.getX(q), nor.getY(p) + nor.getY(q), nor.getZ(p) + nor.getZ(q)).normalize(); nor.setXYZ(p, s.x, s.y, s.z); nor.setXYZ(q, s.x, s.y, s.z); } return g;
 }
 /** In the bag a blade hangs upside down, so its cover is sewn to be read that way. */ const TURNED = new THREE.Matrix4().makeTranslation(0.03, 0.0135, 0).multiply(new THREE.Matrix4().makeRotationZ(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(-0.03, -0.0135, 0));
-function putterHide(style: string, colour: string, model: Model | undefined, fine: boolean): THREE.MeshStandardMaterial {
-  const S = 1100, U = S / WIDE, k = inksOf(colour), mallet = model?.cut === 'max', own = new Hide(S, S, fine ? 1 : 0.45), { c, b } = own, art = mallet ? 2.5 : 1.24, line = (() => { const g = putterCover(model, false).translate(-0.03, 0, 0), u = g.attributes.uv, n = 41, at = 5 * n; return Array.from({ length: 40 }, (_, i) => { return [u.getX(at + i) * S, (1 - u.getY(at + i)) * S] as const; }); })();
+/** The side of the drawing for one face, in its own units. */ const SHEET = 1100;
+/** One face of a flat cover: the picture, its row of stitches and the piped edge. `line` is the edge of the face, `mid` where the picture goes. */
+function stitched(own: Hide, style: string, colour: string, line: (readonly [number, number])[], mallet: boolean, art: number, mid: [number, number], numbered = false): void {
+  const S = SHEET, U = S / WIDE, { c, b } = own, k = inksOf(colour);
   const out = line.map(([x, y], i) => { const a = line[(i + 38) % 40], q = line[(i + 2) % 40], l = Math.hypot(q[0] - a[0], q[1] - a[1]) || 1; return [x, y, (q[1] - a[1]) / l, -(q[0] - a[0]) / l]; }), turn = out.reduce((s, [x, y, u, v]) => s + (x - S / 2) * u + (y - S / 2) * v, 0) > 0 ? 1 : -1;
   const round = (grow: number) => { const p = out.map(([x, y, u, v]) => [x + u * turn * grow * U, y + v * turn * grow * U]); return path((q) => { for (let i = 0; i <= 40; i++) { const [x, y] = p[i % 40], [x1, y1] = p[(i + 1) % 40]; if (i) q.quadraticCurveTo(x, y, (x + x1) / 2, (y + y1) / 2); else q.moveTo((x + x1) / 2, (y + y1) / 2); } q.closePath(); }); };
-  const mid: [number, number] = [S / 2, S / 2], draw = () => {
-    b.fillStyle = '#808080'; b.fillRect(0, 0, S, S); c.fillStyle = colour; c.fillRect(0, 0, S, S); own.grain();
-    const face = round(0.0072); c.save(); c.clip(face); b.save(); b.clip(face);
+  const face = round(0.0072); c.save(); c.clip(face); b.save(); b.clip(face);
     const strip = (col: string, x: number, w: number) => { c.fillStyle = col; c.fillRect(S / 2 + x - w / 2, 0, w, S); };
-    if (style === 'racer') { for (const s of [-1, 1]) { strip(k.ink, s * 58, 44); strip(k.back, s * 104, 13); } own.sew(...mid, art * 0.72, (g) => { g.fillStyle = CREAM; g.beginPath(); g.arc(0, 0, 92, 0, 7); g.fill(); g.strokeStyle = NAVY; g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 80, 0, 7); g.stroke(); g.fillStyle = NAVY; g.font = '700 100px Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('1', 0, 6); }, k); }
+    if (style === 'racer') { for (const s of [-1, 1]) { strip(k.ink, s * 58, 44); strip(k.back, s * 104, 13); } if (!numbered) own.sew(...mid, art * 0.72, (g) => { g.fillStyle = CREAM; g.beginPath(); g.arc(0, 0, 92, 0, 7); g.fill(); g.strokeStyle = NAVY; g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 80, 0, 7); g.stroke(); g.fillStyle = NAVY; g.font = '700 100px Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('1', 0, 6); }, k); }
     else if (style === 'argyle') { const w = 104, h = 150; for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { if ((i + j) % 2) continue; c.fillStyle = i % 2 ? k.ink : hue(colour, luma(colour) > 135 ? -0.25 : 0.22); const x = S / 2 + (i * w) / 1, y = S / 2 + (j * h) / 2; if (j % 4 === 0 || Math.abs(j % 4) === 1 || true) { c.beginPath(); c.moveTo(x, y - h / 2); c.lineTo(x + w / 2, y); c.lineTo(x, y + h / 2); c.lineTo(x - w / 2, y); c.fill(); } } own.stitch(path((p) => { for (let i = -20; i < 20; i++) for (const s of [-1, 1]) { p.moveTo(S / 2 + i * w * 2 + w, S / 2 - 600); p.lineTo(S / 2 + i * w * 2 + w + s * (1200 * w) / h, S / 2 + 600); } }), k.back, 3); }
     else if (style === 'knit') { const w = 78; for (let j = -16; j <= 16; j++) for (let i = -9; i <= 9; i++) { const x = S / 2 + (i + (j & 1) / 2) * w, y = S / 2 + (j * w) / 2, g = b.createRadialGradient(x, y, 2, x, y, w * 0.5); g.addColorStop(0, '#e0e0e0'); g.addColorStop(1, '#5c5c5c'); b.fillStyle = g; b.beginPath(); b.moveTo(x, y - w / 2); b.lineTo(x + w / 2, y); b.lineTo(x, y + w / 2); b.lineTo(x - w / 2, y); b.fill(); } own.stitch(path((p) => { for (let i = -20; i < 20; i++) for (const s of [-1, 1]) { p.moveTo(S / 2 + i * w + w / 2 - s * 600, S / 2 - 600); p.lineTo(S / 2 + i * w + w / 2 + s * 600, S / 2 + 600); } }), k.back, 2.6); }
     else if (style === 'checker') { const s = 62; for (let j = -1; j < 1; j++) for (let i = -10; i < 10; i++) if ((i + j) % 2) { c.fillStyle = k.ink; c.fillRect(S / 2 + i * s, S / 2 + j * s, s, s); } for (const y of [-1, 1]) own.piping(path((p) => { p.moveTo(0, S / 2 + y * (s + 8)); p.lineTo(S, S / 2 + y * (s + 8)); }), k.back, 8); }
@@ -208,7 +209,59 @@ function putterHide(style: string, colour: string, model: Model | undefined, fin
     else if (style === 'camo') { let s = 41; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (const col of [hue(colour, 0.28), hue(colour, -0.34), mix(colour, '#c9b48a', 0.55), hue(colour, -0.6)]) for (let i = 0; i < 24; i++) { const x = r() * S, y = r() * S, big = 34 + r() * 46; c.fillStyle = col; c.beginPath(); for (let a = 0; a <= 48; a++) { const t = (a / 48) * TAU, m = big * (0.7 + 0.42 * Math.sin(t * 3 + i) * Math.cos(t * 2 + i * 2)); c.lineTo(x + Math.cos(t) * m * 1.5, y + Math.sin(t) * m * 0.8); } c.fill(); } }
     else if (style === 'barrel') own.sew(...mid, art, (g) => { g.fillStyle = k.ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '400 46px Marcellus, serif'; g.fillText('Concede', 0, 0); g.font = '600 16px Barlow, sans-serif'; g.fillText('PALMERA GOLF CLUB', 0, 36); g.strokeStyle = k.back; g.lineWidth = 4; g.beginPath(); g.moveTo(-60, -36); g.lineTo(60, -36); g.stroke(); }, k);
     else { const A: Record<string, Art> = { hole, target, gimme: words('THAT IS', 'Good'), line: read, skull, cash, dice: eyes2, cards: flush, cherry, ...FACE }; own.sew(...mid, art * (style === 'gimme' ? (mallet ? 0.92 : 1.25) : style === 'line' ? 1.1 : style === 'cards' || style === 'dice' ? (mallet ? 0.9 : 1.02) : 0.98), A[style] ?? skull, k); }
-    c.restore(); b.restore(); c.save(); c.strokeStyle = colour; own.stitch(round(0.0098), k.ink, 3.2); own.piping(round(0.0142), k.back, 10); c.restore(); c.fillStyle = k.back; c.fillRect(0, 0, 30, 30);
+    c.restore(); b.restore(); c.save(); c.strokeStyle = colour; own.stitch(round(0.0098), k.ink, 3.2); own.piping(round(0.0142), k.back, 10); c.restore();
+}
+function putterHide(style: string, colour: string, model: Model | undefined, fine: boolean): THREE.MeshStandardMaterial {
+  const S = SHEET, k = inksOf(colour), mallet = model?.cut === 'max', own = new Hide(S, S, fine ? 1 : 0.45), { c, b } = own, art = mallet ? 2.5 : 1.24, line = (() => { const g = putterCover(model, false).translate(-0.03, 0, 0), u = g.attributes.uv, n = 41, at = 5 * n; return Array.from({ length: 40 }, (_, i) => { return [u.getX(at + i) * S, (1 - u.getY(at + i)) * S] as const; }); })();
+  const mid: [number, number] = [S / 2, S / 2], draw = () => {
+    b.fillStyle = '#808080'; b.fillRect(0, 0, S, S); c.fillStyle = colour; c.fillRect(0, 0, S, S); own.grain();
+    stitched(own, style, colour, line, mallet, art, mid); c.fillStyle = k.back; c.fillRect(0, 0, 30, 30);
+  };
+  draw(); const m = own.done(); void document.fonts?.ready.then(() => { draw(); m.map!.needsUpdate = m.bumpMap!.needsUpdate = true; }); return m;
+}
+
+// ---------------------------------------------------------------- irons and wedges
+/** The irons a set of covers is made for, in the order their numbers are drawn. */ const NUMBERED: ClubId[] = ['4I', '5I', '6I', '7I', '8I', '9I', 'PW', 'GW', 'SW', 'LW'];
+const IRON_W = 900, IRON_H = 1610, FACE_Y = [350, 1000], CELL = 118;
+/** Seen flat on: roomy enough for either cut of iron, in the size of a middle iron. */ const IRON_LINE = inset(outline(1.05, 90), -0.006), IRON_MID = new THREE.Box2().setFromPoints(IRON_LINE).getCenter(new THREE.Vector2()), DEEP = 0.029;
+/** Where the number sits, by the heel, and where the picture goes, out toward the toe. */ const NUMBER = new THREE.Vector2(0.0085, 0.0172), ART = new THREE.Vector2(0.0485, 0.0262);
+/** From the plan of a face to the drawing. In the bag it hangs upside down, so it is drawn to be read that way. */
+const onFace = (x: number, y: number, side: number): [number, number] => [SHEET / 2 - (side * (x - IRON_MID.x) * SHEET) / WIDE, SHEET / 2 + ((y - IRON_MID.y) * SHEET) / WIDE];
+const ironPads = new Map<boolean, THREE.BufferGeometry>();
+/** The sleeve itself, before it is leaned back to suit a club. */
+function ironPad(fine: boolean): THREE.BufferGeometry {
+  const had = ironPads.get(fine); if (had) return had; const g = pad(IRON_LINE, DEEP, 0.0088, WIDE, fine), u = g.attributes.uv, half = u.count / 2;
+  for (let i = 0; i < u.count; i++) { const x = (1 - u.getX(i)) * SHEET - SHEET / 2 + IRON_W / 2, y = u.getY(i) * SHEET - SHEET / 2 + FACE_Y[i < half ? 0 : 1]; u.setXY(i, x / IRON_W, 1 - y / IRON_H); } ironPads.set(fine, g); return g;
+}
+/** In the space of the club's head: sole on y = 0, heel to toe along x, the face toward -z. */
+export function ironCover(id: ClubId, fine: boolean): THREE.BufferGeometry {
+  const club = getClub(id), wedge = club.kind === 'wedge', grow = (wedge ? 1.1 : 0.95 + (club.loft - 23) * 0.0035) * 1.04, at = Math.max(0, NUMBERED.indexOf(id)), parts = [ironPad(fine).clone()];
+  // The number: a round patch sewn on either side.
+  const m = fine ? 40 : 14, R = 0.0088, prof: [number, number][] = [[0, 0.0024], [R - 0.0011, 0.0022], [R - 0.0003, 0.0016], [R, 0.0006], [R, -0.004]], cx = 10 + (at % 5) * CELL + CELL / 2, cy = 1358 + Math.floor(at / 5) * CELL + CELL / 2;
+  for (const side of [1, -1]) {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = []; for (const [r, z] of prof) for (let j = 0; j <= m; j++) { const a = (j / m) * TAU, dx = Math.cos(a) * r, dy = Math.sin(a) * r; pos.push(NUMBER.x + dx, NUMBER.y + dy, side * (DEEP / 2 + z)); uv.push((cx - (side * dx * SHEET) / WIDE) / IRON_W, 1 - (cy + (dy * SHEET) / WIDE) / IRON_H); }
+    for (let i = 0; i < prof.length - 1; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j, d = a + m + 1; if (side > 0) idx.push(a, d, a + 1, a + 1, d, d + 1); else idx.push(a, a + 1, d, a + 1, d + 1, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); const q = g.attributes.normal; for (let j = 0; j <= m; j++) q.setXYZ(j, 0, 0, side); parts.push(g);
+  }
+  const body = mergeGeometries(parts)!.scale(grow, grow, 1).translate(0, 0, 0.0052).rotateX((club.loft * Math.PI) / 180).translate(0, 0, -0.0045); for (const g of parts) g.dispose();
+  // The sleeve up the neck, with a piped end. A lofted head leaves the shaft in front of it, so the sleeve starts wide.
+  const tilt = ((wedge ? 27 : 29) * Math.PI) / 180, n = fine ? 36 : 12, rings: [number, number, boolean][] = [[0.013, 0.004, false], [0.017, 0.0098, false], [0.027, 0.0146, false], [0.036, 0.0146, false], [0.048, 0.0122, false], [0.062, 0.0101, false], [0.078, 0.0092, false], ...(fine ? [0, 1, 2, 3, 4, 5, 6] : [0, 2, 4, 6]).map((i): [number, number, boolean] => [0.0795 + 0.002 * (1 - Math.cos((i / 6) * Math.PI)), 0.0092 + 0.0014 * Math.sin((i / 6) * Math.PI), true]), [0.0835, 0.0045, true]], pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (const [y, r, trim] of rings) for (let j = 0; j <= n; j++) { const a = (j / n) * TAU, fold = 1 - Math.abs((j / n) * 2 - 1); pos.push(Math.cos(a) * r, y, Math.sin(a) * r); if (trim) uv.push(630 / IRON_W, 1 - 1380 / IRON_H); else uv.push((670 + 210 * fold) / IRON_W, 1 - (1590 - (y - 0.012) * 2900) / IRON_H); }
+  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < n; j++) { const a = i * (n + 1) + j, d = a + n + 1; idx.push(a, d, a + 1, a + 1, d, d + 1); }
+  const s = new THREE.BufferGeometry(); s.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); s.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); s.setIndex(idx); s.computeVertexNormals(); const q = s.attributes.normal; for (let i = 0; i < rings.length; i++) { const a = i * (n + 1), z = a + n, w = new THREE.Vector3(q.getX(a) + q.getX(z), q.getY(a) + q.getY(z), q.getZ(a) + q.getZ(z)).normalize(); q.setXYZ(a, w.x, w.y, w.z); q.setXYZ(z, w.x, w.y, w.z); }
+  s.rotateZ(tilt); const all = mergeGeometries([body, s])!; body.dispose(); s.dispose(); return all;
+}
+function ironHide(style: string, colour: string, fine: boolean): THREE.MeshStandardMaterial {
+  const own = new Hide(IRON_W, IRON_H, fine ? 1 : 0.4), { c, b } = own, k = inksOf(colour), S = SHEET, u = pad(IRON_LINE, DEEP, 0.0088, WIDE, false).attributes.uv, half = u.count / 2;
+  const lines = [0, half].map((from) => Array.from({ length: 40 }, (_, i) => { const at = from + 5 * 41 + i; return [(1 - u.getX(at)) * S, u.getY(at) * S] as const; }));
+  const draw = () => {
+    b.fillStyle = '#808080'; b.fillRect(0, 0, IRON_W, IRON_H); c.fillStyle = colour; c.fillRect(0, 0, IRON_W, IRON_H); own.grain();
+    lines.forEach((line, i) => { for (const g of [c, b]) { g.save(); g.beginPath(); g.rect(0, FACE_Y[i] - 325, IRON_W, 650); g.clip(); g.translate(IRON_W / 2 - S / 2, FACE_Y[i] - S / 2); } stitched(own, style, colour, line, false, 1.22, onFace(ART.x, ART.y, i ? -1 : 1), true); for (const g of [c, b]) g.restore(); });
+    NUMBERED.forEach((id, i) => {
+      const x = 10 + (i % 5) * CELL + CELL / 2, y = 1358 + Math.floor(i / 5) * CELL + CELL / 2, ring = path((p) => p.arc(x, y, 41, 0, 7)); c.fillStyle = k.ink; c.fillRect(x - CELL / 2, y - CELL / 2, CELL, CELL); b.fillStyle = '#808080'; b.fillRect(x - CELL / 2, y - CELL / 2, CELL, CELL); own.stitch(ring, k.back, 3.4);
+      for (const g of [c, b]) { g.fillStyle = g === c ? k.base : '#dedede'; g.font = `700 ${id.endsWith('I') ? 66 : 56}px Barlow, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(id[0], x, y + 4); }
+    });
+    c.fillStyle = k.back; c.fillRect(604, 1354, 52, 52);
   };
   draw(); const m = own.done(); void document.fonts?.ready.then(() => { draw(); m.map!.needsUpdate = m.bumpMap!.needsUpdate = true; }); return m;
 }
@@ -220,7 +273,13 @@ const drop = (m: THREE.MeshStandardMaterial) => { m.map?.dispose(); m.bumpMap?.d
 /** A cover for a wood. `down` is how far its sock reaches below the middle of the head, in metres. Shared by everybody: never dispose of one. */
 export function headcover(kind: Exclude<CoverKind, 'putter'>, style: string, colour: string, down: number, fine = true): Cover {
   const k = SIZE[kind], reach = Math.round((down / k) * 200) / 200, beast = !!LOOK[style], key = `${beast ? style + colour : style === 'knit'}${kind}${reach}${fine}`;
-  return { geo: kept(geos, 40, key, () => (beast ? character(style, colour, reach, fine) : skin(reach, fine, style === 'knit')).scale(k, k, k), (g) => g.dispose()), mat: beast ? plush() : kept(hides, 26, `${style}${colour}${fine}`, () => leather(style, colour, fine), drop) };
+  return { geo: kept(geos, 64, key, () => (beast ? character(style, colour, reach, fine) : skin(reach, fine, style === 'knit')).scale(k, k, k), (g) => g.dispose()), mat: beast ? plush() : kept(hides, 26, `${style}${colour}${fine}`, () => leather(style, colour, fine), drop) };
 }
 /** A cover for the putter, where its head is when the club stands with its sole on y = 0. */
-export function putterSleeve(style: string, colour: string, model: Model | undefined, fine = true, /** Upside down in a bag. */ hung = false): Cover { const mallet = model?.cut === 'max', shape = mallet ? model.brand : 'blade', neck = neckOf(model), over = hung && !mallet; return { geo: kept(geos, 40, `putter${shape}${neck}${over}${fine}`, () => { const g = putterCover(model, fine); if (over) g.applyMatrix4(TURNED); return mergeGeometries([g, collarFor(neck, fine)])!; }, (g) => g.dispose()), mat: kept(hides, 26, `putter${style}${colour}${shape}${fine}`, () => putterHide(style, colour, model, fine), drop) }; }
+export function putterSleeve(style: string, colour: string, model: Model | undefined, fine = true, /** Upside down in a bag. */ hung = false): Cover { const mallet = model?.cut === 'max', shape = mallet ? model.brand : 'blade', neck = neckOf(model), over = hung && !mallet; return { geo: kept(geos, 64, `putter${shape}${neck}${over}${fine}`, () => { const g = putterCover(model, fine); if (over) g.applyMatrix4(TURNED); return mergeGeometries([g, collarFor(neck, fine)])!; }, (g) => g.dispose()), mat: kept(hides, 26, `putter${style}${colour}${shape}${fine}`, () => putterHide(style, colour, model, fine), drop) }; }
+/** A cover for one iron or wedge, sewn to hang upside down in a bag. */
+export const ironSleeve = (style: string, colour: string, id: ClubId, fine = true): Cover => ({ geo: kept(geos, 64, `iron${id}${fine}`, () => ironCover(id, fine), (g) => g.dispose()), mat: kept(hides, 26, `iron${style}${colour}${fine}`, () => ironHide(style, colour, fine), drop) });
+/** Three of a set standing side by side, as the shop shows them. */
+export function ironTrio(style: string, colour: string): THREE.Group {
+  const g = new THREE.Group(); for (const [id, x, z, turn] of [['PW', -0.058, -0.034, 0.34], ['5I', 0.06, -0.03, -0.3], ['7I', 0.004, 0.02, 0.06]] as const) { const v = ironSleeve(style, colour, id), m = new THREE.Mesh(v.geo, v.mat), hang = new THREE.Group(), one = new THREE.Group(); m.position.set(-0.036, -0.03, 0); m.rotation.x = -(getClub(id).loft * Math.PI) / 180; hang.add(m); hang.rotation.z = Math.PI - 0.36; one.add(hang); one.rotation.y = turn; one.position.set(x, 0, z); g.add(one); } return g;
+}

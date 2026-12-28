@@ -61,7 +61,7 @@ interface Targets { w: number; h: number; scene: THREE.WebGLRenderTarget; ao: TH
 export class Post {
   private sets = new Map<string, Targets>(); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private scene = new THREE.Scene(); private mesh: THREE.Mesh;
   private ao: THREE.ShaderMaterial; private blur: THREE.ShaderMaterial; private rays: THREE.ShaderMaterial; private out: THREE.ShaderMaterial;
-  constructor(private r: THREE.WebGLRenderer, private samples: number, taps: number) {
+  constructor(private r: THREE.WebGLRenderer, private samples: number, taps: number, /** Smooth edges only: no shade and no sunbeams. */ private bare = false) {
     const m = (fragmentShader: string, uniforms: Record<string, unknown>, toneMapped = false) => new THREE.ShaderMaterial({ vertexShader: quad, fragmentShader, depthTest: false, depthWrite: false, toneMapped, uniforms: Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }])) });
     this.ao = m(occlusion(taps), { uDepth: null, uInv: new THREE.Matrix4(), uNF: new THREE.Vector2(), uPx: new THREE.Vector2(), uFocal: 1 }); this.blur = m(soften, { uAo: null, uPx: new THREE.Vector2() });
     this.rays = m(shafts, { uScene: null, uDepth: null, uSunAt: new THREE.Vector2(), uAspect: 1 }); this.out = m(last, { uScene: null, uAo: null, uRays: null, uSunny: 0, uAoOn: 1, uBeams: LIGHT.rays.value }, true);
@@ -76,14 +76,14 @@ export class Post {
   private pass(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void { this.mesh.material = m; this.r.setRenderTarget(to); this.r.render(this.scene, this.cam); }
   /** `slot` keeps a second size, for clips, from throwing away the first. `shade` is left out through the rangefinder, where everything is far. */
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, w: number, h: number, slot = 'main', shade = true): void {
-    const r = this.r, t = this.targets(slot, w, h), auto = r.shadowMap.autoUpdate;
+    if (this.bare) shade = false; const r = this.r, t = this.targets(slot, w, h), auto = r.shadowMap.autoUpdate;
     r.setRenderTarget(t.scene); r.render(scene, cam); const { calls, triangles } = r.info.render; r.shadowMap.autoUpdate = false;
     if (shade) {
       const u = this.ao.uniforms; u.uDepth.value = t.scene.depthTexture; u.uInv.value.copy(cam.projectionMatrixInverse); u.uNF.value.set(cam.near, cam.far); u.uPx.value.set(1 / t.ao.width, 1 / t.ao.height); u.uFocal.value = cam.projectionMatrix.elements[5] / 2; this.pass(this.ao, t.ao);
       this.blur.uniforms.uAo.value = t.ao.texture; this.blur.uniforms.uPx.value.set(1 / t.ao.width, 1 / t.ao.height); this.pass(this.blur, t.ao2);
     }
     // Only when the sun is in front, fading as it leaves the picture.
-    const facing = cam.getWorldDirection(DIR).dot(SUN), sunny = THREE.MathUtils.smoothstep(facing, 0.25, 0.8) * (LIGHT.rays.value.x > 0 ? 0.34 : 0);
+    const facing = cam.getWorldDirection(DIR).dot(SUN), sunny = THREE.MathUtils.smoothstep(facing, 0.25, 0.8) * (LIGHT.rays.value.x > 0 && !this.bare ? 0.34 : 0);
     if (sunny > 0.004) { AT.copy(SUN).multiplyScalar(1000).add(cam.position).project(cam); const u = this.rays.uniforms; u.uDepth.value = t.scene.depthTexture; u.uSunAt.value.set(AT.x / 2 + 0.5, AT.y / 2 + 0.5); u.uAspect.value = w / h; this.pass(this.rays, t.rays); }
     const o = this.out.uniforms; o.uScene.value = t.scene.texture; o.uAo.value = t.ao2.texture; o.uRays.value = t.rays.texture; o.uSunny.value = sunny > 0.004 ? sunny : 0; o.uAoOn.value = shade ? 1 : 0;
     this.pass(this.out, null); r.shadowMap.autoUpdate = auto; this.drawn = { calls, triangles };

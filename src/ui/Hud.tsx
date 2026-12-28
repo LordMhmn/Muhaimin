@@ -7,7 +7,7 @@ import { BALL_RADIUS, simulateShot } from '../../shared/physics';
 import { LEVEL_GREEN, LIE_LOSS, LOFT_MAX, LOFT_MIN, carryAt, distanceOf, flightAt, launchAngle, measured } from '../../shared/swing';
 import { EMOTE_NAMES, type Game } from '../game/Game';
 import type { CamState } from '../game/BallCam';
-import { isTurned, setState, toast, useStore, type ShotCard } from '../store';
+import { getState, isTurned, setState, toast, useStore, type ShotCard } from '../store';
 import { EMOTES, wrapAim, type Emote } from '../../shared/protocol';
 import { indexText } from '../../shared/handicap';
 import { PLAYERS_MAX, matchScore, mustWait } from '../../shared/game';
@@ -176,7 +176,7 @@ function BookNote({ game }: { game: Game }) {
     <div className="book-note" aria-live="polite">
       <b>{putt ? near(n.metres) : Math.round(far(n.metres))}<small> {putt ? nearUnit() : farUnit()}</small></b>
       <span><strong>{n.short ? `${getClub(n.club).name}, ${farText(n.short)} short` : `${getClub(n.club).name}, ${Math.round(n.size * 100)}% swing`}</strong>
-        <small>To {ON[n.surface] ?? 'there'}{n.mine ? '' : ' from the tee'}{adjust && !putt ? `, plays ${farText(n.plays)}${n.rise > 0.9 ? ' uphill' : n.rise < -0.9 ? ' downhill' : ' with the run'}` : ''}{n.left !== null ? `. Leaves ${putt || n.left < 10 ? nearText(n.left) : farText(n.left)}` : ''}</small></span>
+        <small>To {ON[n.surface] ?? 'there'}{n.mine ? '' : ' from the tee'}{adjust && !putt ? `, plays ${farText(n.plays)}${n.rise > 0.9 ? ' uphill' : n.rise < -0.9 ? ' downhill' : ' with the run'}${windy()}` : ''}{n.left !== null ? `. Leaves ${putt || n.left < 10 ? nearText(n.left) : farText(n.left)}` : ''}</small></span>
       {n.mine && <button className="act main" onClick={() => game.playMark()}><Target />Aim here</button>}
     </div>
   );
@@ -276,6 +276,8 @@ function Pad({ game }: { game: Game }) {
 const SURFACE = { tee: 'Tee', fairway: 'Fairway', rough: 'Rough', green: 'Green', sand: 'Bunker', water: 'Water', beach: 'Beach', palm: 'Palm', tree: 'Tree', path: 'Cart path', jungle: 'Rainforest' } as const;
 
 /** The view through the eyepiece. Numbers are written straight to the page so the scope never waits for React. */
+/** The reading counts the slope and the run. What the wind does is for the golfer to judge, and that has to be said. */
+const windy = () => ((getState().wind?.mph ?? 0) >= 3 ? ', before wind' : '');
 function Rangefinder({ game }: { game: Game }) {
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches);
   const root = useRef<HTMLDivElement>(null), value = useRef<HTMLSpanElement>(null), status = useRef<HTMLParagraphElement>(null), times = useRef<HTMLParagraphElement>(null), plays = useRef<HTMLParagraphElement>(null);
@@ -285,7 +287,7 @@ function Rangefinder({ game }: { game: Game }) {
       root.current.dataset.lock = r?.kind === 'flag' ? '1' : '0';
       value.current!.textContent = r && r.kind !== 'none' ? String(Math.round(far(r.distance))) : '- - -';
       status.current!.textContent = !r ? (touch ? 'Tap to measure' : 'Click to measure') : r.kind === 'flag' ? 'Pin locked' : r.kind === 'none' ? 'Out of range' : SURFACE[r.surface];
-      plays.current!.textContent = r && r.kind !== 'none' ? `Plays ${farText(r.plays)} carry` : '';
+      plays.current!.textContent = r && r.kind !== 'none' ? `Plays ${farText(r.plays)} carry${windy()}` : '';
     };
     game.onZoom = (t) => { if (times.current) times.current.textContent = `${t.toFixed(t < 9.95 ? 1 : 0)}×`; };
     game.zoomScope(1);
@@ -509,6 +511,8 @@ function FlightReadout({ game }: { game: Game }) {
   return (
     <div className="readout">
       <div className="metres"><span ref={live}>0</span><small>{farUnit()}{shot.club === 'PT' ? '' : ' carry'}</small></div>
+      {/* How it was struck is known at once; only where it ends has to wait. */}
+      <p className="struck" role="status"><em className={`g-${shot.grade.toLowerCase()}`}>{shot.grade}</em><span>{shot.tempo} tempo</span>{shot.club !== 'PT' && <span>{shot.shape}</span>}</p>
       {alone && <p className="skip">Click or tap to skip to the end</p>}
     </div>
   );
@@ -567,9 +571,10 @@ const dist = (s: ShotCard) => measured(s.club, { carry: s.carry!, total: s.total
 function ShotPanel() {
   const history = useStore((s) => s.history), shots = useStore((s) => s.shots), best = useStore((s) => s.best);
   const [open, setOpen] = useState(false), mode = useStore((s) => s.mode); useEffect(() => setOpen(false), [mode]); // read and done with: it folds up when they walk on
-  const s: ShotCard | undefined = history[0], prev = history[1], green = useStore((s) => s.green), putter = useStore((s) => s.club === 'PT');
+  const phase = useStore((s) => s.phase), now = useStore((s) => s.current), away = phase === 'flight' && now && now.total === null ? now : null; // a ball in the air: how it was struck is shown at once, how far it went once it is down
+  const s: ShotCard | undefined = away ?? history[0], prev = away ? history[0] : history[1], green = useStore((s) => s.green), putter = useStore((s) => s.club === 'PT');
   // On the green the panel turns to the putt in hand.
-  if (green && putter) return (
+  if (green && putter && !away) return (
     <section className="shot panel putt" aria-label="The putt">
       <div className="shot-head"><span>To the hole</span><b>{near(green.m)}<small> {nearUnit()}</small></b></div>
       <dl><div><dt>Hole is</dt><dd>{Math.abs(green.rise) < 2 ? 'level' : `${inchText(green.rise)} ${green.rise > 0 ? 'higher' : 'lower'}`}</dd></div><div><dt>Green speed</dt><dd>{STIMP.toFixed(1)}</dd></div></dl>
@@ -581,17 +586,17 @@ function ShotPanel() {
     <section className={`shot panel ${open ? 'open' : ''}`} aria-label="Last shot">
       <button className="shot-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>{s ? getClub(s.club).name : 'No shots yet'}</span>
-        {s && <b>{s.club === 'PT' ? near(dist(s)) : far(dist(s)).toFixed(1)}<small> {s.club === 'PT' ? nearUnit() : `${farUnit()} carry`}</small></b>}
+        {s && away && <b className="away">In flight</b>}{s && !away && <b>{s.club === 'PT' ? near(dist(s)) : far(dist(s)).toFixed(1)}<small> {s.club === 'PT' ? nearUnit() : `${farUnit()} carry`}</small></b>}
         {s && <em className={`g-${s.grade.toLowerCase()}`}>{s.grade}</em>}
       </button>
       {s && (
         <dl>
           <div><dt>Ball speed</dt><dd>{speedText(s.ballSpeedKmh)}</dd></div>
           <div><dt>Power</dt><dd>{Math.round(s.power * 100)}%</dd></div>
-          {['driver', 'wood'].includes(getClub(s.club).kind) && <div><dt>Then rolled</dt><dd>{farText(Math.max(0, s.total! - s.carry!))}</dd></div>}
-          <div><dt>Height</dt><dd>{nearText(s.apex!)}</dd></div>
+          {!away && ['driver', 'wood'].includes(getClub(s.club).kind) && <div><dt>Then rolled</dt><dd>{farText(Math.max(0, s.total! - s.carry!))}</dd></div>}
+          {!away && <div><dt>Height</dt><dd>{nearText(s.apex!)}</dd></div>}
           <div><dt>Launch</dt><dd>{s.launchDeg.toFixed(1)}°</dd></div>
-          <div><dt>Finish</dt><dd>{side(s.offline!)}</dd></div>
+          {!away && <div><dt>Finish</dt><dd>{side(s.offline!)}</dd></div>}
           <div><dt>Tempo</dt><dd>{s.tempo}</dd></div>
           <div><dt>Shape</dt><dd>{s.shape}</dd></div>
         </dl>

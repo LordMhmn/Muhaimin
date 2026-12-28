@@ -114,6 +114,8 @@ export type ClientMessage =
   | { t: 'enter' }
   | { t: 'emote'; e: Emote }
   | { t: 'look'; at: Look | null }
+  /** Over the ball, eyes up on the target or back down. A message of its own, as pages from before it know nothing to do with it. */
+  | { t: 'gaze'; on: boolean }
   /** Put something on the speaker of a cart, or turn it off. */
   | { t: 'music'; cart: string; play: Tune | null }
   /** Do not wait for balls in the air or slow computer golfers. Ignored while other people are playing. */
@@ -144,6 +146,7 @@ export type ServerMessage =
   | { t: 'pose'; id: string; s: number }
   | { t: 'emote'; id: string; e: Emote }
   | { t: 'look'; id: string; at: Look | null }
+  | { t: 'gaze'; id: string; on: boolean }
   | { t: 'shot'; shot: ShotEvent }
   /** Coins won, to the player alone, and how far the day's goals have got. */
   /** The leaderboard of the tournament being played. */ | { t: 'tour'; tour: TourNow | null }

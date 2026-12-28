@@ -121,11 +121,11 @@ function setIn(g: THREE.BufferGeometry, at: { p: THREE.Vector3; n: THREE.Vector3
 
 // ---------------------------------------------------------------- irons
 /** The outline of an iron, evenly stepped, anticlockwise from the heel along the sole: a straight leading edge, a high round toe, a straight top line. */
-function outline(k: number, n: number): THREE.Vector2[] {
+export function outline(k: number, n: number): THREE.Vector2[] {
   const s = new THREE.Shape(); s.moveTo(-0.0125, 0.0165); s.bezierCurveTo(-0.0105, 0.0075, -0.0025, 0.0022, 0.0085, 0.001); s.bezierCurveTo(0.026, -0.0006, 0.046, -0.0002, 0.0585, 0.0022); s.bezierCurveTo(0.0715, 0.005, 0.0765, 0.0135, 0.0768, 0.026); s.bezierCurveTo(0.0772, 0.044 * k, 0.073, 0.0545 * k, 0.0645, 0.0545 * k); s.bezierCurveTo(0.058, 0.0545 * k, 0.024, 0.0395 * k, -0.004, 0.03); s.bezierCurveTo(-0.012, 0.0275, -0.0137, 0.0225, -0.0125, 0.0165);
   return s.getSpacedPoints(n).slice(0, n);
 }
-const inset = (o: THREE.Vector2[], d: number): THREE.Vector2[] => o.map((p, i) => { const a = o[(i + o.length - 1) % o.length], b = o[(i + 1) % o.length], x = b.x - a.x, y = b.y - a.y, l = Math.hypot(x, y) || 1; return new THREE.Vector2(p.x - (y / l) * d, p.y + (x / l) * d); });
+export const inset = (o: THREE.Vector2[], d: number): THREE.Vector2[] => o.map((p, i) => { const a = o[(i + o.length - 1) % o.length], b = o[(i + 1) % o.length], x = b.x - a.x, y = b.y - a.y, l = Math.hypot(x, y) || 1; return new THREE.Vector2(p.x - (y / l) * d, p.y + (x / l) * d); });
 /** Stacks loops of the same number of points into one skin, closed at both ends, with crisp edges where it turns sharply. */
 function stack(loops: THREE.Vector3[][], crease = 0.5): THREE.BufferGeometry {
   const n = loops[0].length, pos: number[] = [], idx: number[] = []; for (const l of loops) for (const p of l) pos.push(p.x, p.y, p.z);

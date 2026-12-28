@@ -3,7 +3,7 @@ import type { ClubKind } from './clubs';
 import { BRANDS, brandOf, type BrandId } from './gear';
 
 /** One thing at most of each; what is missing is the club's own. The value is the shop's id, so it says both the style and the colour. */
-export const STUFF = ['bag', 'ball', 'tee', 'paint', 'seat', 'rim', 'camera', 'cover', 'panel', 'trim', 'headdriver', 'headwood', 'headhybrid', 'headputter', 'grip', 'shaft', 'radio', 'shell', 'tv'] as const;
+export const STUFF = ['bag', 'ball', 'tee', 'paint', 'seat', 'rim', 'camera', 'cover', 'panel', 'trim', 'headdriver', 'headwood', 'headhybrid', 'headputter', 'grip', 'shaft', 'radio', 'shell', 'tv', 'headiron'] as const;
 export type StuffSlot = (typeof STUFF)[number];
 export type Stuff = Partial<Record<StuffSlot, string>>;
 
@@ -40,8 +40,14 @@ export const PUTTER_GROUPS = [
   ['Statement', [['skull', 'Dead weight'], ['flames', 'Hot hand'], ['cash', 'Putt for dough'], ['dice', 'Snake eyes'], ['cards', 'Royal flush'], ['cherry', 'Cherry on top'], ['camo', 'Camouflage']]],
   ['Faces', [['tiger', 'Tiger'], ['lion', 'Lion'], ['gorilla', 'Gorilla'], ['panda', 'Panda'], ['shark', 'Shark'], ['frog', 'Frog'], ['eagle', 'Eagle'], ['gopher', 'Gopher'], ['duck', 'Duck'], ['fox', 'Fox']]],
 ] as const;
+/** A set of sleeves, one for every iron and wedge in the bag, each with its number on it. */
+export const IRON_GROUPS = [
+  ['Classics', [['barrel', 'Club stitch'], ['racer', 'Racing stripe'], ['argyle', 'Argyle'], ['knit', 'Quilted'], ['checker', 'Checkerboard']]],
+  ['Statement', [['target', 'Pin seeker'], ['skull', 'Dead aim'], ['flames', 'Hot irons'], ['cash', 'Skins money'], ['dice', 'Lucky dice'], ['cards', 'Royal flush'], ['cherry', 'Cherry bomb'], ['camo', 'Camouflage']]],
+  ['Faces', [['tiger', 'Tiger'], ['lion', 'Lion'], ['gorilla', 'Gorilla'], ['panda', 'Panda'], ['shark', 'Shark'], ['frog', 'Frog'], ['eagle', 'Eagle'], ['gopher', 'Gopher'], ['duck', 'Duck'], ['fox', 'Fox']]],
+] as const;
 type Styles = readonly (readonly [string, string])[];
-export const HEADS: Styles = HEAD_GROUPS.flatMap(([, l]): Styles => l), PUTTER_HEADS: Styles = PUTTER_GROUPS.flatMap(([, l]): Styles => l);
+export const HEADS: Styles = HEAD_GROUPS.flatMap(([, l]): Styles => l), PUTTER_HEADS: Styles = PUTTER_GROUPS.flatMap(([, l]): Styles => l), IRON_HEADS: Styles = IRON_GROUPS.flatMap(([, l]): Styles => l);
 export const HEAD_COLOURS = ['#1f3a63', '#17191d', '#eceae4', '#a3262a', '#1f5c46', '#ff8a2a', '#e79ab4', '#7ec3dd', '#8b9097', '#d8b98a', '#8a5a34', '#9ed3b4', '#f4d23a', '#7a4fc0', '#6d1f33', '#3a8fe0'];
 /** What goes over the golfer's hands' end of every club, and what the shaft is painted. */
 export const GRIP_COLOURS = ['#f4f1e8', '#1f3a63', '#a3262a', '#1f5c46', '#3a8fe0', '#7ec3dd', '#ff8a2a', '#f4d23a', '#b5d334', '#ff6fae', '#7a4fc0', '#8b9097', '#8a5a34', '#6d1f33', '#35d0b4', '#d8b98a'];
@@ -50,7 +56,7 @@ const GRIP_NAMES = ['Cream', 'Navy', 'Red', 'Green', 'Blue', 'Sky', 'Orange', 'Y
 export const paintName = (slot: 'grip' | 'shaft', colour: string): string => (slot === 'grip' ? GRIP_NAMES[GRIP_COLOURS.indexOf(colour)] : SHAFT_NAMES[SHAFT_COLOURS.indexOf(colour)]) ?? 'Painted';
 /** The paint on somebody's clubs. */ export interface Paint { grip?: string; shaft?: string }
 export const paintOf = (s: Stuff | undefined): Paint | undefined => { const grip = partsOf(s?.grip)?.colour, shaft = partsOf(s?.shaft)?.colour; return grip || shaft ? { grip, shaft } : undefined; };
-export const HEAD_SLOTS = { driver: 'headdriver', wood: 'headwood', hybrid: 'headhybrid', putter: 'headputter' } as const satisfies Partial<Record<ClubKind, StuffSlot>>;
+export const HEAD_SLOTS = { driver: 'headdriver', wood: 'headwood', hybrid: 'headhybrid', putter: 'headputter', iron: 'headiron', wedge: 'headiron' } as const satisfies Partial<Record<ClubKind, StuffSlot>>;
 export const TEE_COLOURS = ['#ffffff', '#1c1d20', '#ff5148', '#ff8a2a', '#f4d23a', '#5fbf4a', '#3a8fe0', '#ff6fae'];
 export const PAINTS = ['#1d4a35', '#20355e', '#a3262a', '#17181b', '#d8b98a', '#7ec3dd', '#e58a2b', '#6d1f33', '#9ed3b4', '#e79ab4', '#8b9097', '#5b4a9c'];
 export const SEATS = [['plain', 'Leather'], ['stripe', 'Racing stripe'], ['quilt', 'Diamond quilt'], ['palm', 'Palm print']] as const;
