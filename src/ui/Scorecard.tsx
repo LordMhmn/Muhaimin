@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { CARDS, ROUTES, cardOf, type HoleCard, type Route } from '../../shared/course';
+import { CARDS, ROUTES, SITES, cardOf, isEighteen, siteOn, type HoleCard, type Route } from '../../shared/course';
 import { matchScore } from '../../shared/game';
 import { indexText } from '../../shared/handicap';
 import { courseHandicap, nettToPar, nettTotal, parText, played, strokesGiven, strokesTotal, toPar } from '../../shared/round';
@@ -32,22 +32,22 @@ function Fit({ text, more = '' }: { text: string; more?: string }) {
 const sum = (l: (number | null)[], from: number, to: number) => { const v = l.slice(from, to + 1); return v.some((s) => s !== null) ? v.reduce<number>((a, b) => a + (b ?? 0), 0) : ''; };
 const adds = (l: number[]) => (from: number, to: number) => sum(l, from, to);
 /** A row across the card: a box for every hole, then Out, and on eighteen In and the total as well. */
-const across = (route: Route) => { const card = cardOf(route), long = route === 'full'; return (cell: (h: HoleCard, i: number) => ReactNode, total: (from: number, to: number, last: boolean) => ReactNode, Tag: 'td' | 'th' = 'td') => <>
-  {card.holes.map((h, k) => <Fragment key={h.n}>{cell(h, card.first + k)}{long && k === 8 && <Tag>{total(0, 8, false)}</Tag>}</Fragment>)}{long && <Tag>{total(9, 17, false)}</Tag>}<Tag>{total(card.first, card.last, true)}</Tag></>; };
+const across = (route: Route) => { const card = cardOf(route), long = isEighteen(route), at = card.first; return (cell: (h: HoleCard, i: number) => ReactNode, total: (from: number, to: number, last: boolean) => ReactNode, Tag: 'td' | 'th' = 'td') => <>
+  {card.holes.map((h, k) => <Fragment key={h.n}>{cell(h, card.first + k)}{long && k === 8 && <Tag>{total(at, at + 8, false)}</Tag>}</Fragment>)}{long && <Tag>{total(at + 9, at + 17, false)}</Tag>}<Tag>{total(card.first, card.last, true)}</Tag></>; };
 
 /** The card as somebody watching reads it: everyone who is playing, and nothing to write. */
 function Board({ close, box }: { close: () => void; box: RefObject<HTMLDivElement | null> }) {
   const all = useStore((s) => s.roster), g = useStore((s) => s.game), playing = all.filter((p) => p.round);
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.code === 'KeyT' && !e.repeat) close(); }; addEventListener('keydown', key); return () => removeEventListener('keydown', key); });
   if (!playing.length || !g) return null;
-  const card = cardOf(g.route), long = g.route === 'full', row = across(g.route), team = g.format === 'scramble', rows = team ? playing.slice(0, 1) : playing, match = g.sides ? matchScore(g.won, 0, card.holes.length) : null;
+  const card = cardOf(g.route), site = SITES[siteOn(g.route)], long = isEighteen(g.route), row = across(g.route), team = g.format === 'scramble', rows = team ? playing.slice(0, 1) : playing, match = g.sides ? matchScore(g.won, 0, card.holes.length) : null;
   const side = (n: 0 | 1) => playing.filter((p) => g.sides?.[p.id] === n).map((p) => p.name).join(' and '), over = playing.every((p) => p.round!.done);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className={`paper ${long ? 'long' : ''}`} role="dialog" aria-label="Scorecard" ref={box} tabIndex={-1}>
-        <header><div><h2>{long ? 'Palmera' : card.name}</h2><p>{long ? `${ROUTES.front.name} and ${ROUTES.back.name}` : 'Palmera Golf Club, Sarawak'}</p></div><button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
+        <header><div><h2>{long ? site.name : card.name}</h2><p>{long ? site.nines.map((n) => ROUTES[n].name).join(' and ') : site.club}</p></div><button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
         <div className="scroller"><table>
-          <thead><tr><th scope="row">Hole</th>{row((h, i) => <th scope="col" className={!over && i === g.hole ? 'now' : ''}>{h.n}</th>, (from, _, last) => (long && last ? 'Total' : from ? 'In' : 'Out'), 'th')}</tr></thead>
+          <thead><tr><th scope="row">Hole</th>{row((h, i) => <th scope="col" className={!over && i === g.hole ? 'now' : ''}>{h.n}</th>, (from, _, last) => (long && last ? 'Total' : from % 18 ? 'In' : 'Out'), 'th')}</tr></thead>
           <tbody>
             <tr className="par"><th scope="row">Par</th>{row((h) => <td>{h.par}</td>, adds(CARDS.map((h) => h.par)))}</tr>
             {rows.map((p) => <tr key={p.id} className="mate"><th scope="row">{team ? <Fit text="Team" /> : <Fit text={p.name} more={p.handicap !== null ? ` (${indexText(p.handicap)})` : ''} />}</th>{row((h, i) => { const v = p.round!.scores[i]; return <td>{v !== null && <><Ring kind={mark(v, h.par)} /><i>{v}</i></>}</td>; }, (from, to) => <i>{sum(p.round!.scores, from, to)}</i>)}</tr>)}
@@ -64,7 +64,7 @@ export function Scorecard({ game, close }: { game: Game; close: () => void }) {
   const ref = useDialog(close, game), done = r?.scores ?? [], next = done.findIndex((v, i) => v !== null && wrote[i] !== v), [at, setAt] = useState(next), [says, setSays] = useState<string | null>(null);
   const write = (hole: number, v: number | null) => {
     if (hole < 0 || done[hole] === null || done[hole] === undefined) return; const all = [...wrote]; all[hole] = v; setState({ written: all }); if (v === null) return;
-    if (v !== done[hole]) { setSays(`Your marker counted ${done[hole]} on hole ${hole + 1}. Rub it out and write it again.`); setAt(hole); return; }
+    if (v !== done[hole]) { setSays(`Your marker counted ${done[hole]} on hole ${CARDS[hole].n}. Rub it out and write it again.`); setAt(hole); return; }
     setSays(null); game.audio.pencil(); setAt(done.findIndex((d, i) => d !== null && all[i] !== d));
   };
   useEffect(() => {
@@ -79,15 +79,15 @@ export function Scorecard({ game, close }: { game: Game; close: () => void }) {
   if (!r) return <Board close={close} box={ref} />;
   const index = account?.index ?? null, given = index === null ? null : strokesGiven(index, r.route), n = played(r), others = team ? [] : roster.filter((p) => !p.you && p.round), full = next < 0 && n > 0;
   const pad = at >= 0 ? Array.from({ length: Math.max(8, done[at] ?? 0, CARDS[at].par * 2) }, (_, i) => i + 1) : [];
-  const card = cardOf(r.route), long = r.route === 'full';
+  const card = cardOf(r.route), site = SITES[siteOn(r.route)], long = isEighteen(r.route);
   const row = across(r.route);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className={`paper ${long ? 'long' : ''}`} role="dialog" aria-label="Scorecard" ref={ref} tabIndex={-1}>
-        <header><div><h2>{long ? 'Palmera' : card.name}</h2><p>{long ? `${ROUTES.front.name} and ${ROUTES.back.name}` : 'Palmera Golf Club, Sarawak'}</p></div><p className="rating">Blue tees<span>Rating {card.rating.toFixed(1)}</span><span>Slope {card.slope}</span></p><button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
+        <header><div><h2>{long ? site.name : card.name}</h2><p>{long ? site.nines.map((n) => ROUTES[n].name).join(' and ') : site.club}</p></div><p className="rating">Blue tees<span>Rating {card.rating.toFixed(1)}</span><span>Slope {card.slope}</span></p><button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
         <div className="lines"><p><small>{team ? 'Team' : 'Player'}</small><Fit text={team ? [name, ...roster.filter((p) => !p.you).map((p) => p.name)].join(', ') : name} /></p><p><small>Date</small><i>{new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</i></p><p><small>Handicap</small><i>{index === null ? '' : `${indexText(index)} (${courseHandicap(index, r.route)})`}</i></p></div>
         <div className="scroller" ref={strip}><table>
-          <thead><tr><th scope="row">Hole</th>{row((h, i) => <th scope="col" className={!r.done && i === r.hole ? 'now' : ''}>{h.n}</th>, (from, _, last) => (long && last ? 'Total' : from ? 'In' : 'Out'), 'th')}</tr></thead>
+          <thead><tr><th scope="row">Hole</th>{row((h, i) => <th scope="col" className={!r.done && i === r.hole ? 'now' : ''}>{h.n}</th>, (from, _, last) => (long && last ? 'Total' : from % 18 ? 'In' : 'Out'), 'th')}</tr></thead>
           <tbody>
             <tr><th scope="row">{inYards() ? 'Yards' : 'Metres'}</th>{row((h) => <td>{Math.round(far(h.length))}</td>, adds(CARDS.map((h) => Math.round(far(h.length)))))}</tr>
             <tr className="par"><th scope="row">Par</th>{row((h) => <td>{h.par}</td>, adds(CARDS.map((h) => h.par)))}</tr>
@@ -98,13 +98,13 @@ export function Scorecard({ game, close }: { game: Game; close: () => void }) {
             {match && <tr className="mate match"><th scope="row"><i>Match</i></th>{row((_, i) => { const w = g!.won[i]; return <td>{w !== null && <i title={w === 2 ? 'Halved' : w === side ? 'Won' : 'Lost'}>{w === 2 ? '½' : w === side ? 'W' : 'L'}</i>}</td>; }, (_from, _to, last) => last && <i>{match.text}</i>)}</tr>}
           </tbody>
         </table></div>
-        {at >= 0 && done[at] !== null ? <div className="pad" role="group" aria-label={`Write your score for hole ${at + 1}`}><span>Hole {at + 1}: how many did you take?</span>{pad.map((v) => <button key={v} onClick={() => write(at, v)}>{v}</button>)}{next >= 0 && <button className="textlink" onClick={() => { setState({ written: [...done] }); setAt(-1); setSays(null); game.audio.pencil(); }}>Write them in for me</button>}</div>
+        {at >= 0 && done[at] !== null ? <div className="pad" role="group" aria-label={`Write your score for hole ${CARDS[at].n}`}><span>Hole {CARDS[at].n}: how many did you take?</span>{pad.map((v) => <button key={v} onClick={() => write(at, v)}>{v}</button>)}{next >= 0 && <button className="textlink" onClick={() => { setState({ written: [...done] }); setAt(-1); setSays(null); game.audio.pencil(); }}>Write them in for me</button>}</div>
           : <p className="tip">{n ? 'Tap a score to change it.' : 'Finish a hole, then write your score in its box.'}</p>}
         {says && <p className="says" role="alert">{says}</p>}
         <footer>
           <p className="sum"><small>Gross</small><i>{full ? `${strokesTotal(r)}, ${parText(toPar(r))}` : ''}</i></p><p className="sum"><small>Nett</small><i>{full && index !== null ? `${nettTotal(r, index)}, ${parText(nettToPar(r, index))}` : ''}</i></p>{r.done && <p className="sum sign"><small>Signed</small><i>{full ? name : ''}</i></p>}
           {r.done && tour ? <button className="btn" onClick={() => { close(); game.leave(); }}>Back to the clubhouse</button> : r.done ? <button className="btn" onClick={() => { close(); game.playAgain(); }}>Play {long ? 'the eighteen' : 'the nine'} again</button>
-            : <button className="btn" disabled={phase !== 'address'} onClick={() => { close(); game.pickUp(); }}>Pick up on hole {r.hole + 1} and take {Math.max(CARDS[r.hole].par * 2, r.strokes + 1)}</button>}
+            : <button className="btn" disabled={phase !== 'address'} onClick={() => { close(); game.pickUp(); }}>Pick up on hole {CARDS[r.hole].n} and take {Math.max(CARDS[r.hole].par * 2, r.strokes + 1)}</button>}
         </footer>
       </div>
     </div>

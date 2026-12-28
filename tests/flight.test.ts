@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { botPerson, planShot } from '../shared/bot';
-import { PINS, TWO_CLUBS, MARKERS, TEES, nearestTee, onHole, teeOk } from '../shared/course';
+import { pinOf, TWO_CLUBS, MARKERS, nearestTee, onHole, teeOk } from '../shared/course';
+import { PALMERA } from '../shared/palmera';
 import { cleanRules, cleanTune, matchScore, speakerLoudness, tuneFrom, type GameState, type Rules } from '../shared/game';
 import type { ServerMessage } from '../shared/protocol';
 import { canConcede, strokesTotal } from '../shared/round';
 import { randomGuest } from '../shared/wardrobe';
 import { cleanProfile } from '../server/clean';
 import { Room, dispatch, type Member } from '../server/room';
+const { TEES } = PALMERA;
 
 const sock = () => { const log: ServerMessage[] = []; return { log, readyState: 1, OPEN: 1, send: (t: string) => { log.push(JSON.parse(t)); }, close() { /* nothing */ } }; };
 const open = (rules: Partial<Rules>, closed = () => { /* nothing */ }) => new Room('TEST', false, 'course', closed, { finished: () => null, tally: () => undefined, did: () => null }, false, cleanRules(rules));
@@ -47,7 +49,7 @@ describe('playing as a group', () => {
   }, 40_000);
 
   it('in turn: a computer golfer whose ball lies beside somebody already standing over theirs still plays', () => {
-    const room = open({ order: 'turns', bots: [11] }), { m } = person(room, 'Ann'), bot = [...room.members.values()].find((o) => o.state.bot)!, p = PINS[0], at = (back: number) => ({ x: p.x, z: -p.d + back });
+    const room = open({ order: 'turns', bots: [11] }), { m } = person(room, 'Ann'), bot = [...room.members.values()].find((o) => o.state.bot)!, p = pinOf(0), at = (back: number) => ({ x: p.x, z: -p.d + back });
     const near = [70, 76].map(at).map((q) => ({ x: q.x, z: q.z })); [m, bot].forEach((o, i) => { o.state.round = { ...o.state.round!, strokes: 1, lie: near[i] }; }); room.whisk(m, { x: near[0].x + 1, z: near[0].z, yaw: 0 }, m.state.cart); m.state.ball = { ...near[0] }; room.flight!.settle();
     expect(room.flight!.state.turn).toBe(bot.state.id); vi.advanceTimersByTime(90_000); expect(bot.state.round!.strokes + bot.state.round!.hole * 10).toBeGreaterThan(1); room.remove(m);
   });

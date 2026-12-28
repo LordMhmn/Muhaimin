@@ -7,10 +7,11 @@ import { runInNewContext } from 'node:vm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import type { Me } from '../shared/account';
-import { CARDS, RATING } from '../shared/course';
+import { CARDS, cardOf } from '../shared/course';
 import { counted, differential, handicapFrom } from '../shared/handicap';
 import { PROTOCOL, type ClientMessage, type ServerMessage } from '../shared/protocol';
 import { pureSwing } from '../shared/swing';
+const RATING = { course: cardOf('front').rating, slope: cardOf('front').slope };
 
 const PORT = 18788, HOST = `http://localhost:${PORT}`, FILE = join(mkdtempSync(join(tmpdir(), 'palmera-')), 'accounts.json');
 /** Runs the very script that goes into Gmail, with a stand-in for Google's side of it. */

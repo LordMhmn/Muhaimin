@@ -3,7 +3,7 @@ import { BAY_COUNT, TARGETS, bayPosition, greenSdf, groundHeight } from '../shar
 import { RANGE } from '../shared/venue';
 import { MODELS } from '../shared/gear';
 import { greenYardage, playsLike, playsTo, range } from '../shared/yardage';
-import { COURSE, HOLES, PINS, groundHeight as land, onHole, surfaceAt } from '../shared/course';
+import { COURSE, HOLES, pinOf, groundHeight as land, onHole, surfaceAt } from '../shared/course';
 import { CLUBS } from '../shared/clubs';
 import { CLUB_DISTANCE, distanceOf, ballAt, evaluateSwing, pureSwing } from '../shared/swing';
 import { CALM, simulateShot } from '../shared/physics';
@@ -18,7 +18,7 @@ describe('yardages', () => {
     const off: number[] = [], open = { ...COURSE, trunksNear: () => [], bushesNear: () => [] } as unknown as typeof COURSE;
     // From wherever a full swing of some club is the right one.
     HOLES.forEach((h, i) => { for (let back = 80; back <= 190 && back < h.length; back += 3) {
-      const p = onHole(i, h.length - back, 0), pin = PINS[i], on = surfaceAt(p.x, -p.d); if (on !== 'fairway' && on !== 'tee') continue;
+      const p = onHole(i, h.length - back, 0), pin = pinOf(i), on = surfaceAt(p.x, -p.d); if (on !== 'fairway' && on !== 'tee') continue;
       const flat = Math.hypot(pin.x - p.x, pin.d - p.d), plays = playsLike(flat, land(pin.x, -pin.d) - land(p.x, -p.d), true), club = CLUBS.find((c) => c.kind !== 'putter' && Math.abs(CLUB_DISTANCE[c.id] - plays) < 1.5); if (!club) continue;
       const aim = (Math.atan2(pin.x - p.x, pin.d - p.d) * 180) / Math.PI, r = simulateShot(evaluateSwing({ ...pureSwing(), length: 1, speed: 4.6 }, club.id, 'right', aim).launch, ballAt(COURSE, p.x, -p.d, club.id), aim, open);
       if (r.surface !== 'water' && r.surface !== 'sand') off.push(((r.rest.x - pin.x) * (pin.x - p.x) + (-r.rest.z - pin.d) * (pin.d - p.d)) / flat);
@@ -28,7 +28,7 @@ describe('yardages', () => {
   it('to a flag, the club that carries what it plays finishes there over the real ground, with anybody\'s clubs, uphill, level and downhill, wet or dry', () => {
     const open = { ...COURSE, trunksNear: () => [], bushesNear: () => [] } as unknown as typeof COURSE, bag = Object.fromEntries(MODELS.filter((m) => m.brand === 'pong' && m.cut === 'max').map((m) => [m.kind, m.id])), off: { up: number[]; level: number[]; down: number[] } = { up: [], level: [], down: [] };
     for (const kit of [{}, bag]) for (const wet of [0, 0.6]) HOLES.forEach((h, i) => { if (wet && i % 3) return; for (let back = 70; back <= 190 && back < h.length; back += 9) {
-      const p = onHole(i, h.length - back, 0), pin = PINS[i], on = surfaceAt(p.x, -p.d); if (on !== 'fairway' && on !== 'tee') continue; const flat = Math.hypot(pin.x - p.x, pin.d - p.d), rise = land(pin.x, -pin.d) - land(p.x, -p.d), plays = playsTo(COURSE, { x: p.x, z: -p.d }, pin.x, -pin.d, { kit, wet });
+      const p = onHole(i, h.length - back, 0), pin = pinOf(i), on = surfaceAt(p.x, -p.d); if (on !== 'fairway' && on !== 'tee') continue; const flat = Math.hypot(pin.x - p.x, pin.d - p.d), rise = land(pin.x, -pin.d) - land(p.x, -p.d), plays = playsTo(COURSE, { x: p.x, z: -p.d }, pin.x, -pin.d, { kit, wet });
       const club = CLUBS.find((c) => c.kind !== 'putter' && Math.abs(distanceOf(c.id, kit) - plays) < 1.5); if (!club) continue; const aim = (Math.atan2(pin.x - p.x, pin.d - p.d) * 180) / Math.PI, r = simulateShot(evaluateSwing({ ...pureSwing(), length: 1, speed: 4.6 }, club.id, 'right', aim, 1, kit).launch, ballAt(COURSE, p.x, -p.d, club.id), aim, open, { ...CALM, wet });
       if (r.surface !== 'water' && r.surface !== 'sand') off[rise > 3 ? 'up' : rise < -3 ? 'down' : 'level'].push(((r.rest.x - pin.x) * (pin.x - p.x) + (-r.rest.z - pin.d) * (pin.d - p.d)) / flat);
     } });

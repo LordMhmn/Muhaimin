@@ -1,7 +1,8 @@
 import { far, inYards, riseText } from '../units';
 import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
 import { clamp } from '../../shared/math';
-import { BRIDGES, CARDS, CLUBHOUSE, COURSE, GREENS, PATHS, PINS, SANDS, STRIPS, TEES, TREES, bunkerSdf as courseSand, fairwaySdf, greenSdf as courseGreen, groundHeight as courseHeight, groundNormal as courseNormal, onHole, cardOf, placeOn, poolAt, shoreAt, SEA, teeSdf } from '../../shared/course';
+import { CARDS, CLUBHOUSE, SEA, SITES, cardOf, courseOf, onHole, pinOf, placeOn, type Route, type SiteId } from '../../shared/course';
+import type { Course } from '../../shared/layout';
 import { RANGE, type VenueId } from '../../shared/venue';
 import { BUNKERS, PALMS, POND, TARGETS, bunkerSdf, fairwayHalfWidth, greenSdf, groundNormal, type Ellipse } from '../../shared/range';
 import { carried, type Kit } from '../../shared/gear';
@@ -11,14 +12,14 @@ import { greenYardage, type GreenYardage } from '../../shared/yardage';
 export const PAGE_W = 1024, PAGE_H = 1420;
 export interface OwnDistance { average: number; shots: number }
 /** `from` is where the distances are measured from: the ball, or the player's feet. */
-export interface BookData { venue: VenueId; /** The hole being played, 0 to 17. */ hole: number | null; from: { x: number; z: number }; atBall: boolean; own: Partial<Record<ClubId, OwnDistance>>; /** The spot tapped on a map. */ mark?: Spot | null; /** Whose clubs they are. */ kit?: Kit; /** How wet the ground is. */ wet?: number }
+export interface BookData { venue: VenueId; /** Which course, where there is one. */ site: SiteId; /** The hole being played, numbered through both courses. */ hole: number | null; from: { x: number; z: number }; atBall: boolean; own: Partial<Record<ClubId, OwnDistance>>; /** The spot tapped on a map. */ mark?: Spot | null; /** Whose clubs they are. */ kit?: Kit; /** How wet the ground is. */ wet?: number }
 type Spot = { x: number; z: number };
 /** A map on the page, so a tap on the paper can be turned into a place on the ground. */
 export interface PageMap { x: number; y: number; w: number; h: number; /** Page pixels in a metre. */ k: number; at(px: number, py: number): Spot; /** Where its distances start, and the flag it is about. */ from: Spot; tee: boolean; pin: Spot | null }
 let maps: PageMap[] = [];
-export const pageCount = (v: VenueId) => (v === 'course' ? CARDS.length + 1 : TARGETS.length) + 2;
+export const pageCount = (v: VenueId) => (v === 'course' ? 19 : TARGETS.length) + 2;
 /** The page a hole is on: each nine has a plan of its own in front of its holes. */
-export const holePage = (hole: number) => hole + 1 + Math.floor(hole / 9);
+export const holePage = (hole: number) => (hole % 18) + 1 + Math.floor((hole % 18) / 9);
 
 type G = CanvasRenderingContext2D;
 const INK = '#23231d', FAINT = '#7a7460', RED = '#8d2f24', PENCIL = '#4b4a55', SAND = '#d9c795', WATER = '#a9c0c4', LAWN = '#c9d0a5', GREEN = '#9dba86', PAPER = '#efe6cd';
@@ -37,7 +38,7 @@ export function drawPage(g: G, page: number, data: BookData): PageMap[] {
   g.fillStyle = 'rgba(40,32,20,.75)';
   for (let i = 0; i < 12; i++) { g.beginPath(); g.arc(70 + i * 80.4, 34, 12, 0, 7); g.fill(); }
   const PAGE_COUNT = pageCount(data.venue);
-  if (page === PAGE_COUNT - 1) clubs(g, data); else if (data.venue === 'course') { const back = page > 9 ? 1 : 0, at = page - back * 10; if (at === 0) nine(g, data, back ? 'back' : 'front'); else hole(g, back * 9 + at - 1, data); } else if (page === 0) overview(g, data); else green(g, TARGETS[page - 1].distance, data);
+  if (page === PAGE_COUNT - 1) clubs(g, data); else if (data.venue === 'course') { const back = page > 9 ? 1 : 0, at = page - back * 10; if (at === 0) nine(g, data, SITES[data.site].nines[back]); else hole(g, data.site * 18 + back * 9 + at - 1, data); } else if (page === 0) overview(g, data); else green(g, TARGETS[page - 1].distance, data);
   g.textAlign = 'right'; g.fillStyle = FAINT; g.font = SANS(24, 500); g.fillText(`${page + 1} / ${PAGE_COUNT}`, PAGE_W - 44, PAGE_H - 34);
   g.restore(); return maps;
 }
@@ -138,8 +139,8 @@ function overview(g: G, data: BookData): void {
 
 const LAND = {
   range: { sands: BUNKERS as Ellipse[], greenSdf, sandSdf: bunkerSdf, normal: groundNormal, wobble: 0.1, green: (t: Ellipse) => t },
-  course: { sands: SANDS as Ellipse[], greenSdf: courseGreen, sandSdf: courseSand, normal: courseNormal, wobble: 0.09, green: (t: Ellipse) => GREENS[PINS.indexOf(t as (typeof PINS)[number])] },
 };
+const landOf = (site: SiteId): typeof LAND.range => { const c = courseOf(site); return { sands: c.SANDS as Ellipse[], greenSdf: c.greenSdf, sandSdf: c.bunkerSdf, normal: c.groundNormal, wobble: 0.09, green: (t: Ellipse) => c.GREENS[c.PINS.indexOf(t as (typeof c.PINS)[number])] }; };
 /** Bird's-eye view of the green with the way the ground falls. */
 function greenDetail(g: G, box: [number, number, number, number], q: GreenYardage, data: BookData, from: Spot, tee: boolean, land: typeof LAND.range = LAND.range): void {
   const t = q.target, [x0, y0, w, h] = box, span = Math.max(t.rx, t.rd) * 1.22, k = Math.min(w - 90, h - 90) / 2 / span;
@@ -226,49 +227,52 @@ function clubs(g: G, data: BookData): void {
 
 /** What the land is at a point, as an ink colour. Null is rough. */
 const TINT: Record<string, [number, number, number]> = { green: [157, 186, 134], sand: [217, 199, 149], fairway: [201, 208, 165], tee: [174, 194, 136], water: [169, 192, 196], rough: [226, 220, 185] };
-function tint(x: number, d: number): string {
-  if (shoreAt(x, d) < 6 || x < -200) { const h = courseHeight(x, -d); if (h < SEA) return 'water'; if (h < SEA + 1.5 && shoreAt(x, d) < 6) return 'sand'; }
+function tint(c: Course, x: number, d: number): string {
+  const { bunkerSdf: courseSand, greenSdf: courseGreen, groundHeight: courseHeight, fairwaySdf, poolAt, shoreAt, teeSdf } = c;
+  if (shoreAt(x, d) < 6 || (c.plan.site ? c.capeSdf(x, d) > 0 : x < -200)) { const h = courseHeight(x, -d); if (h < SEA) return 'water'; if (h < SEA + 1.5 && shoreAt(x, d) < 6) return 'sand'; }
   const w = poolAt(x, d); if (w && w.sdf < 0.3) return 'water'; if (courseSand(x, d) < 0) return 'sand'; if (courseGreen(x, d) < 0) return 'green'; if (teeSdf(x, d) < 0) return 'tee'; return fairwaySdf(x, d) < 0 ? 'fairway' : 'rough';
 }
 /** Plans of the land, drawn once from the same shapes the ball plays on. */
 const drawn = new Map<string, HTMLCanvasElement>();
-function chart(key: string, w: number, h: number, at: (px: number, py: number) => [number, number]): HTMLCanvasElement {
-  const had = drawn.get(key); if (had) return had; const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!, img = g.createImageData(w, h), kinds: string[] = new Array(w * h);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const [x, d] = at(i + 0.5, j + 0.5), k = (kinds[j * w + i] = tint(x, d)), edge = (i > 0 && kinds[j * w + i - 1] !== k) || (j > 0 && kinds[(j - 1) * w + i] !== k), t = edge ? [88, 86, 62] : TINT[k], o = (j * w + i) * 4; img.data[o] = t[0]; img.data[o + 1] = t[1]; img.data[o + 2] = t[2]; img.data[o + 3] = 255; }
+function chart(key: string, site: SiteId, w: number, h: number, at: (px: number, py: number) => [number, number]): HTMLCanvasElement {
+  const land = courseOf(site), had = drawn.get(key); if (had) return had; const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d')!, img = g.createImageData(w, h), kinds: string[] = new Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const [x, d] = at(i + 0.5, j + 0.5), k = (kinds[j * w + i] = tint(land, x, d)), edge = (i > 0 && kinds[j * w + i - 1] !== k) || (j > 0 && kinds[(j - 1) * w + i] !== k), t = edge ? [88, 86, 62] : TINT[k], o = (j * w + i) * 4; img.data[o] = t[0]; img.data[o + 1] = t[1]; img.data[o + 2] = t[2]; img.data[o + 3] = 255; }
   g.putImageData(img, 0, 0); drawn.set(key, c); return c;
 }
 const flag = (g: G, x: number, y: number, k = 1) => { g.strokeStyle = INK; g.lineWidth = 3 * k; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 32 * k); g.stroke(); g.fillStyle = '#e4573d'; g.beginPath(); g.moveTo(x, y - 34 * k); g.lineTo(x + 24 * k, y - 25 * k); g.lineTo(x, y - 15 * k); g.closePath(); g.fill(); };
 const youAreHere = (g: G, x: number, y: number) => { g.fillStyle = INK; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); g.strokeStyle = PAPER; g.lineWidth = 3; g.stroke(); };
 
 /** A whole nine and its card. */
-function nine(g: G, data: BookData, which: 'front' | 'back'): void {
-  const card = cardOf(which), on = (i: number | null) => i !== null && i >= card.first && i <= card.last;
-  let x0 = 1e9, x1 = -1e9, d0 = 1e9, d1 = -1e9; for (const s of STRIPS) if (on(s.hole)) for (let i = 0; i < s.x.length; i++) { x0 = Math.min(x0, s.x[i]); x1 = Math.max(x1, s.x[i]); d0 = Math.min(d0, s.d[i]); d1 = Math.max(d1, s.d[i]); }
+function nine(g: G, data: BookData, which: Route): void {
+  const { STRIPS } = courseOf(data.site), first = data.site * 18;
+  const card = cardOf(which), on = (i: number | null) => i !== null && i >= card.first && i <= card.last, mine = (i: number | null) => i !== null && on(i + first);
+  let x0 = 1e9, x1 = -1e9, d0 = 1e9, d1 = -1e9; for (const s of STRIPS) if (mine(s.hole)) for (let i = 0; i < s.x.length; i++) { x0 = Math.min(x0, s.x[i]); x1 = Math.max(x1, s.x[i]); d0 = Math.min(d0, s.d[i]); d1 = Math.max(d1, s.d[i]); }
   const W = 560, H = 1040, k = Math.min(W / (x1 - x0 + 70), H / (d1 - d0 + 70)), w = Math.round((x1 - x0 + 70) * k), h = Math.round((d1 - d0 + 70) * k), ox = 44, oy = 90, to = (x: number, d: number): [number, number] => [ox + (x - x0 + 35) * k, oy + h - (d - d0 + 35) * k];
-  g.drawImage(chart(which, w, h, (px, py) => [x0 - 35 + px / k, d0 - 35 + (h - py) / k]), ox, oy); g.strokeStyle = 'rgba(35,35,29,.7)'; g.lineWidth = 2; g.strokeRect(ox, oy, w, h);
-  const [cx, cy] = to(CLUBHOUSE.x, CLUBHOUSE.d); g.fillStyle = RED; g.fillRect(cx - 9, cy - 5, 18, 10); text(g, 'Clubhouse', cx + 14, cy + 8, SANS(20, 600), INK);
-  card.holes.forEach((c) => { const i = c.n - 1, p = onHole(i, c.length * 0.48, 0), [a, b] = to(p.x, p.d), [fx, fy] = to(PINS[i].x, PINS[i].d); g.fillStyle = PAPER; g.beginPath(); g.arc(a, b, 17, 0, 7); g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); text(g, String(c.n), a, b + 9, SANS(26, 700), INK, 'center'); flag(g, fx, fy, 0.5); });
-  const pin = on(data.hole) ? { x: PINS[data.hole!].x, z: -PINS[data.hole!].d } : null;
+  g.drawImage(chart(which, data.site, w, h, (px, py) => [x0 - 35 + px / k, d0 - 35 + (h - py) / k]), ox, oy); g.strokeStyle = 'rgba(35,35,29,.7)'; g.lineWidth = 2; g.strokeRect(ox, oy, w, h);
+  if (!data.site) { const [cx, cy] = to(CLUBHOUSE.x, CLUBHOUSE.d); g.fillStyle = RED; g.fillRect(cx - 9, cy - 5, 18, 10); text(g, 'Clubhouse', cx + 14, cy + 8, SANS(20, 600), INK); }
+  card.holes.forEach((c) => { const i = first + c.n - 1, p = onHole(i, c.length * 0.48, 0), [a, b] = to(p.x, p.d), [fx, fy] = to(pinOf(i).x, pinOf(i).d); g.fillStyle = PAPER; g.beginPath(); g.arc(a, b, 17, 0, 7); g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); text(g, String(c.n), a, b + 9, SANS(26, 700), INK, 'center'); flag(g, fx, fy, 0.5); });
+  const pin = on(data.hole) ? { x: pinOf(data.hole!).x, z: -pinOf(data.hole!).d } : null;
   maps.push({ x: ox, y: oy, w, h, k, at: (px, py) => ({ x: x0 - 35 + (px - ox) / k, z: -(d0 - 35 + (oy + h - py) / k) }), from: data.from, tee: false, pin }); drawMark(g, data, to, data.from, pin);
   youAreHere(g, ...to(data.from.x, -data.from.z));
   const L = 640; text(g, card.name, L, 142, SERIF(52)); let y = 212; text(g, 'Hole', L, y, SANS(24, 500), FAINT); text(g, 'Par', L + 128, y, SANS(24, 500), FAINT, 'right'); text(g, inYards() ? 'Yards' : 'Metres', L + 250, y, SANS(24, 500), FAINT, 'right'); text(g, 'Index', L + 340, y, SANS(24, 500), FAINT, 'right');
-  for (const c of card.holes) { y += 74; g.fillStyle = 'rgba(35,35,29,.22)'; g.fillRect(L, y - 52, 340, 2); const now = data.hole === c.n - 1; text(g, String(c.n), L, y, SANS(44, 600), now ? RED : INK); text(g, String(c.par), L + 128, y, SANS(40, 500), INK, 'right'); text(g, m(c.length), L + 250, y, SANS(40, 600), INK, 'right'); text(g, String(c.index), L + 340, y, SANS(34, 500), FAINT, 'right'); }
-  y += 74; g.fillStyle = INK; g.fillRect(L, y - 52, 340, 3); text(g, card.first ? 'In' : 'Out', L, y, SANS(40, 600)); text(g, String(card.par), L + 128, y, SANS(40, 600), INK, 'right'); text(g, m(card.length), L + 250, y, SANS(40, 600), INK, 'right');
+  for (const c of card.holes) { y += 74; g.fillStyle = 'rgba(35,35,29,.22)'; g.fillRect(L, y - 52, 340, 2); const now = data.hole === first + c.n - 1; text(g, String(c.n), L, y, SANS(44, 600), now ? RED : INK); text(g, String(c.par), L + 128, y, SANS(40, 500), INK, 'right'); text(g, m(c.length), L + 250, y, SANS(40, 600), INK, 'right'); text(g, String(c.index), L + 340, y, SANS(34, 500), FAINT, 'right'); }
+  y += 74; g.fillStyle = INK; g.fillRect(L, y - 52, 340, 3); text(g, card.first % 18 ? 'In' : 'Out', L, y, SANS(40, 600)); text(g, String(card.par), L + 128, y, SANS(40, 600), INK, 'right'); text(g, m(card.length), L + 250, y, SANS(40, 600), INK, 'right');
   text(g, 'A page for every hole,', L, y + 90, HAND(44), PENCIL); text(g, 'clubs at the back', L, y + 134, HAND(44), PENCIL);
-  footer(g, 'P', `PALMERA  \u00b7  ${card.name}  \u00b7  Par ${card.par}`, 'Modelled on Damai Golf & Country Club, Sarawak');
+  footer(g, 'P', `${SITES[data.site].name.toUpperCase()}  \u00b7  ${card.name}  \u00b7  Par ${card.par}`, data.site ? 'Map data \u00a9 OpenStreetMap contributors' : 'Modelled on Damai Golf & Country Club, Sarawak');
 }
 
 /** One hole: its plan from tee to green, how it climbs, and the green itself. */
 function hole(g: G, i: number, data: BookData): void {
-  const c = CARDS[i], pin = PINS[i], playing = data.hole === i, tee = TEES.find((t) => t.hole === i && t.tee === 'blue')!, from = playing ? data.from : { x: tee.x, z: -tee.d }, q = greenYardage(COURSE, pin, from, { kit: data.kit, wet: data.wet });
+  const { BRIDGES, COURSE, PATHS, TEES, TREES, groundHeight: courseHeight } = courseOf(data.site), h = i % 18;
+  const c = CARDS[i], pin = pinOf(i), playing = data.hole === i, tee = TEES.find((t) => t.hole === h && t.tee === 'blue')!, from = playing ? data.from : { x: tee.x, z: -tee.d }, q = greenYardage(COURSE, pin, from, { kit: data.kit, wet: data.wet });
   // Turned so the hole runs up the page.
   const a = onHole(i, 0, 0), b = onHole(i, c.length, 0), th = Math.atan2(b.x - a.x, b.d - a.d), ct = Math.cos(th), st = Math.sin(th), un = (x: number, d: number): [number, number] => [(x - a.x) * ct - (d - a.d) * st, (x - a.x) * st + (d - a.d) * ct];
   let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9; for (let l = 0; l <= c.length; l += 10) { const p = onHole(i, l, 0), [u, v] = un(p.x, p.d); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
   const X = 44, Y = 86, W = 470, H = 960, mid = (u0 + u1) / 2, k = Math.min(W / (u1 - u0 + 84), H / (v1 - v0 + 50)), low = (v0 + v1) / 2 - H / k / 2;
   const to = (x: number, d: number): [number, number] => { const [u, v] = un(x, d); return [X + W / 2 + (u - mid) * k, Y + H - (v - low) * k]; };
-  g.drawImage(chart(`h${i}`, W, H, (px, py) => { const u = mid + (px - W / 2) / k, v = low + (H - py) / k; return [a.x + u * ct + v * st, a.d - u * st + v * ct]; }), X, Y);
+  g.drawImage(chart(`h${i}`, data.site, W, H, (px, py) => { const u = mid + (px - W / 2) / k, v = low + (H - py) / k; return [a.x + u * ct + v * st, a.d - u * st + v * ct]; }), X, Y);
   g.save(); g.beginPath(); g.rect(X, Y, W, H); g.clip();
-  g.strokeStyle = 'rgba(120,108,84,.75)'; g.lineWidth = 3; g.beginPath(); PATHS[i].pts.forEach((p) => g.lineTo(...to(p.x, p.d))); g.stroke();
+  g.strokeStyle = 'rgba(120,108,84,.75)'; g.lineWidth = 3; g.beginPath(); PATHS[h].pts.forEach((p) => g.lineTo(...to(p.x, p.d))); g.stroke();
   g.fillStyle = 'rgba(74,98,56,.62)'; for (const t of TREES) { const [x, y] = to(t.x, -t.z); if (x < X || x > X + W || y < Y || y > Y + H) continue; g.beginPath(); g.arc(x, y, clamp(k * (t.crown ?? 1.7), 3, 9), 0, 7); g.fill(); }
   g.fillStyle = '#7c5b38'; for (const r of BRIDGES) { const [x, y] = to(r.x, r.d); g.save(); g.translate(x, y); g.rotate(r.hd - th); g.fillRect(-3.5 * k / 2, -r.half * k, 3.5 * k, r.half * 2 * k); g.restore(); }
   const [bx, by] = to(from.x, -from.z), [fx, fy] = to(pin.x, pin.d);
@@ -285,7 +289,7 @@ function hole(g: G, i: number, data: BookData): void {
   g.fillStyle = '#e7dfc0'; g.fillRect(PX, PY, PW, PH); g.beginPath(); g.moveTo(PX, PY + PH); hs.forEach((h, n) => g.lineTo(PX + (n / (hs.length - 1)) * PW, py(h))); g.lineTo(PX + PW, PY + PH); g.closePath(); g.fillStyle = '#b9c495'; g.fill(); g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke(); g.lineWidth = 2; g.strokeRect(PX, PY, PW, PH);
   text(g, 'Tee', PX + 10, PY + 26, SANS(21, 600)); text(g, 'Green', PX + PW - 10, PY + 26, SANS(21, 600), INK, 'right'); const net = Math.round(hs[hs.length - 1] - hs[0]); text(g, net ? `${riseText(net)} ${net > 0 ? 'up' : 'down'}` : 'level', PX + PW / 2, PY + 26, SANS(21, 600), RED, 'center');
 
-  greenDetail(g, [544, 86, 436, 440], q, data, from, !playing, LAND.course);
+  greenDetail(g, [544, 86, 436, 440], q, data, from, !playing, landOf(data.site));
   const rows: [number, string][] = [[q.back, 'back'], [q.flag, 'flag'], [q.front, 'front']];
   rows.forEach(([v, s], n) => { const y = 612 + n * 74; text(g, m(v), 548, y, SANS(n === 1 ? 70 : 56, 600), n === 1 ? RED : INK); text(g, s, 700, y, SANS(30, 500), FAINT); });
   text(g, playing ? `${unit()} from your ball` : `${unit()} from the tee`, 548, 804, SANS(26, 500), FAINT);

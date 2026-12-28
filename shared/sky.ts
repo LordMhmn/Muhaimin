@@ -9,5 +9,7 @@ export const skyName = (s: Sky): string => SKIES.find(([k]) => k === s)![1];
 export const raining = (s: Sky): boolean => s === 'rain' || s === 'storm';
 /** Turns "surprise me" into some weather. */
 export const settled = (s: Sky | 'any', r: () => number = Math.random): Sky => (s === 'any' ? SKIES[Math.floor(r() * SKIES.length)][0] : s);
+/** Cormorant Head: the cliffs from the 4th to the 10th, and the 17th and 18th, stand open to the ocean. */
+const HEAD = [1.05, 1.05, 1.08, 1.2, 1.18, 1.34, 1.5, 1.42, 1.38, 1.32, 1.15, 1.1, 1.12, 1.14, 1.05, 1.08, 1.34, 1.4];
 /** How exposed a hole is: the front nine lies between the hills, the back nine along the sea, and its last three holes out on the point catch the most. */
-export const exposed = (hole: number): number => (hole < 9 ? 1 : 1.08 + [0, 0, 0.02, 0.04, 0.06, 0.12, 0.22, 0.3, 0.38][Math.min(8, hole - 9)]);
+export const exposed = (hole: number): number => (hole >= 18 ? HEAD[hole - 18] : hole < 9 ? 1 : 1.08 + [0, 0, 0.02, 0.04, 0.06, 0.12, 0.22, 0.3, 0.38][Math.min(8, hole - 9)]);

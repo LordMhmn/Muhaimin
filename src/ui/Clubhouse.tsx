@@ -81,13 +81,13 @@ function Goals({ me }: { me: Me }) {
 }
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 function History({ me }: { me: Me }) {
-  const left = NINES_NEEDED - me.nines, par = cardOf('front').par, [g, setG] = useState<GolferCard | null>(null);
+  const left = NINES_NEEDED - me.nines, [g, setG] = useState<GolferCard | null>(null);
   useEffect(() => { let on = true; ask('profile', { username: me.username }).then((r) => on && setG(r.golfer ?? null), () => undefined); return () => { on = false; }; }, [me.stats.rounds, me.stats.shots]);
   return <>
     {g && <GolferFacts g={{ ...g, last: [] }} />}
     {left > 0 && <p className="soft">A handicap needs three rounds of 18 or six of nine. {left} more {left === 1 ? 'nine' : 'nines'} to go.</p>}
     {me.rounds.length > 0 && <h3>Past rounds</h3>}{me.rounds.length ? <div className="scroller"><table className="past"><thead><tr><th scope="col">Date</th><th scope="col">Nine</th>{Array.from({ length: 9 }, (_, i) => <th scope="col" key={i}>{i + 1}<small>{i + 10}</small></th>)}<th scope="col">Total</th><th scope="col">With</th></tr></thead>
-      <tbody>{me.rounds.map((r) => { const t = r.scores.reduce((a, b) => a + b, 0), nine = ROUTES[r.nine ?? 'front']; return <tr key={r.id}><th scope="row">{day(r.at)}</th><td className="with">{nine.name.replace(' Nine', '')}</td>{r.scores.map((s, i) => <td key={i} className={s < CARDS[nine.first + i].par ? 'under' : ''}>{s}</td>)}<td><b>{t}</b> {parText(t - par)}</td><td className="with">{r.with.join(', ') || 'Alone'}</td></tr>; })}</tbody></table></div>
+      <tbody>{me.rounds.map((r) => { const t = r.scores.reduce((a, b) => a + b, 0), nine = ROUTES[r.nine ?? 'front']; return <tr key={r.id}><th scope="row">{day(r.at)}</th><td className="with">{nine.name.replace(' Nine', '')}</td>{r.scores.map((s, i) => <td key={i} className={s < CARDS[nine.first + i].par ? 'under' : ''}>{s}</td>)}<td><b>{t}</b> {parText(t - cardOf(r.nine ?? 'front').par)}</td><td className="with">{r.with.join(', ') || 'Alone'}</td></tr>; })}</tbody></table></div>
       : <p className="soft">Rounds you finish while signed in are kept here, each nine on a line of its own. Play at least one shot on every hole.</p>}
   </>;
 }

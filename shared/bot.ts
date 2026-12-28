@@ -1,6 +1,6 @@
 /** Computer golfers: who they are, what they choose to do, and how far their swing falls short of what they meant. */
 import { CORE, type ClubId } from './clubs';
-import { COURSE, PINS, edgeOf, lineOfPlay } from './course';
+import { COURSE, pinOf, edgeOf, lineOfPlay, upTop } from './course';
 import { DEG, clamp } from './math';
 import { simulateShot, type ShotResult } from './physics';
 import type { Outfit, Spot } from './protocol';
@@ -14,7 +14,7 @@ import { playsLike } from './yardage';
 
 /** The club most people would reach for from here, and how much of a swing it takes. */
 export function pickClub(hole: number, { x, z }: Spot, wet = 0): { club: ClubId; size: number } {
-  const pin = PINS[hole], far = Math.hypot(pin.x - x, pin.d + z), on = COURSE.surface(x, z), want = playsLike(far, COURSE.height(pin.x, -pin.d) - COURSE.height(x, z), true);
+  const pin = pinOf(hole), far = Math.hypot(pin.x - x, pin.d + z), on = COURSE.surface(x, z), want = playsLike(far, COURSE.height(pin.x, -pin.d) - COURSE.height(x, z), true);
   const reach = (c: ClubId) => CLUB_DISTANCE[c] * (1 - (lieAt(COURSE, x, z, c)?.loss ?? 0) / 100);
   let id: ClubId = 'SW', gap = Infinity;
   if (on === 'green') id = 'PT'; else if (on === 'sand') id = far > 90 ? '9I' : 'SW';
@@ -52,12 +52,12 @@ function trial(club: ClubId, aim: number, size: number, at: Spot, wind: Wind): S
   const g = evaluateSwing({ ...pureSwing(), length: size, speed: 2.2 + 2.4 * Math.min(1, size) }, club, 'right', aim);
   return simulateShot(fromLie(COURSE, g.launch, at.x, at.z, aim, club), ballAt(COURSE, at.x, at.z, club), aim, COURSE, weather(wind));
 }
-const wreck = (r: ShotResult) => !r.holed && (r.surface === 'water' || edgeOf(r.rest.x, -r.rest.z) > -1);
+const wreck = (hole: number, r: ShotResult) => !r.holed && (r.surface === 'water' || edgeOf(r.rest.x, -r.rest.z) > -1 || upTop(hole, r.rest.x, r.rest.z) !== null);
 
 /** Choose a shot from here, then swing at it as well as this handicap allows. */
 export function planShot(hole: number, at: Spot, handicap: number, wind: Wind = STILL, r: () => number = Math.random): Plan {
-  const pin = PINS[hole], far = Math.hypot(pin.x - at.x, pin.d + at.z), { club, size: first } = pickClub(hole, at, wind.wet), skill = clamp(handicap, 0, 36), h = skill / 18;
-  let size = first, aim = lineOfPlay(hole, at.x, at.z);
+  const pin = pinOf(hole), far = Math.hypot(pin.x - at.x, pin.d + at.z), first = pickClub(hole, at, wind.wet), skill = clamp(handicap, 0, 36), h = skill / 18;
+  let { club, size } = first, aim = lineOfPlay(hole, at.x, at.z);
   if (club === 'PT') {
     // Read the slope by imagining the putt, then correcting what it did. Beginners look once, good players several times.
     const straight = Math.atan2(pin.x - at.x, pin.d + at.z) / DEG; aim = straight;
@@ -74,8 +74,13 @@ export function planShot(hole: number, at: Spot, handicap: number, wind: Wind = 
     const t = trial(club, aim, size, at, wind); if (t.holed) break; const got = Math.hypot(t.rest.x - at.x, t.rest.z - at.z), dir = Math.atan2(t.rest.x - at.x, at.z - t.rest.z) / DEG, want = Math.atan2(pin.x - at.x, pin.d + at.z) / DEG, d = Math.atan2(Math.sin((dir - want) * DEG), Math.cos((dir - want) * DEG)) / DEG;
     aim -= clamp(d, -10, 10); size = clamp(size * clamp(far / Math.max(got, 1), 0.6, 1.4), 0.12, 1);
   }
-  if (wreck(trial(club, aim, size, at, wind))) {
-    search: for (const k of [1, 0.88, 0.76, 0.64, 0.5]) for (const turn of [0, 5, -5, 11, -11, 18, -18]) { if (k === 1 && !turn) continue; const s = size * k, a = line + turn; if (!wreck(trial(club, a, s, at, wind))) { size = s; aim = a; break search; } }
+  // A cliff or a tree in the face: up and out of it with something lofted, sideways if it must be.
+  const out = trial(club, aim, size, at, wind), left = (t: ShotResult) => Math.hypot(pin.x - t.rest.x, pin.d + t.rest.z);
+  if (far > 30 && far - left(out) < Math.min(far, CLUB_DISTANCE[club] * size) * 0.3) {
+    const worth = (t: ShotResult) => left(t) + (wreck(hole, t) ? 60 : 0); let best = worth(out); for (const c of ['9I', 'PW', 'SW'] as const) for (const turn of [0, -20, 20, -45, 45, -80, 80]) { const full = c === 'SW' && far < 70 ? clamp(far / CLUB_DISTANCE.SW, 0.4, 1) : 1, t = trial(c, line + turn, full, at, wind), l = worth(t); if (l < best - 4) { best = l; club = c; aim = line + turn; size = full; } }
+  }
+  if (wreck(hole, trial(club, aim, size, at, wind))) {
+    search: for (const k of [1, 0.88, 0.76, 0.64, 0.5]) for (const turn of [0, 5, -5, 11, -11, 18, -18]) { if (k === 1 && !turn) continue; const s = size * k, a = line + turn; if (!wreck(hole, trial(club, a, s, at, wind))) { size = s; aim = a; break search; } }
   }
   // The swing itself: strength, line and face all wander more the higher the handicap, and now and then one gets away.
   const slip = r() < 0.04 + 0.08 * h ? 2 : 1, loose = (1.15 + 1.3 * h) * slip;

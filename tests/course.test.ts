@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BRIDGES, CARDS, COURSE, COURSE_LENGTH, COURSE_PAR, GIMME, HOLES, cardOf, shoreAt, PATHS, PATH_HALF, poolAt, PINS, POOLS, TREES, bunkerSdf, edgeOf, fairLie, greenSdf, groundHeight, lineOfPlay, nearestTee, onHole, placeOn, surfaceAt, teeOk, teeSdf, teeSpot } from '../shared/course';
+import { CARDS as ALL, COURSE, GIMME, HOLES, cardOf, shoreAt, PATH_HALF, poolAt, pinOf, bunkerSdf, edgeOf, fairLie, greenSdf, groundHeight, lineOfPlay, nearestTee, onHole, placeOn, surfaceAt, teeOk, teeSdf, teeSpot } from '../shared/course';
+import { PALMERA } from '../shared/palmera';
 import { CART_SPEED, cartFits, cartFloor, drive, parkNear, parked, seatAt, stepOut, bagOn, loadBag } from '../shared/cart';
 import { BALL_RADIUS, HOLE_RADIUS, simulateShot, type ShotResult } from '../shared/physics';
 import { RANGE } from '../shared/venue';
@@ -7,6 +8,8 @@ import { afterShot, besideLie, canConcede, concede, courseHandicap, nettToPar, n
 import { CLUB_DISTANCE, LEVEL_GREEN, LIE_LOSS, ballAt, evaluateSwing, fromLie, lieAt, pureSwing } from '../shared/swing';
 import { canStand, floorAt, standing, walk } from '../shared/walk';
 import { CLUBS } from '../shared/clubs';
+const { BRIDGES, PATHS, POOLS, TREES, PINS } = PALMERA, CARDS = ALL.slice(0, 18);
+const COURSE_PAR = cardOf('full').par, COURSE_LENGTH = cardOf('full').length;
 
 const DEG = Math.PI / 180, BACK = [335, 493, 356, 418, 188, 361, 358, 141, 469];
 const hit = (x: number, z: number, club: Parameters<typeof ballAt>[3], aim: number, length = 1) => {
@@ -32,18 +35,18 @@ describe('the course', () => {
   it('every tee is a level tee, every flag is on a green, and trees keep off the playing ground', () => {
     CARDS.forEach((_, i) => {
       for (let k = 0; k < 10; k++) { const t = teeSpot(i, k); expect(surfaceAt(t.x, t.z)).toBe('tee'); expect(COURSE.normal(t.x, t.z).y).toBeGreaterThan(0.999); }
-      expect(surfaceAt(PINS[i].x, -PINS[i].d)).toBe('green'); expect(COURSE.normal(PINS[i].x, -PINS[i].d).y).toBeGreaterThan(0.995);
+      expect(surfaceAt(pinOf(i).x, -pinOf(i).d)).toBe('green'); expect(COURSE.normal(pinOf(i).x, -pinOf(i).d).y).toBeGreaterThan(0.995);
     });
     for (const t of TREES) expect(['rough', 'jungle', 'beach']).toContain(surfaceAt(t.x, t.z));
   });
   it('goes up and down hill, and leans sideways', () => {
-    const rise = CARDS.map((_, i) => groundHeight(PINS[i].x, -PINS[i].d) - groundHeight(teeSpot(i, 1).x, teeSpot(i, 1).z));
+    const rise = CARDS.map((_, i) => groundHeight(pinOf(i).x, -pinOf(i).d) - groundHeight(teeSpot(i, 1).x, teeSpot(i, 1).z));
     expect(rise[1]).toBeGreaterThan(10); expect(rise[4]).toBeGreaterThan(10); expect(rise[3]).toBeLessThan(-20); expect(rise[5]).toBeLessThan(-12); expect(rise[6]).toBeLessThan(-15);
     const lean = CARDS.map((h, i) => { let m = 0; for (let a = 100; a < h.length - 60; a += 20) { const l = onHole(i, a, -10), r = onHole(i, a, 10); m = Math.max(m, Math.abs(groundHeight(l.x, -l.d) - groundHeight(r.x, -r.d))); } return m; });
     expect(lean.filter((v) => v > 0.7).length).toBeGreaterThanOrEqual(5);
   });
   it('greens can be putted: a ball stays where it stops, and drops when it is on line', () => {
-    CARDS.forEach((_, i) => { const p = PINS[i]; let sunk = 0;
+    CARDS.forEach((_, i) => { const p = pinOf(i); let sunk = 0;
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * 6.283, x = p.x + Math.cos(a) * 1.2, z = -p.d + Math.sin(a) * 1.2; if (greenSdf(x, -z) > 0) continue;
         const aim = Math.atan2(p.x - x, z + p.d) / DEG;
@@ -54,7 +57,7 @@ describe('the course', () => {
       expect(sunk).toBeGreaterThanOrEqual(11);
     });
   }, 30000);
-  it('a racing putt runs over the hole', () => { const p = PINS[0], r = simulateShot({ speed: 5, launchDeg: 0, azimuthDeg: 0, backspin: 0, sidespin: 0 }, ballAt(COURSE, p.x, -p.d + 2, 'PT'), 0, COURSE); expect(r.holed).toBe(false); });
+  it('a racing putt runs over the hole', () => { const p = pinOf(0), r = simulateShot({ speed: 5, launchDeg: 0, azimuthDeg: 0, backspin: 0, sidespin: 0 }, ballAt(COURSE, p.x, -p.d + 2, 'PT'), 0, COURSE); expect(r.holed).toBe(false); });
 });
 
 describe('getting round', () => {
@@ -70,8 +73,8 @@ describe('getting round', () => {
         drive(COURSE, c, { go: Math.abs(turn) > 0.5 ? 0.25 : 0.9, turn: Math.max(-1, Math.min(1, turn * 2.5)), brake: false }, 1 / 30); t += 1 / 30; top = Math.max(top, c.v);
       }
       expect(n, `hole ${h.n} stuck at ${c.x.toFixed(0)},${c.z.toFixed(0)}`).toBe(route.length); expect(top).toBeGreaterThan(4.5); expect(top).toBeLessThan(CART_SPEED * 1.2);
-      for (let s = 0; s < 400 && Math.hypot(w.x - PINS[i].x, w.z + PINS[i].d) > 4; s += 1 / 20) { const at = placeOn(i, w.x, w.z), g = onHole(i, Math.min(at.a + 14, h.length), h.n === 1 || h.n === 4 || h.n === 5 ? 0 : 0), l = Math.hypot(g.x - w.x, g.d + w.z); walk(COURSE, w, { x: (g.x - w.x) / l, z: (-g.d - w.z) / l, run: true, jump: false }, 1 / 20); }
-      if (![1, 4, 5, 10, 13, 14, 18].includes(h.n)) expect(Math.hypot(w.x - PINS[i].x, w.z + PINS[i].d)).toBeLessThan(5); else expect(surfaceAt(w.x, w.z)).not.toBe('water'); // a creek crosses: the bridge is on the path
+      for (let s = 0; s < 400 && Math.hypot(w.x - pinOf(i).x, w.z + pinOf(i).d) > 4; s += 1 / 20) { const at = placeOn(i, w.x, w.z), g = onHole(i, Math.min(at.a + 14, h.length), h.n === 1 || h.n === 4 || h.n === 5 ? 0 : 0), l = Math.hypot(g.x - w.x, g.d + w.z); walk(COURSE, w, { x: (g.x - w.x) / l, z: (-g.d - w.z) / l, run: true, jump: false }, 1 / 20); }
+      if (![1, 4, 5, 10, 13, 14, 18].includes(h.n)) expect(Math.hypot(w.x - pinOf(i).x, w.z + pinOf(i).d)).toBeLessThan(5); else expect(surfaceAt(w.x, w.z)).not.toBe('water'); // a creek crosses: the bridge is on the path
     });
   }, 20_000);
   it('bridges carry the path over the water', () => { expect(BRIDGES.length).toBeGreaterThanOrEqual(3); for (const b of BRIDGES) { expect(surfaceAt(b.x, -b.d)).toBe('water'); expect(canStand(COURSE, b.x, -b.d)).toBe(true); expect(floorAt(COURSE, b.x, -b.d)).toBeGreaterThan(COURSE.waterLevel(b.x, -b.d) + 0.2); } });
@@ -100,7 +103,7 @@ describe('getting round', () => {
     const run = (x: number, z: number) => { let best = 0; for (const a of [0, 1.57, 3.14, 4.71]) { const c = { x, z, yaw: a, v: 0, steer: 0 }; let stuck = false; for (let k = 0; k < 40; k++) stuck = drive(COURSE, c, { go: 1, turn: 0, brake: false }, 1 / 30) > 0 || stuck; if (!stuck) best = Math.max(best, c.v); } return best; };
     for (const p of PINS) expect(run(p.x + 2, -p.d)).toBeGreaterThan(2);
     for (const l of POOLS) { const m = l.pts[l.pts.length >> 1]; if (COURSE.deck(m.x, -m.d) === null && COURSE.inBounds(m.x, -m.d)) { expect(cartFits(COURSE, m.x, -m.d, 0)).toBe(true); const v = run(m.x, -m.d); expect(v).toBeGreaterThan(0.8); if (l.kind === 'lake') { expect(v).toBeLessThan(CART_SPEED * 0.5); expect(COURSE.waterLevel(m.x, -m.d) - cartFloor(COURSE, m.x, -m.d)).toBeLessThan(0.45); } } }
-    expect(cartFits(COURSE, PINS[0].x, -PINS[0].d, 0, true)).toBe(false); // but nobody's cart is left parked there
+    expect(cartFits(COURSE, pinOf(0).x, -pinOf(0).d, 0, true)).toBe(false); // but nobody's cart is left parked there
     for (const t of TREES.filter((_, i) => i % 40 === 0)) for (const a of [0, 1.6, 3.1, 4.7]) {
       const c = { x: t.x - Math.sin(a) * 6, z: t.z + Math.cos(a) * 6, yaw: a, v: 0, steer: 0 }; if (!cartFits(COURSE, c.x, c.z, a)) continue;
       for (let k = 0; k < 90; k++) { drive(COURSE, c, { go: 1, turn: 0, brake: false }, 1 / 30); expect(Math.hypot(c.x - t.x, c.z - t.z)).toBeGreaterThan(0.6); }
@@ -118,16 +121,16 @@ describe('keeping score', () => {
     r = afterShot(r, 1, res({ rest: { x: f.x, y: 0, z: -f.d } })).round; expect(r).toMatchObject({ hole: 0, strokes: 1 }); expect(r.lie.x).toBeCloseTo(f.x, 1);
     const w = afterShot(r, 1, res({ surface: 'water', rest: { x: lake.x, y: 0, z: -lake.d }, dry: { x: bank.x, z: -bank.d } })); expect(w.outcome).toBe('water'); expect(w.round.strokes).toBe(3); expect(surfaceAt(w.round.lie.x, w.round.lie.z)).not.toBe('water');
     const o = afterShot(w.round, 1, res({ rest: { x: wood.x, y: 0, z: -wood.d } })); expect(edgeOf(wood.x, wood.d)).toBeGreaterThan(0); expect(o.outcome).toBe('out'); expect(o.round).toMatchObject({ strokes: 5, lie: w.round.lie });
-    const h = afterShot(o.round, 1, res({ holed: true, surface: 'green' })); expect(h.round).toMatchObject({ hole: 1, strokes: 0, scores: [6, ...Array(17).fill(null)] }); expect(h.round.lie).toEqual(teeSpot(1, 1));
+    const h = afterShot(o.round, 1, res({ holed: true, surface: 'green' })); expect(h.round).toMatchObject({ hole: 1, strokes: 0, scores: [6, ...Array(35).fill(null)] }); expect(h.round.lie).toEqual(teeSpot(1, 1));
     expect(toPar(h.round)).toBe(1); expect(parText(1)).toBe('+1'); expect(scoreName(6, 5)).toBe('Bogey'); expect(scoreName(1, 3)).toBe('Hole in one');
     let p = h.round; for (let i = 1; i < 9; i++) p = pickUp(p, 1); expect(p.done).toBe(true); for (const [route, n, first] of [['front', 9, 0], ['back', 9, 9], ['full', 18, 0]] as const) { let q = newRound(0, route); expect(q.hole).toBe(first); for (let i = 0; i < n; i++) { expect(q.done).toBe(false); q = pickUp(q, 0); } expect(q.done).toBe(true); } expect(strokesTotal(p)).toBe(6 + 2 * (36 - 5)); expect(pickUp(p, 1)).toBe(p);
   });
   it('the ball is played from exactly where it stopped, greens included', () => {
-    const p = PINS[2], r = { ...newRound(0), hole: 2, strokes: 2 };
+    const p = pinOf(2), r = { ...newRound(0), hole: 2, strokes: 2 };
     for (const [dx, dz] of [[0.123456, 0.2], [1.23456, -2.71828], [-4.0451, 3.3333]]) { const at = afterShot(r, 0, res({ surface: 'green', rest: { x: p.x + dx, y: 0, z: -p.d + dz } })).round.lie; expect(Math.hypot(at.x - p.x - dx, at.z + p.d - dz)).toBeLessThan(2e-4); }
   });
   it('gives the putt only inside the circle on the green, and counts it', () => {
-    const p = PINS[2], at = (d: number, strokes = 2) => ({ ...newRound(0), hole: 2, strokes, lie: { x: p.x + d, z: -p.d } });
+    const p = pinOf(2), at = (d: number, strokes = 2) => ({ ...newRound(0), hole: 2, strokes, lie: { x: p.x + d, z: -p.d } });
     expect(canConcede(at(GIMME - 0.01))).toBe(true); expect(canConcede(at(GIMME + 0.05))).toBe(false); expect(canConcede(at(0.3, 0))).toBe(false); expect(concede(at(3), 0)).toEqual(at(3));
     expect(concede(at(0.5), 0)).toMatchObject({ hole: 3, strokes: 0 }); expect(concede(at(0.5), 0).scores[2]).toBe(3);
   });
@@ -146,7 +149,7 @@ describe('keeping score', () => {
   it.each(['front', 'back'] as const)('a sensible golfer gets round the %s nine, and is always given somewhere to stand and play', (route) => {
     let r = newRound(0, route), shots = 0; const cards: number[] = [];
     while (!r.done && shots < 140) {
-      const { x, z } = r.lie, pin = PINS[r.hole], far = Math.hypot(pin.x - x, pin.d + z), on = surfaceAt(x, z), at = besideLie(r, (u, v) => canStand(COURSE, u, v)), before = r;
+      const { x, z } = r.lie, pin = pinOf(r.hole), far = Math.hypot(pin.x - x, pin.d + z), on = surfaceAt(x, z), at = besideLie(r, (u, v) => canStand(COURSE, u, v)), before = r;
       expect(['water']).not.toContain(on); expect(canStand(COURSE, at.x, at.z)).toBe(true); expect(parkNear(COURSE, r.lie, at.yaw * DEG)).not.toBeNull();
       const aim = lineOfPlay(r.hole, x, z), rise = groundHeight(pin.x, -pin.d) - groundHeight(x, z);
       let s: ShotResult;

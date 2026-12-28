@@ -1,5 +1,5 @@
 /** Coins: what a finished round is worth, and three goals that are new every day. */
-import { CARDS, ROUTES, greenSdf } from './course';
+import { CARDS, ROUTES, greenSdf, isEighteen } from './course';
 import type { ClubId } from './clubs';
 import type { ShotResult } from './physics';
 import type { Spot } from './protocol';
@@ -19,11 +19,11 @@ export type Bests = [nine: number | null, eighteen: number | null];
 
 /** What a round just finished is worth, apart from beating anyone. `best` is the player's own best to par before it. */
 export function payFor(r: Round, best: number | null, pay = now): Earned[] {
-  const k = r.route === 'full' ? 1 : 0, par = toPar(r), out: Earned[] = [{ what: `Finished ${k ? 'eighteen' : 'nine'} holes`, coins: pay.finish[k] }];
+  const k = isEighteen(r.route) ? 1 : 0, par = toPar(r), out: Earned[] = [{ what: `Finished ${k ? 'eighteen' : 'nine'} holes`, coins: pay.finish[k] }];
   if (par < 0) { out.push({ what: `${-par} under par`, coins: pay.under[k] }); if (best === null || best >= 0 || par < best) out.push({ what: 'Your best round under par', coins: pay.record[k] }); }
   return out;
 }
-export const payForWin = (r: Round, people = false, pay = now): Earned => ({ what: people ? 'Won against other golfers' : 'Beat the computer golfers', coins: pay.beat[r.route === 'full' ? 1 : 0] });
+export const payForWin = (r: Round, people = false, pay = now): Earned => ({ what: people ? 'Won against other golfers' : 'Beat the computer golfers', coins: pay.beat[isEighteen(r.route) ? 1 : 0] });
 export const beats = (mine: Round, theirs: Round[]): boolean => theirs.length > 0 && theirs.every((o) => o.done && strokesTotal(mine) < strokesTotal(o));
 
 // ---------------------------------------------------------------- goals of the day

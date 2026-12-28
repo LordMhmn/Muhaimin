@@ -1,6 +1,6 @@
 /** Keeps a group in step: whose turn it is, matches and scrambles, and the computer golfers who make up the numbers. */
 import { botPerson, planShot } from '../shared/bot';
-import { CARDS, PINS, PATHS, ROUTES, greenSdf, lineOfPlay, teeSpot } from '../shared/course';
+import { CARDS, ROUTES, courseOf, pinOf, siteOn, greenSdf, lineOfPlay, teeSpot } from '../shared/course';
 import { cartBox, parkNear, type CartPose } from '../shared/cart';
 import { DEG } from '../shared/math';
 import { Chauffeur, findWay, parkBeside, type Step } from '../shared/route';
@@ -44,6 +44,7 @@ export class Flight {
   private get all() { return [...this.room.members.values()]; }
   /** Everyone still taking part. */
   private get here() { return this.all.filter((m) => m.state.connected && m.state.round); }
+  private get paths() { return courseOf(siteOn(this.room.route)).PATHS; }
   private get first() { return ROUTES[this.room.route].first; }
   private at = (m: Member) => m.state.round!;
 
@@ -101,7 +102,7 @@ export class Flight {
   }
   /** Good shots are clapped, and disappointments felt. */
   private feel(m: Member, before: Round, next: { round: Round; outcome: Outcome }, r: ShotResult, ms: number): void {
-    if (!this.brains.size) return; const under = next.outcome === 'holed' && before.strokes + 1 < CARDS[before.hole].par, near = r.surface === 'green' && before.strokes < 3 && r.total > 60 && Math.hypot(r.rest.x - PINS[before.hole].x, -r.rest.z - PINS[before.hole].d) < 6, wet = next.outcome === 'water' || next.outcome === 'out';
+    if (!this.brains.size) return; const under = next.outcome === 'holed' && before.strokes + 1 < CARDS[before.hole].par, near = r.surface === 'green' && before.strokes < 3 && r.total > 60 && Math.hypot(r.rest.x - pinOf(before.hole).x, -r.rest.z - pinOf(before.hole).d) < 6, wet = next.outcome === 'water' || next.outcome === 'out';
     const later = (o: Member, e: Emote, wait: number) => setTimeout(() => { if (this.room.members.has(o.state.id) && !o.state.ball) this.room.emote(o, e); }, wait);
     if (this.brains.has(m)) { if (under) later(m, 'cheer', ms); else if (wet && Math.random() < 0.35) later(m, Math.random() < 0.25 ? 'crash' : 'sad', ms); }
     if (under || near) for (const o of this.brains.keys()) if (o !== m && Math.random() < 0.55 && Math.hypot(o.state.x - m.state.x, o.state.z - m.state.z) < 45) later(o, 'clap', ms + Math.random() * 500);
@@ -134,7 +135,7 @@ export class Flight {
     if (s.sides && still) for (let h = 0; h < s.won.length; h++) if (s.won[h] === null && this.here.length && this.here.every((m) => this.at(m).done || this.at(m).hole > h || this.slow.has(m))) this.judge(h);
     let turn: Member | null = null;
     if (s.order === 'turns' && !s.moving) {
-      const can = group.filter((m) => this.at(m).hole === s.hole && !this.at(m).wait), tee = this.honours.filter((m) => can.includes(m) && !this.at(m).strokes), pin = PINS[s.hole], far = (m: Member) => Math.hypot(this.at(m).lie.x - pin.x, this.at(m).lie.z + pin.d);
+      const can = group.filter((m) => this.at(m).hole === s.hole && !this.at(m).wait), tee = this.honours.filter((m) => can.includes(m) && !this.at(m).strokes), pin = pinOf(s.hole), far = (m: Member) => Math.hypot(this.at(m).lie.x - pin.x, this.at(m).lie.z + pin.d);
       turn = tee[0] ?? (s.format === 'scramble' ? this.honours.find((m) => can.includes(m)) : [...can].sort((a, b) => far(b) - far(a))[0]) ?? null; if (this.here.length < 2) turn = null;
     }
     s.turn = turn?.state.id ?? null; this.wait(turn, group);
@@ -152,7 +153,7 @@ export class Flight {
   private choose(): void {
     const team = this.here.filter((m) => !this.at(m).done && !this.slow.has(m)), done = [...this.tries].filter(([m]) => this.room.members.has(m.state.id)); if (!done.length) return;
     const holed = done.find(([, t]) => t.outcome === 'holed'); if (!holed && team.some((m) => !this.tries.has(m))) return;
-    const worth = (t: Try) => { const pin = PINS[t.round.hole], d = Math.hypot(t.rest.x - pin.x, t.rest.z + pin.d); return t.round.strokes * 60 + d + (t.surface === 'green' ? 0 : t.surface === 'fairway' ? 8 : t.surface === 'jungle' ? 40 : 18); };
+    const worth = (t: Try) => { const pin = pinOf(t.round.hole), d = Math.hypot(t.rest.x - pin.x, t.rest.z + pin.d); return t.round.strokes * 60 + d + (t.surface === 'green' ? 0 : t.surface === 'fairway' ? 8 : t.surface === 'jungle' ? 40 : 18); };
     const [who, t] = holed ?? done.sort((a, b) => worth(a[1]) - worth(b[1]))[0]; this.tries.clear();
     for (const o of this.here) this.give(o, t.round); if (this.here.length > 1) this.room.tell({ t: 'say', text: holed ? `${who.state.name} holed it for the team` : `Playing ${who.state.name}’s ball` });
   }
@@ -201,7 +202,7 @@ export class Flight {
   private waitingPlace(m: Member, r: Round, last?: number): Stand {
     const v = this.room.venue, k = [...this.brains.keys()].indexOf(m), now = Date.now(), ahead = r.done || (this.state.together ? r.hole > this.state.hole : last !== undefined && r.hole > last), teeing = r.strokes === 0 || this.teeing(m, now);
     const seek = (x: number, z: number, a: number, dists: number[], turns: number[]): Stand => { for (const d of dists) for (const t of turns) { const px = x + Math.sin(a + t) * d, pz = z - Math.cos(a + t) * d; if (canStand(v, px, pz) && v.bunkerSdf(px, -pz) > 0.3 && this.apart(m, px, pz)) return { x: px, z: pz, yaw: a / DEG }; } return { x: m.state.x, z: m.state.z, yaw: a / DEG }; };
-    if (ahead) { const p = PINS[r.done ? r.hole : r.hole - 1], a = Math.atan2(p.x - teeSpot(p.distance - 1, 2).x, teeSpot(p.distance - 1, 2).z + p.d); for (let d = 6; d < 24; d += 1.5) { const s = seek(p.x, -p.d, a, [d], [2 + k * 0.42, -2 - k * 0.42]); if (greenSdf(s.x, -s.z) > 0.8 && Math.hypot(s.x - p.x, s.z + p.d) < d + 0.5) return s; } }
+    if (ahead) { const p = pinOf(r.done ? r.hole : r.hole - 1), t = teeSpot(r.done ? r.hole : r.hole - 1, 2), a = Math.atan2(p.x - t.x, t.z + p.d); for (let d = 6; d < 24; d += 1.5) { const s = seek(p.x, -p.d, a, [d], [2 + k * 0.42, -2 - k * 0.42]); if (greenSdf(s.x, -s.z) > 0.8 && Math.hypot(s.x - p.x, s.z + p.d) < d + 0.5) return s; } }
     if (teeing) { const t = teeSpot(r.hole, 2), a = lineOfPlay(r.hole, t.x, t.z) * DEG, side = [-2.6, 2.6, 0.2][k % 3]; return seek(t.x + Math.cos(a) * side, t.z + Math.sin(a) * side, a, [7.6, 6.4, 9, 11], [Math.PI, Math.PI - 0.3, Math.PI + 0.3, Math.PI - 0.7, Math.PI + 0.7]); }
     const a = lineOfPlay(r.hole, r.lie.x, r.lie.z) * DEG; return seek(r.lie.x, r.lie.z, a, greenSdf(r.lie.x, -r.lie.z) < 0 ? [2.8, 3.6] : [4, 5.2], [Math.PI - 0.6, Math.PI + 0.6, Math.PI, 2, -2, 1.4, -1.4]);
   }
@@ -212,7 +213,7 @@ export class Flight {
     const st = m.state, w = this.watch; let yaw: number | null = null, reach = 70;
     if (w && w.m !== m && now < w.until && Math.hypot(w.m.state.x - st.x, w.m.state.z - st.z) < 60) yaw = w.yaw;
     else { const face = (o: Member) => (Math.atan2(o.state.x - st.x, st.z - o.state.z)) / DEG, near = (o: Member) => Math.hypot(o.state.x - st.x, o.state.z - st.z); const on = this.here.find((o) => o !== m && o.state.id === this.state.turn && near(o) < reach); if (on) yaw = face(on); else for (const o of this.here) if (o !== m && o.state.ball && near(o) < reach) { reach = near(o); yaw = face(o); } }
-    if (yaw === null) { const p = PINS[this.at(m).done ? this.at(m).hole : Math.min(this.at(m).hole, this.state.together ? this.state.hole : 99)]; yaw = Math.atan2(p.x - st.x, st.z + p.d) / DEG; }
+    if (yaw === null) { const p = pinOf(this.at(m).done ? this.at(m).hole : Math.min(this.at(m).hole, this.state.together ? this.state.hole : 99)); yaw = Math.atan2(p.x - st.x, st.z + p.d) / DEG; }
     if (Math.abs(((yaw - st.yaw + 540) % 360) - 180) > 4) this.room.walk(m, st.x, st.z, yaw);
   }
   private play(m: Member, b: Brain, now: number, quick: boolean): void {
@@ -257,7 +258,7 @@ export class Flight {
   /** Where the cart goes: beside the path for a tee or a green, near the ball anywhere else. Never where somebody else is already heading. */
   private parkFor(m: Member, to: Stand): CartPose {
     const v = this.room.venue, r = this.at(m), home = r.done || Math.hypot(r.lie.x - to.x, r.lie.z - to.z) > 25 ? to : r.lie, others = [...this.carts(m), ...this.walkers(m).map((o) => ({ ...o, yaw: 0, v: 0, steer: 0 })), ...[...this.brains].flatMap(([o, b]) => (o !== m && b.trip ? [b.trip.to] : []))];
-    const green = greenSdf(home.x, -home.z) < 14, tee = home === r.lie && r.strokes === 0, proper = green || tee ? parkBeside(v, PATHS, home, others, { aim: to.yaw * DEG, clear: green ? 5 : 8, reach: green ? 52 : 34 }) : null;
+    const green = greenSdf(home.x, -home.z) < 14, tee = home === r.lie && r.strokes === 0, proper = green || tee ? parkBeside(v, this.paths, home, others, { aim: to.yaw * DEG, clear: green ? 5 : 8, reach: green ? 52 : 34 }) : null;
     return proper ?? parkNear(v, home, to.yaw * DEG, others, tee ? 9 : undefined) ?? m.state.cart;
   }
   private spotFor(m: Member, b: Brain, to: Stand, why: string): CartPose { if (b.spot?.key !== why) b.spot = { key: why, at: this.parkFor(m, to) }; return b.spot.at; }
@@ -302,7 +303,7 @@ export class Flight {
     if (Math.hypot(c.x - st.x, c.z - st.z) > 60) { this.room.fade(m, true); return; } // the cart is out of reach: they simply go
     if (Math.hypot(c.x - st.x, c.z - st.z) > 2.2) { this.step(m, b, this.beside(c), now, 'home'); return; }
     // Off along the nearest path, somewhere a good way from here.
-    const away = PATHS.flatMap((l) => l.pts).filter((p) => { const d = Math.hypot(p.x - c.x, -p.d - c.z); return d > 90 && d < 130; }).sort((p, q) => Math.hypot(p.x - PINS[this.at(m).hole].x, p.d - PINS[this.at(m).hole].d) - Math.hypot(q.x - PINS[this.at(m).hole].x, q.d - PINS[this.at(m).hole].d)); let way = null; for (const p of away.filter((_, i) => i % 9 === k % 9).slice(-4).reverse()) if ((way = findWay(v, c, { x: p.x, z: -p.d }))) break;
+    const away = this.paths.flatMap((l) => l.pts).filter((p) => { const d = Math.hypot(p.x - c.x, -p.d - c.z); return d > 90 && d < 130; }).sort((p, q) => Math.hypot(p.x - pinOf(this.at(m).hole).x, p.d - pinOf(this.at(m).hole).d) - Math.hypot(q.x - pinOf(this.at(m).hole).x, q.d - pinOf(this.at(m).hole).d)); let way = null; for (const p of away.filter((_, i) => i % 9 === k % 9).slice(-4).reverse()) if ((way = findWay(v, c, { x: p.x, z: -p.d }))) break;
     if (!way) { this.room.fade(m, true); return; } b.trip = { by: new Chauffeur(way, 0.9), to: { ...c }, key: 'home', since: now }; b.held = now; this.room.seat(m, st.id);
   }
 }

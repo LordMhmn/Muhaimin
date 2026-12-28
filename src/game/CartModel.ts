@@ -6,7 +6,7 @@ import type { CartColour } from '../../shared/protocol';
 import type { Kit } from '../../shared/gear';
 import { partsOf, type Stuff } from '../../shared/stuff';
 import { BagModel } from './BagModel';
-import type { VenueId } from '../../shared/venue';
+import type { Venue } from '../../shared/venue';
 import { Fader } from './fade';
 import { CartRadio, CartTv } from './radio';
 import { here } from './here';
@@ -159,8 +159,7 @@ function bodyOf(color: string): THREE.BufferGeometry {
 }
 /** The plate on the nose. The game's own name in the manner of the real thing: no real maker's badge is copied. */
 /** What the plate on the front reads: the name of the place, whichever nine is being played. */
-const TITLES: Record<VenueId, string> = { course: 'PALMERA', range: 'DRIVING RANGE' };
-export const cartTitle = (venue: VenueId): string => TITLES[venue];
+export const cartTitle = (v: Venue): string => (v.id === 'range' ? 'DRIVING RANGE' : v.site ? 'CORMORANT HEAD' : 'PALMERA');
 const plates = new Map<string, THREE.MeshStandardMaterial>(); let plateShape: THREE.PlaneGeometry | null = null;
 function lettered(text: string): THREE.MeshStandardMaterial {
   const had = plates.get(text); if (had) return had; const c = document.createElement('canvas'); c.width = 512; c.height = 168; const g = c.getContext('2d')!;

@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { planShot } from '../shared/bot';
 import { cartGap, parked, type CartPose } from '../shared/cart';
-import { COURSE, HOLES, PATHS, PINS, greenSdf, surfaceAt, teeSpot } from '../shared/course';
+import { COURSE, pinOf, greenSdf, surfaceAt, teeSpot } from '../shared/course';
+import { PALMERA } from '../shared/palmera';
 import { cleanRules, type Rules } from '../shared/game';
 import type { ServerMessage } from '../shared/protocol';
 import { Chauffeur, findWay, parkBeside } from '../shared/route';
 import { canConcede } from '../shared/round';
 import { randomGuest } from '../shared/wardrobe';
 import { Room, dispatch, type Member } from '../server/room';
+const { PATHS } = PALMERA;
 
 const open = (rules: Partial<Rules>) => new Room('TEST', false, 'course', () => undefined, { finished: () => null, tally: () => undefined, did: () => null }, false, cleanRules(rules));
 const person = (room: Room, name: string) => { const log: ServerMessage[] = [], m = room.join({ readyState: 1, OPEN: 1, send: (t: string) => { log.push(JSON.parse(t)); }, close() { /* nothing */ } }, { name, hand: 'right', cartColour: 'white', outfit: randomGuest() }); return { log, m }; };
@@ -31,9 +33,9 @@ describe('driving round things', () => {
 });
 
 it('there is a proper place for four carts by every tee and green', () => {
-  for (let h = 0; h < 18; h++) for (const at of [teeSpot(h, 2), { x: PINS[h].x, z: -PINS[h].d }]) {
+  for (let h = 0; h < 18; h++) for (const at of [teeSpot(h, 2), { x: pinOf(h).x, z: -pinOf(h).d }]) {
     const green = greenSdf(at.x, -at.z) < 0, set: CartPose[] = []; for (let k = 0; k < 4; k++) { const c = parkBeside(COURSE, PATHS, at, set, { aim: 0, clear: green ? 5 : 8, reach: green ? 52 : 34 }); if (!c && !green && h === 13) break; expect(c, `${h + 1} ${green ? 'green' : 'tee'} ${k}`).not.toBeNull(); expect(greenSdf(c!.x, -c!.z)).toBeGreaterThanOrEqual(5); expect(['path', 'rough', 'fairway']).toContain(surfaceAt(c!.x, c!.z)); set.push(c!); }
-  } expect(HOLES.length).toBe(18); void parked;
+  } void parked;
 });
 
 describe('computer golfers on the course', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { dice } from '../shared/bot';
-import { COURSE, HOLES, PINS, bunkerSdf, greenSdf, onHole, teeSdf, teeSpot } from '../shared/course';
+import { COURSE, HOLES, pinOf, bunkerSdf, greenSdf, onHole, teeSdf, teeSpot } from '../shared/course';
 import * as THREE from 'three';
 import { Gallery, crew, places } from '../src/game/world/Gallery';
 
@@ -11,7 +11,7 @@ const seats = crew(15, dice(3)), gap = (a: { x: number; z: number }, b: { x: num
 describe('spectators', () => {
   it('keep off every tee and green, clear of the line and of each other, on every hole', () => {
     for (let h = 0; h < 18; h++) for (const along of [0, 0.3, 0.5, 0.7, 0.9, 1]) {
-      const p = onHole(h, HOLES[h].length * along, along === 1 ? 3 : 0), lie = along ? { x: p.x, z: -p.d } : teeSpot(h, 0), pin = { x: PINS[h].x, z: -PINS[h].d }, far = gap(pin, lie), all = places(COURSE, { hole: h, lie, tee: !along, putting: along === 1 }, seats), l = all.filter((s) => !!s), what = `hole ${h + 1} at ${along}`;
+      const p = onHole(h, HOLES[h].length * along, along === 1 ? 3 : 0), lie = along ? { x: p.x, z: -p.d } : teeSpot(h, 0), pin = { x: pinOf(h).x, z: -pinOf(h).d }, far = gap(pin, lie), all = places(COURSE, { hole: h, lie, tee: !along, putting: along === 1 }, seats), l = all.filter((s) => !!s), what = `hole ${h + 1} at ${along}`;
       expect(l.length, what).toBeGreaterThanOrEqual(5);
       l.forEach((s, i) => {
         expect(teeSdf(s.x, -s.z), what).toBeGreaterThan(2.5); expect(greenSdf(s.x, -s.z), what).toBeGreaterThan(3); expect(bunkerSdf(s.x, -s.z), what).toBeGreaterThan(1); expect(gap(s, lie), what).toBeGreaterThan(5); expect(['fairway', 'rough', 'path']).toContain(COURSE.surface(s.x, s.z));
@@ -37,7 +37,7 @@ describe('spectators', () => {
     expect(shown).toBeGreaterThan(100_000); expect(bad).toEqual({}); expect(close).toBeGreaterThan(3); expect(fidget / shown).toBeLessThan(0.002); c.dispose();
   }, 60_000);
   it('follow the ball through the air and where it stops, and some wave to a player who walks by', () => {
-    const c = new Gallery(COURSE, 10, 7, { applaud: () => undefined, voice: () => undefined } as never), cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 2000), lie = teeSpot(0, 0), pin = { x: PINS[0].x, z: -PINS[0].d }, far = gap(lie, pin), base = { hole: 0, lie, tee: true, putting: false }, off = (q: { x: number; z: number; yaw: number }, to: { x: number; z: number }) => { const w = Math.atan2(to.x - q.x, q.z - to.z); return Math.abs(Math.atan2(Math.sin(w - q.yaw), Math.cos(w - q.yaw))); };
+    const c = new Gallery(COURSE, 10, 7, { applaud: () => undefined, voice: () => undefined } as never), cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 2000), lie = teeSpot(0, 0), pin = { x: pinOf(0).x, z: -pinOf(0).d }, far = gap(lie, pin), base = { hole: 0, lie, tee: true, putting: false }, off = (q: { x: number; z: number; yaw: number }, to: { x: number; z: number }) => { const w = Math.atan2(to.x - q.x, q.z - to.z); return Math.abs(Math.atan2(Math.sin(w - q.yaw), Math.cos(w - q.yaw))); };
     cam.position.set(lie.x, COURSE.height(lie.x, lie.z) + 1.7, lie.z); cam.updateMatrixWorld(); for (let i = 0; i < 600; i++) c.update(0.05, cam, { ...base, hush: i > 500, eyes: lie, me: lie, ball: null, flying: false }, []);
     const there = () => c.people.filter((q) => !q.hidden && q.speed === 0); expect(there().length).toBeGreaterThan(5); for (const q of there()) expect(off(q, lie)).toBeLessThan(0.3);
     for (let i = 0; i <= 120; i++) { const k = i / 120, eyes = { x: lie.x + (pin.x - lie.x) * k * (220 / far), z: lie.z + (pin.z - lie.z) * k * (220 / far) }; c.update(0.05, cam, { ...base, hush: false, eyes, me: lie, ball: COURSE.height(lie.x, lie.z) + 100 * k * (1 - k), flying: true }, []); if (i > 30) for (const q of there()) expect(off(q, eyes), `at ${i}`).toBeLessThan(0.35); }

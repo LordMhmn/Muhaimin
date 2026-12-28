@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { brandOf, carried, modelOf } from '../../shared/gear';
 import { CLUBS, getClub } from '../../shared/clubs';
-import { CARDS, cardOf } from '../../shared/course';
+import { CARDS, cardOf, isEighteen } from '../../shared/course';
 import { parText, played, strokesTotal, toPar } from '../../shared/round';
 import { BALL_RADIUS, simulateShot } from '../../shared/physics';
 import { LEVEL_GREEN, LIE_LOSS, LOFT_MAX, LOFT_MIN, carryAt, distanceOf, flightAt, launchAngle, measured } from '../../shared/swing';
@@ -121,7 +121,7 @@ function Roster({ game }: { game: Game }) {
             <li key={p.id} className={`${p.connected ? '' : 'away'} ${g?.turn && g.turn === (p.you ? myId : p.id) ? 'turn' : ''}`}>
               <i style={{ background: p.color }} />
               <span className="name"><button className="name-link" title={`Profile of ${p.name}`} onClick={() => openProfile(p.you ? (me ? { username: me.username } : { guest: p.name }) : p.seed !== null ? { seed: p.seed } : p.card ? { card: p.card } : { guest: p.name })}>{p.name}</button>{p.you && <em> (you)</em>}{p.bot && p.handicap !== null && <em> {indexText(p.handicap)}</em>}{match && !p.you && match.sides[p.id] === match.side && <em> partner</em>}</span>
-              <span className="stat">{!p.connected ? 'reconnecting' : p.watcher ? 'Watching' : p.round ? (p.round.done ? `Done, ${strokesTotal(p.round)}` : `Hole ${p.round.hole + 1}, shot ${p.round.strokes + 1}${played(p.round) ? `, ${parText(toPar(p.round))}` : ''}`) : p.last ?? (p.shots ? `${p.shots} shot${p.shots > 1 ? 's' : ''}` : `Bay ${p.bay + 1}`)}</span>
+              <span className="stat">{!p.connected ? 'reconnecting' : p.watcher ? 'Watching' : p.round ? (p.round.done ? `Done, ${strokesTotal(p.round)}` : `Hole ${CARDS[p.round.hole].n}, shot ${p.round.strokes + 1}${played(p.round) ? `, ${parText(toPar(p.round))}` : ''}`) : p.last ?? (p.shots ? `${p.shots} shot${p.shots > 1 ? 's' : ''}` : `Bay ${p.bay + 1}`)}</span>
               {p.seed !== null && <Keep seed={p.seed} name={botPerson(p.seed).name} />}
               {!p.you && <button className="watch" aria-pressed={watching === p.id} aria-label={`Look at ${p.name}`} onClick={() => game.watch(p.id)}><Eye /></button>}
             </li>
@@ -205,12 +205,12 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
       : resting ? <button className="act" aria-label="Stand up" onClick={() => game.toggleCart()}><Chair />Stand up{key('C')}</button> : chairNear && !beside ? <button className="act" aria-label="Sit down" onClick={() => game.toggleCart()}><Chair />Sit down{key('C')}</button>
       : beside && <button className="act" aria-label={`Get in ${beside.name}`} onClick={() => game.toggleCart()}><Cart />{beside.id === 'me' ? 'Drive' : `Ride in ${beside.name}`}{key('C')}</button>;
     if (round?.done && tour) return <div className="actions"><button className="act main" onClick={() => game.leave()}><Exit />Back to the clubhouse</button>{ride}{tune}</div>;
-    if (round?.done) return <div className="actions"><button className="act main" onClick={() => game.playAgain()}><Flag />Play the {round.route === 'full' ? 'eighteen' : 'nine'} again</button>{ride}{tune}</div>;
+    if (round?.done) return <div className="actions"><button className="act main" onClick={() => game.playAgain()}><Flag />Play the {isEighteen(round.route) ? 'eighteen' : 'nine'} again</button>{ride}{tune}</div>;
     return (
       <>{waiting}<div className="actions">
         {concede}
         {round?.wait ? null : round && far
-          ? <button className="act main" aria-label={start ? 'Go to the tee' : 'Go to your ball'} onClick={() => game.goToBall()}><Flag />{start ? `Go to tee ${round.hole + 1}` : 'Go to your ball'}{key('G')}</button>
+          ? <button className="act main" aria-label={start ? 'Go to the tee' : 'Go to your ball'} onClick={() => game.goToBall()}><Flag />{start ? `Go to tee ${CARDS[round.hole].n}` : 'Go to your ball'}{key('G')}</button>
           : !seat && !watcher && <button className={`act ${concede ? '' : 'main'} ${problem ? 'bad' : ''}`} aria-label={round ? 'Play your shot' : 'Put a ball down'} onClick={() => game.placeHere()}><Ball />{problem ?? (round ? (start ? 'Tee it here' : concede ? 'Putt it out' : `Play shot ${round.strokes + 1}`) : 'Put a ball down')}{key('F')}</button>}
         {ride}{tune}
       </div></>
@@ -273,7 +273,7 @@ function Pad({ game }: { game: Game }) {
   );
 }
 
-const SURFACE = { tee: 'Tee', fairway: 'Fairway', rough: 'Rough', green: 'Green', sand: 'Bunker', water: 'Water', beach: 'Beach', palm: 'Palm', tree: 'Tree', path: 'Cart path', jungle: 'Rainforest' } as const;
+const SURFACE = { tee: 'Tee', fairway: 'Fairway', rough: 'Rough', green: 'Green', sand: 'Bunker', water: 'Water', beach: 'Beach', palm: 'Palm', tree: 'Tree', path: 'Cart path', jungle: 'Woods' } as const;
 
 /** The view through the eyepiece. Numbers are written straight to the page so the scope never waits for React. */
 /** The reading counts the slope and the run. What the wind does is for the golfer to judge, and that has to be said. */

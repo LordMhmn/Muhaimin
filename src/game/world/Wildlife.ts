@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { dozing } from '../still';
-import { BUSHES, POOLS, groundHeight, poolAt } from '../../../shared/course';
+import { PALMERA } from '../../../shared/palmera';
 import type { Venue } from '../../../shared/venue';
 import { Sculpt, loft, smooth, type RGB } from '../body';
 import type { GameAudio } from '../sound/Audio';
 
 const INK: RGB = [0.014, 0.014, 0.017], CREAM: RGB = [0.86, 0.83, 0.74], GOLD: RGB = [0.95, 0.5, 0.04], RED: RGB = [0.75, 0.12, 0.02], WHITE: RGB = [0.88, 0.89, 0.88], GREY: RGB = [0.08, 0.08, 0.085];
 /** One half of a wing, flat, reaching out along +Z from a hinge at the origin; `finger` splits the tip into feathers. */
-function wing(len: number, root: number, tip: number, c: RGB, edge: RGB | null, finger: number): THREE.BufferGeometry {
+export function wing(len: number, root: number, tip: number, c: RGB, edge: RGB | null, finger: number): THREE.BufferGeometry {
   const pos: number[] = [], col: number[] = [], n = finger ? 6 : 5, put = (x: number, z: number, y: number, k: RGB) => { pos.push(x, y, z); col.push(...k); };
   for (let i = 0; i < n; i++) {
     const u0 = i / n, u1 = (i + 1) / n, w0 = root + (tip - root) * u0, w1 = root + (tip - root) * u1, z0 = u0 * len, z1 = u1 * len, back0 = finger && u0 > 0.3 ? w0 * (0.72 + (i % 2) * finger) : w0 * 0.74, back1 = finger && u0 > 0.3 ? back0 * 0.92 : w1 * 0.74, a = [w0 * 0.26, z0], b = [w1 * 0.26, z1], c1 = [-back1, z1 - (finger ? 0.012 : 0)], d = [-back0, z0];
@@ -16,7 +16,7 @@ function wing(len: number, root: number, tip: number, c: RGB, edge: RGB | null, 
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
 }
 /** Lathed along Y, then laid down so the beak points to +X. */
-const along = (s: Sculpt, rings: Parameters<typeof smooth>[0], c: RGB, sides = 14) => s.add(smooth(rings, sides, 3), c, [0, 0, 0], [0, 0, -Math.PI / 2]);
+export const along = (s: Sculpt, rings: Parameters<typeof smooth>[0], c: RGB, sides = 14) => s.add(smooth(rings, sides, 3), c, [0, 0, 0], [0, 0, -Math.PI / 2]);
 
 /** Rhinoceros hornbill, Sarawak's own bird: black, white belly and tail with one black band, and a great upturned casque. */
 function hornbill(): THREE.BufferGeometry {
@@ -27,7 +27,7 @@ function hornbill(): THREE.BufferGeometry {
   return s.geometry();
 }
 /** A bird in the air: a body and two hinged wings on each side. */
-class Flyer extends THREE.Group {
+export class Flyer extends THREE.Group {
   private arms: THREE.Mesh[] = []; private hands: THREE.Mesh[] = [];
   constructor(body: THREE.BufferGeometry, inner: THREE.BufferGeometry, outer: THREE.BufferGeometry, joint: number, m: THREE.Material, at: [number, number, number]) {
     super(); const b = new THREE.Mesh(body, m); b.castShadow = true; this.add(b);
@@ -36,14 +36,17 @@ class Flyer extends THREE.Group {
   /** `beat` in radians; `fold` 1 tucks the wings away. */
   flap(beat: number, depth: number, fold = 0): void { this.arms.forEach((a, i) => { const k = i ? -1 : 1, up = Math.sin(beat) * depth + 0.06; a.rotation.set(-k * up * (1 - fold), k * -1.35 * fold, 0); this.hands[i].rotation.set(-(Math.sin(beat - 0.9) * depth * 0.85 - 0.04) * (1 - fold), -2.6 * fold * 0.9, 0); }); }
 }
+/** What the game asks of the animals of a place. */
+export interface Animals { readonly group: THREE.Group; startle(x: number, z: number, r?: number): void; flyBy(cam: THREE.PerspectiveCamera): void; sleep(on: boolean): void; update(dt: number, cam: THREE.PerspectiveCamera, me: { x: number; z: number }): void; readonly seen: object }
 interface Egret { bird: Flyer; neck: THREE.Mesh; legs: THREE.Mesh; home: THREE.Vector3; yaw: number; state: 'stand' | 'away'; t: number; from: THREE.Vector3; turn: number; peck: number }
 
 /** Animals of Santubong, kept few: hornbills crossing overhead, egrets at the lakes, swiftlets high up, butterflies at the flowers. */
-export class Wildlife {
+export class Wildlife implements Animals {
   readonly group = new THREE.Group(); private mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide, envMapIntensity: 0.7 });
   private horn: Flyer[]; private pass: { a: THREE.Vector3; dir: THREE.Vector3; side: THREE.Vector3; t: number; long: number; called: number } | null = null; private wait = 9; private beat = 0;
   private egrets: Egret[] = []; private swift: THREE.InstancedMesh; private moth: THREE.InstancedMesh; private flowers: { x: number; y: number; z: number }[] = []; private t = 0; private look = 0; private o = new THREE.Object3D();
   constructor(private v: Venue, private audio: GameAudio, private light = false) {
+    const { BUSHES, POOLS, groundHeight, poolAt } = PALMERA;
     const body = hornbill(), inner = wing(0.42, 0.36, 0.36, INK, INK, 0), outer = wing(0.48, 0.36, 0.2, INK, WHITE, 0.3);
     this.horn = Array.from({ length: 3 }, () => { const f = new Flyer(body, inner, outer, 0.42, this.mat, [0.08, 0.06, 0.07]); f.visible = false; f.scale.setScalar(1.35); this.group.add(dozing(f)); return f; });
     if (v.id === 'course') {

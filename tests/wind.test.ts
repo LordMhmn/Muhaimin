@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { against, weather, windAt } from '../shared/wind';
 import { simulateShot, windPush } from '../shared/physics';
 import { evaluateSwing, pureSwing } from '../shared/swing';
-import { COURSE, TEES, PINS, teeSpot } from '../shared/course';
+import { COURSE, teeSpot } from '../shared/course';
+import { PALMERA } from '../shared/palmera';
 import { parkNear } from '../shared/cart';
+const { TEES, PINS } = PALMERA;
 
 describe('wind', () => {
   it('changes slowly, and is the same wherever it is asked for', () => {

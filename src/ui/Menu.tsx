@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Gift } from '../../shared/account';
 import { botPerson, newSeed } from '../../shared/bot';
 import { BOTS_MAX, PLAYERS_MAX, FORMATS, ORDERS, cleanRules, type Rules } from '../../shared/game';
-import { ROUTES, cardOf, type Route } from '../../shared/course';
+import { ROUTES, SITES, cardOf, isEighteen, siteOn, type Route, type SiteId } from '../../shared/course';
 import { HOURS, type Hour } from '../../shared/hours';
 import { SKIES } from '../../shared/sky';
 import { indexText } from '../../shared/handicap';
@@ -24,7 +24,9 @@ import { Turn, Bag, Cart, Close, Coin, Crown, Flag, Hanger, Person, Plus, Shoppi
 
 type View = 'door' | 'lobby' | 'tour' | 'golfer' | 'bag' | 'cart' | 'shop' | 'owner';
 const TABS: [View, string, () => React.JSX.Element][] = [['lobby', 'Play', Flag], ['tour', 'Tournaments', Trophy], ['golfer', 'Golfer', Hanger], ['bag', 'Bag', Bag], ['cart', 'Cart', Cart], ['shop', 'Shop', Shopping], ['owner', 'Owner', Crown]];
-const PLACES: [Route | 'range', string, string][] = [['front', ROUTES.front.name, `Holes 1 to 9, par ${cardOf('front').par}`], ['back', ROUTES.back.name, `Holes 10 to 18, par ${cardOf('back').par}`], ['full', ROUTES.full.name, `Both nines, par ${cardOf('full').par}`], ['range', 'Driving range', 'Ten bays by the sea']];
+/** The nines and the eighteen of a course, and the range. */
+const placesOf = (site: SiteId): [Route | 'range', string, string][] => { const s = SITES[site], [a, b] = s.nines; return [[a, ROUTES[a].name, `Holes 1 to 9, par ${cardOf(a).par}`], [b, ROUTES[b].name, `Holes 10 to 18, par ${cardOf(b).par}`], [s.eighteen, '18 holes', `Both nines, par ${cardOf(s.eighteen).par}`], ['range', 'Driving range', 'Ten bays by the sea']]; };
+const swap = (r: Route, to: SiteId): Route => { const a = SITES[siteOn(r)], b = SITES[to], k = a.nines.indexOf(r as never); return k < 0 ? b.eighteen : b.nines[k]; };
 type Who = 'public' | 'private' | 'alone' | 'watch';
 /** Places the computer golfers may take. */
 const botsFor = (w: Who) => (w === 'watch' ? PLAYERS_MAX : BOTS_MAX);
@@ -93,7 +95,7 @@ function Door({ invited, guest, sign }: { invited: string; guest: () => void; si
 
 interface LobbyProps { game: Game; /** A computer golfer asked along from the clubhouse. */ asked: number | null; took: () => void; p: Profile; name: (n: string) => void; figure: ((f: Figure) => void) | null; invited: string; play: (m: JoinMode | 'solo', code: string, rules?: Rules, watch?: boolean) => void; setHour: (h: Hour) => void }
 function Lobby({ game, asked, took, p, name, figure, invited, play, setHour }: LobbyProps) {
-  const joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), route = useStore((s) => s.route), course = venue === 'course', hour = useStore((s) => s.hour), sky = useStore((s) => s.skyWanted);
+  const joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), route = useStore((s) => s.route), course = venue === 'course', site = siteOn(route), hour = useStore((s) => s.hour), sky = useStore((s) => s.skyWanted);
   const [last] = useState(lastGame), [who, setWho] = useState<Who>(SOLO && last.who !== 'watch' ? 'alone' : last.who), [rules, setRules] = useState<Rules>(last.rules), [code, setCode] = useState(invited);
   const choose = (w: Who, r: Rules) => {
     const bots = r.bots.slice(0, botsFor(w)); if (w === 'watch' && who !== 'watch') while (bots.length < PLAYERS_MAX) bots.push(newSeed()); else if ((w === 'watch' || (w === 'alone' && r.format !== 'stroke')) && !bots.length) bots.push(newSeed());
@@ -115,8 +117,9 @@ function Lobby({ game, asked, took, p, name, figure, invited, play, setHour }: L
         {figure && <Seg label="Golfer" value={p.outfit.figure} options={[['male', 'Male'], ['female', 'Female']]} pick={figure} />}
       </div>}
 
+      <div className="noted"><Seg label="Course" value={String(site)} options={SITES.map((s, i) => [String(i), s.name])} pick={(k) => setState({ venue: 'course', route: swap(route, Number(k) as SiteId) })} /><small className="soft">{SITES[site].about}</small></div>
       <div className="field places" role="radiogroup" aria-label="Where to play">
-        {PLACES.map(([v, title, sub]) => (
+        {placesOf(site).map(([v, title, sub]) => (
           <button type="button" key={v} role="radio" aria-checked={v === 'range' ? !course : course && route === v} aria-label={title} onClick={() => setState(v === 'range' ? { venue: 'range' } : { venue: 'course', route: v })}><b>{title}</b><small>{sub}</small></button>
         ))}
       </div>
@@ -138,7 +141,7 @@ function Lobby({ game, asked, took, p, name, figure, invited, play, setHour }: L
       </div>}
       {error && <p className="error" role="alert">{error}</p>}
       <button className="btn primary big" type="button" disabled={joining} onClick={start}>
-        {joining ? 'Joining…' : code.length === 4 ? `Join game ${code}` : show ? 'Watch them play' : SOLO ? (course ? 'Tee off' : 'Start practising') : who === 'private' ? 'Create private room' : who === 'alone' ? (course ? (rules.bots.length ? 'Tee off' : 'Play alone') : 'Practise alone') : course ? `Play the ${route === 'full' ? 'eighteen' : 'nine'} with others` : 'Play on the public range'}
+        {joining ? 'Joining…' : code.length === 4 ? `Join game ${code}` : show ? 'Watch them play' : SOLO ? (course ? 'Tee off' : 'Start practising') : who === 'private' ? 'Create private room' : who === 'alone' ? (course ? (rules.bots.length ? 'Tee off' : 'Play alone') : 'Practise alone') : course ? `Play the ${isEighteen(route) ? 'eighteen' : 'nine'} with others` : 'Play on the public range'}
       </button>
       {!SOLO && code.length === 4 && <button type="button" className="btn" disabled={joining} onClick={() => play('code', code, undefined, true)}>Just watch</button>}
       {!SOLO && <label className="code"><span>Have a room code?</span>

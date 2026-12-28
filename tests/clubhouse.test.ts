@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { CART_BOOST, CART_SPEED, cartFits, drive, type CartPose } from '../shared/cart';
 import { FURNITURE, HOUSE, PATIO, ROOMS, SEATS, SEAT_REACH, STEPS, VERANDA, cleanSeat, fromHouse, toHouse } from '../shared/clubhouse';
-import { COURSE, TREES, fairLie, groundHeight } from '../shared/course';
+import { COURSE, fairLie, groundHeight } from '../shared/course';
+import { PALMERA } from '../shared/palmera';
 import { RANGE, clearance } from '../shared/venue';
-import { FLOODS, CARDS, PINS, TEES, bunkerSdf, fairwaySdf, greenSdf, onHole, pathSdf } from '../shared/course';
+import { CARDS as ALL, bunkerSdf, fairwaySdf, greenSdf, onHole, pathSdf } from '../shared/course';
 import { cleanHour, litAt } from '../shared/hours';
 import { Room } from '../server/room';
 import { BODY_RADIUS, canStand, clearAt, floorAt, standing, walk, type Walker } from '../shared/walk';
+const { FLOODS, TEES, TREES, PINS } = PALMERA, CARDS = ALL.slice(0, 18);
 
 /** Walks to each place in turn, given in the house's own axes; false if it gets stuck. */
 const route = (w: Walker, stops: [number, number][], each?: (w: Walker) => void) => stops.every(([u, v]) => { const to = fromHouse(u, v); for (let i = 0; i < 900; i++) { const dx = to.x - w.x, dz = to.z - w.z, l = Math.hypot(dx, dz); if (l < 0.25) return true; walk(COURSE, w, { x: dx / l, z: dz / l, run: l > 1.5, jump: false }, 1 / 30); each?.(w); } return false; });

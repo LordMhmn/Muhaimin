@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BUSHES, COURSE, POOLS, TREES, bunkerSdf, greenSdf, groundHeight, pathSdf, poolAt, surfaceAt } from '../shared/course';
+import { COURSE, bunkerSdf, greenSdf, groundHeight, pathSdf, poolAt, surfaceAt } from '../shared/course';
+import { PALMERA } from '../shared/palmera';
 import { BallSim, type BallEvent, type Ground, type Launch } from '../shared/physics';
 import { THICKNESS, type Bush } from '../shared/range';
 import { RANGE } from '../shared/venue';
 import { make, type SoundName } from '../src/game/sound/synth';
 import { loudness } from '../src/game/sound/Audio';
 import { posts } from '../src/game/world/Staff';
+const { POOLS, TREES, BUSHES } = PALMERA;
 
 const flat = (bushes: Bush[]): Ground => ({ height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'fairway', waterLevel: () => -100, trunks: [], trunksNear: () => [], bushesNear: () => bushes });
 const bush = (kind: Bush['kind'], z = -8): Bush => ({ x: 0, z, y: 0, s: 1.3, h: 1.6, kind, turn: 0, tint: 0.5 });

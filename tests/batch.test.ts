@@ -1,3 +1,4 @@
+import { VENUES } from '../shared/venues';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLUBS } from '../shared/clubs';
 import { COURSE, capeSdf, groundHeight, SEA } from '../shared/course';
@@ -33,7 +34,7 @@ it('the launch angle moves a degree at a time, stops at the club\'s own, and eve
   const high = [12, 14, 16, 18, 20, 22, 24, 26].map((d) => flightAt('7I', loftFor('7I', d)).apex); for (let i = 1; i < high.length; i++) expect(high[i]).toBeGreaterThan(high[i - 1] + 0.5);
   expect([cleanLoft('Stinger'), cleanLoft('Normal'), cleanLoft(99), cleanLoft(NaN), cleanLoft({}), cleanLoft('constructor'), cleanLoft(1.1)]).toEqual([0.5, 1, 1.52, 1, 1, 1, 1.1]);
 });
-it('the plate on a cart names the course being played', () => { expect([cartTitle('course'), cartTitle('range')]).toEqual(['PALMERA', 'DRIVING RANGE']); });
+it('the plate on a cart names the course being played', () => { expect([cartTitle(VENUES.course), cartTitle(VENUES.range)]).toEqual(['PALMERA', 'DRIVING RANGE']); });
 it('boats float in deep enough water, clear of the shore', () => { for (const m of MOORINGS) { expect(groundHeight(m.x, -m.d)).toBeLessThan(SEA - 1); expect(capeSdf(m.x, m.d)).toBeGreaterThan(40); } });
 it('voices and hazards are clean: no clipping, no offset, silent at the end', () => {
   for (const n of ['cheer', 'aww', 'grunt', 'slam', 'splash', 'sand', 'bush', 'leaves', 'trunk', 'coin'] as const) for (const take of [0, 1, 2]) { const d = make(n, 24000, take); let peak = 0, sum = 0; for (const v of d) { peak = Math.max(peak, Math.abs(v)); sum += v; } expect(peak, n).toBeLessThan(0.96); expect(peak, n).toBeGreaterThan(0.2); expect(Math.abs(sum / d.length), n).toBeLessThan(0.02); expect(Math.abs(d[d.length - 1]), n).toBeLessThan(0.01); }

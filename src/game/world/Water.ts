@@ -46,14 +46,14 @@ export function waterMaterial(noise: THREE.Texture, sky: THREE.CubeTexture, time
 }
 
 /** The sea out to the horizon. `depth` says how far from the shore a point is, 0..1. */
-export function buildSea(noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }, level: number, depth: (x: number, z: number) => number): THREE.Mesh {
+export function buildSea(noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }, level: number, depth: (x: number, z: number) => number, /** Another sea: its middle, how fine it is drawn, and its colours. */ own?: { x: number; z: number; rings: number; seg: number; deep: THREE.Color; shallow: THREE.Color }): THREE.Mesh {
   // Sea: polar grid so the shoreline gradient has detail near land and none is wasted at the horizon.
   const pos: number[] = [], shore: number[] = [], idx: number[] = [];
-  const RINGS = 40, SEG = 96;
+  const RINGS = own?.rings ?? 40, SEG = own?.seg ?? 96;
   for (let i = 0; i <= RINGS; i++) {
     const r = 40 * Math.pow(6000 / 40, i / RINGS);
     for (let j = 0; j <= SEG; j++) {
-      const a = (j / SEG) * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r - 150;
+      const a = (j / SEG) * Math.PI * 2, x = (own?.x ?? 0) + Math.cos(a) * r, z = Math.sin(a) * r + (own?.z ?? -150);
       pos.push(x, 0, z);
       shore.push(Math.min(1, Math.max(0, depth(x, z))));
     }
@@ -66,7 +66,7 @@ export function buildSea(noise: THREE.Texture, sky: THREE.CubeTexture, time: { v
   sea.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   sea.setAttribute('shore', new THREE.Float32BufferAttribute(shore, 1));
   sea.setIndex(idx);
-  const seaMat = waterMaterial(noise, sky, time, 0.012, new THREE.Color(0.012, 0.135, 0.24), new THREE.Color(0.10, 0.46, 0.46));
+  const seaMat = waterMaterial(noise, sky, time, 0.012, own?.deep ?? new THREE.Color(0.012, 0.135, 0.24), own?.shallow ?? new THREE.Color(0.10, 0.46, 0.46));
   seaMat.side = THREE.DoubleSide;
   const seaMesh = new THREE.Mesh(sea, seaMat);
   seaMesh.position.y = level;

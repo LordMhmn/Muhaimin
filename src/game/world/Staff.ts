@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { dozing } from '../still';
 import { clamp } from '../../../shared/math';
-import { CLUBHOUSE, HOLES, TEE_WIDTH, onHole, pathSdf } from '../../../shared/course';
+import { CLUBHOUSE, TEE_WIDTH, courseOf } from '../../../shared/course';
 import type { PlayerState } from '../../../shared/protocol';
 import type { Venue } from '../../../shared/venue';
 import { Avatar, strideLength, type Act, type Gait, type Uniform } from '../Avatar';
@@ -45,14 +45,14 @@ const near = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - 
 /** Who works where. The same people at the same posts for everyone. */
 export function posts(v: Venue): Post[] {
   if (v.id === 'range') return [{ job: 'sweep', x: -15.5, z: 6.4, yaw: 2.6 }, { job: 'trim', x: 17.2, z: 5.4, yaw: 1.5, her: true }, { job: 'mow', x: -30, z: -58, yaw: 0, to: { x: 28, z: -61 } }].map((p) => p as Post);
-  const spot = (h: number, a: number, s: number) => { const p = onHole(h, a, s); return { x: p.x, z: -p.d }; }, list: Post[] = [];
+  const { HOLES, SANDS, onHole, pathSdf, placeOn } = courseOf(v.site ?? 0), spot = (h: number, a: number, s: number) => { const p = onHole(h, a, s); return { x: p.x, z: -p.d }; }, list: Post[] = [];
   const add = (job: Job, at: { x: number; z: number }, look: { x: number; z: number }, her = false, to?: { x: number; z: number }) => list.push({ job, ...at, yaw: heading(at, look), her, to });
-  for (const h of [0, 4, 8]) { const b = HOLES[h].bunkers.filter((o) => o.a > HOLES[h].length - 40).sort((p, q) => q.rx * q.rd - p.rx * p.rd)[0] ?? HOLES[h].bunkers[0]; add('rake', spot(h, b.a - 0.6, b.s), spot(h, b.a + 4, b.s), h === 4); }
+  for (const h of [0, 4, 8]) { const own = v.site ? SANDS.filter((o) => o.hole === h).map((o) => ({ ...placeOn(h, o.x, -o.d), rx: o.rx, rd: o.rd })) : HOLES[h].bunkers, b = own.filter((o) => o.a > HOLES[h].length - 40).sort((p, q) => q.rx * q.rd - p.rx * p.rd)[0] ?? own[0]; add('rake', spot(h, b.a - 0.6, b.s), spot(h, b.a + 4, b.s), h === 4); }
   for (const [h, a, b, s] of [[1, 120, 172, 1], [5, 30, 62, -1], [6, 205, 250, 1]] as const) { const half = (HOLES[h].fairway?.[1] ?? 9) - 2.5; add('mow', spot(h, a, s * half), spot(h, b, s * half), false, spot(h, b, s * half)); }
   for (const h of [0, 3, 7]) add('trim', spot(h, -6.2, -(TEE_WIDTH + 1.4)), spot(h, -6.5, -(TEE_WIDTH + 3.6)), h !== 3);
   add('water', spot(2, HOLES[2].length + 11, -7), spot(2, HOLES[2].length, 0)); add('water', spot(7, HOLES[7].length + 10, 8), spot(7, HOLES[7].length, 0), true);
   // One on the path by the clubhouse, one seeing players off the last green.
-  { let best = { x: CLUBHOUSE.x, z: -CLUBHOUSE.d }, d = 1e9; for (let i = 0; i < 400; i++) { const a = i * 2.4, r = 20 + (i % 20), x = CLUBHOUSE.x + Math.cos(a) * r, dd = CLUBHOUSE.d + Math.sin(a) * r, k = Math.abs(pathSdf(x, dd) - 0.4) + r * 0.01; if (k < d && v.surface(x, -dd) !== 'water') { d = k; best = { x, z: -dd }; } } add('sweep', best, { x: CLUBHOUSE.x, z: -CLUBHOUSE.d }, true); }
+  if (!v.site) { let best = { x: CLUBHOUSE.x, z: -CLUBHOUSE.d }, d = 1e9; for (let i = 0; i < 400; i++) { const a = i * 2.4, r = 20 + (i % 20), x = CLUBHOUSE.x + Math.cos(a) * r, dd = CLUBHOUSE.d + Math.sin(a) * r, k = Math.abs(pathSdf(x, dd) - 0.4) + r * 0.01; if (k < d && v.surface(x, -dd) !== 'water') { d = k; best = { x, z: -dd }; } } add('sweep', best, { x: CLUBHOUSE.x, z: -CLUBHOUSE.d }, true); }
   add('idle', spot(8, HOLES[8].length + 7, -HOLES[8].green.rx - 3.5), spot(8, HOLES[8].length - 40, 0));
   return list;
 }

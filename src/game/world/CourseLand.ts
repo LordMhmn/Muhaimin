@@ -1,16 +1,18 @@
 import * as THREE from 'three';
-import { PINS, POOLS, SEA, STRIPS, bunkerSdf, greenSdf, groundHeight, layout, pathSdf, poolAt, teeSdf } from '../../../shared/course';
+import { SEA } from '../../../shared/layout';
+import type { Course } from '../../../shared/layout';
 import { smoothstep } from '../../../shared/math';
 import type { Quality } from '../quality';
 import { SDF, type CourseMaps } from './Terrain';
 import { waterMaterial } from './Water';
 
-/** The part of the world the holes cover, with a margin. */
-export const AREA = (() => { let x0 = 1e9, x1 = -1e9, d0 = 1e9, d1 = -1e9; for (const s of STRIPS) for (let i = 0; i < s.x.length; i++) { x0 = Math.min(x0, s.x[i]); x1 = Math.max(x1, s.x[i]); d0 = Math.min(d0, s.d[i]); d1 = Math.max(d1, s.d[i]); } return { x0: x0 - 90, x1: x1 + 90, d0: d0 - 90, d1: d1 + 90 }; })();
+/** The part of the world the holes of a course cover, with a margin. */
+export interface Area { x0: number; x1: number; d0: number; d1: number }
+export function areaOf(c: Course): Area { let x0 = 1e9, x1 = -1e9, d0 = 1e9, d1 = -1e9; for (const s of c.STRIPS) for (let i = 0; i < s.x.length; i++) { x0 = Math.min(x0, s.x[i]); x1 = Math.max(x1, s.x[i]); d0 = Math.min(d0, s.d[i]); d1 = Math.max(d1, s.d[i]); } return { x0: x0 - 90, x1: x1 + 90, d0: d0 - 90, d1: d1 + 90 }; }
 
 /** Works out what every patch of ground is, a few rows at a time so the loading screen keeps moving. */
-export async function courseMaps(metres: number, breathe: (f: number) => Promise<void>): Promise<CourseMaps> {
-  const { x0, x1, d0, d1 } = AREA, w = Math.ceil((x1 - x0) / metres), h = Math.ceil((d1 - d0) / metres), a = new Uint8Array(w * h * 4), b = new Uint8Array(w * h * 4);
+export async function courseMaps(course: Course, metres: number, breathe: (f: number) => Promise<void>): Promise<CourseMaps> {
+  const { bunkerSdf, greenSdf, layout, pathSdf, poolAt, teeSdf } = course, { x0, x1, d0, d1 } = areaOf(course), w = Math.ceil((x1 - x0) / metres), h = Math.ceil((d1 - d0) / metres), a = new Uint8Array(w * h * 4), b = new Uint8Array(w * h * 4);
   const byte = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255))), enc = (s: number) => byte((s / SDF.range) * 0.5 + 0.5);
   let stamp = performance.now();
   for (let j = 0; j < h; j++) {
@@ -39,7 +41,7 @@ export class Land {
   private finest: number; private split: number;
   /** Tiles still being waited for. */ waiting = 0;
 
-  constructor(q: Quality, private mat: THREE.Material, /** For the few tiles with a hole in them. */ private cut: THREE.Material) {
+  constructor(private c: Course, q: Quality, private mat: THREE.Material, /** For the few tiles with a hole in them. */ private cut: THREE.Material) {
     this.finest = q.level === 'high' ? 16 : 32; this.split = { low: 1.25, medium: 1.5, high: 1.75 }[q.level];
     const idx: number[] = [], row = N + 1;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * row + i, b = a + 1, c = a + row, e = c + 1; idx.push(a, b, e, a, e, c); }
@@ -47,7 +49,7 @@ export class Land {
     const ring: number[] = []; for (let i = 0; i < N; i++) ring.push(i); for (let j = 0; j < N; j++) ring.push(j * row + N); for (let i = N; i > 0; i--) ring.push(N * row + i); for (let j = N; j > 0; j--) ring.push(j * row);
     const base = row * row; ring.forEach((a, k) => { const m = (k + 1) % ring.length; idx.push(a, base + k, ring[m], ring[m], base + k, base + m); });
     this.ring = ring; this.index = new THREE.BufferAttribute(new Uint16Array(idx), 1);
-    for (let x = -1024; x < 2560; x += 512) for (let d = -1536; d < 2048; d += 512) this.roots.push(this.node(x, d, 512));
+    const [x0, x1, d0, d1] = c.plan.site ? [1536, 6144, -2048, 2560] : [-1024, 2560, -1536, 2048]; for (let x = x0; x < x1; x += 512) for (let d = d0; d < d1; d += 512) this.roots.push(this.node(x, d, 512));
   }
   private ring: number[];
   private node(x: number, d: number, size: number): Node { return { x, d, size, mesh: null, kids: null, low: -20, high: 60, used: 0, empty: false }; }
@@ -57,7 +59,7 @@ export class Land {
   /** Works on a tile until it is done or the time is up. One row of heights at a time, so no frame has to wait for a whole tile. */
   private make(n: Node, until = Infinity): boolean {
     const step = n.size / N, row = N + 1, wide = N + 3; let job = this.job; if (job?.n !== n) this.job = job = { n, h: new Float32Array(wide * wide), j: 0, low: Infinity, high: -Infinity }; const h = job.h;
-    for (; job.j < wide; job.j++) { if (performance.now() > until) return false; for (let i = 0; i < wide; i++) { const y = groundHeight(n.x + (i - 1) * step, -(n.d + (job.j - 1) * step)); h[job.j * wide + i] = y; job.low = Math.min(job.low, y); job.high = Math.max(job.high, y); } }
+    for (; job.j < wide; job.j++) { if (performance.now() > until) return false; for (let i = 0; i < wide; i++) { const y = this.c.groundHeight(n.x + (i - 1) * step, -(n.d + (job.j - 1) * step)); h[job.j * wide + i] = y; job.low = Math.min(job.low, y); job.high = Math.max(job.high, y); } }
     if (performance.now() > until) return false; const { low, high } = job; this.job = null;
     n.low = low; n.high = high; if (high < SEA - 4) { n.empty = true; return true; }
     const total = row * row + this.ring.length, pos = new Float32Array(total * 3), nor = new Float32Array(total * 3);
@@ -68,7 +70,7 @@ export class Land {
     this.ring.forEach((a, i) => { const k = (row * row + i) * 3; for (let e = 0; e < 3; e++) { pos[k + e] = pos[a * 3 + e]; nor[k + e] = nor[a * 3 + e]; } pos[k + 1] -= step * 0.7 + 0.1; });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(this.index);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(n.x + n.size / 2, (low + high) / 2, -(n.d + n.size / 2)), Math.hypot(n.size * 0.71, (high - low) / 2) + 1);
-    n.mesh = new THREE.Mesh(g, n.size <= 128 && PINS.some((p) => p.x > n.x - 1 && p.x < n.x + n.size + 1 && p.d > n.d - 1 && p.d < n.d + n.size + 1) ? this.cut : this.mat); n.mesh.matrixAutoUpdate = false; n.mesh.receiveShadow = n.size <= 64; n.mesh.visible = false; n.mesh.name = 'terrain'; this.group.add(n.mesh); this.made.push(n); return true;
+    n.mesh = new THREE.Mesh(g, n.size <= 128 && this.c.PINS.some((p) => p.x > n.x - 1 && p.x < n.x + n.size + 1 && p.d > n.d - 1 && p.d < n.d + n.size + 1) ? this.cut : this.mat); n.mesh.matrixAutoUpdate = false; n.mesh.receiveShadow = n.size <= 64; n.mesh.visible = false; n.mesh.name = 'terrain'; this.group.add(n.mesh); this.made.push(n); return true;
   }
 
   /** Shows the right tiles for this view, spending at most `budget` milliseconds making new ones. */
@@ -106,7 +108,7 @@ export class Land {
 const FRUSTUM = new THREE.Frustum(), M = new THREE.Matrix4(), SPHERE = new THREE.Sphere();
 
 /** Lakes and creeks: water only where the banks hold it, at the level the ball will find it. */
-export function buildPools(noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }): THREE.Mesh {
+export function buildPools({ POOLS, poolAt }: Course, noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }): THREE.Mesh {
   const pos: number[] = [], shore: number[] = [], idx: number[] = [];
   for (const p of POOLS) {
     const creek = p.kind === 'creek', step = creek ? 0.8 : 2, big = Math.max(...p.pts.map((q) => q.r)) + 4, ids = new Map<number, number>();

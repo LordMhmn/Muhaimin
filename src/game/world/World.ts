@@ -18,7 +18,7 @@ import { buildCourse, type CourseScene } from './CourseScene';
 import { Mirror, type Sheet } from './Mirror';
 import { Motes } from './Motes';
 import { softShadows } from './looks';
-import { POOLS } from '../../../shared/course';
+import { courseOf } from '../../../shared/course';
 import { POND, POND_LEVEL } from '../../../shared/range';
 import { grassTexture, noiseTexture } from './textures';
 
@@ -65,7 +65,7 @@ export class World {
     const noise = (this.kit.noise ??= noiseTexture(256));
     await pause();
     if (this.venue.id === 'course') {
-      this.props = this.course = await buildCourse(renderer, q, { sky, grass, noise }, this.time, progress);
+      this.props = this.course = await buildCourse(renderer, q, { sky, grass, noise }, this.time, progress, courseOf(this.venue.site ?? 0));
       scene.add(this.course.group);
     } else {
       const shadow: TreeShadow = { texture: { value: null }, matrix: { value: new THREE.Matrix4() } };
@@ -81,7 +81,7 @@ export class World {
       this.wet = buildWater(noise, sky.cube, this.time); scene.add(this.wet);
     }
     if (q.mirror) {
-      const sheets: Sheet[] = this.venue.id === 'course' ? POOLS.filter((p) => p.kind === 'lake').flatMap((p) => p.pts.map((k) => ({ x: k.x, z: -k.d, r: k.r + 6, y: k.y }))) : [{ x: POND.x, z: -POND.d, r: Math.max(POND.rx, POND.rd), y: POND_LEVEL }];
+      const sheets: Sheet[] = this.venue.id === 'course' ? courseOf(this.venue.site ?? 0).POOLS.filter((p) => p.kind === 'lake').flatMap((p) => p.pts.map((k) => ({ x: k.x, z: -k.d, r: k.r + 6, y: k.y }))) : [{ x: POND.x, z: -POND.d, r: Math.max(POND.rx, POND.rd), y: POND_LEVEL }];
       this.mirror = new Mirror(renderer, sheets, q.mirror.every, q.mirror.scale);
     }
     this.floods = new Floods(this.venue); this.floods.shine(); scene.add(rooted(this.floods.group));

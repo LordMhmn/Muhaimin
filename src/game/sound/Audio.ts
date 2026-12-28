@@ -7,20 +7,20 @@ import crowd from '../../assets/cheer.mp3';
 
 export interface At { x: number; z: number }
 interface Play { gain?: number; at?: At | null; rate?: number; delay?: number; /** How much of the open air comes back. */ air?: number; /** Distance at which it has halved. */ carry?: number; /** Distance beyond which it cannot be heard at all: people nearby, not across the course. */ reach?: number }
-const TAKES: Partial<Record<SoundName, number>> = { blast: 3, cup: 3, wood: 3, iron: 4, driver: 3, wedge: 3, clap: 7, stepGrass: 6, stepHard: 5, stepSand: 4, stepWater: 3, thud: 4, leaves: 3, bush: 4, bulbul: 5, robin: 5, cheer: 4, aww: 3, splash: 4, sand: 4, trunk: 3, grunt: 4, slam: 3, wings: 3, rake: 3, snip: 3, putter: 3, frog: 3, rattle: 3, turf: 3 };
+const TAKES: Partial<Record<SoundName, number>> = { blast: 3, cup: 3, wood: 3, iron: 4, driver: 3, wedge: 3, clap: 7, stepGrass: 6, stepHard: 5, stepSand: 4, stepWater: 3, thud: 4, leaves: 3, bush: 4, bulbul: 5, robin: 5, cheer: 4, aww: 3, splash: 4, sand: 4, trunk: 3, grunt: 4, slam: 3, wings: 3, rake: 3, snip: 3, putter: 3, frog: 3, sealion: 4, gull: 4, sparrow: 3, jay: 2, rattle: 3, turf: 3 };
 /** Which sounds are ready the moment play starts; the rest are made the first time they are heard, or in spare moments. */
 const FIRST: SoundName[] = ['iron', 'driver', 'wood', 'wedge', 'putter', 'whoosh', 'thud', 'firm', 'turf', 'stepGrass', 'clap'];
 const LATER: SoundName[] = ['dull', 'sand', 'blast', 'bush', 'leaves', 'trunk', 'splash', 'cup', 'stepHard', 'stepSand', 'hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'cicada', 'frog', 'gibbon', 'cheer', 'aww', 'slam', 'grunt'];
 /** The recording of the crowd: seconds to a take, and how loud it is played. */ const TAKE = 2.8, CHEER = 0.16;
 /** What there is to hear round the player. */
-export interface Around { /** Metres to fresh water and to the sea. */ water: number; sea: number; /** Wind in m/s. */ wind: number; /** 0 in the open, 1 deep in the trees. */ trees: number }
+export interface Around { /** Metres to fresh water and to the sea. */ water: number; sea: number; /** Wind in m/s. */ wind: number; /** 0 in the open, 1 deep in the trees. */ trees: number; /** Which course: its birds and insects are its own. */ head?: boolean }
 
 /** Slider to volume: quiet in the middle, with room to turn it up. */
 export const loudness = (v: number) => 0.5 * Math.min(1, Math.max(0, v)) ** 3;
 /** 1 beside you, fading to nothing at `reach`. */
 export const nearness = (dist: number, reach?: number) => (reach ? Math.max(0, 1 - dist / reach) ** 2 : 1);
 /** Sounds of the place rather than of the game, the people working in it included. */
-const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret', 'rake', 'snip']);
+const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret', 'sealion', 'gull', 'sparrow', 'quail', 'jay', 'cricket', 'rake', 'snip']);
 /** Club on ball, the moment the game is about. */
 const HITS = new Set<SoundName>(['driver', 'wood', 'iron', 'wedge', 'putter', 'dull', 'turf', 'blast']);
 /** How loud everything else is beside a clean hit. */
@@ -169,11 +169,16 @@ export class GameAudio {
   update(dt: number): void {
     const c = this.ctx; if (!c || !this.beds) return;
     const next = this.maker ? undefined : this.queue.shift(); if (next) this.buffer(...next);
-    const { water, sea, wind, trees } = this.around, t = c.currentTime, set = (g: GainNode, v: number) => g.gain.setTargetAtTime(v, t, 0.8);
-    set(this.beds.breeze, 0.03 + Math.min(0.12, wind * 0.011)); set(this.beds.canopy, (0.002 + Math.min(0.016, wind * 0.0016)) * (0.4 + trees)); set(this.beds.stream, 0.055 / (1 + (Math.max(0, water) / 7) ** 2)); set(this.beds.surf, 0.1 / (1 + (Math.max(0, sea) / 120) ** 2));
+    const { water, sea, wind, trees, head } = this.around, t = c.currentTime, set = (g: GainNode, v: number) => g.gain.setTargetAtTime(v, t, 0.8);
+    set(this.beds.breeze, 0.03 + Math.min(0.12, wind * 0.011)); set(this.beds.canopy, (0.002 + Math.min(0.016, wind * 0.0016)) * (0.4 + trees)); set(this.beds.stream, 0.055 / (1 + (Math.max(0, water) / 7) ** 2)); set(this.beds.surf, (head ? 0.13 : 0.1) / (1 + (Math.max(0, sea) / 120) ** 2));
     set(this.beds.rain, this.rain ? 0.034 : 0);
     if (this.muted) return;
     const spot = (near: number, far: number): At => { const a = Math.random() * 6.28, d = near + Math.random() * (far - near); return { x: this.ear.x + Math.cos(a) * d, z: this.ear.z + Math.sin(a) * d }; }, w = this.wait;
+    if (head) {
+      if (!this.night && !this.rain && (w.bird -= dt) < 0) { w.bird = 5 + Math.random() * 10; const k = Math.random(); this.play(k < 0.5 ? 'sparrow' : k < 0.76 ? 'quail' : 'jay', { at: spot(20, 70), gain: 0.5, carry: 24, air: 1 }); }
+      if (this.night && !this.rain && (w.insect -= dt) < 0) { w.insect = 3 + Math.random() * 5; this.play('cricket', { at: spot(8, 40), gain: 0.4, carry: 18, air: 0.3 }); }
+      return;
+    }
     if (!this.night && !this.rain && (w.bird -= dt) < 0) { w.bird = 3 + Math.random() * 7; const k = Math.random(); this.play(k < 0.42 ? 'bulbul' : k < 0.68 ? 'robin' : k < 0.86 ? 'dove' : 'barbet', { at: spot(18, 70), gain: 0.55, carry: 26, air: 1 }); }
     if (!this.rain && (w.insect -= dt) < 0) { w.insect = this.night ? 5 + Math.random() * 7 : 11 + Math.random() * 16; this.play('cicada', { at: spot(20, 60), gain: 0.35 + trees * 0.4, carry: 26, air: 0.4 }); }
     if ((w.frog -= dt) < 0) { w.frog = 4 + Math.random() * 9; if (water < (this.night ? 80 : 45)) this.play('frog', { at: spot(8, 25), gain: 0.5, carry: 14 }); }

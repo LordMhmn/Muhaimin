@@ -43,7 +43,7 @@ export class Social {
     for (const r of this.rooms.values()) {
       const on = [...r.members.values()].filter((m) => m.state.connected && !m.state.bot), mates = a ? on.some((m) => m.account && m.account !== a.id && a.friends.includes(m.account)) : false, party = a ? on.some((m) => m.account && this.together(m.account, a.id)) : false;
       if (!on.length || (!r.isPublic && !mates && !party)) continue;
-      out.push({ room: !(r.full && r.packed) && (r.isPublic || party) ? r.code : null, venue: r.place, route: r.route, kind: r.isPublic ? 'public' : 'friends', full: r.full, players: on.map((m) => ({ name: m.state.name, card: m.state.card, friend: !!a && !!m.account && a.friends.includes(m.account), status: m.state.watcher ? 'Watching' : m.state.round ? (m.state.round.done ? 'Finished' : `Hole ${m.state.round.hole + 1}`) : `${m.state.shots} shot${m.state.shots === 1 ? '' : 's'}` })) });
+      out.push({ room: !(r.full && r.packed) && (r.isPublic || party) ? r.code : null, venue: r.place, route: r.route, kind: r.isPublic ? 'public' : 'friends', full: r.full, players: on.map((m) => ({ name: m.state.name, card: m.state.card, friend: !!a && !!m.account && a.friends.includes(m.account), status: m.state.watcher ? 'Watching' : m.state.round ? (m.state.round.done ? 'Finished' : `Hole ${CARDS[m.state.round.hole].n}`) : `${m.state.shots} shot${m.state.shots === 1 ? '' : 's'}` })) });
     }
     return out.sort((x, y) => y.players.length - x.players.length).slice(0, 40);
   }

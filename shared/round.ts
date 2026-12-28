@@ -1,5 +1,5 @@
 /** Keeping score over nine holes or eighteen. The server decides; the browser runs the same code to show it without waiting. */
-import { CARDS, GIMME, PINS, ROUTES, type Route, cardOf, edgeOf, greenSdf, fairLie, lineOfPlay, teeSpot } from './course';
+import { CARDS, GIMME, pinOf, ROUTES, type Route, cardOf, edgeOf, greenSdf, fairLie, lineOfPlay, teeSpot, upTop } from './course';
 import type { ShotResult } from './physics';
 import type { Spot } from './protocol';
 
@@ -25,10 +25,12 @@ export function afterShot(r: Round, slot: number, s: ShotResult): { round: Round
   if (s.surface === 'water') return { round: { ...r, strokes: strokes + 1, lie: edgeOf(s.dry.x, -s.dry.z) < 0 ? fairLie(r.hole, s.dry.x, s.dry.z, true) : { ...r.lie } }, outcome: 'water' };
   // Out of bounds, or lost in the rainforest: one stroke, and play again from the same place.
   if (edgeOf(s.rest.x, -s.rest.z) > 0) return { round: { ...r, strokes: strokes + 1, lie: { ...r.lie } }, outcome: 'out' };
+  // Down at the foot of a cliff: one stroke, and a drop up on the grass.
+  const top = upTop(r.hole, s.rest.x, s.rest.z); if (top) return { round: { ...r, strokes: strokes + 1, lie: top }, outcome: 'water' };
   return { round: { ...r, strokes, lie: fairLie(r.hole, s.rest.x, s.rest.z) }, outcome: 'play' };
 }
 /** On the green and inside the concede circle: close enough to pick up and count one more. */
-export const canConcede = (r: Round | null): boolean => !!r && !r.done && !r.wait && r.strokes > 0 && greenSdf(r.lie.x, -r.lie.z) < 0 && Math.hypot(PINS[r.hole].x - r.lie.x, PINS[r.hole].d + r.lie.z) <= GIMME;
+export const canConcede = (r: Round | null): boolean => !!r && !r.done && !r.wait && r.strokes > 0 && greenSdf(r.lie.x, -r.lie.z) < 0 && Math.hypot(pinOf(r.hole).x - r.lie.x, pinOf(r.hole).d + r.lie.z) <= GIMME;
 export const concede = (r: Round, slot: number): Round => (canConcede(r) ? finish(r, slot, r.strokes + 1) : r);
 /** Give up on the hole and write down double par, or one more than already played if that is worse. */
 export const pickUp = (r: Round, slot: number): Round => (r.done ? r : finish(r, slot, Math.max(CARDS[r.hole].par * 2, r.strokes + 1)));

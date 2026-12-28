@@ -7,7 +7,7 @@ import { rng } from '../../../shared/math';
 
 export type SoundName = 'driver' | 'wood' | 'iron' | 'wedge' | 'putter' | 'dull' | 'turf' | 'whoosh' | 'thud' | 'firm' | 'sand' | 'blast' | 'hardcourt' | 'trunk' | 'leaves' | 'bush' | 'splash' | 'cup' | 'stepGrass' | 'stepHard' | 'stepSand' | 'stepWater'
   | 'clap' | 'coin' | 'cheer' | 'aww' | 'grunt' | 'slam' | 'rake' | 'snip' | 'page' | 'pencil' | 'beep' | 'bump' | 'rattle'
-  | 'hornbill' | 'wings' | 'bulbul' | 'barbet' | 'robin' | 'dove' | 'gibbon' | 'cicada' | 'frog' | 'egret';
+  | 'hornbill' | 'wings' | 'bulbul' | 'barbet' | 'robin' | 'dove' | 'gibbon' | 'cicada' | 'frog' | 'egret' | 'sealion' | 'gull' | 'sparrow' | 'quail' | 'jay' | 'cricket';
 
 type Mode = [hz: number, seconds: number, gain: number];
 class Tape {
@@ -158,6 +158,14 @@ export function make(name: SoundName, sr: number, take = 0): Float32Array {
     case 'gibbon': { const t = T(7.5); let at = 0; for (let i = 0; at < 6.8; i++) { const u = at / 7, gap = 0.85 - 0.72 * Math.sin(Math.PI * Math.min(1, u * 1.1)) ** 2, f = 680 + 420 * Math.sin(Math.PI * u); t.glide(at, Math.min(0.42, gap * 0.8), f, f * 1.42, 0.5 + 0.5 * Math.sin(Math.PI * u), { rise: 0.05 }); at += gap; } return t.done(0.3); }
     case 'cicada': { const t = T(5), { d } = t; for (const [f, g] of [[4600, 1], [5350, 0.6], [6900, 0.25]]) for (let i = 0; i < d.length; i++) { const s = i / sr, u = s / 5; d[i] += Math.sin(2 * Math.PI * f * j * s) * g * (0.35 + 0.65 * Math.abs(Math.sin(Math.PI * (88 + 14 * u) * s)) ** 3) * Math.sin(Math.PI * u) ** 1.5; } return t.done(0.14); }
     case 'frog': { const t = T(0.7); for (let i = 0; i < 3; i++) t.glide(i * 0.2, 0.12, 520 * j, 640 * j, 0.8, { rise: 0.01, buzz: 0.7, wob: 0.25, rate: 85 }); return t.done(0.24); }
+    // California sea lion: a run of hoarse barks. Gull: a few long falling cries, then short ones.
+    case 'sealion': { const t = T(2.6); let at = 0.02; const n = 4 + (take % 3) * 2; for (let i = 0; i < n; i++) { const p = t.rand(235, 275) * (take % 2 ? 0.86 : 1), s = t.rand(0.15, 0.2); t.voice(at, s, [[0, p * 0.8], [0.35, p * 1.12], [1, p * 0.78]], MOUTH.uh, MOUTH.aw, 0.9, { tract: 0.78, breath: 0.75, soft: 0.95, rise: 0.02, fall: 0.08 }); at += s + t.rand(0.1, 0.17); } return t.done(0.5, 1.3); }
+    case 'gull': { const t = T(2.4); let at = 0; for (let i = 0; i < 2 + (take % 2) + 3; i++) { const long = i < 2 + (take % 2), s = long ? t.rand(0.34, 0.5) : 0.13; t.glide(at, s, 1250 * j, (long ? 890 : 1010) * j, long ? 0.9 : 0.65, { rise: 0.03, fall: s * 0.4, buzz: 0.6, wob: 0.015, rate: 32 }); at += s + (long ? 0.1 : 0.07); } return t.done(0.34); }
+    // White-crowned sparrow: a clear whistle, then a buzzing trill. Quail: three notes, the middle one highest. Scrub jay: harsh and rising.
+    case 'sparrow': { const t = T(1.9); t.glide(0, 0.42, 3350 * j, 3380 * j, 0.7, { rise: 0.05 }).glide(0.47, 0.2, 3900 * j, 3860 * j, 0.7, { rise: 0.03 }); for (let i = 0; i < 9; i++) t.glide(0.74 + i * 0.075, 0.055, (4300 - i * 120) * j, (3300 - i * 90) * j, 0.65, { rise: 0.008 }); return t.done(0.24); }
+    case 'quail': { const t = T(1.9); for (let k = 0; k < 2; k++) for (const [d, f, s, g] of [[0, 830, 0.13, 0.6], [0.19, 1260, 0.26, 1], [0.52, 760, 0.13, 0.7]]) t.glide(k * 0.95 + d, s, f * j, f * j * 0.9, g, { rise: 0.02, buzz: 0.55, wob: 0.02, rate: 45 }); return t.done(0.28); }
+    case 'jay': { const t = T(1.1); for (let i = 0; i < 2 + (take % 2); i++) t.glide(i * 0.32, 0.24, 1750 * j, 2350 * j, 0.8, { rise: 0.03, buzz: 0.95, wob: 0.05, rate: 78 }).air(i * 0.32, 0.24, 2600, 3400, 1.6, 0.4, { rise: 0.03 }); return t.done(0.26); }
+    case 'cricket': { const t = T(3.4); for (let i = 0; i < 9; i++) for (let k = 0; k < 3; k++) t.glide(i * 0.36 + k * 0.034, 0.024, 4550 * j, 4500 * j, 0.7, { rise: 0.006 }); return t.done(0.11); }
     case 'egret': return T(0.4).glide(0, 0.28, 520, 390, 0.8, { rise: 0.02, buzz: 1, wob: 0.16, rate: 62 }).air(0, 0.28, 1500, 1100, 1.4, 0.5, { rise: 0.02, rough: 0.3 }).done(0.32, 1.5);
   }
 }

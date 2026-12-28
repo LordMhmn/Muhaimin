@@ -14,12 +14,12 @@ import { BAY_COUNT } from '../shared/range';
 import { SEATS, SEAT_REACH, cleanSeat } from '../shared/clubhouse';
 import { loadBag, CART_BOOST, CART_REACH, CART_SPEED, cartFits, cartGap, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp, toPar, type Round } from '../shared/round';
-import { CARDS, ROUTES, teeOk, type Route } from '../shared/course';
+import { CARDS, ROUTES, isEighteen, teeOk, type Route } from '../shared/course';
 import { NINES, type Nine } from '../shared/handicap';
 import { STILL, weather, windAt } from '../shared/wind';
 import type { TourNow } from '../shared/tour';
 import type { Venue, VenueId } from '../shared/venue';
-import { VENUES } from '../shared/venues';
+import { venueOf } from '../shared/venues';
 import type { Hour } from '../shared/hours';
 import type { Sky } from '../shared/sky';
 import { PLACE_REACH, RUN_SPEED, canStand, onGrid, placeProblem } from '../shared/walk';
@@ -52,7 +52,7 @@ export interface Member {
   stride: number; strideAt: number;
   /** Picked up on a hole of these nines without playing a shot, so they are not a score. */ skipped?: Nine[];
   /** The nines of this round already written into the record. */ logged?: Nine[]; earned?: { index: number | null };
-  /** Holes picked up on each nine, and whether this round, and winning it, have been paid for. */ lifted?: [number, number]; paid?: boolean; won?: boolean;
+  /** Holes picked up on each nine, and whether this round, and winning it, have been paid for. */ lifted?: number[]; paid?: boolean; won?: boolean;
 }
 /** A room put away while one server hands over to the next. A change to what is in here needs a new number: a game in an older form is let go rather than half understood. */
 export const SAVED = 1;
@@ -84,7 +84,7 @@ export class Room {
   /** The tournament this round belongs to. */ tour: string | null = null;
   get second() { return Math.floor((Date.now() - this.dawn) / 1000); }
 
-  constructor(readonly code: string, readonly isPublic: boolean, readonly place: VenueId, private onEmpty: (r: Room) => void, private ledger: Ledger, readonly alone = false, rules: Rules = PLAIN_RULES, readonly hour: Hour = 'day', readonly route: Route = 'front') { this.venue = VENUES[place]; this.flight = place === 'course' ? new Flight(this, rules) : null; }
+  constructor(readonly code: string, readonly isPublic: boolean, readonly place: VenueId, private onEmpty: (r: Room) => void, private ledger: Ledger, readonly alone = false, rules: Rules = PLAIN_RULES, readonly hour: Hour = 'day', readonly route: Route = 'front') { this.venue = venueOf(place, route); this.flight = place === 'course' ? new Flight(this, rules) : null; }
 
   /** Stops the game where it is and gives everything another server needs to carry on with it. */
   pack(): SavedRoom {
@@ -290,7 +290,7 @@ export class Room {
     if (what === 'again' && this.tour) return; // one card each
     if (what === 'again' && this.flight?.set) { if (!this.flight.again()) { send(m.socket, { t: 'say', text: 'Somebody is still playing' }); return; } }
     else if (what === 'again') { st.round = newRound(st.bay, this.route); m.skipped = m.logged = m.lifted = m.paid = m.won = undefined; }
-    else if (what === 'pickup') { if (st.round.done) return; if (!st.round.strokes) (m.skipped ??= []).push(NINES[Math.floor(st.round.hole / 9)]); (m.lifted ??= [0, 0])[Math.floor(st.round.hole / 9)]++; st.round = pickUp(st.round, st.bay); st.ball = null; }
+    else if (what === 'pickup') { if (st.round.done) return; if (!st.round.strokes) (m.skipped ??= []).push(NINES[Math.floor(st.round.hole / 9)]); const k = Math.floor(st.round.hole / 9); m.lifted ??= []; m.lifted[k] = (m.lifted[k] ?? 0) + 1; st.round = pickUp(st.round, st.bay); st.ball = null; }
     else if (what === 'concede') { if (!canConcede(st.round)) return; st.round = concede(st.round, st.bay); st.ball = null; }
     else if (what !== 'go' || st.round.done) return;
     if (what === 'pickup' || what === 'concede') { this.reward(m, was, [], what === 'pickup'); this.record(m); this.scored(m); this.tellRound(m); this.flight?.ended(m); return; }
@@ -319,7 +319,7 @@ export class Room {
       const k = Math.floor(before.hole / 9); if (nineIsDone(r, k) && real(k)) deeds.push({ t: 'nine', par: nineToPar(r, k) });
     }
     // Someone who joined part way round has holes missing, and is not paid for the whole.
-    const whole = !!r?.done && !m.paid && r.scores.slice(ROUTES[r.route].first, ROUTES[r.route].last + 1).every((s) => s !== null) && NINES.every((_, k) => (r.route === NINES[1 - k] ? true : real(k))), full = r?.route === 'full';
+    const whole = !!r?.done && !m.paid && r.scores.slice(ROUTES[r.route].first, ROUTES[r.route].last + 1).every((s) => s !== null) && NINES.every((_, k) => k * 9 < ROUTES[r.route].first || k * 9 > ROUTES[r.route].last || real(k)), full = !!r && isEighteen(r.route);
     if (whole) { m.paid = true; if (!team) deeds.push({ t: 'round', full, par: toPar(r!) }); }
     this.pay(m, deeds, whole ? (best) => payFor(r!, best[full ? 1 : 0], this.pays).slice(0, team ? 1 : 9) : undefined, whole && !team ? { eighteen: full, par: toPar(r!) } : undefined); this.wins();
   }

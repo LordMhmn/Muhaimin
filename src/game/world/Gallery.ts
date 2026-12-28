@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { dozing } from '../still';
 import { botPerson, dice } from '../../../shared/bot';
-import { HOLES, PINS, bunkerSdf, fairwaySdf, greenSdf, pathSdf, teeSdf } from '../../../shared/course';
+import { HOLES, pinOf, bunkerSdf, fairwaySdf, greenSdf, pathSdf, teeSdf } from '../../../shared/course';
 import type { PlayerState, Spot } from '../../../shared/protocol';
 import type { Venue } from '../../../shared/venue';
 import { canStand } from '../../../shared/walk';
@@ -28,7 +28,7 @@ export const outside = (x: number, z: number) => Math.min(teeSdf(x, -z) - 2, gre
  * first, and nobody stands on the line of the shot, behind the player's back on that line, or where the ball would run on.
  */
 export function places(v: Venue, s: Pick<Scene, 'hole' | 'lie' | 'tee' | 'putting'>, seats: readonly Seat[], was: readonly (Spot | null)[] = []): (Spot | null)[] {
-  const pin = { x: PINS[s.hole].x, z: -PINS[s.hole].d }, far = gap(s.lie, pin), g = HOLES[s.hole].green, taken: Spot[] = [], line = far > 2 ? heading(s.lie, pin) : 0;
+  const pin = { x: pinOf(s.hole).x, z: -pinOf(s.hole).d }, far = gap(s.lie, pin), g = HOLES[s.hole].green, taken: Spot[] = [], line = far > 2 ? heading(s.lie, pin) : 0;
   const good = (p: Spot, fair: number) => canStand(v, p.x, p.z) && GROUND.has(v.surface(p.x, p.z)) && outside(p.x, p.z) > 0.7 && fairwaySdf(p.x, -p.z) > fair && pathSdf(p.x, -p.z) > 0.3 && gap(p, s.lie) > 5 && (gap(p, s.lie) > 230 || Math.abs(turnTo(line, heading(s.lie, p))) > (s.putting ? 0.2 : far < 60 ? 0.28 : 0.5)) && taken.every((o) => gap(o, p) > 0.66);
   const out: (Spot | null)[] = seats.map(() => null), groups = [...new Set(seats.map((o) => o.group))];
   const atGreen = (o: Seat) => s.putting || far < 38 || (o.stays && far < 280), ring = Math.max(g.rx, g.rd);
@@ -88,11 +88,11 @@ export class Gallery {
       // Too far to walk while the player goes on ahead: they turn up nearer the next place when nobody is looking, or fade in there.
       if (f.hidden || f.none || left > 60 || f.stuck > 2.5) {
         if (!f.hidden && !seen(f.at)) { a.fader.set(0); f.hidden = true; } else if (!f.hidden) { a.fader.toward(0, dt, 0.8); if (a.fader.value <= 0) f.hidden = true; }
-        if (f.hidden && !f.none && !s.flying && (f.wait -= dt) < 0) { const pin = PINS[s.hole], back = Math.atan2(f.to.x - pin.x, f.to.z + pin.d), start = { x: f.to.x + Math.sin(back) * 7, z: f.to.z + Math.cos(back) * 7 }, from = canStand(this.v, start.x, start.z) && this.dry(start.x, start.z) && outside(start.x, start.z) > 0.2 && gap(start, eye) > 5 ? start : f.to; if (gap(from, eye) > 2.5) { f.at = { ...from }; f.hidden = false; f.stuck = 0; f.yaw = heading(f.at, s.eyes); } }
+        if (f.hidden && !f.none && !s.flying && (f.wait -= dt) < 0) { const pin = pinOf(s.hole), back = Math.atan2(f.to.x - pin.x, f.to.z + pin.d), start = { x: f.to.x + Math.sin(back) * 7, z: f.to.z + Math.cos(back) * 7 }, from = canStand(this.v, start.x, start.z) && this.dry(start.x, start.z) && outside(start.x, start.z) > 0.2 && gap(start, eye) > 5 ? start : f.to; if (gap(from, eye) > 2.5) { f.at = { ...from }; f.hidden = false; f.stuck = 0; f.yaw = heading(f.at, s.eyes); } }
         if (f.hidden) { a.visible = f.blob.visible = false; return; }
       } else if (a.fader.value < 1) a.fader.toward(1, dt, 0.6);
       // Everybody stands still while the player is over the ball, unless they are in the way.
-      const pin = { x: PINS[s.hole].x, z: -PINS[s.hole].d }, aim = heading(s.lie, pin), rel = turnTo(aim, heading(s.lie, f.at)), inLine = Math.abs(rel) < 0.5 && gap(f.at, s.lie) < 220, still = s.hush && !inLine && far < 60;
+      const pin = { x: pinOf(s.hole).x, z: -pinOf(s.hole).d }, aim = heading(s.lie, pin), rel = turnTo(aim, heading(s.lie, f.at)), inLine = Math.abs(rel) < 0.5 && gap(f.at, s.lie) < 220, still = s.hush && !inLine && far < 60;
       if (s.hush && f.clapping > 0) { f.clapping = 0; a.perform('idle'); } let go = 0, yaw = heading(f.at, s.eyes); if (f.clapping > 0) { if ((f.clapping -= dt) <= 0) a.perform('idle'); else if (!a.doing) a.perform('clap'); }
       // Some of them wave as the player goes by, one after another rather than all at once.
       f.greet -= dt; if (s.hush && a.doing?.act === 'wave') a.perform('idle');

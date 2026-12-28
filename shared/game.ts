@@ -1,5 +1,5 @@
 /** How a group plays together: the kind of game, who goes when, and the music on the carts. */
-import type { Route } from './course';
+import { CARDS, type Route } from './course';
 import type { Round } from './round';
 
 export const FORMATS = [['stroke', 'Stroke play', 'Everyone for themselves. Fewest strokes wins.'], ['match', 'Match play', 'Two sides. Win holes, not strokes.'], ['scramble', 'Scramble', 'One team. All hit, then all play the best ball.']] as const;
@@ -23,7 +23,7 @@ export interface GameState {
 export function mustWait(g: GameState | null, id: string, r: Round | null, name: (id: string) => string): string | null {
   if (!g || !r || r.done) return null;
   if (r.wait) return 'Waiting for your partners to hit'; if (!g.together) return null;
-  if (r.hole > g.hole) return `Waiting for the others to finish hole ${g.hole + 1}`;
+  if (r.hole > g.hole) return `Waiting for the others to finish hole ${CARDS[g.hole].n}`;
   if (g.order === 'turns') { if (g.moving) return 'Wait for the ball to stop'; if (g.turn && g.turn !== id) return `It is ${name(g.turn)}’s turn`; }
   return null;
 }

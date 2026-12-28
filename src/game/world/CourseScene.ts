@@ -1,13 +1,13 @@
 import { farText } from '../../units';
 import * as THREE from 'three';
 import { rng } from '../../../shared/math';
-import { capeSdf, BUSHES, BRIDGES, BRIDGE_HALF_WIDTH, CARDS, PINS, SEA, SIGNS, TEES, TREES, edgeOf, groundHeight, onHole, surfaceAt } from '../../../shared/course';
+import { BRIDGE_HALF_WIDTH, SEA, type Course, type HoleCard } from '../../../shared/layout';
 import { HOLE_DEPTH, HOLE_RADIUS } from '../../../shared/physics';
 import { SEA_LEVEL } from '../../../shared/range';
 import type { Quality } from '../quality';
 import { buildBoats } from './Boats';
 import { buildClubhouse, housePlants } from './Clubhouse';
-import { AREA, Land, buildPools, courseMaps } from './CourseLand';
+import { Land, areaOf, buildPools, courseMaps } from './CourseLand';
 import { Solids, WOOD, WOOD_DARK, box, cyl, islands, type Props } from './Props';
 import { LIGHT, SUN } from './Light';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
@@ -17,10 +17,12 @@ import { inSquares } from './split';
 import { rooted } from '../still';
 import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddlePlant, palmCrown, shrub as bushShape, solid, treeMaterial } from './Vegetation';
 import { buildSea } from './Water';
+import { headPlants } from './HeadPlants';
+import { bayHills, rocks, tide } from './Rocks';
 
 type V = [number, number, number];
 /** Metres out to sea, for the colour of the water: pale over the sand, then deep. */
-const shelf = (x: number, d: number) => Math.max(0, Math.min(capeSdf(x, d), Math.max(-x - 250, d - 960, -d - 800)) + 20) * 1.6;
+const shelf = (c: Course, x: number, d: number) => Math.max(0, Math.min(c.capeSdf(x, d), Math.max(-x - 250, d - 960, -d - 800)) + 20) * 1.6;
 export interface CourseScene extends Props { /** Follow a new tee time. */ shine(): void; update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number, light?: boolean): void; settle(cam: THREE.PerspectiveCamera): void; /** Put away the water and show only light plants, for a reflection; null puts all back. */ mirrored(cam: THREE.PerspectiveCamera | null): void }
 
 /** A trunk one metre high and one metre across the base; instances stretch and lean it. */
@@ -31,7 +33,8 @@ function trunk(sides: number, rings: number, palm: boolean): THREE.BufferGeometr
   g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
 }
 
-function plants(q: Quality, time: { value: number }): Scatter {
+function plants({ TREES, BUSHES, edgeOf, groundHeight, ...course }: Course, q: Quality, time: { value: number }): Scatter {
+  const AREA = areaOf({ TREES, BUSHES, edgeOf, groundHeight, ...course });
   const low = q.level === 'low', r = rng(7341), palmMat = foliageMaterial(time, 1.6), bushMat = treeMaterial(time, 0.5, true), treeMat = treeMaterial(time), bark = new THREE.MeshLambertMaterial({ vertexColors: true });
   const tint = (t: number): V => [0.82 + t * 0.42, 0.88 + t * 0.24, 0.8 + t * 0.3];
   const lists: Plant[][] = Array.from({ length: 15 }, () => []), one: V = [1, 1, 1];
@@ -69,8 +72,8 @@ function plants(q: Quality, time: { value: number }): Scatter {
   ]);
 }
 
-function holeSign(i: number): THREE.CanvasTexture {
-  const h = CARDS[i], [c, g] = canvas(512, 384), font = (w: number, s: number) => `${w} ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+function holeSign(h: HoleCard): THREE.CanvasTexture {
+  const [c, g] = canvas(512, 384), font = (w: number, s: number) => `${w} ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`;
   g.fillStyle = '#12382f'; g.fillRect(0, 0, 512, 384); g.strokeStyle = '#d9b566'; g.lineWidth = 6; g.strokeRect(14, 14, 484, 356);
   g.fillStyle = '#fbf6ea'; g.textAlign = 'left'; g.font = font(700, 250); g.fillText(String(h.n), 44, 226);
   g.font = font(600, 78); g.fillText(`PAR ${h.par}`, 208, 122); g.fillStyle = '#e6c679'; g.font = font(600, 72); g.fillText(farText(h.length), 208, 200);
@@ -78,7 +81,7 @@ function holeSign(i: number): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
-function props(): Props {
+function props({ BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight, onHole, plan, surfaceAt }: Course): Props {
   const group = new THREE.Group(), s = new Solids(), flags: THREE.Mesh[] = [];
   PINS.forEach((t) => {
     const z = -t.d, y = groundHeight(t.x, z), h = t.stick;
@@ -93,7 +96,7 @@ function props(): Props {
   SIGNS.forEach((p, i) => {
     const y = groundHeight(p.x, p.z), ry = (-p.yaw * Math.PI) / 180, at = (side: number, f = 0): [number, number] => [p.x + Math.cos(ry) * side + Math.sin(ry) * f, p.z - Math.sin(ry) * side + Math.cos(ry) * f];
     for (const k of [-0.68, 0.68]) { const [x, z] = at(k); s.add(box(0.09, 1.55, 0.09), WOOD, x, y + 0.72, z, 0, ry); } s.add(box(1.36, 1.02, 0.07), WOOD_DARK, p.x, y + 1.02, p.z, 0, ry);
-    const b = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 0.96), new THREE.MeshStandardMaterial({ map: holeSign(i), roughness: 0.6, envMapIntensity: 0.6 })), [x, z] = at(0, 0.041); b.position.set(x, y + 1.02, z); b.rotation.y = ry; b.userData.sign = () => holeSign(i); group.add(b);
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 0.96), new THREE.MeshStandardMaterial({ map: holeSign(HOLES[i]), roughness: 0.6, envMapIntensity: 0.6 })), [x, z] = at(0, 0.041); b.position.set(x, y + 1.02, z); b.rotation.y = ry; b.userData.sign = () => holeSign(HOLES[i]); group.add(b);
   });
   for (const b of BRIDGES) {
     const n = Math.ceil((b.half * 2) / 0.24), hump = (v: number) => b.y0 + ((b.y1 - b.y0) * (v + b.half)) / (2 * b.half) + 0.28 * (1 - (v / b.half) ** 2), at = (v: number, u: number): [number, number] => [b.x + Math.sin(b.hd) * v + Math.cos(b.hd) * u, -(b.d + Math.cos(b.hd) * v - Math.sin(b.hd) * u)];
@@ -107,14 +110,14 @@ function props(): Props {
     }
   }
   // White stakes mark out of bounds.
-  CARDS.forEach((h, i) => { for (let a = 10; a < h.length; a += 24) for (const side of [-1, 1]) { const p = onHole(i, a, side * 41.6); if (Math.abs(edgeOf(p.x, p.d) + 0.4) < 0.3 && surfaceAt(p.x, -p.d) !== 'water') s.add(box(0.06, 1, 0.06), [0.86, 0.86, 0.84], p.x, groundHeight(p.x, -p.d) + 0.4, -p.d); } });
+  HOLES.forEach((h, i) => { for (let a = 10; a < h.length; a += 24) for (const side of [-1, 1]) { const p = onHole(i, a, side * 41.6); if (Math.abs(edgeOf(p.x, p.d) + 0.4) < 0.3 && surfaceAt(p.x, -p.d) !== 'water') s.add(box(0.06, 1, 0.06), [0.86, 0.86, 0.84], p.x, groundHeight(p.x, -p.d) + 0.4, -p.d); } });
   const solids = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMapIntensity: 0.55, side: THREE.DoubleSide })); solids.castShadow = solids.receiveShadow = true; group.add(inSquares(solids, 60));
-  const far = islands(); far.position.y = SEA - SEA_LEVEL; group.add(far);
+  if (!plan.site) { const far = islands(); far.position.y = SEA - SEA_LEVEL; group.add(far); }
   return { group, flags };
 }
 
 /** What is down each hole: a lip of cut soil, the white liner, dimmer the deeper it goes, and the floor. The turf above it is cut away. */
-function cups(): THREE.Mesh {
+function cups({ PINS, groundHeight }: Course): THREE.Mesh {
   const pos: number[] = [], col: number[] = [], idx: number[] = [], N = 40, R = HOLE_RADIUS, rings: [number, V][] = [[0.004, [0.05, 0.075, 0.02]], [-0.006, [0.075, 0.055, 0.03]], [-0.024, [0.055, 0.038, 0.022]], [-0.0245, [0.5, 0.49, 0.46]], [-0.07, [0.3, 0.295, 0.28]], [-HOLE_DEPTH, [0.07, 0.07, 0.068]]];
   for (const t of PINS) {
     const from = pos.length / 3;
@@ -129,28 +132,29 @@ function cups(): THREE.Mesh {
   const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.name = 'cups'; return m;
 }
 
-/** The two nines and the country round them. */
-export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit: { sky: { cube: THREE.CubeTexture }; grass: { map: THREE.Texture; mean: THREE.Color }; noise: THREE.Texture }, time: { value: number }, progress: (f: number, label: string) => void): Promise<CourseScene> {
+/** One course, both its nines, and the country round them. */
+export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit: { sky: { cube: THREE.CubeTexture }; grass: { map: THREE.Texture; mean: THREE.Color }; noise: THREE.Texture }, time: { value: number }, progress: (f: number, label: string) => void, course: Course): Promise<CourseScene> {
+  const head = course.plan.site === 1, AREA = areaOf(course), { PINS } = course;
   const pause = () => new Promise<void>((r) => setTimeout(r, 0)), group = new THREE.Group(), shadow: TreeShadow = { texture: { value: null }, matrix: { value: new THREE.Matrix4() } };
   progress(0.25, 'Mowing eighteen fairways'); await pause();
-  const maps = await courseMaps(q.level === 'low' ? 1.8 : 1.25, async (f) => { progress(0.25 + f * 0.4, 'Mowing eighteen fairways'); await pause(); });
-  const cup = { value: new THREE.Vector3(0, 0, HOLE_RADIUS) }, land = new Land(q, turf(kit.grass, kit.noise, shadow, maps), turf(kit.grass, kit.noise, shadow, maps, cup));
+  const maps = await courseMaps(course, q.level === 'low' ? 1.8 : 1.25, async (f) => { progress(0.25 + f * 0.4, 'Mowing eighteen fairways'); await pause(); });
+  const cup = { value: new THREE.Vector3(0, 0, HOLE_RADIUS) }, land = new Land(course, q, turf(kit.grass, kit.noise, shadow, maps, undefined, head), turf(kit.grass, kit.noise, shadow, maps, cup, head));
   /** Only the hole nearest the eye is ever close enough to see into. */
   const look = (cam: THREE.Camera) => { let best = Infinity; for (const p of PINS) { const d = (p.x - cam.position.x) ** 2 + (p.d + cam.position.z) ** 2; if (d < best) { best = d; cup.value.x = p.x; cup.value.y = -p.d; } } }; group.add(land.group);
-  progress(0.68, 'Growing the rainforest'); await pause();
-  const forest = plants(q, time); group.add(forest.group);
+  progress(0.68, head ? 'Bending the cypresses' : 'Growing the rainforest'); await pause();
+  const forest = head ? headPlants(course, AREA, q, time) : plants(course, q, time); group.add(forest.group);
   progress(0.8, 'Letting the sun through'); await pause();
-  const house = buildClubhouse(q.level); group.add(house.group);
-  const holes = cups(), pits = inSquares(holes, 60); group.add(pits);
-  const shine = () => { (holes.material as THREE.MeshBasicMaterial).color.setScalar(0.25 + 0.75 * LIGHT.day.value); house.shine(); const all = forest.everything(); all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 3, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
-  progress(0.88, 'Filling the lakes'); await pause();
-  const p = props(), wet = [inSquares(buildPools(kit.noise, kit.sky.cube, time), 120), buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(x, -z) / 420)]; group.add(p.group, ...wet);
-  const boats = buildBoats(q.level); group.add(boats.group); boats.update(0); for (const o of [land.group, forest.group, pits, p.group, ...wet]) rooted(o);
+  const house = head ? null : buildClubhouse(q.level); if (house) group.add(house.group);
+  const holes = cups(course), pits = inSquares(holes, 60); group.add(pits);
+  const shine = () => { (holes.material as THREE.MeshBasicMaterial).color.setScalar(0.25 + 0.75 * LIGHT.day.value); house?.shine(); const all = forest.everything(); if (house) all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 3, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
+  progress(0.88, head ? 'Letting the tide in' : 'Filling the lakes'); await pause();
+  const low = q.level === 'low', p = props(course), wet = [inSquares(buildPools(course, kit.noise, kit.sky.cube, time), 120), head ? buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(0, course.capeSdf(x, -z)) / 260, { x: 3900, z: 260, rings: low ? 70 : 110, seg: low ? 160 : 260, deep: new THREE.Color(0.006, 0.07, 0.15), shallow: new THREE.Color(0.045, 0.27, 0.28) }) : buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(course, x, -z) / 420)]; group.add(p.group, ...wet);
+  const boats = head ? null : buildBoats(q.level); if (boats) { group.add(boats.group); boats.update(0); } else group.add(rooted(rocks(course, q.level)), rooted(bayHills())); for (const o of [land.group, forest.group, pits, p.group, ...wet]) rooted(o);
   const spare = { low: 2, medium: 3, high: 4 }[q.level];
   return {
-    group, shine() { shine(); boats.shine(); }, flags: [...p.flags, house.flag],
-    update(cam) { boats.update(time.value); look(cam); land.update(cam, spare); forest.update(cam); house.update(cam); },
-    drone(cam, budget, light) { if (cam) { look(cam); land.update(cam, budget); } forest.second(cam, 'drone', light ? 0.12 : 0.45); if (cam) house.update(cam); },
+    group, shine() { shine(); boats?.shine(); }, flags: house ? [...p.flags, house.flag] : p.flags,
+    update(cam) { if (head) tide(time.value, LIGHT.day.value); boats?.update(time.value); look(cam); land.update(cam, spare); forest.update(cam); house?.update(cam); },
+    drone(cam, budget, light) { if (cam) { look(cam); land.update(cam, budget); } forest.second(cam, 'drone', light ? 0.12 : 0.45); if (cam) house?.update(cam); },
     mirrored(cam) { forest.second(cam, 'mirror', 0); for (const w of wet) w.visible = !cam; },
     settle(cam) { for (let i = 0; i < 12; i++) { land.update(cam, 400); if (!land.waiting) break; } forest.update(cam, true); },
   };

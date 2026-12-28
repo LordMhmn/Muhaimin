@@ -11,7 +11,7 @@ const STEEL: V = [0.30, 0.33, 0.33], HEAD: V = [0.07, 0.08, 0.085];
 const LAMPS = [-0.78, -0.26, 0.26, 0.78];
 
 /** Paints where the light of every mast falls. */
-function paint(floods: Flood[], course: boolean): void {
+function paint(floods: Flood[], house: boolean): void {
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const f of floods) { x0 = Math.min(x0, f.x); x1 = Math.max(x1, f.x); z0 = Math.min(z0, f.z); z1 = Math.max(z1, f.z); }
   const m = FLOOD_REACH * (floods[0].far ?? 1) + 6; x0 -= m; x1 += m; z0 -= m; z1 += m; const N = FLOOD.side, w = (x1 - x0) / N, h = (z1 - z0) / N, out = FLOOD.field; out.fill(0); const low = new Float32Array(N * N);
   for (const f of floods) {
@@ -24,15 +24,15 @@ function paint(floods: Flood[], course: boolean): void {
   const to = FLOOD.map.value.image.data as Uint16Array;
   for (let k = 0; k < N * N; k++) { const s = low[k]; if (s > 0) for (let c = 1; c < 4; c++) out[k * 4 + c] /= s; out[k * 4] /= 1 + 0.32 * out[k * 4]; for (let c = 0; c < 4; c++) to[k * 4 + c] = THREE.DataUtils.toHalfFloat(out[k * 4 + c]); }
   FLOOD.map.value.needsUpdate = true; FLOOD.box.value.set(x0, z0, 1 / (x1 - x0), 1 / (z1 - z0));
-  if (course) FLOOD.house.value.set(HOUSE.x, HOUSE.z, HOUSE.ground, 27); else FLOOD.house.value.set(0, 0, 0, 0);
+  if (house) FLOOD.house.value.set(HOUSE.x, HOUSE.z, HOUSE.ground, 27); else FLOOD.house.value.set(0, 0, 0, 0);
 }
 
 /** The masts, and after dark the glare of their lamps: one draw for all the steel, one for all the glow. */
 export class Floods {
   readonly group = new THREE.Group(); private glass = new THREE.MeshStandardMaterial({ color: 0xaeb6b4, roughness: 0.25, emissive: new THREE.Color(1, 0.98, 0.9), emissiveIntensity: 0 }); private glow: THREE.Points; private u = { uPx: { value: 600 }, uOn: { value: 0 } };
-  /** Its light on the ground, painted again after another venue had the map. */ again(): void { paint(this.venue.floods, this.venue.id === 'course'); }
+  /** Its light on the ground, painted again after another venue had the map. */ again(): void { paint(this.venue.floods, this.venue.site === 0); }
   constructor(private venue: Venue) {
-    const s = new Solids(), g = new Solids(), at: number[] = [], look: number[] = []; paint(venue.floods, venue.id === 'course');
+    const s = new Solids(), g = new Solids(), at: number[] = [], look: number[] = []; paint(venue.floods, venue.site === 0);
     for (const f of venue.floods) {
       const a = (f.yaw * Math.PI) / 180, fx = Math.sin(a), fz = -Math.cos(a), top = f.y + f.h, across = (u: number, ahead: number): [number, number] => [f.x + Math.cos(a) * u + fx * ahead, f.z + Math.sin(a) * u + fz * ahead];
       s.add(cyl(0.07, 0.15, f.h + 0.5, 10), STEEL, f.x, f.y + f.h / 2 - 0.25, f.z); s.add(cyl(0.24, 0.27, 0.36, 12), [0.42, 0.41, 0.38], f.x, f.y + 0.05, f.z); s.add(box(2.1, 0.09, 0.09), STEEL, f.x, top, f.z, 0, -a);
