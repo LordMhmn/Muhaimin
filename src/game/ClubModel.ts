@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { getClub, type Club, type ClubId } from '../../shared/clubs';
 import { DEG } from '../../shared/math';
 import { brandOf, modelOf, type BrandId, type Kit, type Model } from '../../shared/gear';
+import type { Paint } from '../../shared/stuff';
 import { Sculpt, loft, type Ring, rgb, shade, type RGB } from './body';
 import { accentOf, badges, cellOf, lay } from './brand';
 
@@ -161,22 +162,27 @@ function mallet(kind: number): THREE.Shape {
   else { s.moveTo(-w, 0); s.lineTo(w, 0); s.lineTo(w, 0.02); s.lineTo(w * 0.82, 0.07); s.lineTo(-w * 0.82, 0.07); s.lineTo(-w, 0.02); const h = new THREE.Path(); h.moveTo(-0.03, 0.05); h.lineTo(-0.027, 0.062); h.lineTo(0.027, 0.062); h.lineTo(0.03, 0.05); h.closePath(); s.holes.push(h); }
   s.closePath(); return s;
 }
+/** The outline of a mallet from above, x from the middle of the face and y away from it. */
+export const malletBack = (m: Model): THREE.Vector2[] => mallet(DESIGN[m.brand].mallet).getPoints(10);
+/** Turns something made round a club's head, sole flat, into the space of the club. */
+export const headSpace = (id: ClubId): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(0, -getClub(id).length, 0).multiply(new THREE.Matrix4().makeRotationZ(-(90 - lieAngle(getClub(id))) * DEG));
 /** Flat top and bottom, whatever the rounded edge does beside them. */
 function level(g: THREE.BufferGeometry): void { const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i += 3) { const z = p.getZ(i); if (Math.abs(p.getZ(i + 1) - z) < 1e-6 && Math.abs(p.getZ(i + 2) - z) < 1e-6) for (let k = 0; k < 3; k++) n.setXYZ(i + k, 0, 0, z > 0.005 ? 1 : -1); } }
 /** A flat label twice as wide as it is high, seen from behind the blade: heel at the left. */
 function card(w: number, z: number, x: number, y: number, turn: number, c: { u: number; v: number; w: number; h: number }): THREE.BufferGeometry { const g = new THREE.PlaneGeometry(w, w / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, c.u + uv.getX(i) * c.w, c.v + uv.getY(i) * c.h); return g.rotateZ(turn).translate(x, y, z); }
 /** Set while clubs are made for a bag, where only their heads show and from a few steps away. */
-let lite = false, trim = false;
+let lite = false, trim = false, paint: Paint | undefined;
 function build(id: ClubId, model?: Model) {
   const club = getClub(id), L = club.length, brand = model && brandOf(model.brand), max = model?.cut !== 'tour', accent = model ? rgb(accentOf(model)) : null, body = brand ? shade(rgb(brand.body), max ? 1 : 0.55) : null, badge: THREE.BufferGeometry[] = [], look = brand ? DESIGN[brand.id] : HOUSE;
   const soft = new Sculpt(), metal = new Sculpt(), gloss = new Sculpt(); let lacquer = false;
+  const grip = paint?.grip ? rgb(paint.grip) : DARK, ribs: RGB = paint?.grip ? shade(grip, 0.72) : [0.05, 0.05, 0.054], shaft = paint?.shaft ? rgb(paint.shaft) : null;
   if (!trim) {
   // Ribbed black grip with a bright cap at the butt, steel shaft, black ferrule.
-  soft.add(loft([[0, 0.0135, 0.0135], [-0.004, 0.0142, 0.0142], [-0.14, 0.0125, 0.0125], [-0.265, 0.0098, 0.0098]], 16), DARK); metal.add(new THREE.CylinderGeometry(0.0105, 0.0122, 0.0035, 20), accent ?? STEEL, [0, 0.0014, 0]);
-  for (let i = 0; i < 13; i++) soft.add(new THREE.TorusGeometry(0.0129 - i * 0.00022, 0.00055, 5, 16), [0.05, 0.05, 0.054], [0, -0.03 - i * 0.0175, 0], [Math.PI / 2, 0, 0]);
+  soft.add(loft([[0, 0.0135, 0.0135], [-0.004, 0.0142, 0.0142], [-0.14, 0.0125, 0.0125], [-0.265, 0.0098, 0.0098]], 16), grip); metal.add(new THREE.CylinderGeometry(0.0105, 0.0122, 0.0035, 20), accent ?? STEEL, [0, 0.0014, 0]);
+  for (let i = 0; i < 13; i++) soft.add(new THREE.TorusGeometry(0.0129 - i * 0.00022, 0.00055, 5, 16), ribs, [0, -0.03 - i * 0.0175, 0], [Math.PI / 2, 0, 0]);
   }
-  const wooden = club.kind === 'driver' || club.kind === 'wood' || club.kind === 'hybrid'; (model && wooden ? soft : metal).add(loft([[trim ? -(L - 0.4) : -0.262, trim ? 0.0058 : 0.0071, trim ? 0.0058 : 0.0071], [-(L - (club.kind === 'putter' ? 0.07 : 0.05)), 0.0047, 0.0047]].slice(0) as Ring[], lite ? 7 : 14), model && wooden ? DARK : STEEL); if (accent && !trim) soft.add(new THREE.CylinderGeometry(0.0078, 0.0081, 0.003, 16), accent, [0, -0.268, 0]);
-  if (!lite && club.kind !== 'putter' && !(model && wooden)) for (let i = 0; i < 9; i++) { const y = 0.34 + i * 0.045; if (y < L - 0.16 && (!trim || y > L - 0.38)) metal.add(new THREE.TorusGeometry(0.0069 - (y / L) * 0.0021, 0.00045, 4, 14), SATIN, [0, -y, 0], [Math.PI / 2, 0, 0]); } // the steps in a steel shaft
+  const wooden = club.kind === 'driver' || club.kind === 'wood' || club.kind === 'hybrid'; (model && wooden && !shaft ? soft : metal).add(loft([[trim ? -(L - 0.4) : -0.262, trim ? 0.0058 : 0.0071, trim ? 0.0058 : 0.0071], [-(L - (club.kind === 'putter' ? 0.07 : 0.05)), 0.0047, 0.0047]].slice(0) as Ring[], lite ? 7 : 14), shaft ?? (model && wooden ? DARK : STEEL)); if (accent && !trim) soft.add(new THREE.CylinderGeometry(0.0078, 0.0081, 0.003, 16), accent, [0, -0.268, 0]);
+  if (!lite && club.kind !== 'putter' && !(model && wooden)) for (let i = 0; i < 9; i++) { const y = 0.34 + i * 0.045; if (y < L - 0.16 && (!trim || y > L - 0.38)) metal.add(new THREE.TorusGeometry(0.0069 - (y / L) * 0.0021, 0.00045, 4, 14), shaft ? shade(shaft, 0.85) : SATIN, [0, -y, 0], [Math.PI / 2, 0, 0]); } // the steps in a steel shaft
 
   // Head pieces are authored with the sole flat, then tilted by the lie angle about the hosel.
   const tilt = -(90 - lieAngle(club)) * DEG;
@@ -263,7 +269,12 @@ function join(gs: THREE.BufferGeometry[]): THREE.BufferGeometry { const flat = g
 
 type Shapes = ReturnType<typeof build>;
 /** The pieces of a club, made once. For one that stands in a bag only the head and the end of the shaft are there: `show` as fine as in the hand, `bag` simpler. */
-export function club3d(id: ClubId, model?: Model, as: 'hand' | 'show' | 'bag' = 'hand'): Shapes { const key = `${id}${model?.id ?? ''}${as === 'hand' ? '' : as}`; let g = cache.get(key); if (!g) { lite = as === 'bag'; trim = as !== 'hand'; try { cache.set(key, (g = build(id, model))); } finally { lite = trim = false; } } return g; }
+export function club3d(id: ClubId, model?: Model, as: 'hand' | 'show' | 'bag' = 'hand', colours?: Paint): Shapes {
+  const inked = colours && `${colours.grip ?? ''}/${colours.shaft ?? ''}`, key = `${id}${model?.id ?? ''}${as === 'hand' ? '' : as}${inked ?? ''}`; let g = cache.get(key); if (g) return g; lite = as === 'bag'; trim = as !== 'hand'; paint = colours; try { cache.set(key, (g = build(id, model))); } finally { lite = trim = false; paint = undefined; }
+  // Trying on every colour there is should not fill the memory. One that is still in somebody's hands is simply sent to the graphics card again.
+  if (inked) { painted.push(key); if (painted.length > 90) { const old = painted.shift()!, o = cache.get(old)!; cache.delete(old); for (const q of [o.soft, o.metal, o.gloss, o.badge]) q?.dispose(); } } return g;
+}
+const painted: string[] = [];
 export const CLUB_MATERIALS = { soft: softMat, metal: metalMat, gloss: glossMat };
 
 export class ClubModel extends THREE.Group {
@@ -273,16 +284,16 @@ export class ClubModel extends THREE.Group {
   private gloss = new THREE.Mesh(undefined, glossMat);
   private badge: THREE.Mesh | null = null; private made = '';
   /** `kit` says whose clubs are in the bag. */
-  constructor(shadows: boolean, private kit: Kit = {}) {
+  constructor(shadows: boolean, private kit: Kit = {}, private paint?: Paint) {
     super();
     this.add(this.soft, this.metal, this.gloss);
     this.soft.castShadow = this.metal.castShadow = this.gloss.castShadow = shadows;
     this.set('7I');
   }
   get length() { return getClub(this.clubId).length; }
-  set(id: ClubId, kit: Kit = this.kit) {
-    this.kit = kit; const model = modelOf(kit[getClub(id).kind]), key = id + (model?.id ?? ''); this.clubId = id; if (this.made === key) return; this.made = key;
-    const g = club3d(id, model);
+  set(id: ClubId, kit: Kit = this.kit, paint = this.paint) {
+    this.kit = kit; this.paint = paint; const model = modelOf(kit[getClub(id).kind]), key = `${id}${model?.id ?? ''}${paint?.grip}${paint?.shaft}`; this.clubId = id; if (this.made === key) return; this.made = key;
+    const g = club3d(id, model, 'hand', paint);
     this.soft.geometry = g.soft; this.metal.geometry = g.metal; this.gloss.visible = !!g.gloss; if (g.gloss) this.gloss.geometry = g.gloss;
     // The mesh for the lettering is only there for bags that have some.
     if (g.badge && !this.badge) { this.badge = new THREE.Mesh(g.badge); this.badge.receiveShadow = false; this.badge.frustumCulled = this.soft.frustumCulled; this.add(this.badge); } if (this.badge) { this.badge.visible = !!g.badge; if (g.badge) { this.badge.geometry = g.badge; this.badge.material = badges(model!.brand); } }

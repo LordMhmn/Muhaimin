@@ -10,7 +10,7 @@ import { EMOTES, EMOTE_GAP_MS, type Emote,
   wrapAim, type Place, type PlayerState, type Profile, type ServerMessage, type ShotEvent,
 } from '../shared/protocol';
 import { BAY_COUNT } from '../shared/range';
-import { CART_BOOST, CART_REACH, CART_SPEED, cartFits, cartGap, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
+import { loadBag, CART_BOOST, CART_REACH, CART_SPEED, cartFits, cartGap, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp, toPar, type Round } from '../shared/round';
 import { CARDS, ROUTES, teeOk, type Route } from '../shared/course';
 import { NINES, type Nine } from '../shared/handicap';
@@ -239,7 +239,7 @@ export class Room {
     const owner = typeof cart === 'string' ? this.members.get(cart)?.state : undefined, own = owner?.id === st.id;
     const taken = owner && !own && [...this.members.values()].some((o) => o !== m && o.state.seat === owner.id && o.state.id !== owner.id);
     if (!owner || was || taken || Math.hypot(owner.cart.x - st.x, owner.cart.z - st.z) > CART_REACH + 1.5) { send(m.socket, { t: 'seat', id: st.id, cart: was }); return; }
-    st.seat = owner.id; st.ball = null; tell();
+    st.seat = owner.id; st.ball = null; loadBag([...this.members.values()].map((o) => o.state), st.id, owner.id); tell();
   }
   drive(m: Member, p: Partial<CartPose>): void {
     const { x, z, yaw, v, steer } = p, st = m.state, c = st.cart; if (st.seat !== st.id || !num(x) || !num(z) || !num(yaw) || !num(v) || !num(steer)) return;

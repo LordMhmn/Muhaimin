@@ -1,13 +1,13 @@
 /** What the shop, the wardrobe and the bag have in common: pictures of things, their colours, and their stats. */
-import { useEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { distanceOf } from '../../shared/swing';
 import { far, farUnit } from '../units';
 import type { ClubId, ClubKind } from '../../shared/clubs';
 import { HOUSE, MODELS, OWNER_MODELS, brandOf, isOwners, modelOf, statsFor, statsOf, type Model } from '../../shared/gear';
 import type { Outfit, Profile } from '../../shared/protocol';
-import { SHELF, clubItem, itemId, itemOf, owns, putOn, takeOff, worn, type Slot, type Wear } from '../../shared/shop';
-import { BAG_PARTS, STUFF, bagOf, makerOf, partsOf, type MakerId, type StuffSlot } from '../../shared/stuff';
-import { garment, isSkirt } from '../../shared/wardrobe';
+import { SHELF, TRIM_OF, clubItem, itemId, itemOf, owns, putOn, takeOff, worn, type Slot, type Wear } from '../../shared/shop';
+import { BAG_PARTS, HEAD_GROUPS, PUTTER_GROUPS, STUFF, bagOf, makerOf, paintName, partsOf, type MakerId, type StuffSlot } from '../../shared/stuff';
+import { GLOVE_COLOURS, HAT_COLOURS, PANTS, SHIRTS, SHOE_COLOURS, SHOE_STYLES, garment, isSkirt } from '../../shared/wardrobe';
 import type { Game } from '../game/Game';
 import { dressed } from '../outfits';
 import { useStore } from '../store';
@@ -25,7 +25,9 @@ export const inUse = (p: Profile, at: Place): string | null => (isWear(at) ? wor
 /** The profile with an item put on, fitted or put in the bag. */
 export function using(p: Profile, id: string): Profile {
   const i = itemOf(id); if (!i) return p; if (i.slot === 'club') { const m = modelOf(i.style)!; return { ...p, kit: { ...p.kit, [m.kind]: m.id } }; }
-  if (isWear(i.slot)) return { ...p, outfit: dressed({ ...p.outfit, ...putOn(i.slot, i.style, i.colour!), ...(i.slot === 'shoes' && p.outfit.shoeTrim === p.outfit.shoeColour ? { shoeTrim: i.colour! } : {}) }) }; return { ...p, stuff: { ...p.stuff, [i.slot]: id }, ...(i.slot === 'paint' ? { cartColour: 'white' as const } : {}) };
+  // A second colour goes with the garment it was chosen for, and stays when only the first one changes.
+  const part = isWear(i.slot) && i.slot !== 'shoes' && i.slot !== 'glasses' ? TRIM_OF[i.slot] : null, same = isWear(i.slot) && itemOf(worn(p.outfit, i.slot))?.style === i.style;
+  if (isWear(i.slot)) return { ...p, outfit: dressed({ ...p.outfit, ...(part && !same ? { [part]: undefined } : {}), ...putOn(i.slot, i.style, i.colour!), ...(i.slot === 'shoes' && p.outfit.shoeTrim === p.outfit.shoeColour ? { shoeTrim: i.colour! } : {}) }) }; return { ...p, stuff: { ...p.stuff, [i.slot]: id }, ...(i.slot === 'paint' ? { cartColour: 'white' as const } : {}) };
 }
 /** Back to the club's own, or to nothing. */
 export function without(p: Profile, at: Place): Profile {
@@ -35,19 +37,50 @@ export interface Ware { key: string; name: string; colours: string[]; id: (colou
 /** The shelf for one place. Skirts are cut for women only. */
 export function waresOf(at: Place, o: Outfit): Ware[] {
   if (!isWear(at) && !isStuff(at)) return [...OWNER_MODELS, ...MODELS].filter((m) => m.kind === at).map((m) => ({ key: m.id, name: m.name, colours: [], id: () => clubItem(m.id), model: m }));
+  if (at === 'grip' || at === 'shaft') return SHELF[at].colours.map((c) => ({ key: c, name: paintName(at, c), colours: [c], id: () => itemId(at, at, c) }));
   return SHELF[at].styles.filter(([k]) => at !== 'bottom' || !isSkirt(k) || o.figure === 'female').map(([k, name]) => ({ key: k, name, colours: [...SHELF[at].colours], id: (c) => itemId(at, k, c ?? SHELF[at].colours[0]), maker: at === 'bag' ? bagOf(k)?.brand : at === 'top' || at === 'bottom' || at === 'hat' ? garment(k, at).maker ?? undefined : undefined }));
 }
 
+const CUT_NAMES: Partial<Record<Place, [string, string[]][]>> = {
+  top: [['Polos', ['polo']], ['Long-sleeve polos', ['longpolo']], ['T-shirts', ['tee']], ['Long sleeves', ['longtee']], ['Sweaters', ['sweater']], ['Quarter zips', ['zip']], ['Knit vests', ['vest']], ['Mock necks', ['mock']]],
+  bottom: [['Trousers', ['trousers', 'skinny', 'baggy']], ['Joggers', ['joggers']], ['Shorts', ['shorts']], ['Skirts', ['skirt']]],
+  hat: [['Caps', ['cap', 'club']], ['Rope hats', ['rope']], ['Trucker caps', ['trucker']], ['Visors', ['visor']], ['Bucket and straw hats', ['bucket', 'straw']], ['Beanies', ['beanie']], ['Flat caps', ['flat']]],
+  shoes: SHOE_STYLES.map(([n, l]) => [n, [...l]]), glove: [['Left hand', ['left']], ['Right hand', ['right']], ['Both hands', ['both']]], bag: [['Tour bags', ['staff']], ['Stand bags', ['stand']]],
+};
+/** A shelf by kind of thing: the plain ones and everybody's designs of the same cut together. Empty where there is nothing to divide. */
+export function sectionsOf(at: Place, wares: Ware[]): [string, Ware[]][] {
+  const heads = at === 'headputter' ? PUTTER_GROUPS : at.startsWith('head') ? HEAD_GROUPS : null, groups: [string, string[]][] = heads ? heads.map(([n, l]) => [n, l.map(([k]) => k)]) : CUT_NAMES[at] ?? [], kind = (w: Ware) => (at === 'top' || at === 'bottom' || at === 'hat' ? garment(w.key, at).cut : at === 'glove' ? w.key.split('.')[0] : at === 'bag' ? w.key.split('-')[1] : w.key);
+  return groups.map(([n, l]): [string, Ware[]] => [n, wares.filter((w) => l.includes(kind(w))).sort((a, b) => (at === 'top' || at === 'bottom' || at === 'hat' ? l.indexOf(kind(a)) - l.indexOf(kind(b)) : 0))]).filter(([, l]) => l.length);
+}
+/** The sections of a shelf in a row, to go straight to one. */
+export function Sections({ all, part, go }: { all: [string, Ware[]][]; part: string; go: (part: string) => void }) {
+  if (all.length < 2) return null; return <div className="sections" role="radiogroup" aria-label="Section"><button type="button" role="radio" aria-checked={!part} onClick={() => go('')}>All</button>{all.map(([n, l]) => <button type="button" key={n} role="radio" aria-checked={part === n} onClick={(e) => { e.currentTarget.scrollIntoView({ block: 'nearest', inline: 'center' }); go(n); }}>{n}<small>{l.length}</small></button>)}</div>;
+}
+/** The shelf itself, under a heading for each section. `first` stands before everything. */
+export function Shelves({ all, wares, part, first, card }: { all: [string, Ware[]][]; wares: Ware[]; part: string; first?: ReactNode; card: (w: Ware) => ReactNode }) {
+  if (all.length < 2) return <div className="wares">{first}{wares.map(card)}</div>;
+  return <>{first && !part && <div className="wares">{first}</div>}{all.filter(([n]) => !part || n === part).map(([n, l]) => <Fragment key={n}><h3 className="shelf">{n}</h3><div className="wares">{l.map(card)}</div></Fragment>)}</>;
+}
+const TRIM_COLOURS = { hat: HAT_COLOURS, top: SHIRTS, bottom: PANTS, glove: GLOVE_COLOURS, shoes: SHOE_COLOURS };
+/** Both colours of what is worn there, one palette at a time. The second is that of collars, cuffs, stripes and prints, and costs nothing. */
+export function TwoTone({ at, o, ware, picked, pick, dye, items }: { at: Place; o: Outfit; ware: Ware; picked: string | null; pick: (id: string) => void; dye: (c: Partial<Outfit>) => void; items?: readonly string[] }) {
+  const [second, setSecond] = useState(false), k = TRIM_OF[at as keyof typeof TRIM_OF], main = ware.colours.find((c) => ware.id(c) === picked), on = o[k], options = second ? TRIM_COLOURS[at as keyof typeof TRIM_COLOURS] : ware.colours, chosen = second ? on : main;
+  return <div className="dots two"><div className="which" role="radiogroup" aria-label="Which colour">{([[false, 'Main', main], [true, 'Second', on]] as const).map(([v, name, c]) => <button type="button" key={name} role="radio" aria-checked={second === v} onClick={() => setSecond(v)}><i className={c ? '' : 'as-made'} style={{ background: c }} /><span>{name}<small>{c ? colourName(c) : 'As made'}</small></span></button>)}</div>
+    <div role="radiogroup" aria-label={second ? 'Second colour' : `${ware.name} colours`}>{second && at !== 'shoes' && <button type="button" role="radio" aria-checked={!on} aria-label="As made" title="As made" className="as-made" onClick={() => dye({ [k]: undefined })} />}{options.map((c) => { const mine = !second && !!items && owns(items, ware.id(c)); return <button type="button" key={c} role="radio" aria-checked={c === chosen} aria-label={`${colourName(c)}${mine ? ', yours' : ''}`} title={colourName(c)} className={mine ? 'mine' : ''} style={{ background: c }} onClick={() => (second ? dye({ [k]: c }) : pick(ware.id(c)))} />; })}</div></div>;
+}
+export const twoTone = (at: Place): boolean => at in TRIM_COLOURS;
+
 export function Picture({ game, id, outfit }: { game: Game; id: string; outfit: Outfit }) {
-  const ref = useRef<HTMLCanvasElement>(null), { figure, skin, hair, hairstyle } = outfit;
+  // A putter's cover is cut to the putter in the bag.
+  const putter = useStore((s) => s.profile.kit?.putter); if (id.startsWith('headputter:')) id += `:${putter ?? ''}`; const ref = useRef<HTMLCanvasElement>(null), { figure, skin, hair, hairstyle } = outfit;
   useEffect(() => game.studio.picture(id, outfit, ref.current!), [game, id, figure, skin, hair, hairstyle]);
   return <canvas ref={ref} aria-hidden="true" />;
 }
-const COLOUR_NAMES: [string, string][] = [['#ffffff', 'white'], ['#c4c8cc', 'silver'], ['#17181b', 'black'], ['#8b9097', 'grey'], ['#20355e', 'navy'], ['#3a8fe0', 'blue'], ['#7ec3dd', 'light blue'], ['#1f5c46', 'green'], ['#8fe04a', 'light green'], ['#a3262a', 'red'], ['#ff5148', 'bright red'], ['#ff8a2a', 'orange'], ['#f4d23a', 'yellow'], ['#c9a24a', 'gold'], ['#8a5a34', 'brown'], ['#d8b98a', 'sand'], ['#ff6fae', 'pink'], ['#7a4fc0', 'purple'], ['#6d1f33', 'burgundy'], ['#4fb8c4', 'teal'], ['#eeeae0', 'cream']];
+const COLOUR_NAMES: [string, string][] = [['#ffffff', 'white'], ['#c4c8cc', 'silver'], ['#17181b', 'black'], ['#8b9097', 'grey'], ['#20355e', 'navy'], ['#3a8fe0', 'blue'], ['#7ec3dd', 'light blue'], ['#1f5c46', 'green'], ['#8fe04a', 'light green'], ['#a3262a', 'red'], ['#ff5148', 'bright red'], ['#ff8a2a', 'orange'], ['#f4d23a', 'yellow'], ['#c9a24a', 'gold'], ['#8a5a34', 'brown'], ['#d8b98a', 'sand'], ['#ff6fae', 'pink'], ['#7a4fc0', 'purple'], ['#6d1f33', 'burgundy'], ['#4fb8c4', 'teal'], ['#eeeae0', 'cream'], ['#ece4d6', 'cream'], ['#e39bb0', 'pink'], ['#e79ab4', 'pink'], ['#b5d334', 'lime'], ['#ffb59a', 'peach'], ['#c9b6e4', 'lilac'], ['#9ed3b4', 'mint'], ['#35d0b4', 'mint'], ['#4a5a3a', 'olive'], ['#3d4148', 'charcoal'], ['#d9583b', 'rust'], ['#e8b33f', 'mustard'], ['#2f7fb5', 'blue'], ['#6a1634', 'burgundy'], ['#c3ad87', 'khaki'], ['#6b3f22', 'brown']];
 /** The nearest everyday name of a colour. */
 export function colourName(hex: string): string { const c = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), a = c(hex); return COLOUR_NAMES.map(([h, n]) => { const b = c(h); return [a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0), n] as const; }).sort((x, y) => x[0] - y[0])[0][1]; }
 /** An item in words, for a receipt or a gift. */
-export function itemText(id: string): string { if (id === '*') return 'Everything in the shop'; const i = itemOf(id); if (!i) return 'Something'; if (i.slot === 'club') { const m = modelOf(i.style)!; return `${brandOf(m.brand).name} ${i.name}`; } const what = i.slot === 'panel' ? ' second colour' : i.slot === 'trim' ? ' trim' : i.slot.startsWith('head') ? ` ${i.slot.slice(4)} cover` : ''; return `${i.name}${what}, ${colourName(i.colour!)}`; }
+export function itemText(id: string): string { if (id === '*') return 'Everything in the shop'; const i = itemOf(id); if (!i) return 'Something'; if (i.slot === 'club') { const m = modelOf(i.style)!; return `${brandOf(m.brand).name} ${i.name}`; } if (i.slot === 'grip' || i.slot === 'shaft') return `${paintName(i.slot, i.colour!)} ${i.slot}s`; const what = i.slot === 'panel' ? ' second colour' : i.slot === 'trim' ? ' trim' : i.slot.startsWith('head') ? ` ${i.slot.slice(4)} cover` : ''; return `${i.name}${what}, ${colourName(i.colour!)}`; }
 
 /** The ware an item belongs to. */
 export const wareWith = (all: Ware[], id: string | null): Ware | undefined => all.find((w) => (w.colours.length ? w.colours.some((c) => w.id(c) === id) : w.id(null) === id));

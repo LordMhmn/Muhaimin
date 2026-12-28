@@ -35,7 +35,7 @@ export const CART_COLOURS = ['white', 'green', 'navy'] as const;
 export type CartColour = (typeof CART_COLOURS)[number];
 export type Figure = 'male' | 'female';
 /** What a golfer wears. `trousers` is the colour of whatever is on the legs, `cap` of whatever is on the head. */
-export interface Outfit { figure: Figure; shirt: string; trousers: string; cap: string; skin: string; hair: string; top: Top; bottom: Bottom; hat: Hat; hairstyle: Hairstyle; glasses: Glasses; face: FaceLook; shoes: Shoes; shoeColour: string; shoeTrim: string; /** Frames of the glasses. */ frame: string; /** The hand or hands it is worn on. */ glove: Glove; gloveStyle: GloveStyle; gloveColour: string }
+export interface Outfit { figure: Figure; shirt: string; trousers: string; cap: string; skin: string; hair: string; top: Top; bottom: Bottom; hat: Hat; hairstyle: Hairstyle; glasses: Glasses; face: FaceLook; shoes: Shoes; shoeColour: string; shoeTrim: string; /** Frames of the glasses. */ frame: string; /** The hand or hands it is worn on. */ glove: Glove; gloveStyle: GloveStyle; gloveColour: string; /** Second colours: collars, cuffs, stripes and what is printed. Left out, a thing is as its maker does it. */ shirtTrim?: string; trouserTrim?: string; capTrim?: string; gloveTrim?: string }
 /** A ball on the ground. */
 export interface Spot { x: number; z: number }
 /** Where someone is. `yaw` is in degrees like aim; `lift` is their height above the floor in a jump. */
@@ -56,6 +56,8 @@ export interface PlayerState extends Profile, Place {
   handicap: number | null;
   /** Whose cart they are sitting in: their own to drive it, somebody else's to ride along. */
   seat: string | null;
+  /** Whose cart their bag was left on, when that is not their own. It stays there until they get into another cart. */
+  bag?: string | null;
   /** A computer golfer's number: who they are, wherever they turn up. */
   seed?: number;
   /** A member's number, to open their profile by. It says nothing about their account. */ card?: string;

@@ -46,16 +46,18 @@ const DRAW: Record<Print, Draw> = {
   side: (g, k) => { for (const s of [-1, 1]) { g.fillStyle = k.a; g.fillRect(s > 0 ? 157 : -157 - k.w, 0, k.w, k.h); g.fillStyle = k.b; g.fillRect(s * 150 - 2, 0, 4, k.h); } },
 };
 const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), gap = (a: string, b: string) => { const p = hex(a), q = hex(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
-/** The two colours that go on a cloth of this colour: the maker's own, unless it would not show, and a dark or a pale one. */
-export function inks(base: string, maker: MakerId | null): { a: string; b: string } { const [r, g, b] = hex(base), pale = r * 0.3 + g * 0.59 + b * 0.11 > 140, ink = pale ? '#17233a' : '#f4f1e8', own = maker ? makerOf(maker).accent : ink; return { a: gap(own, base) > 95 ? own : [...(pale ? ['#c8452f', '#1f5c46'] : ['#e8b33f', '#7ec3dd'])].find((c) => gap(c, base) > 95) ?? ink, b: ink }; }
+/** The two colours that go on a cloth of this colour: the one the golfer chose, or else the maker's own unless it would not show, and a dark or a pale one. */
+export function inks(base: string, maker: MakerId | null, second?: string): { a: string; b: string } { const [r, g, b] = hex(base), pale = r * 0.3 + g * 0.59 + b * 0.11 > 140, ink = pale ? '#17233a' : '#f4f1e8', own = second ?? (maker ? makerOf(maker).accent : ink); return { a: second || gap(own, base) > 95 ? own : [...(pale ? ['#c8452f', '#1f5c46'] : ['#e8b33f', '#7ec3dd'])].find((c) => gap(c, base) > 95) ?? ink, b: ink }; }
 
 const sheets = new Map<string, THREE.CanvasTexture>();
-function sheet(style: string, base: string, lower: boolean, left: boolean): THREE.Texture | null {
-  const { print, maker, cut } = garment(style, lower ? 'bottom' : 'top'); if (!print && !maker) return null; const key = `${lower}${left}${style}${base}`, had = sheets.get(key); if (had) return had;
+function sheet(style: string, base: string, second: string | undefined, lower: boolean, left: boolean): THREE.Texture | null {
+  const { print, maker, cut } = garment(style, lower ? 'bottom' : 'top'); const seam = lower && !print && !!second && cut !== 'shorts'; if (!print && !maker && !seam) return null; const key = `${lower}${left}${style}${base}${second}`, had = sheets.get(key); if (had) return had;
   const c = document.createElement('canvas'); c.width = c.height = SIZE; const t = new THREE.CanvasTexture(c), pieces: Piece[] = lower ? [...(cut === 'skirt' ? ['skirt' as const] : ['lead' as const, 'trail' as const])] : ['trunk', 'sleeve']; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const draw = () => {
-    const g = c.getContext('2d')!; g.fillStyle = base; g.fillRect(0, 0, SIZE, SIZE); const two = inks(base, maker);
+    const g = c.getContext('2d')!; g.fillStyle = base; g.fillRect(0, 0, SIZE, SIZE); const two = inks(base, maker, second);
     for (const piece of pieces) for (const front of [true, false]) { const p = PIECES[piece], x = p.x[front ? 0 : 1]; g.save(); g.beginPath(); g.rect(x, p.y, p.w, p.h); g.clip(); g.translate(x + p.w / 2, p.y); if (left) g.scale(-1, 1); const off = (piece === 'lead' ? 1 : piece === 'trail' ? -1 : 0) * (front ? 1 : -1) * LEG_APART * PX; if (print) { g.save(); g.translate(-off, 0); DRAW[print](g, { base, ...two, maker, piece, front, w: p.w + Math.abs(off) * 2, h: p.h }); g.restore(); }
+      // On plain cloth the second colour is a stripe down the seam, or round the hem of a skirt.
+      if (seam) { g.fillStyle = second!; if (piece === 'skirt') g.fillRect(-p.w / 2, 290, p.w, 17); else for (const s of [-1, 1]) g.fillRect(s > 0 ? 124 - off : -124 - 17 - off, 0, 17, p.h); }
       // The maker's mark on the chest, on a patch of plain cloth so that it can be read.
       if (maker && piece === 'trunk' && front && print !== 'logo') { const at = 72; if (print) { g.fillStyle = base; g.beginPath(); g.roundRect(at - 21, 217, 42, 42, 12); g.fill(); } emblem(g, maker, at, 238, 32, gap(two.a, base) > 130 ? two.a : two.b); }
       if (maker && piece === 'lead' && front) { if (print) { g.fillStyle = base; g.beginPath(); g.roundRect(10, 172, 34, 34, 10); g.fill(); } emblem(g, maker, 27, 189, 26, two.b); } g.restore(); }
@@ -65,7 +67,7 @@ function sheet(style: string, base: string, lower: boolean, left: boolean): THRE
 }
 /** Cloth for the top or the bottom of an outfit, or null when it is of one colour and the plain cloth will do. A left-hander is a right-hander in the mirror, so what is on theirs is drawn in the mirror too. */
 export function printed(o: Outfit, lower: boolean, left = false): THREE.MeshStandardMaterial | null {
-  const map = lower ? sheet(o.bottom, o.trousers, true, left) : sheet(o.top, o.shirt, false, left); if (!map) return null; const m = clothMaterial(); m.map = map;
+  const map = lower ? sheet(o.bottom, o.trousers, o.trouserTrim, true, left) : sheet(o.top, o.shirt, o.shirtTrim, false, left); if (!map) return null; const m = clothMaterial(); m.map = map;
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '').replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix( diffuseColor.rgb, texture2D( map, vMapUv ).rgb, step( -50.0, vMapUv.x ) );'); }; m.customProgramCacheKey = () => 'printed'; return m;
 }
 

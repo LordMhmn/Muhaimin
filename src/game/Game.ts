@@ -11,7 +11,7 @@ import { ClipMaker, CLIP, deliver } from './ClipMaker';
 import { Replay } from './Replay';
 import { STILL, against, weather, windAt, type Wind } from '../../shared/wind';
 import { Tracks } from './Tracks';
-import { CART_REACH, CART_SPEED, drive, parkNear, parked, seatAt, stepOut, type CartPose } from '../../shared/cart';
+import { CART_REACH, CART_SPEED, bagOn, loadBag, drive, parkNear, parked, seatAt, stepOut, type CartPose } from '../../shared/cart';
 import { pickClub } from '../../shared/bot';
 import { mustWait, type Music, type Rules, type Tune } from '../../shared/game';
 import { Speaker } from './Speaker';
@@ -25,7 +25,7 @@ import { CLUB_DISTANCE, distanceOf, SHAPES, SHAPE_PATH, ballAt, LEVEL_GREEN, eva
 import { NetClient } from '../net/client';
 import { getState, type Resting, isTurned, persist, setState, toast, type Settings, type RosterEntry, type ShotCard } from '../store';
 import { carried, modelOf, type Kit as Clubs } from '../../shared/gear';
-import { partsOf } from '../../shared/stuff';
+import { paintOf, partsOf } from '../../shared/stuff';
 import { Studio } from './Studio';
 import { ask, flush, keep, lookOf } from '../net/account';
 import { meetGolfer } from '../net/golfers';
@@ -52,8 +52,8 @@ import { Post } from './Post';
 import { PUSHERS } from './world/Vegetation';
 import { World, type Kit } from './world/World';
 import { BagModel } from './BagModel';
-import { CLUB_MATERIALS, ClubModel } from './ClubModel';
-import { headcover } from './covers';
+import { ClubModel } from './ClubModel';
+import { headcover, putterSleeve } from './covers';
 import { CartModel, cartTitle } from './CartModel';
 import { Marker, metresText } from './Marker';
 import { farText, gapText, nearText } from '../units';
@@ -722,7 +722,7 @@ export class Game {
         this.lookSent = null; const me = m.players.find((p) => p.id === m.you)!; this.day = { seed: m.day.seed, dawn: performance.now() - m.day.at * 1000, sky: m.day.sky }; { const sky = m.day.sky ?? 'sunny'; if (sky !== getState().sky) this.setSky(sky, false); }
         // The clubs as the server has weighed them for this round.
         if (JSON.stringify(me.kit ?? {}) !== JSON.stringify(getState().profile.kit ?? {})) setState((s) => ({ profile: { ...s.profile, kit: me.kit } }));
-        this.bay = me.bay; this.moveKey = ''; here.venue = VENUES[m.venue]; const seat = me.seat === m.you ? 'me' : me.seat; if (!(again && was === 'me' && seat === 'me')) this.cart = { ...me.cart }; if (again) { if (was !== seat) this.sitIn(seat); } else setState({ seat });
+        this.bay = me.bay; this.bagLeft = me.bag ?? null; this.moveKey = ''; here.venue = VENUES[m.venue]; const seat = me.seat === m.you ? 'me' : me.seat; if (!(again && was === 'me' && seat === 'me')) this.cart = { ...me.cart }; if (again) { if (was !== seat) this.sitIn(seat); } else setState({ seat });
         const lost = again && this.unheard && this.clock - this.unheard.hitAt < 12 ? this.unheard : null, reached = !!lost && (m.heard ?? 0) >= lost.n;
         this.pending = null; if (!lost || reached) { if (!this.up && (!this.mine || getState().phase === 'address')) this.setRound(me.round); else this.pending = me.round; } setState({ ...(again ? {} : { tour: null }), spectating: !!me.watcher, earned: again ? getState().earned : null });
         this.music = me.music; setState({ game: m.game, myId: m.you, route: m.route }); if (m.hour !== getState().hour) this.setHour(m.hour, false);
@@ -767,7 +767,7 @@ export class Game {
         this.me = standing(m.x, m.z); this.moveKey = '';
         return;
       case 'seat': {
-        if (m.id === this.meId) { const to = m.cart === this.meId ? 'me' : m.cart; if (to !== getState().seat) this.sitIn(to); return; }
+        if (m.cart) this.loadBag(m.id, m.cart); if (m.id === this.meId) { const to = m.cart === this.meId ? 'me' : m.cart; if (to !== getState().seat) this.sitIn(to); return; }
         const r = this.remotes.get(m.id); if (r) { r.state.seat = m.cart; if (m.cart) r.state.ball = null; this.placeRemoteBall(r); } break;
       }
       case 'drive': { const { t: _t, id, ...pose } = m; if (id === this.meId) { this.cart = pose; this.cartYaw = pose.yaw; } else { const r = this.remotes.get(id); if (r) r.state.cart = pose; } return; }
@@ -1030,10 +1030,13 @@ export class Game {
     return [{ id: 'me', name: 'your cart', at: this.cart, full: false }, ...[...this.remotes.values()].filter((r) => !r.state.gone).map((r) => ({ id: r.state.id, name: `${r.state.name}’s cart`, at: r.cart.at, full: riders(r.state.id) }))];
   }
 
-  /** A rider's bag goes on the back of the cart they ride in, and is off their own until they get out. */
+  /** Whose cart the player's own bag was left on. */ private bagLeft: string | null = null;
+  private loadBag(id: string, cart: string): void { const mine = { id: this.meId ?? 'me', bag: this.bagLeft }; loadBag([mine, ...[...this.remotes.values()].map((r) => r.state)], id, cart); this.bagLeft = mine.bag; }
+  /** A rider's bag goes on the back of the cart they ride in, and stays there until they get into another one. */
   private loadBags(dt: number): void {
-    const me = this.meId ?? 'me', seat = getState().seat, all = [{ id: me, seat: seat === 'me' ? me : seat, kit: getState().profile.kit, stuff: getState().profile.stuff }, ...[...this.remotes.values()].map((r) => ({ id: r.state.id, seat: r.state.gone ? null : r.state.seat, kit: r.state.kit, stuff: r.state.stuff }))];
-    for (const o of all) (o.id === me ? this.cartModel : this.remotes.get(o.id)!.cart).carry(!o.seat || o.seat === o.id, all.find((p) => p !== o && p.seat === o.id) ?? null, dt);
+    const me = this.meId ?? 'me', seat = getState().seat, all = [{ id: me, seat: seat === 'me' ? me : seat, bag: this.bagLeft, kit: getState().profile.kit, stuff: getState().profile.stuff }, ...[...this.remotes.values()].filter((r) => !r.state.gone).map((r) => r.state)];
+    const on = new Map(all.map((o) => { const c = bagOn(o); return [o.id, all.some((p) => p.id === c) ? c : o.id]; })); // a cart that has gone leaves the bag with its owner
+    for (const o of all) (o.id === me ? this.cartModel : this.remotes.get(o.id)!.cart).carry(on.get(o.id) === o.id, all.find((p) => p !== o && p.seat === o.id) ?? all.find((p) => p !== o && on.get(p.id) === o.id) ?? null, dt);
   }
   /** Carts fade out while they stand near a ball being addressed or between it and the target, and when the eyes are right up against one. Golfers who have driven home fade with theirs. */
   private clearView(dt: number): void {
@@ -1346,7 +1349,7 @@ export class Game {
   private lingering: Flight | null = null;
   /** The shot is over: play it again in the window for as long as the player might want to keep it. */
   private offerClip(): void {
-    const { profile } = getState(), key = JSON.stringify([profile.outfit, profile.hand, profile.kit]); if (this.actorKey !== key) { this.actorKey = key; this.replay.cast(new Avatar(this.asPlayer(profile), true, true)); }
+    const { profile } = getState(), key = JSON.stringify([profile.outfit, profile.hand, profile.kit, paintOf(profile.stuff)]); if (this.actorKey !== key) { this.actorKey = key; this.replay.cast(new Avatar(this.asPlayer(profile), true, true)); }
     this.ballCam.offer(); if (this.ballCam.take) this.replay.load(this.ballCam.take);
   }
   /** Everything that belongs to the player's own eyes, which no other camera may see. */
@@ -1437,15 +1440,16 @@ export class Game {
   private stand: { o: THREE.Object3D; key: string; size: number; ground: boolean; yaw: number } | null = null; private standTurn = 0;
   /** Puts something from the shop in the golfer's place, turning slowly: an item, their bag or their cart. Clothes stay on the golfer. */
   showcase(what: string | null, at: string = '', p: Profile = getState().profile): void {
-    const slot = what === 'bag' || what === 'cart' ? what : what?.split(':')[0], cart = slot === 'cart' || ['paint', 'seat', 'rim', 'camera', 'cover'].includes(slot ?? ''), kind = cart ? 'cart' : slot === 'club' || slot?.startsWith('head') ? what! : slot === 'panel' || slot === 'trim' ? 'bag' : slot === 'ball' || slot === 'tee' ? what! : slot === 'bag' ? 'bag' : null;
-    const shown = what === 'bag' && (at === 'ball' || at === 'tee') ? at : kind, key = shown ? JSON.stringify([shown, slot === 'cart' ? at : slot, p.kit, p.stuff, p.cartColour]) : ''; if (key === (this.stand?.key ?? '')) return; if (!this.stand || !shown || this.stand.key.split(':')[0] !== key.split(':')[0]) { this.spun = this.standTurn = this.tilt = this.flick = 0; }
+    const slot = what === 'bag' || what === 'cart' ? what : what?.split(':')[0], cart = slot === 'cart' || ['paint', 'seat', 'rim', 'camera', 'cover'].includes(slot ?? ''), kind = cart ? 'cart' : slot === 'club' || slot?.startsWith('head') ? what! : slot === 'panel' || slot === 'trim' ? 'bag' : slot === 'ball' || slot === 'tee' || slot === 'grip' || slot === 'shaft' ? what! : slot === 'bag' ? 'bag' : null;
+    const shown = what === 'bag' && (at === 'ball' || at === 'tee' || at === 'grip' || at === 'shaft') ? at : kind, key = shown ? JSON.stringify([shown, slot === 'cart' ? at : slot, p.kit, p.stuff, p.cartColour]) : ''; if (key === (this.stand?.key ?? '')) return; if (!this.stand || !shown || this.stand.key.split(':')[0] !== key.split(':')[0]) { this.spun = this.standTurn = this.tilt = this.flick = 0; }
     if (this.stand) { this.world.scene.remove(this.stand.o); this.stand.o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); this.stand = null; } if (!shown) return; const o = new THREE.Group(); let size = 1, ground = false, yaw = 2.6;
     if (cart) { const c = new CartModel(p.cartColour, { x: 0, z: 0, yaw: 0, v: 0, steer: 0 }, this.quality.avatarShadows, p.kit, p.stuff); c.label(cartTitle(here.venue.id)); o.add(c); const part = slot === 'cart' ? at : slot; size = part === 'seat' ? 2.3 : part === 'camera' ? 1.05 : part === 'rim' ? 2.7 : 3.1; if (part === 'camera') c.position.z = 0.6; yaw = part === 'camera' ? 1.2 : part === 'seat' || part === 'rim' ? 1.9 : 2.6; ground = true; }
     else if (shown === 'bag') { const b = new BagModel(this.quality.avatarShadows, true); b.pack(p.stuff, p.kit); b.scale.setScalar(1.25); o.add(b); size = 1.5; ground = true; }
     else if (shown === 'ball' || shown.startsWith('ball:')) { const b = makeBall(shown === 'ball' ? p.stuff?.ball : shown); b.scale.setScalar(6); o.add(b); size = 0.42; }
     else if (shown === 'tee' || shown.startsWith('tee:')) { const t = teePeg(partsOf(shown === 'tee' ? p.stuff?.tee : shown)?.colour); t.scale.setScalar(7); t.position.y = -0.08; o.add(t); size = 0.5; }
-    else if (shown.startsWith('head')) { const q = partsOf(shown)!, m = new THREE.Mesh(headcover(shown.split(':')[0].slice(4) as 'driver', q.style, q.colour, 0.2), CLUB_MATERIALS.soft), t = new THREE.Group(); m.castShadow = this.quality.avatarShadows; m.position.y = 0.03; t.add(m); t.scale.setScalar(2.4); o.add(t); size = 0.6; }
-    else { const m = modelOf(shown.split(':')[1])!, id = ({ driver: 'DR', wood: '3W', hybrid: '4H', iron: '7I', wedge: 'SW', putter: 'PT' } as const)[m.kind], c = new ClubModel(false, { [m.kind]: m.id }), t = new THREE.Group(), woods = ['driver', 'wood', 'hybrid'].includes(m.kind); c.set(id); c.position.set(-0.025, c.length - 0.03, -0.02); t.add(c); t.scale.setScalar(3); if (woods) t.rotation.x = -1.25; else t.rotation.x = 0.35; o.add(t); size = m.kind === 'driver' ? 0.62 : 0.5; }
+    else if (shown.startsWith('grip') || shown.startsWith('shaft')) { const near = shown.startsWith('grip'), c = new ClubModel(this.quality.avatarShadows, p.kit, paintOf(p.stuff)), t = new THREE.Group(); c.set(near ? '7I' : 'DR'); c.position.y = near ? 0.15 : c.length / 2; t.add(c); t.rotation.z = near ? 0.62 : 0.42; if (near) t.scale.setScalar(2.6); o.add(t); size = near ? 0.95 : 1.25; }
+    else if (shown.startsWith('head')) { const q = partsOf(shown)!, putter = shown.startsWith('headputter'), v = putter ? putterSleeve(q.style, q.colour, modelOf(p.kit?.putter)) : headcover(shown.split(':')[0].slice(4) as 'driver', q.style, q.colour, 0.2), m = new THREE.Mesh(v.geo, v.mat), t = new THREE.Group(); m.castShadow = this.quality.avatarShadows; if (putter) { m.position.set(-0.03, -0.0135, 0); const flat = modelOf(p.kit?.putter)?.cut === 'max', h = new THREE.Group(); h.add(m); h.rotation.set(flat ? 1.05 : 0.18, flat ? 0 : Math.PI, 0, 'XYZ'); t.add(h); } else { m.position.y = 0.03; m.rotation.y = -0.5; } t.add(putter ? t.children[0] : m); t.scale.setScalar(putter ? 2.9 : 2.4); o.add(t); size = 0.6; }
+    else { const m = modelOf(shown.split(':')[1])!, id = ({ driver: 'DR', wood: '3W', hybrid: '4H', iron: '7I', wedge: 'SW', putter: 'PT' } as const)[m.kind], c = new ClubModel(false, { [m.kind]: m.id }, paintOf(p.stuff)), t = new THREE.Group(), woods = ['driver', 'wood', 'hybrid'].includes(m.kind); c.set(id); c.position.set(-0.025, c.length - 0.03, -0.02); t.add(c); t.scale.setScalar(3); if (woods) t.rotation.x = -1.25; else t.rotation.x = 0.35; o.add(t); size = m.kind === 'driver' ? 0.62 : 0.5; }
     this.stand = { o, key, size, ground, yaw }; this.world.scene.add(o);
   }
  

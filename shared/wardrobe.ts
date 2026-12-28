@@ -35,12 +35,15 @@ export type Top = (typeof TOPS)[number][0]; export type Bottom = (typeof BOTTOMS
 export type Hairstyle = (typeof HAIRSTYLES)[number][0]; export type Glasses = (typeof GLASSES)[number][0]; export type FaceLook = (typeof FACES)[number][0];
 
 const BURGUNDY = '#6a1634', NAVY = '#1b2850', BLACK = '#17171a', CREAM = '#ece4d6', GREY = '#8b8d91', WHITE = '#f6f5f1';
-export const SHIRTS = [BURGUNDY, NAVY, BLACK, GREY, CREAM, WHITE, '#1f5c46', '#2f7fb5', '#d9583b', '#e8b33f', '#e39bb0', '#6a4c93'];
-export const PANTS = [WHITE, '#c3ad87', GREY, BLACK, NAVY, '#4a5a3a', '#7a4b32', BURGUNDY];
-export const SHOE_COLOURS = [WHITE, BLACK, '#6b3f22', '#b98a55', NAVY, GREY, BURGUNDY, '#1f5c46', '#e39bb0', '#d9583b', '#2f7fb5', '#e8b33f'];
-export const HAT_COLOURS = [WHITE, '#747a84', BLACK, NAVY, BURGUNDY, '#1f5c46', '#d8bd87', '#e39bb0'];
+export const SHIRTS = [BURGUNDY, NAVY, BLACK, GREY, CREAM, WHITE, '#1f5c46', '#2f7fb5', '#d9583b', '#e8b33f', '#e39bb0', '#6a4c93',
+  '#3d4148', '#c4c8cc', '#7ec3dd', '#3a8fe0', '#9ed3b4', '#b5d334', '#4a5a3a', '#ff8a2a', '#a3262a', '#d8b98a', '#8a5a34', '#4fb8c4', '#c9b6e4', '#ffb59a'];
+export const PANTS = [WHITE, '#c3ad87', GREY, BLACK, NAVY, '#4a5a3a', '#7a4b32', BURGUNDY, '#3d4148', '#d8cdb4', '#2f5d8a', '#7ec3dd', '#1f5c46', '#e39bb0', '#a3262a', '#d9583b', '#e8b33f', '#9ed3b4'];
+export const SHOE_COLOURS = [WHITE, BLACK, '#6b3f22', '#b98a55', NAVY, GREY, BURGUNDY, '#1f5c46', '#e39bb0', '#d9583b', '#2f7fb5', '#e8b33f', '#3d4148', '#7ec3dd', '#9ed3b4', '#a3262a', '#6a4c93', CREAM, '#4a5a3a', '#ff8a2a'];
+export const HAT_COLOURS = [WHITE, '#747a84', BLACK, NAVY, BURGUNDY, '#1f5c46', '#d8bd87', '#e39bb0', '#3d4148', '#2f7fb5', '#7ec3dd', '#a3262a', '#d9583b', '#e8b33f', '#9ed3b4', '#6a4c93', CREAM, '#4a5a3a'];
 export const GLASS_COLOURS = [BLACK, '#b8bcc2', '#c9a24a', '#6b3f22', WHITE, '#d8322f', '#2f6db3', '#1f7a56', '#e58a2b', '#e07a9c', '#7a4fc0', '#4fb8c4'];
-export const GLOVE_COLOURS = [WHITE, BLACK, GREY, NAVY, '#d9583b', '#1f5c46', '#e39bb0', '#e8b33f'];
+export const GLOVE_COLOURS = [WHITE, BLACK, GREY, NAVY, '#d9583b', '#1f5c46', '#e39bb0', '#e8b33f', BURGUNDY, '#2f7fb5', '#7ec3dd', '#a3262a', '#9ed3b4', '#6a4c93', '#8a5a34', '#ff8a2a'];
+/** How many of each there were at first: people drawn by a number are dressed from these. */
+const FIRST_SHIRTS = 12, FIRST_SHOE_COLOURS = 12, FIRST_CAPS = 8, FIRST_GLOVE_COLOURS = 8;
 export const HAIR_COLOURS = ['#17110f', '#2a1b16', '#54331f', '#8a5a30', '#c99a54', '#a4401f', '#9b9a98', '#5a7fb8'];
 export const SKINS = ['#f0c9a6', '#d9a57c', '#bf8258', '#94603d', '#64402a'];
 
@@ -55,6 +58,7 @@ const STYLE: Record<Figure, Pick<Outfit, 'top' | 'bottom' | 'hat' | 'cap' | 'hai
   female: { top: 'polo', bottom: 'skirt', hat: 'visor', cap: WHITE, hairstyle: 'ponytail', glasses: 'none', face: 'smile', hair: '#2a1b16', shoes: 'runner', shoeColour: WHITE, shoeTrim: GREY },
 };
 const one = <T extends string>(list: Named<T>, v: unknown, fallback: T): T => list.find(([k]) => k === v)?.[0] ?? fallback;
+const trims = (o: Partial<Outfit>): Partial<Outfit> => Object.fromEntries((['shirtTrim', 'trouserTrim', 'capTrim', 'gloveTrim'] as const).flatMap((k) => (typeof o[k] === 'string' && /^#[0-9a-f]{6}$/i.test(o[k]) ? [[k, o[k].toLowerCase()]] : [])));
 const colour = (v: unknown, fallback: string) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback);
 /** Any outfit, however old or strange, made whole. */
 export function dressed(v: unknown): Outfit {
@@ -63,7 +67,7 @@ export function dressed(v: unknown): Outfit {
     figure, shirt: colour(o.shirt, WHITE), trousers: colour(o.trousers, BLACK), cap: colour(o.cap, d.cap), skin: colour(o.skin, SKINS[2]), hair: colour(o.hair, d.hair),
     top: one(TOPS, o.top, d.top), bottom: isSkirt(bottom) && figure === 'male' ? 'trousers' : bottom, hat: one(HATS, o.hat, d.hat), hairstyle: one(HAIRSTYLES, o.hairstyle, d.hairstyle), glasses: one(GLASSES, o.glasses, d.glasses), face: one(FACES, o.face, d.face),
     shoes: one(SHOES, o.shoes, d.shoes), shoeColour: colour(o.shoeColour, d.shoeColour), shoeTrim: colour(o.shoeTrim, d.shoeTrim),
-    frame: colour(o.frame, o.glasses === 'aviator' || o.glasses === 'round' ? GLASS_COLOURS[1] : BLACK), glove: one(GLOVES, o.glove, 'none'), gloveStyle: one(GLOVE_STYLES, o.gloveStyle, 'plain'), gloveColour: colour(o.gloveColour, WHITE),
+    frame: colour(o.frame, o.glasses === 'aviator' || o.glasses === 'round' ? GLASS_COLOURS[1] : BLACK), glove: one(GLOVES, o.glove, 'none'), gloveStyle: one(GLOVE_STYLES, o.gloveStyle, 'plain'), gloveColour: colour(o.gloveColour, WHITE), ...trims(o),
   };
 }
 /** What everybody starts with, guests too: a white T-shirt, black trousers and white derbies. Faces and hair are free. */
@@ -75,10 +79,10 @@ const any = <T,>(a: readonly T[], r: () => number) => a[Math.floor(r() * a.lengt
 export const randomGuest = (r = Math.random) => { const f = any<Figure>(['male', 'female'], r); return starter(f, any(SKINS, r)); };
 /** Anything from the whole wardrobe, in colours that go together. */
 export function randomOutfit(r = Math.random, figure: Figure = any<Figure>(['male', 'female'], r)): Outfit {
-  const shirt = any(SHIRTS, r), quiet = PANTS.slice(0, 5).filter((c) => c !== shirt), id = <T extends string>(l: Named<T>, from = 0) => any(l, r)[0] ?? l[from][0];
-  const shoeColour = any(SHOE_COLOURS.slice(0, 7), r); const o = dressed({ figure, shirt, shoes: id(SHOES), shoeColour, shoeTrim: any([shirt, ...SHOE_COLOURS].filter((c) => c !== shoeColour), r), trousers: any(quiet, r), cap: any(HAT_COLOURS, r), skin: any(SKINS, r), hair: any(HAIR_COLOURS.slice(0, 7), r), top: id(TOPS.slice(0, FIRST_TOPS)), bottom: any(BOTTOMS.slice(0, figure === 'female' ? FIRST_BOTTOMS : 4), r)[0], hat: id(HATS.slice(0, FIRST_HATS)), hairstyle: figure === 'female' ? any(HAIRSTYLES.slice(2, 10), r)[0] : any([...HAIRSTYLES.slice(0, 5), HAIRSTYLES[8], HAIRSTYLES[10]], r)[0], glasses: r() < 0.5 ? 'none' : id(GLASSES), face: id(FACES) });
+  const shirt = any(SHIRTS.slice(0, FIRST_SHIRTS), r), quiet = PANTS.slice(0, 5).filter((c) => c !== shirt), id = <T extends string>(l: Named<T>, from = 0) => any(l, r)[0] ?? l[from][0];
+  const shoeColour = any(SHOE_COLOURS.slice(0, 7), r); const o = dressed({ figure, shirt, shoes: id(SHOES), shoeColour, shoeTrim: any([shirt, ...SHOE_COLOURS.slice(0, FIRST_SHOE_COLOURS)].filter((c) => c !== shoeColour), r), trousers: any(quiet, r), cap: any(HAT_COLOURS.slice(0, FIRST_CAPS), r), skin: any(SKINS, r), hair: any(HAIR_COLOURS.slice(0, 7), r), top: id(TOPS.slice(0, FIRST_TOPS)), bottom: any(BOTTOMS.slice(0, figure === 'female' ? FIRST_BOTTOMS : 4), r)[0], hat: id(HATS.slice(0, FIRST_HATS)), hairstyle: figure === 'female' ? any(HAIRSTYLES.slice(2, 10), r)[0] : any([...HAIRSTYLES.slice(0, 5), HAIRSTYLES[8], HAIRSTYLES[10]], r)[0], glasses: r() < 0.5 ? 'none' : id(GLASSES), face: id(FACES) });
   // Drawn last, so that everybody drawn before there were gloves is still the same person.
-  return { ...o, glove: r() < 0.72 ? 'left' : r() < 0.4 ? 'both' : 'none', gloveStyle: r() < 0.6 ? 'plain' : id(GLOVE_STYLES), gloveColour: r() < 0.6 ? WHITE : any(GLOVE_COLOURS, r) };
+  return { ...o, glove: r() < 0.72 ? 'left' : r() < 0.4 ? 'both' : 'none', gloveStyle: r() < 0.6 ? 'plain' : id(GLOVE_STYLES), gloveColour: r() < 0.6 ? WHITE : any(GLOVE_COLOURS.slice(0, FIRST_GLOVE_COLOURS), r) };
 }
 
 /** Somebody new to the club, who may wear anything there is by now. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BRIDGES, CARDS, COURSE, COURSE_LENGTH, COURSE_PAR, GIMME, HOLES, cardOf, shoreAt, PATHS, PATH_HALF, poolAt, PINS, POOLS, TREES, bunkerSdf, edgeOf, fairLie, greenSdf, groundHeight, lineOfPlay, nearestTee, onHole, placeOn, surfaceAt, teeOk, teeSdf, teeSpot } from '../shared/course';
-import { CART_SPEED, cartFits, cartFloor, drive, parkNear, parked, seatAt, stepOut } from '../shared/cart';
+import { CART_SPEED, cartFits, cartFloor, drive, parkNear, parked, seatAt, stepOut, bagOn, loadBag } from '../shared/cart';
 import { BALL_RADIUS, HOLE_RADIUS, simulateShot, type ShotResult } from '../shared/physics';
 import { RANGE } from '../shared/venue';
 import { afterShot, besideLie, canConcede, concede, courseHandicap, nettToPar, nettTotal, strokesGiven, newRound, parText, pickUp, scoreName, strokesTotal, toPar } from '../shared/round';
@@ -166,5 +166,14 @@ describe('keeping score', () => {
       const l = fairLie(i, p.x, z); expect(Math.hypot(l.x - p.x, l.z - z)).toBeLessThan(0.02); if (n < 0.9) steep++;
     }
     expect(steep).toBeGreaterThan(3);
+  });
+});
+
+describe('whose cart a bag is on', () => {
+  it('stays on the cart they rode in until they get into another', () => {
+    const a = { id: 'a', seat: null as string | null, bag: undefined as string | null | undefined }, b = { ...a, id: 'b' }, c = { ...a, id: 'c' }, all = [a, b, c], into = (p: typeof a, cart: string) => { p.seat = cart; loadBag(all, p.id, cart); };
+    expect(bagOn(b)).toBe('b'); into(b, 'a'); expect(bagOn(b)).toBe('a'); b.seat = null; expect(bagOn(b)).toBe('a'); // out for a shot
+    into(b, 'c'); b.seat = null; expect(bagOn(b)).toBe('c'); into(b, 'b'); b.seat = null; expect(bagOn(b)).toBe('b');
+    into(b, 'a'); b.seat = null; into(a, 'a'); expect(bagOn(b)).toBe('a'); into(c, 'a'); expect([bagOn(b), bagOn(c)]).toEqual(['b', 'a']); // room for one guest's
   });
 });

@@ -6,7 +6,7 @@ export interface Gesture {
   /** How far behind the ball the pointer is right now. */ back: number;
   /** Past the ball, after impact. */ through: number;
   /** The swing the player would make, or is making. */ size: number;
-  forward: boolean; struck: boolean; trace: Sample[];
+  forward: boolean; struck: boolean; trace: Sample[]; /** With a finger, which hides what is under it. */ touch: boolean;
 }
 
 interface Handlers {
@@ -154,6 +154,6 @@ export class SwipeInput {
     const s = handSign(this.h.hand()), n = this.samples.length - 1, a = this.samples[0], z = this.samples[n], full = this.full;
     const f = this.samples.map((p) => (a.x - p.x) * s), top = strokeTop(this.samples, f, full), long = (i: number) => (-f[i] * slant(f[i], this.samples[i].y - a.y)) / full, at = long(n);
     const forward = !this.struck && f[n] - f[top] > full * 0.05;
-    this.h.move({ x0: a.x, y0: a.y, x: z.x, y: z.y, full, back: Math.max(0, at), through: Math.max(0, -at), size: Math.max(0, long(forward ? top : n)), forward, struck: this.struck, trace: this.samples });
+    this.h.move({ x0: a.x, y0: a.y, x: z.x, y: z.y, full, back: Math.max(0, at), through: Math.max(0, -at), size: Math.max(0, long(forward ? top : n)), forward, struck: this.struck, trace: this.samples, touch: this.touch });
   }
 }

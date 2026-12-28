@@ -6,9 +6,10 @@ import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
 import type { Emote, Figure, Look, PlayerState } from '../../shared/protocol';
 import { ClubModel, lieAngle } from './ClubModel';
 import { Fader } from './fade';
-import { glovesOn, type Glove } from './gloves';
-import { LEAD_WRIST, TRAIL_WRIST, buildHands } from './hands';
-import { Sculpt, bone, clothMaterial, orient, rgb, shade, smooth, solveJoint, type RGB } from './body';
+import { glovesOn } from './gloves';
+import { paintOf } from '../../shared/stuff';
+import { HOLD, LEAD_WRIST, TRAIL_WRIST, buildHands, handOf } from './hands';
+import { Sculpt, bone, clothMaterial, orient, rgb, shade, solveJoint, type RGB } from './body';
 import { printed } from './print';
 import { SPREAD, restBones, tailor, type Build } from './tailor';
 import { SwingAnimator, handsAhead } from './SwingAnimator';
@@ -141,14 +142,14 @@ export class Avatar extends THREE.Group {
 
     this.head = mesh(buildHead(o, uniform?.hat, p.hand === 'left')); this.head.scale.set(1.08, 1.05, 1.22);
     const tail = uniform?.hat === 'field' ? null : tailOf(o); if (tail) this.tail = mesh(tail); this.tailAt = uniform || o.hat !== 'none' ? 0 : 0.05;
-    this.palms = pair((side) => openHand(gloves[side], skin, her ? 0.82 : 1.05)); const size = her ? 0.82 : 1.05; this.handSize = [size, size]; this.flat = this.palms.map((p) => p.geometry); this.shut = [0, 1].map((side) => closedHand(gloves[side], skin, size).geometry());
+    const size = her ? 0.82 : 1.05; this.palms = [0, 1].map((side) => wear(new THREE.Mesh(handOf(skin, gloves[side], false, size), this.mat))); this.handSize = [size, size]; this.flat = this.palms.map((p) => p.geometry); this.shut = [0, 1].map((side) => handOf(skin, gloves[side], true, size));
     { const boot: RGB = [0.2, 0.105, 0.045]; this.shoe = pair(() => buildShoe({ shoes: uniform ? 'derby' : o.shoes, colour: uniform ? boot : rgb(o.shoeColour), trim: uniform ? shade(boot, 0.8) : rgb(o.shoeTrim), her })); }
     // Everything they wear below the neck: two pieces of cloth over one skeleton.
     const cloth = tailor(o, b, uniform, gloves), bones = [this.pelvis, this.torso, this.head, ...this.upper, ...this.fore, ...this.thigh, ...this.shin, ...this.shoe, ...this.cap] as THREE.Bone[], frame = new THREE.Skeleton(bones, restBones(b).map((m) => m.invert()));
     [this.top, this.bottom] = [cloth.upper, cloth.lower].map((g, i) => { const m = new THREE.SkinnedMesh(g, (uniform ? null : printed(o, i === 1, p.hand === 'left')) ?? this.mat); m.bind(frame, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(v3(0, 1, 0), 1.7); wear(m); return m; }); this.frame = frame;
 
     this.hands = new THREE.Mesh(buildHands(o.skin, false, gloves), this.mat);
-    this.club = new ClubModel(shadows, p.kit);
+    this.club = new ClubModel(shadows, p.kit, paintOf(p.stuff));
     this.club.add(this.hands);
     this.rig.add(this.club);
     this.add(this.rig);
@@ -250,7 +251,7 @@ export class Avatar extends THREE.Group {
   /** One hand on something: `at` is what it holds, `along` runs from wrist to fingers, `palm` is the way the palm faces, `thumb` roughly where the thumb is. */
   private grasp(i: number, at: THREE.Vector3, along: THREE.Vector3, palm: THREE.Vector3, thumb: THREE.Vector3, k: number, shut: boolean): void {
     const q = along.clone().normalize(), c = palm.clone().addScaledVector(q, -palm.dot(q)).normalize(), x = new THREE.Vector3().crossVectors(q, c); if (x.dot(thumb) < 0) x.negate();
-    const y = q.clone().negate(), z = new THREE.Vector3().crossVectors(x, y), side = z.dot(c) > 0 ? -1 : 1, size = this.handSize[i], hand = this.palms[i], was = hand.position.clone(), to = at.clone().addScaledVector(q, -(shut ? GRIP.y : 0.085) * size).addScaledVector(c, -(shut ? GRIP.z : 0.021) * size);
+    const y = q.clone().negate(), z = new THREE.Vector3().crossVectors(x, y), side = z.dot(c) > 0 ? -1 : 1, size = this.handSize[i], hand = this.palms[i], was = hand.position.clone(), to = at.clone().addScaledVector(q, -(shut ? HOLD.y : 0.085) * size).addScaledVector(c, -(shut ? HOLD.z : 0.021) * size);
     // Out in front on the way up, not through the chest.
     hand.position.lerpVectors(was, to, k).add(v3(0.1 * Math.sin(k * Math.PI), 0, (i ? 1 : -1) * 0.05 * Math.sin(k * Math.PI)));
     hand.quaternion.slerp(new THREE.Quaternion().setFromRotationMatrix(M4.makeBasis(x, y, z)), k); if (k > 0.35) { hand.geometry = (shut ? this.shut : this.flat)[i]; hand.scale.set(1, 1, side); }
@@ -433,7 +434,7 @@ export class Avatar extends THREE.Group {
         const s = this.handSize[i], long = b.upper + b.fore - 0.012, w = v3();
         for (let part = 1; ; part -= 0.05) {
           const a = turn * part + (k > 0 ? 0.15 : Math.PI - 0.15), out = v3(Math.sin(a) * n, Math.sin(a) * c, Math.cos(a)), up = v3(Math.cos(a) * n, Math.cos(a) * c, -Math.sin(a)).multiplyScalar(k);
-          w.set(WHEEL.ahead, WHEEL.up, 0).addScaledVector(out, WHEEL.r + GRIP.z * s).addScaledVector(away, -GRIP.y * s); const over = w.distanceTo(sh[i]) - long; if (over > 0.05 && part > 0.05) continue;
+          w.set(WHEEL.ahead, WHEEL.up, 0).addScaledVector(out, WHEEL.r + HOLD.z * s).addScaledVector(away, -HOLD.y * s); const over = w.distanceTo(sh[i]) - long; if (over > 0.05 && part > 0.05) continue;
           if (over > 0) sh[i].addScaledVector(w.clone().sub(sh[i]).normalize(), over);
           palm.quaternion.setFromRotationMatrix(M4.makeBasis(up, away.clone().negate(), up.clone().cross(away).negate())); palm.scale.set(1, 1, k); break;
         }
@@ -592,25 +593,7 @@ function place(o: THREE.Object3D, butt: THREE.Vector3, dir: THREE.Vector3, toe: 
   o.position.copy(butt); o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)));
 }
 
-/** A relaxed hand hanging from the wrist at the origin, fingers down. */
-export function openHand(glove: Glove | null, skin: RGB, a: number): Sculpt {
-  const c: RGB | ((x: number, y: number, z: number) => RGB) = glove ? (x, y, z) => glove.at(0.016 - y, x, y, z) : skin, tips = shade(glove?.base ?? skin, 0.97), s = new Sculpt().add(smooth([[0.016, 0.0215, 0.0235], [0, 0.0246, 0.0245], [-0.024, 0.0305, 0.0195], [-0.06, 0.0345, 0.0165], [-0.088, 0.032, 0.014]], 14), c, [0, 0, 0], [0, 0, 0], [a, a, a]);
-  for (let i = 0; i < 4; i++) {
-    const x = (i - 1.5) * 0.0165, l = [0.05, 0.062, 0.058, 0.043][i];
-    s.add(new THREE.CapsuleGeometry(0.0078, l, 3, 8), tips, [x * a, (-0.088 - l * 0.45) * a, 0.007], [0.28, 0, x * 1.4], [a, a, a]);
-  }
-  return s.add(new THREE.CapsuleGeometry(0.009, 0.045, 3, 8), glove?.base ?? skin, [0.036 * a, -0.052 * a, 0.01], [0.2, 0, 0.45], [a, a, a]);
-}
-
 const M4 = new THREE.Matrix4();
-/** The same hand closed round something: a bar as thick as a steering wheel, running across the fingers `GRIP` from the wrist. */
-const GRIP = { y: 0.098, z: 0.027 };
-function closedHand(glove: Glove | null, skin: RGB, a: number): Sculpt {
-  const c: RGB | ((x: number, y: number, z: number) => RGB) = glove ? (x, y, z) => glove.at(0.016 - y, x, y, z) : skin, tips = shade(glove?.base ?? skin, 0.97), s = new Sculpt().add(smooth([[0.016, 0.0215, 0.0235], [0, 0.0246, 0.0245], [-0.024, 0.0305, 0.0205], [-0.06, 0.0345, 0.0185], [-0.088, 0.032, 0.015]], 14), c, [0, 0, 0], [0, 0, 0], [a, a, a]);
-  const bend = (pts: [number, number, number][], r: number) => s.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => v3(...p).multiplyScalar(a))), 12, r * a, 8), tips).add(new THREE.SphereGeometry(r * a, 8, 6), tips, pts[pts.length - 1].map((q) => q * a) as [number, number, number]);
-  for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.0165, r = i === 0 || i === 3 ? 0.0082 : 0.0088; bend([[x, -0.082, 0.002], [x, -0.108, 0], [x, -0.125, -0.02], [x, -0.117, -0.044], [x, -0.096, -0.052], [x, -0.079, -0.046]], r); }
-  bend([[0.03, -0.034, 0], [0.041, -0.056, -0.009], [0.04, -0.072, -0.026], [0.03, -0.08, -0.043]], 0.0096); return s;
-}
 
 function nameTag(name: string, accent: string): THREE.Sprite {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128;

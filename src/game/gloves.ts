@@ -3,7 +3,7 @@ import type { Outfit } from '../../shared/protocol';
 import type { Hand } from '../../shared/swing';
 import { rgb, type RGB } from './body';
 
-export interface Glove { base: RGB; second: RGB; at: (along: number, x: number, y: number, z: number) => RGB }
+export interface Glove { base: RGB; second: RGB; /** The tab that closes it over the wrist. */ tab: RGB; at: (along: number, x: number, y: number, z: number) => RGB }
 type Paint = (p: { along: number; x: number; y: number; z: number }) => boolean;
 const cell = (v: number, s: number) => v - Math.round(v / s) * s;
 const PAINT: Record<Outfit['gloveStyle'], Paint> = {
@@ -15,7 +15,7 @@ const PAINT: Record<Outfit['gloveStyle'], Paint> = {
 /** What the lead hand (nearer the target) and the trail hand wear. A right-hander leads with the left. */
 export function glovesOn(o: Outfit, hand: Hand): [Glove | null, Glove | null] {
   const lead = hand === 'right' ? 'left' : 'right'; if (o.glove === 'none' || !o.glove) return [null, null];
-  const base = rgb(o.gloveColour), second: RGB = base[0] + base[1] + base[2] > 1 ? [0.035, 0.05, 0.075] : [0.82, 0.82, 0.79], style = PAINT[o.gloveStyle] ?? PAINT.plain, g: Glove = { base, second, at: (along, x, y, z) => (style({ along, x, y, z }) ? second : base) };
+  const base = rgb(o.gloveColour), second: RGB = o.gloveTrim ? rgb(o.gloveTrim) : base[0] + base[1] + base[2] > 1 ? [0.035, 0.05, 0.075] : [0.82, 0.82, 0.79], style = PAINT[o.gloveStyle] ?? PAINT.plain, g: Glove = { base, second, tab: o.gloveTrim || o.gloveStyle !== 'plain' ? second : base.map((v) => v * 0.86) as RGB, at: (along, x, y, z) => (style({ along, x, y, z }) ? second : base) };
   return [o.glove === 'both' || o.glove === lead ? g : null, o.glove === 'both' || o.glove !== lead ? g : null];
 }
 /** Colour of the band at the wrist. */

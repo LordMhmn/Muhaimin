@@ -67,8 +67,8 @@ function fixed() {
   // The well the bags stand in, sunk between the rear wheels: a ribbed floor, four walls and a rim of black trim round the opening.
   const WELL: RGB = [0.03, 0.031, 0.034]; s.add(soft3(0.83, 0.03, 0.46, 0.01), WELL, [0, 0.4, 0.93]); for (let i = -4; i <= 4; i++) s.add(soft3(0.03, 0.012, 0.36, 0.005, 1), BLACK, [i * 0.09, 0.417, 0.93]);
   for (const x of [-0.41, 0.41]) s.add(soft3(0.018, 0.33, 0.45, 0.006), WELL, [x, 0.565, 0.93]).add(pipe([[x, 0.742, 0.73], [x, 0.752, 0.9], [x, 0.735, 1.1], [x, 0.61, 1.145]], 0.011, 0.4, 24), BLACK); s.add(soft3(0.83, 0.34, 0.018, 0.006), WELL, [0, 0.57, 0.725]).add(soft3(0.83, 0.2, 0.016, 0.006), WELL, [0, 0.5, 1.138]).add(pipe([[-0.41, 0.61, 1.143], [0.41, 0.61, 1.143]], 0.011), BLACK);
-  // A padded rest on the bar behind the seats, and the strap that holds the bag to it.
-  s.add(soft3(0.24, 0.055, 0.035, 0.014), BLACK, [0.16, 1.045, 0.765]).add(soft3(1.06, 0.022, 0.022, 0.008), BLACK, [0, 1.045, 0.75]).add(new THREE.TorusGeometry(1, 0.05, 6, 40, Math.PI).scale(0.162, 0.178, 0.3), [0.05, 0.051, 0.056], [0.16, 1.03, 0.905], [Math.PI / 2 + 0.05, 0, 0]);
+  // A padded rest on the bar behind the seats, where the bag is belted on.
+  s.add(soft3(0.24, 0.055, 0.035, 0.014), BLACK, [0.16, 1.045, 0.765]).add(soft3(1.06, 0.022, 0.022, 0.008), BLACK, [0, 1.045, 0.75]);
   for (const x of [-0.465, 0.465]) s.add(soft3(0.1, 0.05, 0.03, 0.012), [0.42, 0.02, 0.02], [x, 0.61, 1.215]);
   // Dark shut lines where the white panels meet the black ones keep the edges crisp.
   s.add(shell([[-1.327, 0.34, 0.452, 0.472], [-1.29, 0.5, 0.44, 0.466], [-1.18, 0.556, 0.436, 0.462], [-1.05, 0.572, 0.438, 0.462]], 4), [0.008, 0.008, 0.009]);
@@ -193,9 +193,9 @@ export class CartModel extends THREE.Group {
     // The speaker stands on the dash in front of the passenger, facing the seats.
     const box = new THREE.Group(); box.position.set(0.25, 1.035, -0.585); box.rotation.x = -0.12; this.add(box); box.add(new THREE.Mesh(BOX, softMat), new THREE.Mesh(LAMP, this.lamp));
     for (const x of [-0.085, 0.085]) { const k = new THREE.Mesh(CONE, softMat); k.position.set(x, 0, 0.056); this.cones.push(k); box.add(k); }
-    this.seats = new THREE.Mesh(seatOf(null), softMat); this.bag = new BagModel(shadows); this.bag.position.set(0.16, 0.425, 0.965); this.bag.rotation.x = -0.09; this.add(this.seats, this.bag);
-    // Whoever rides along has a place for theirs beside it, with a rest and a strap of its own.
-    this.theirs = new BagModel(shadows); this.theirs.rotation.x = -0.09; this.guest.position.set(-0.205, 0.425, 0.965); this.guest.visible = false; this.guest.add(this.theirs, new THREE.Mesh(STRAP, softMat)); this.add(this.guest);
+    this.seats = new THREE.Mesh(seatOf(null), softMat); this.bag = new BagModel(shadows, false, true); this.bag.position.set(0.16, 0.418, 0.944); this.bag.rotation.x = -0.045; this.add(this.seats, this.bag);
+    // Whoever rides along has a place for theirs beside it, with a rest of its own.
+    this.theirs = new BagModel(shadows, false, true); this.theirs.rotation.x = -0.045; this.guest.position.set(-0.205, 0.418, 0.944); this.guest.visible = false; this.guest.add(this.theirs, new THREE.Mesh(STRAP, softMat)); this.add(this.guest);
     this.traverse((o) => { if (o instanceof THREE.Mesh && o !== glass && o !== badge) { o.castShadow = shadows; o.receiveShadow = true; } }); this.recolor(color, kit, stuff);
   }
   private told: CartPose | null = null; private since = 0; readonly fader = new Fader(this);
@@ -241,7 +241,7 @@ export class CartModel extends THREE.Group {
   seat(passenger: boolean, out: THREE.Vector3): THREE.Vector3 { return out.set(passenger ? 0.28 : -0.28, 0.24, 0.2).applyQuaternion(this.quaternion).add(this.position); }
 }
 /** For the bag of whoever rides along, measured from where it stands. */
-const STRAP = new Sculpt().add(soft3(0.24, 0.055, 0.035, 0.014), BLACK, [0, 0.62, -0.2]).add(new THREE.TorusGeometry(1, 0.05, 6, 40, Math.PI).scale(0.162, 0.178, 0.3), [0.05, 0.051, 0.056], [0, 0.605, -0.06], [Math.PI / 2 + 0.05, 0, 0]).geometry();
+const STRAP = new Sculpt().add(soft3(0.24, 0.055, 0.035, 0.014), BLACK, [0, 0.62, -0.2]).geometry();
 const BOX = new Sculpt().add(soft3(0.36, 0.15, 0.1, 0.045, 5), [0.03, 0.034, 0.04]).add(pipe([[-0.12, 0.07, 0], [-0.1, 0.108, 0], [0.1, 0.108, 0], [0.12, 0.07, 0]], 0.008, 0.5), [0.5, 0.4, 0.2])
   .add(new THREE.TorusGeometry(0.058, 0.006, 8, 28), [0.5, 0.4, 0.2], [-0.085, 0, 0.051]).add(new THREE.TorusGeometry(0.058, 0.006, 8, 28), [0.5, 0.4, 0.2], [0.085, 0, 0.051]).geometry();
 const CONE = new Sculpt().add(new THREE.CylinderGeometry(0.05, 0.03, 0.012, 24).rotateX(Math.PI / 2), [0.075, 0.08, 0.088]).add(new THREE.SphereGeometry(0.018, 14, 10), [0.2, 0.2, 0.21], [0, 0, 0.004]).geometry();

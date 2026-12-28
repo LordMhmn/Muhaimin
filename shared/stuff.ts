@@ -3,7 +3,7 @@ import type { ClubKind } from './clubs';
 import { BRANDS, brandOf, type BrandId } from './gear';
 
 /** One thing at most of each; what is missing is the club's own. The value is the shop's id, so it says both the style and the colour. */
-export const STUFF = ['bag', 'ball', 'tee', 'paint', 'seat', 'rim', 'camera', 'cover', 'panel', 'trim', 'headdriver', 'headwood', 'headhybrid', 'headputter'] as const;
+export const STUFF = ['bag', 'ball', 'tee', 'paint', 'seat', 'rim', 'camera', 'cover', 'panel', 'trim', 'headdriver', 'headwood', 'headhybrid', 'headputter', 'grip', 'shaft'] as const;
 export type StuffSlot = (typeof STUFF)[number];
 export type Stuff = Partial<Record<StuffSlot, string>>;
 
@@ -24,12 +24,32 @@ export const BAGS: readonly (readonly [string, string])[] = [...HOUSES, ...BRAND
 export const BAG_COLOURS = ['#17191d', '#eceae4', '#1f3a63', '#7c2230'], PART_COLOURS = [...BAG_COLOURS, '#8b9097', '#d8b98a', '#8a5a34', '#1f5c46', '#9ed3b4', '#7ec3dd', '#3a8fe0', '#e79ab4', '#ff8a2a', '#f4d23a', '#c9a24a', '#a3262a'];
 export const BAG_PARTS = [['panel', 'Pattern'], ['trim', 'Trim']] as const;
 export const bagOf = (style: string): { brand: MakerId; cut: BagCut } | null => { const [brand, cut] = style.split('-'); return MAKERS.some((b) => b.id === brand) && (cut === 'staff' || cut === 'stand') ? { brand: brand as MakerId, cut } : null; };
-export const BALL_COLOURS = ['#f4e53a', '#ff8a2a', '#ff6fae', '#8fe04a', '#4fc3f0', '#b48cf2', '#ff5148', '#35d0b4'];
+export const BALL_COLOURS = ['#f4e53a', '#ff8a2a', '#ff6fae', '#8fe04a', '#4fc3f0', '#b48cf2', '#ff5148', '#35d0b4', '#1c1d20', '#1f3a63', '#1f5c46', '#a3262a'];
 /** What is printed on a ball, in one colour on white. The plain one is coloured all over. */
 export const PRINTS = [['ball', 'Tour ball'], ['line', 'Sight line'], ['triple', 'Triple track'], ['panels', 'Panels'], ['half', 'Half and half'], ['swirl', 'Swirl'], ['check', 'Checkers'], ['stars', 'Stars'], ['palm', 'Palms'], ['smile', 'Smiley'], ['melon', 'Watermelon'], ['camo', 'Camouflage']] as const;
-/** Headcovers. For the animals the colour is that of the sock. */
-export const HEADS = [['knit', 'Pompom knit'], ['barrel', 'Leather barrel'], ['racer', 'Racing stripe'], ['argyle', 'Argyle'], ['tiger', 'Tiger'], ['lion', 'Lion'], ['gorilla', 'Gorilla'], ['panda', 'Panda'], ['shark', 'Shark'], ['frog', 'Frog'], ['eagle', 'Eagle'], ['gopher', 'Gopher']] as const;
-export const HEAD_COLOURS = ['#1f3a63', '#17191d', '#eceae4', '#a3262a', '#1f5c46', '#ff8a2a', '#e79ab4', '#7ec3dd'];
+/** Headcovers for the woods, by what they are. For the characters the colour is that of the sock. */
+export const HEAD_GROUPS = [
+  ['Classics', [['knit', 'Pompom knit'], ['barrel', 'Leather barrel'], ['racer', 'Racing stripe'], ['argyle', 'Argyle'], ['quilt', 'Diamond quilt'], ['checker', 'Checkerboard']]],
+  ['Statement', [['skull', 'Skull and tees'], ['flames', 'Flames'], ['cash', 'Skins money'], ['dice', 'Lucky dice'], ['bolt', 'Lightning'], ['smiles', 'Smileys'], ['aces', 'Ace of clubs'], ['cherry', 'Cherry bomb'], ['camo', 'Camouflage'], ['tiki', 'Tiki sunset']]],
+  ['Characters', [['tiger', 'Tiger'], ['lion', 'Lion'], ['gorilla', 'Gorilla'], ['panda', 'Panda'], ['shark', 'Shark'], ['frog', 'Frog'], ['eagle', 'Eagle'], ['gopher', 'Gopher'], ['duck', 'Duck'], ['fox', 'Fox'], ['bones', 'Bonehead']]],
+] as const;
+/** Covers for the putter are cut to the putter in the bag, a blade or a mallet, and have pictures of their own. */
+export const PUTTER_GROUPS = [
+  ['Classics', [['barrel', 'Club stitch'], ['racer', 'Pinstripe'], ['argyle', 'Argyle'], ['knit', 'Quilted'], ['checker', 'Finish line']]],
+  ['On the green', [['hole', 'Hole out'], ['target', 'Bullseye'], ['gimme', 'That is good'], ['line', 'Read it twice']]],
+  ['Statement', [['skull', 'Dead weight'], ['flames', 'Hot hand'], ['cash', 'Putt for dough'], ['dice', 'Snake eyes'], ['cards', 'Royal flush'], ['cherry', 'Cherry on top'], ['camo', 'Camouflage']]],
+  ['Faces', [['tiger', 'Tiger'], ['lion', 'Lion'], ['gorilla', 'Gorilla'], ['panda', 'Panda'], ['shark', 'Shark'], ['frog', 'Frog'], ['eagle', 'Eagle'], ['gopher', 'Gopher'], ['duck', 'Duck'], ['fox', 'Fox']]],
+] as const;
+type Styles = readonly (readonly [string, string])[];
+export const HEADS: Styles = HEAD_GROUPS.flatMap(([, l]): Styles => l), PUTTER_HEADS: Styles = PUTTER_GROUPS.flatMap(([, l]): Styles => l);
+export const HEAD_COLOURS = ['#1f3a63', '#17191d', '#eceae4', '#a3262a', '#1f5c46', '#ff8a2a', '#e79ab4', '#7ec3dd', '#8b9097', '#d8b98a', '#8a5a34', '#9ed3b4', '#f4d23a', '#7a4fc0', '#6d1f33', '#3a8fe0'];
+/** What goes over the golfer's hands' end of every club, and what the shaft is painted. */
+export const GRIP_COLOURS = ['#f4f1e8', '#1f3a63', '#a3262a', '#1f5c46', '#3a8fe0', '#7ec3dd', '#ff8a2a', '#f4d23a', '#b5d334', '#ff6fae', '#7a4fc0', '#8b9097', '#8a5a34', '#6d1f33', '#35d0b4', '#d8b98a'];
+export const SHAFT_COLOURS = ['#c6c9ce', '#17181b', '#f4f1e8', '#c9a24a', '#a3262a', '#1f3a63', '#3a8fe0', '#1f5c46', '#ff8a2a', '#f4d23a', '#b5d334', '#ff6fae', '#7a4fc0', '#6d1f33', '#35d0b4', '#b87348'];
+const GRIP_NAMES = ['Cream', 'Navy', 'Red', 'Green', 'Blue', 'Sky', 'Orange', 'Yellow', 'Lime', 'Pink', 'Purple', 'Grey', 'Leather brown', 'Burgundy', 'Mint', 'Sand'], SHAFT_NAMES = ['Brushed steel', 'Raw black', 'White', 'Gold', 'Red', 'Navy', 'Blue', 'Green', 'Orange', 'Yellow', 'Lime', 'Pink', 'Purple', 'Burgundy', 'Mint', 'Copper'];
+export const paintName = (slot: 'grip' | 'shaft', colour: string): string => (slot === 'grip' ? GRIP_NAMES[GRIP_COLOURS.indexOf(colour)] : SHAFT_NAMES[SHAFT_COLOURS.indexOf(colour)]) ?? 'Painted';
+/** The paint on somebody's clubs. */ export interface Paint { grip?: string; shaft?: string }
+export const paintOf = (s: Stuff | undefined): Paint | undefined => { const grip = partsOf(s?.grip)?.colour, shaft = partsOf(s?.shaft)?.colour; return grip || shaft ? { grip, shaft } : undefined; };
 export const HEAD_SLOTS = { driver: 'headdriver', wood: 'headwood', hybrid: 'headhybrid', putter: 'headputter' } as const satisfies Partial<Record<ClubKind, StuffSlot>>;
 export const TEE_COLOURS = ['#ffffff', '#1c1d20', '#ff5148', '#ff8a2a', '#f4d23a', '#5fbf4a', '#3a8fe0', '#ff6fae'];
 export const PAINTS = ['#1d4a35', '#20355e', '#a3262a', '#17181b', '#d8b98a', '#7ec3dd', '#e58a2b', '#6d1f33', '#9ed3b4', '#e79ab4', '#8b9097', '#5b4a9c'];

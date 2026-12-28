@@ -121,7 +121,7 @@ function Roster({ game }: { game: Game }) {
             <li key={p.id} className={`${p.connected ? '' : 'away'} ${g?.turn && g.turn === (p.you ? myId : p.id) ? 'turn' : ''}`}>
               <i style={{ background: p.color }} />
               <span className="name"><button className="name-link" title={`Profile of ${p.name}`} onClick={() => openProfile(p.you ? (me ? { username: me.username } : { guest: p.name }) : p.seed !== null ? { seed: p.seed } : p.card ? { card: p.card } : { guest: p.name })}>{p.name}</button>{p.you && <em> (you)</em>}{p.bot && p.handicap !== null && <em> {indexText(p.handicap)}</em>}{match && !p.you && match.sides[p.id] === match.side && <em> partner</em>}</span>
-              <span className="stat">{!p.connected ? 'reconnecting' : p.watcher ? 'Watching' : p.round ? (p.round.done ? `Done, ${strokesTotal(p.round)}` : `Hole ${p.round.hole + 1}${played(p.round) ? `, ${parText(toPar(p.round))}` : ''}`) : p.last ?? (p.shots ? `${p.shots} shot${p.shots > 1 ? 's' : ''}` : `Bay ${p.bay + 1}`)}</span>
+              <span className="stat">{!p.connected ? 'reconnecting' : p.watcher ? 'Watching' : p.round ? (p.round.done ? `Done, ${strokesTotal(p.round)}` : `Hole ${p.round.hole + 1}, shot ${p.round.strokes + 1}${played(p.round) ? `, ${parText(toPar(p.round))}` : ''}`) : p.last ?? (p.shots ? `${p.shots} shot${p.shots > 1 ? 's' : ''}` : `Bay ${p.bay + 1}`)}</span>
               {p.seed !== null && <Keep seed={p.seed} name={botPerson(p.seed).name} />}
               {!p.you && <button className="watch" aria-pressed={watching === p.id} aria-label={`Look at ${p.name}`} onClick={() => game.watch(p.id)}><Eye /></button>}
             </li>
@@ -210,7 +210,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
         {concede}
         {round?.wait ? null : round && far
           ? <button className="act main" aria-label={start ? 'Go to the tee' : 'Go to your ball'} onClick={() => game.goToBall()}><Flag />{start ? `Go to tee ${round.hole + 1}` : 'Go to your ball'}{key('G')}</button>
-          : !seat && !watcher && <button className={`act ${concede ? '' : 'main'} ${problem ? 'bad' : ''}`} aria-label={round ? 'Play your shot' : 'Put a ball down'} onClick={() => game.placeHere()}><Ball />{problem ?? (round ? (start ? 'Tee it here' : concede ? 'Putt it out' : 'Play your shot') : 'Put a ball down')}{key('F')}</button>}
+          : !seat && !watcher && <button className={`act ${concede ? '' : 'main'} ${problem ? 'bad' : ''}`} aria-label={round ? 'Play your shot' : 'Put a ball down'} onClick={() => game.placeHere()}><Ball />{problem ?? (round ? (start ? 'Tee it here' : concede ? 'Putt it out' : `Play shot ${round.strokes + 1}`) : 'Put a ball down')}{key('F')}</button>}
         {ride}{tune}
       </div></>
     );
@@ -347,7 +347,7 @@ function Tracker({ open }: { open: () => void }) {
         <strong>{name}</strong>
         <span className="t-hole">{r.done ? <><b>Finished</b> · {strokesTotal(r)} strokes</> : <><b>Hole {h.n}</b> · Par {h.par}<span className="t-long"> · {farText(h.length)}</span></>}</span>
       </span>
-      {!r.done && !blank && <span className="t-shots" aria-hidden="true">{boxes.map((n) => <i key={n} className={n < shot ? 'hit' : n === shot ? 'now' : n > h.par ? 'over' : ''}>{n}</i>)}</span>}
+      {!r.done && !blank && <span className="t-shots" aria-hidden="true"><small>Shot</small>{boxes.map((n) => <i key={n} className={n < shot ? 'hit' : n === shot ? 'now' : n > h.par ? 'over' : ''}>{n}</i>)}</span>}
       {blank && <span className="t-write">Write score<kbd>T</kbd></span>}
       <span className={`t-score ${score.length > 2 ? 'long' : ''}`}>{score}</span>
     </button>
@@ -565,7 +565,7 @@ const STIMP = simulateShot({ speed: 1.83, launchDeg: 0, azimuthDeg: 0, backspin:
 const dist = (s: ShotCard) => measured(s.club, { carry: s.carry!, total: s.total! });
 function ShotPanel() {
   const history = useStore((s) => s.history), shots = useStore((s) => s.shots), best = useStore((s) => s.best);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), mode = useStore((s) => s.mode); useEffect(() => setOpen(false), [mode]); // read and done with: it folds up when they walk on
   const s: ShotCard | undefined = history[0], prev = history[1], green = useStore((s) => s.green), putter = useStore((s) => s.club === 'PT');
   // On the green the panel turns to the putt in hand.
   if (green && putter) return (

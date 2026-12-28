@@ -15,7 +15,8 @@ import { BAG_MAX, BRANDS, HOUSE, KINDS, MODELS, OWNER_MODELS, USUAL, carried, cl
 import { applyBalance } from '../shared/balance';
 import { allowedKit, ALL_ITEMS, EVERYTHING, allowed, allowedStuff, cleanStuff, clubItem, itemId, itemOf, owns, priceOf, putOn, wearing } from '../shared/shop';
 import { evaluateSwing, distanceOf, pureSwing } from '../shared/swing';
-import { starter } from '../shared/wardrobe';
+import { paintOf } from '../shared/stuff';
+import { dressed, starter } from '../shared/wardrobe';
 
 const DRIVER = clubItem('tight-driver-tour'), CAP = ALL_ITEMS.find((i) => i.startsWith('hat:cap:'))!;
 async function club() {
@@ -98,4 +99,15 @@ describe('profiles', () => {
     for (const secret of ['pat@example.com', pat.id, pat.username === pat.name ? '"username":"' : pat.username, 'coins', 'sessions']) expect(seen).not.toContain(secret); expect(social.card(null, pat).figures.nines).toBe(1); expect(social.card(pat, pat).tie).toBe('you'); expect(social.card(boss, pat).username).toBe(pat.username);
     const n = shop.cardOf(pat.id); expect(n).not.toContain(pat.id); expect(new Accounts(shop.store, shop.post).byCard(n)).toBeUndefined(); expect(shop.byCard(n)).toBe(pat); expect(shop.byCard('nobody')).toBeUndefined();
   });
+});
+
+describe('second colours, putter covers and painted clubs', () => {
+  it('keeps a second colour only if it is one, and takes it off with the garment', () => {
+    const o = dressed({ ...starter('male'), shirtTrim: '#A3262A', capTrim: 'red', trouserTrim: undefined }); expect(o.shirtTrim).toBe('#a3262a'); expect('capTrim' in o).toBe(false); expect('trouserTrim' in o).toBe(false);
+  });
+  it('still knows every cover that was sold before, on every club', () => {
+    for (const slot of ['headdriver', 'headwood', 'headhybrid', 'headputter']) for (const s of ['knit', 'barrel', 'racer', 'argyle', 'tiger', 'lion', 'gorilla', 'panda', 'shark', 'frog', 'eagle', 'gopher']) for (const c of ['#1f3a63', '#17191d', '#eceae4', '#a3262a', '#1f5c46', '#ff8a2a', '#e79ab4', '#7ec3dd']) expect(itemOf(`${slot}:${s}:${c}`)?.slot).toBe(slot);
+    expect(itemOf('headputter:hole:#1f3a63')).toBeTruthy(); expect(itemOf('headdriver:hole:#1f3a63')).toBeFalsy();
+  });
+  it('reads the paint of the clubs from what is fitted', () => { expect(paintOf(undefined)).toBeUndefined(); expect(paintOf(cleanStuff({ grip: 'grip:grip:#a3262a', shaft: 'shaft:shaft:#nope' }))).toEqual({ grip: '#a3262a', shaft: undefined }); });
 });

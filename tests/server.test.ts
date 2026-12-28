@@ -143,6 +143,7 @@ describe('multiplayer server', () => {
     a.send({ t: 'drive', ...cart, x: cart.x + dx * 0.5, z: cart.z + dz * 0.5, v: 4 }); expect((await b.next('drive')).v).toBe(4);
     a.send({ t: 'drive', ...cart, x: cart.x + 90, z: cart.z, v: 4 }); expect((await a.next('drive')).x).toBeCloseTo(cart.x + dx * 0.5, 3); // put back
     b.send({ t: 'drive', ...cart, v: 1 }); await expect(a.next('drive', 300)).rejects.toThrow(); // passengers do not drive
+    b.send({ t: 'seat', cart: null }); expect(await seatOf(a, wb.you)).toBeNull(); const d = await new Client().join('Late', 'code', wa.room), wd = await d.next('welcome'); expect(wd.players.find((p) => p.id === wb.you)!.bag).toBe(wa.you); d.close(); // the bag stays on, for latecomers too
     a.close(); b.close(); c.close();
   }, 15000);
 

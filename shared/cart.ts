@@ -107,3 +107,8 @@ export function parkNear(v: Venue, at: { x: number; z: number }, aim: number, ot
   }
   return null;
 }
+
+/** Getting into a cart puts that player's bag on it. There is room for one guest's, so whoever left theirs there before gets it back on their own. */
+export function loadBag(all: Iterable<{ id: string; bag?: string | null }>, id: string, cart: string): void { for (const o of all) if (o.id === id) o.bag = cart === id ? null : cart; else if (cart !== id && o.bag === cart) o.bag = null; }
+/** The cart a player's bag is on. */
+export const bagOn = (o: { id: string; seat: string | null; bag?: string | null }): string => o.seat ?? o.bag ?? o.id;

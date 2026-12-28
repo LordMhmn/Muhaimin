@@ -14,10 +14,12 @@ export function SwingGuide({ game }: { game: Game }) {
 
   useEffect(() => {
     const line = (el: SVGLineElement | null, x1: number, y1: number, x2: number, y2: number) => { el?.setAttribute('x1', `${x1}`); el?.setAttribute('y1', `${y1}`); el?.setAttribute('x2', `${x2}`); el?.setAttribute('y2', `${y2}`); };
-    game.onGesture = (g) => {
+    game.onGesture = (raw) => {
       const svg = root.current; if (!svg) return;
-      svg.dataset.on = g ? '1' : '0';
-      if (!g) return;
+      svg.dataset.on = raw ? '1' : '0';
+      if (!raw) return;
+      // Under a finger none of it could be seen, so all of it is drawn above the hand. The stroke itself is still measured where the finger is.
+      const lift = raw.touch ? Math.min(92, Math.max(0, raw.y0 - (course ? 150 : 128))) : 0, g = { ...raw, y0: raw.y0 - lift, y: raw.y - lift }; svg.dataset.touch = raw.touch ? '1' : '0';
       // The ball is where the drag began; the mark is a full backswing.
       const dir = hand === 'right' ? 1 : -1, reach = g.full * Math.cos((SHAPE_PATH[shape] * Math.PI) / 180), end = g.x0 + dir * reach, p = Math.round(g.size * 100), shown = Math.min(p, 105);
       // A planned curve tilts the track: follow it back and through, and the club travels along the line that makes that shape.
@@ -33,6 +35,7 @@ export function SwingGuide({ game }: { game: Game }) {
       const t = text.current!;
       t.textContent = p < 4 ? '' : putt ? `${shown}%  ·  rolls ${nearText(game.estimate(g.size))}` : practice ? `${shown}%  ·  about ${farText(game.estimate(g.size))}` : [`${shown}%`, ...(shape === 'Straight' ? [] : [shape]), ...(loft === 1 ? [] : [`${Math.round(launchAngle(getState().club, loft))}°`])].join('  ·  ');
 // A fixed spot in the eye line, clear of the ball, the club and the hand.
+      if (raw.touch) { const half = t.getComputedTextLength() / 2 + 14; t.setAttribute('x', `${Math.min(svg.clientWidth - half, Math.max(half, g.x))}`); t.setAttribute('y', `${Math.max(30, Math.min(g.y, ey, g.y0) - 38)}`); return; }
       t.setAttribute('x', `${svg.clientWidth / 2}`); t.setAttribute('y', `${Math.max(course ? 142 : 100, svg.clientHeight * 0.24)}`);
     };
     return () => { game.onGesture = null; };
