@@ -278,7 +278,7 @@ export class Game {
   /** Spectators, while a tournament round is played and they are wanted. */ private crowd: Gallery | null = null;
   private watchers(dt: number): void {
     const s = getState(), want = s.screen === 'playing' && !!s.tour && s.settings.crowd && !!this.round && !!this.world;
-    if (!want) { this.crowd?.dispose(); this.crowd = null; return; } if (!this.crowd) { let h = 5; for (const c of s.tour!.id) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; this.crowd = new Gallery(here.venue, { low: 5, medium: 8, high: 12 }[this.quality.level], h, this.audio); this.world!.scene.add(this.crowd.group); }
+    if (!want) { this.crowd?.dispose(); this.crowd = null; return; } if (!this.crowd) { let h = 5; for (const c of s.tour!.id) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; this.crowd = new Gallery(here.venue, { low: 6, medium: 10, high: 15 }[this.quality.level], h, this.audio); this.world!.scene.add(this.crowd.group); }
     const r = this.round!, f = this.mine?.flight && s.phase !== 'address' ? this.mine.flight : null, eyes = f && !f.sim.done ? f.position : this.me, on = here.venue.surface(r.lie.x, r.lie.z);
     this.crowd.update(dt, this.cam, { hole: r.hole, lie: r.lie, tee: !r.strokes, putting: on === 'green', hush: s.mode === 'ball' && s.phase === 'address', eyes: { x: eyes.x, z: eyes.z }, flying: !!f }, [this.me, ...this.others, this.cart]);
   }

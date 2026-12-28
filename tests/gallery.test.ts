@@ -1,15 +1,39 @@
-import { describe, expect, it } from 'vitest';
-import { COURSE, HOLES, PINS, onHole } from '../shared/course';
+import { describe, expect, it, vi } from 'vitest';
+import { dice } from '../shared/bot';
+import { COURSE, HOLES, PINS, bunkerSdf, greenSdf, onHole, teeSdf, teeSpot } from '../shared/course';
+import * as THREE from 'three';
+import { Gallery, crew, places } from '../src/game/world/Gallery';
 
-import { places } from '../src/game/world/Gallery';
+// Only where they walk matters here, not how they look: a body needs a browser to be drawn.
+vi.mock('../src/game/Avatar', async () => { const T = await import('three'); return { strideLength: () => 0.8, Avatar: class extends T.Object3D { doing: object | null = null; glance = 0; shuffle = 0; fader = { value: 0, set(v: number) { this.value = v; }, toward(v: number, dt: number, k: number) { this.value += Math.sign(v - this.value) * Math.min(Math.abs(v - this.value), dt / k); } }; hold() {} perform(k: string | null) { this.doing = k ? { act: k } : null; } setGait() {} update() {} dispose() {} } }; });
 
-const own = Array.from({ length: 12 }, (_, i) => [((i * 7) % 12) / 12, ((i * 5) % 12) / 12, ((i * 3) % 12) / 12] as const);
+const seats = crew(15, dice(3)), gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 describe('spectators', () => {
-  it('find somewhere to stand on every hole, clear of the line and of each other', () => {
-    for (let h = 0; h < 18; h++) for (const along of [0, 0.5, 0.85, 1]) {
-      const p = onHole(h, HOLES[h].length * along, along === 1 ? 3 : 0), lie = { x: p.x, z: -p.d }, pin = { x: PINS[h].x, z: -PINS[h].d }, far = Math.hypot(pin.x - lie.x, pin.z - lie.z), l = places(COURSE, { hole: h, lie, tee: !along, putting: along === 1 }, own).filter((s) => !!s);
-      expect(l.length, `hole ${h + 1} at ${along}`).toBeGreaterThanOrEqual(5);
-      for (const s of l) { const dx = s.x - lie.x, dz = s.z - lie.z, on = (dx * (pin.x - lie.x) + dz * (pin.z - lie.z)) / far, off = Math.abs(dx * (pin.z - lie.z) - dz * (pin.x - lie.x)) / far; expect(on > 1 && on < far && off < 1.5, `hole ${h + 1} at ${along}`).toBe(false); expect(['water', 'sand', 'jungle']).not.toContain(COURSE.surface(s.x, s.z)); }
+  it('keep off every tee and green, clear of the line and of each other, on every hole', () => {
+    for (let h = 0; h < 18; h++) for (const along of [0, 0.3, 0.5, 0.7, 0.9, 1]) {
+      const p = onHole(h, HOLES[h].length * along, along === 1 ? 3 : 0), lie = along ? { x: p.x, z: -p.d } : teeSpot(h, 0), pin = { x: PINS[h].x, z: -PINS[h].d }, far = gap(pin, lie), all = places(COURSE, { hole: h, lie, tee: !along, putting: along === 1 }, seats), l = all.filter((s) => !!s), what = `hole ${h + 1} at ${along}`;
+      expect(l.length, what).toBeGreaterThanOrEqual(5);
+      l.forEach((s, i) => {
+        expect(teeSdf(s.x, -s.z), what).toBeGreaterThan(2.5); expect(greenSdf(s.x, -s.z), what).toBeGreaterThan(3); expect(bunkerSdf(s.x, -s.z), what).toBeGreaterThan(1); expect(gap(s, lie), what).toBeGreaterThan(5); expect(['fairway', 'rough', 'path']).toContain(COURSE.surface(s.x, s.z));
+        const on = ((s.x - lie.x) * (pin.x - lie.x) + (s.z - lie.z) * (pin.z - lie.z)) / far, off = Math.abs((s.x - lie.x) * (pin.z - lie.z) - (s.z - lie.z) * (pin.x - lie.x)) / far; expect(on > 0 && on < far && off < 2, `${what} on the line`).toBe(false); for (const o of l.slice(i + 1)) expect(gap(o, s), what).toBeGreaterThan(0.6);
+      });
+      // Friends stand within a few steps of one another.
+      seats.forEach((a, i) => seats.forEach((b, j) => { if (i < j && a.group === b.group && all[i] && all[j]) expect(gap(all[i]!, all[j]!), what).toBeLessThan(5); }));
     }
   });
+  it('stay where they are round the green from the approach to the last putt', () => {
+    let moved = 0, n = 0; for (let h = 0; h < 18; h++) { const a = onHole(h, HOLES[h].length - 20, 2), b = onHole(h, HOLES[h].length + 2, -2), s = { hole: h, tee: false, putting: true }, x = places(COURSE, { ...s, putting: false, lie: { x: a.x, z: -a.d } }, seats), y = places(COURSE, { ...s, lie: { x: b.x, z: -b.d } }, seats, x); x.forEach((p, i) => { if (p) { n++; if (!y[i] || gap(p, y[i]!) > 0.01) moved++; } }); }
+    expect(moved / n).toBeLessThan(0.35);
+  });
+  it('never set foot on a tee, a green, sand or water while they follow a round, and stand still for the shot', () => {
+    const c = new Gallery(COURSE, 10, 7, { applaud: () => undefined, voice: () => undefined } as never), cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 2000), bad: Record<string, number> = {}; let shown = 0, close = 99, fidget = 0;
+    for (let h = 0; h < 18; h++) for (const along of [0, 0.45, 0.93, 1]) {
+      const p = onHole(h, HOLES[h].length * along, 2), lie = along ? { x: p.x, z: -p.d } : teeSpot(h, 0); cam.position.set(lie.x, COURSE.height(lie.x, lie.z) + 1.7, lie.z); cam.updateMatrixWorld();
+      for (let i = 0; i < 520; i++) {
+        const hush = i > 420, was = c.people; c.update(0.05, cam, { hole: h, lie, tee: !along, putting: along === 1, hush, eyes: lie, flying: false }, [lie]);
+        c.people.forEach((q, k) => { if (q.hidden) return; shown++; if (i > 420) { const d = gap(q, lie); close = Math.min(close, d); if (i > 460 && gap(q, was[k]) > 0.01) fidget++; } const on = COURSE.surface(q.x, q.z); if (['tee', 'green', 'sand', 'water'].includes(on)) bad[`${on} on ${h + 1} at ${along}`] = (bad[`${on} on ${h + 1} at ${along}`] ?? 0) + 1; });
+      }
+    }
+    expect(shown).toBeGreaterThan(100_000); expect(bad).toEqual({}); expect(close).toBeGreaterThan(3); expect(fidget / shown).toBeLessThan(0.002); c.dispose();
+  }, 60_000);
 });

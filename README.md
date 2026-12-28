@@ -189,6 +189,8 @@ The first window asks whether to sign in or play as a guest. **Guests** choose a
 
 **The cart TV** (`CartTv` in `radio.ts`) plays whatever the radio would: the same *Infotainment* window chooses for both. From the seat, in first person, the video window is laid exactly over the glass (`onto.ts`); otherwise it is small while you are seated, and it returns to its own size and place when you get out. YouTube forbids drawing its video inside the 3D picture, which is why it is laid on top.
 
+**Tournament spectators** (`src/game/world/Gallery.ts`) come in groups of friends and line the ropes: behind and beside a tee, along the edge of the fairway, round the sides and back of a green, some waiting there for the players to arrive. They never set foot on a tee, a green, a bunker or in water, walk round them, and stand still and quiet while the player is over the ball.
+
 **Balls** have two colours, the ball's and the print's. The ball's (`shell`) is free.
 
 Players can sign up with a username and password; the display name is separate. Accounts keep rounds, handicap, friends and parties. They are stored in the Postgres database named by `DATABASE_URL`, or without one in a file (`DATA_FILE`). **On a host with no lasting disk, such as Render's free plan, that file is wiped at every update or restart**, so connect a database before players rely on their accounts.
