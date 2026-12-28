@@ -7,7 +7,7 @@ import type { Area } from './CourseLand';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
 import { blobs, broadleaf, shrub, treeMaterial, type Cell, type Cloud } from './Vegetation';
 
-/** What grows on Cormorant Head: cypresses bent by the wind, coast pines, live oaks, and the scrub and grasses of the cliffs. None of it grows at Palmera. */
+/** What grows on Cobble Cove: cypresses bent by the wind, coast pines, live oaks, and the scrub and grasses of the cliffs. None of it grows at Palmera. */
 type V = [number, number, number];
 const N = 256, COLS = 4, ROWS = 2, cell = (x: number, y: number): Cell => [x / COLS, y / ROWS, 1 / COLS, 1 / ROWS];
 const SPRAY = cell(0, 0), NEEDLES = cell(1, 0), OAK = cell(2, 0), SAGE = cell(3, 0), FESCUE = cell(0, 1), SPIKES = cell(1, 1), FINGERS = cell(2, 1), PUFFS = cell(3, 1);

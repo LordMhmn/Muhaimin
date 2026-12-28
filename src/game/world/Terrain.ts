@@ -131,12 +131,14 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
 
           ${course ? `
           float wet = x.a * 16. - 4.; c = mix(c, vec3(.15,.125,.07) * (.7 + n1.g * .5), (1. - smoothstep(.15, 1.1, wet + (n1.r - .5) * .9)) * (1. - gSand));
-          float beach = 1. - smoothstep(1.1, 2., vW.y + (n1.r - .5) * .9); wild *= 1. - beach;
+          float beach = 1. - ${links ? 'smoothstep(1.3, 2.4, vW.y + (n1.r - .5) * .9)' : 'smoothstep(1.1, 2., vW.y + (n1.r - .5) * .9)'}; wild *= 1. - beach;
           // From afar the woods read as a rough canopy, not a lawn.
           vec3 leaf = mix(${links ? 'vec3(.016,.036,.017), vec3(.088,.092,.036)' : 'vec3(.018,.048,.014), vec3(.055,.105,.026)'}, smoothstep(.3, .75, texture2D(uNoise, p * .013).g * .6 + n2.g * .5)); c = mix(c, leaf, wild * smoothstep(70., 260., dist));
           ${links ? `// Bare rock wherever it is too steep for grass: bands of brown stone, darker and wet at the foot.
-          { float steep = (1. - smoothstep(.70, .84, vUp + (n1.r - .5) * .22)) * smoothstep(3., 5., min(s.r, min(s.g, s.a))); float band = texture2D(uNoise, vec2(p.x * .03 + p.y * .021, vW.y * .19)).g, crack = texture2D(uNoise, vec2(p.x * .11 - p.y * .09, vW.y * .05)).b;
-            vec3 stone = mix(vec3(.115,.085,.056), vec3(.36,.285,.195), smoothstep(.25, .75, band * .65 + crack * .35)) * (.72 + .5 * n1.b); stone *= mix(.42, 1., smoothstep(.3, 2.4, vW.y + n1.g)); c = mix(c, stone, steep); beach *= 1. - steep * .8; }` : ''}
+          { float steep = (1. - smoothstep(.80, .915, vUp + (n1.r - .5) * .16)) * smoothstep(3., 5., min(s.r, min(s.g, s.a))); float band = texture2D(uNoise, vec2(p.x * .03 + p.y * .021, vW.y * .19)).g, crack = texture2D(uNoise, vec2(p.x * .11 - p.y * .09, vW.y * .05)).b;
+            vec3 stone = mix(vec3(.16,.118,.078), vec3(.47,.37,.25), smoothstep(.25, .75, band * .65 + crack * .35)) * (.72 + .5 * n1.b); stone *= mix(.42, 1., smoothstep(.3, 2.4, vW.y + n1.g)); c = mix(c, stone, steep); beach *= 1. - steep * .8; }` : ''}
+          ${links ? `// Cobbles along the water, sand above them.
+          { vec2 q = p * .21; float peb = texture2D(uNoise, q).b * .6 + texture2D(uNoise, q.yx * 2.7 + .3).g * .4, low = 1. - smoothstep(.9, 1.9, vW.y + (n1.g - .5) * 1.1); vec3 cob = mix(vec3(.10,.095,.09), vec3(.42,.39,.35), smoothstep(.3, .72, peb)); sand = mix(sand, mix(cob, vec3(.25,.232,.21), smoothstep(15., 70., dist)), low * .92); }` : ''}
           c = mix(c, sand * mix(.62, 1., smoothstep(0., .8, vW.y)), beach);` : `
           float inRange = step(-20., d) * step(d, 345.) * step(abs(p.x), 66.);
           float pondBank = inRange * (1. - smoothstep(${(POND_LEVEL + 0.1).toFixed(2)}, ${(POND_LEVEL + 0.55).toFixed(2)}, vW.y));

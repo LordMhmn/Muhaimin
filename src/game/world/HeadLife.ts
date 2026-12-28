@@ -9,7 +9,7 @@ import type { GameAudio } from '../sound/Audio';
 import { Flyer, along, wing, type Animals } from './Wildlife';
 import { rockTop, stones } from './Rocks';
 
-/** The animals of Cormorant Head: sea lions and harbour seals on the rocks, otters in the kelp, cormorants, pelicans, gulls, deer and monarch butterflies. */
+/** The animals of Cobble Cove: sea lions and harbour seals on the rocks, otters in the kelp, cormorants, pelicans, gulls, deer and monarch butterflies. */
 const BLACK: RGB = [0.013, 0.014, 0.016], COAL: RGB = [0.03, 0.03, 0.032], WHITE: RGB = [0.86, 0.87, 0.86], GREY: RGB = [0.34, 0.37, 0.4], BILL: RGB = [0.78, 0.52, 0.07], TAN: RGB = [0.235, 0.15, 0.085], SILVER: RGB = [0.29, 0.285, 0.265], FUR: RGB = [0.115, 0.068, 0.042], DEER: RGB = [0.27, 0.17, 0.095], CREAM: RGB = [0.56, 0.47, 0.35];
 const ball = (r: number) => new THREE.SphereGeometry(r, 12, 9), lay: [number, number, number] = [0, 0, -Math.PI / 2];
 type At = { x: number; y: number; z: number; yaw: number };

@@ -61,7 +61,8 @@ function text(g: G, s: string, x: number, y: number, font: string, color = INK, 
 }
 
 /** Exact outline of a wobbled ellipse: the same shape the ball physics uses. */
-function outline(g: G, e: Ellipse, wobble: number, to: (x: number, d: number) => [number, number]): void {
+function outline(g: G, e: Ellipse & { line?: number[] }, wobble: number, to: (x: number, d: number) => [number, number]): void {
+  if (e.line) { g.beginPath(); for (let i = 0; i < e.line.length; i += 2) g.lineTo(...to(e.line[i], e.line[i + 1])); g.closePath(); return; }
   const c = Math.cos(e.rot), s = Math.sin(e.rot);
   g.beginPath();
   for (let i = 0; i < 72; i++) {

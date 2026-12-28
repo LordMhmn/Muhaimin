@@ -1,6 +1,6 @@
 /**
  * The courses of the game, and which holes a round is played over. Holes are numbered straight through all of them: 0 to 17 are
- * Palmera (`palmera.ts`), 18 to 35 Cormorant Head (`headland.ts`). Each is a place of its own, far from the other in the same
+ * Palmera (`palmera.ts`), 18 to 35 Cobble Cove (`headland.ts`). Each is a place of its own, far from the other in the same
  * world, so anything that asks about a spot on the ground or about a hole gets its answer from the right one.
  *
  * The second course is only laid out when somebody asks for it.
@@ -19,19 +19,19 @@ export const CARDS: HoleCard[] = HOLES;
 /** Which holes a round is played over. */
 export const ROUTES = {
   full: { name: '18 holes', first: 0, last: 17 }, front: { name: 'Mountain Nine', first: 0, last: 8 }, back: { name: 'Ocean Nine', first: 9, last: 17 },
-  head: { name: 'Cormorant Head', first: 18, last: 35 }, headout: { name: 'Clifftop Nine', first: 18, last: 26 }, headin: { name: 'Headland Nine', first: 27, last: 35 },
+  head: { name: 'Cobble Cove', first: 18, last: 35 }, headout: { name: 'Clifftop Nine', first: 18, last: 26 }, headin: { name: 'Headland Nine', first: 27, last: 35 },
 } as const;
 export type Route = keyof typeof ROUTES;
 export const cleanRoute = (v: unknown): Route => (typeof v === 'string' && Object.hasOwn(ROUTES, v) ? (v as Route) : 'front');
 
 /**
  * The clubs. How hard each nine plays from the blue tees is half of an eighteen-hole rating, as nobody publishes one for a nine:
- * for Palmera the 72.2 and slope 126 that 18Birdies lists for Damai (other listings differ by up to a stroke), for Cormorant Head
+ * for Palmera the 72.2 and slope 126 that 18Birdies lists for Damai (other listings differ by up to a stroke), for Cobble Cove
  * the 75.1 and slope 145 that GolfAdvisor lists for the links it follows (others say 74.3 and 144).
  */
 export const SITES = [
   { name: 'Palmera', club: 'Palmera Golf Club, Sarawak', first: 0, eighteen: 'full', nines: ['front', 'back'], rating: 36.1, slope: 126, about: 'Rainforest hills, then holes along a warm sea.' },
-  { name: 'Cormorant Head', club: 'Cormorant Head Golf Links', first: 18, eighteen: 'head', nines: ['headout', 'headin'], rating: 37.55, slope: 145, about: 'Cliffs, small greens and wind off a cold ocean. The harder of the two.' },
+  { name: 'Cobble Cove', club: 'Cobble Cove Golf Links', first: 18, eighteen: 'head', nines: ['headout', 'headin'], rating: 37.55, slope: 145, about: 'Cliffs, small greens and wind off a cold ocean. The harder of the two.' },
 ] as const satisfies { name: string; club: string; first: number; eighteen: Route; nines: readonly Route[]; rating: number; slope: number; about: string }[];
 export type SiteId = 0 | 1;
 export const siteOf = (hole: number): SiteId => (hole < 18 ? 0 : 1);
