@@ -29,7 +29,7 @@ export class GameAudio {
   private made = new Map<string, AudioBuffer>(); private queue: [SoundName, number][] = [];
   private ear = { x: 0, z: 0, yaw: 0 }; private around: Around = { water: 1e3, sea: 1e3, wind: 2, trees: 0.5 };
   /** Birds, insects, breeze, water and surf go through here, so they can be turned down together. */ private nature!: GainNode; private ambience = loudness(0.5);
-  private beds: { breeze: GainNode; canopy: GainNode; stream: GainNode; surf: GainNode } | null = null;
+  private beds: { breeze: GainNode; canopy: GainNode; stream: GainNode; surf: GainNode; rain: GainNode } | null = null;
   private wait = { bird: 1.5, insect: 6, frog: 5, far: 40 };
   muted = false;
 
@@ -51,7 +51,7 @@ export class GameAudio {
       const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), swell = c.createGain(), lfo = c.createOscillator(), amount = c.createGain(); s.buffer = noise; s.loop = true; s.loopStart = Math.random(); f.type = type; f.frequency.value = hz; f.Q.value = q; g.gain.value = 0; swell.gain.value = 1; lfo.frequency.value = rate; amount.gain.value = depth;
       lfo.connect(amount).connect(swell.gain); lfo.start(); s.connect(f).connect(swell).connect(g).connect(this.nature); s.start(0, Math.random() * 3); return g;
     };
-    this.beds = { breeze: bed('lowpass', 330, 0.5, 0.11, 0.45), canopy: bed('bandpass', 3600, 0.5, 0.17, 0.6), stream: bed('bandpass', 1050, 0.6, 0.9, 0.12), surf: bed('lowpass', 520, 0.4, 0.1, 0.75) };
+    this.beds = { breeze: bed('lowpass', 330, 0.5, 0.11, 0.45), canopy: bed('bandpass', 3600, 0.5, 0.17, 0.6), stream: bed('bandpass', 1050, 0.6, 0.9, 0.12), surf: bed('lowpass', 520, 0.4, 0.1, 0.75), rain: bed('bandpass', 2600, 0.35, 0.07, 0.12) };
     for (const s of FIRST) this.buffer(s, 0); for (const s of [...FIRST, ...LATER]) for (let i = 0; i < (TAKES[s] ?? 1); i++) this.queue.push([s, i]);
     this.hire();
   }
@@ -59,7 +59,7 @@ export class GameAudio {
   setAmbience(v: number): void { this.ambience = loudness(v); if (this.ctx) this.nature.gain.setTargetAtTime(this.ambience, this.ctx.currentTime, 0.05); }
   setMuted(m: boolean): void { this.muted = m; if (this.ctx) { this.out.gain.setTargetAtTime(m ? 0 : 0.85, this.ctx.currentTime, 0.05); this.front.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, 0.05); } }
   /** Where the listener stands and which way they face (radians, 0 down-range). */
-  /** After dark the birds are quiet and the insects and frogs take over. */ night = false;
+  /** After dark the birds are quiet and the insects and frogs take over. */ night = false; /** Rain falls, and the birds sit it out. */ rain = false;
   listen(x: number, z: number, yaw: number, around: Around): void { this.ear = { x, z, yaw }; this.around = around; }
 
   private maker: Worker | null = null;
@@ -155,11 +155,12 @@ export class GameAudio {
     const next = this.maker ? undefined : this.queue.shift(); if (next) this.buffer(...next);
     const { water, sea, wind, trees } = this.around, t = c.currentTime, set = (g: GainNode, v: number) => g.gain.setTargetAtTime(v, t, 0.8);
     set(this.beds.breeze, 0.03 + Math.min(0.12, wind * 0.011)); set(this.beds.canopy, (0.002 + Math.min(0.016, wind * 0.0016)) * (0.4 + trees)); set(this.beds.stream, 0.055 / (1 + (Math.max(0, water) / 7) ** 2)); set(this.beds.surf, 0.1 / (1 + (Math.max(0, sea) / 120) ** 2));
+    set(this.beds.rain, this.rain ? 0.034 : 0);
     if (this.muted) return;
     const spot = (near: number, far: number): At => { const a = Math.random() * 6.28, d = near + Math.random() * (far - near); return { x: this.ear.x + Math.cos(a) * d, z: this.ear.z + Math.sin(a) * d }; }, w = this.wait;
-    if (!this.night && (w.bird -= dt) < 0) { w.bird = 3 + Math.random() * 7; const k = Math.random(); this.play(k < 0.42 ? 'bulbul' : k < 0.68 ? 'robin' : k < 0.86 ? 'dove' : 'barbet', { at: spot(18, 70), gain: 0.55, carry: 26, air: 1 }); }
-    if ((w.insect -= dt) < 0) { w.insect = this.night ? 5 + Math.random() * 7 : 11 + Math.random() * 16; this.play('cicada', { at: spot(20, 60), gain: 0.35 + trees * 0.4, carry: 26, air: 0.4 }); }
+    if (!this.night && !this.rain && (w.bird -= dt) < 0) { w.bird = 3 + Math.random() * 7; const k = Math.random(); this.play(k < 0.42 ? 'bulbul' : k < 0.68 ? 'robin' : k < 0.86 ? 'dove' : 'barbet', { at: spot(18, 70), gain: 0.55, carry: 26, air: 1 }); }
+    if (!this.rain && (w.insect -= dt) < 0) { w.insect = this.night ? 5 + Math.random() * 7 : 11 + Math.random() * 16; this.play('cicada', { at: spot(20, 60), gain: 0.35 + trees * 0.4, carry: 26, air: 0.4 }); }
     if ((w.frog -= dt) < 0) { w.frog = 4 + Math.random() * 9; if (water < (this.night ? 80 : 45)) this.play('frog', { at: spot(8, 25), gain: 0.5, carry: 14 }); }
-    if (!this.night && (w.far -= dt) < 0) { w.far = 80 + Math.random() * 100; this.play('gibbon', { at: spot(190, 260), gain: 1, carry: 90, air: 1.4 }); }
+    if (!this.night && !this.rain && (w.far -= dt) < 0) { w.far = 80 + Math.random() * 100; this.play('gibbon', { at: spot(190, 260), gain: 1, carry: 90, air: 1.4 }); }
   }
 }

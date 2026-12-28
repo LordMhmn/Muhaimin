@@ -221,7 +221,7 @@ export class Flight {
     if (canConcede(r)) { b.was = r.hole; b.next = now + 1500; this.room.round(m, 'concede'); return; }
     if (r.strokes >= CARDS[r.hole].par * 2 + 1) { b.was = r.hole; b.next = now + 1500; this.room.round(m, 'pickup'); return; }
     if (!b.plan) {
-      const at = besideLie(r, () => true); b.plan = planShot(r.hole, r.lie, b.skill, this.room.windNow()); st.ball = { ...r.lie }; this.room.walk(m, st.x, st.z, at.yaw); this.room.update(m, b.plan.club, b.plan.aim, undefined); b.next = now + (quick ? 400 : (b.plan.club === 'PT' ? 2600 : 2200) + Math.random() * 1600); return;
+      const at = besideLie(r, () => true); b.plan = planShot(r.hole, r.lie, b.skill, this.room.windNow(r.hole)); st.ball = { ...r.lie }; this.room.walk(m, st.x, st.z, at.yaw); this.room.update(m, b.plan.club, b.plan.aim, undefined); b.next = now + (quick ? 400 : (b.plan.club === 'PT' ? 2600 : 2200) + Math.random() * 1600); return;
     }
     const p = b.plan; b.plan = null; b.next = now + 1500; this.room.shot(m, m.lastClientShot + 1, p.club, p.aim, p.swing, this.room.second);
   }

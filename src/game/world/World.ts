@@ -8,6 +8,8 @@ import { bakeSky, type Sky } from './Sky';
 import { Floods } from './Floods';
 import { FLOOD, HAZE, LIGHT, SUN, setLight } from './Light';
 import type { Hour } from '../../../shared/hours';
+import { raining, type Sky as Weather } from '../../../shared/sky';
+import { Rain } from './Rain';
 import { bakeTreeShadow, buildVegetation } from './Vegetation';
 import { buildProps, waveFlags, type Props } from './Props';
 import { buildWater } from './Water';
@@ -34,7 +36,7 @@ export class World {
   private props!: Props;
   private lie!: THREE.InstancedMesh;
   private grown!: Float32Array;
-  private course: CourseScene | null = null; private wet: THREE.Object3D | null = null; private mirror: Mirror | null = null; private motes!: Motes;
+  private course: CourseScene | null = null; private wet: THREE.Object3D | null = null; private mirror: Mirror | null = null; private motes!: Motes; private rain!: Rain; private then = 0;
 
   constructor(private renderer: THREE.WebGLRenderer, private q: Quality, readonly venue: Venue, private kit: Partial<Kit>) {
     this.scene.fog = new THREE.FogExp2(HAZE, LIGHT.fog);
@@ -54,7 +56,7 @@ export class World {
     const pause = () => new Promise<void>((r) => setTimeout(r, 0));
     const { renderer, q, scene } = this;
     progress(0.05, 'Painting the sky'); await pause();
-    if (this.kit.sky?.hour !== LIGHT.hour) this.kit.sky = bakeSky(renderer, q.skySize, this.kit.sky);
+    if (this.kit.sky?.hour !== LIGHT.hour + LIGHT.sky) this.kit.sky = bakeSky(renderer, q.skySize, this.kit.sky);
     const sky = this.kit.sky!; this.tint();
     progress(0.2, 'Mowing the fairways'); await pause();
     const aniso = Math.min(q.level === 'low' ? 4 : 12, renderer.capabilities.getMaxAnisotropy());
@@ -82,7 +84,7 @@ export class World {
       this.mirror = new Mirror(renderer, sheets, q.mirror.every, q.mirror.scale);
     }
     this.floods = new Floods(this.venue); this.floods.shine(); scene.add(this.floods.group);
-    this.motes = new Motes(q.motes, this.time); scene.add(this.motes.points);
+    this.motes = new Motes(q.motes, this.time); scene.add(this.motes.points); this.rain = new Rain(Math.round(q.motes * 8) + 900, this.time); this.rain.group.visible = raining(LIGHT.sky); this.motes.points.visible = !raining(LIGHT.sky); scene.add(this.rain.group);
     this.lie = buildLieGrass(q.grassBlades);
     this.grown = this.lie.instanceMatrix.array.slice() as Float32Array;
     scene.add(this.lie);
@@ -97,8 +99,8 @@ export class World {
   /** Paints the distances on the signs again, in the units now chosen. */
   relabel(): void { this.scene.traverse((o) => { const draw = o.userData.sign as (() => THREE.Texture) | undefined; if (!draw) return; const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; m.map?.dispose(); m.map = draw(); }); }
   /** Another tee time, in the world as it stands. */
-  setHour(hour: Hour): void {
-    if (LIGHT.hour === hour) return; setLight(hour); this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.tint(); this.course?.shine(); this.reshade?.(); this.floods.shine();
+  setHour(hour: Hour, sky: Weather): void {
+    if (LIGHT.hour === hour && LIGHT.sky === sky) return; setLight(hour, sky); this.rain.group.visible = raining(sky); this.motes.points.visible = !raining(sky); this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.tint(); this.course?.shine(); this.reshade?.(); this.floods.shine();
     const { x, z } = this.lit; this.lit.set(1e6, 0, 0); this.light(x, z);
   }
   /** Everything this view needs, before it is shown. */
@@ -159,12 +161,12 @@ export class World {
   /** Redraws the reflection in the nearest lake. `away` are things only the player's own eyes see. */
   reflect(cam: THREE.PerspectiveCamera, w: number, h: number, away: THREE.Object3D[]): void {
     this.mirror?.update(cam, w, h, (m) => {
-      const shown = [...away, this.lie, this.motes.points].map((o) => [o, o.visible] as const); for (const [o] of shown) o.visible = false; this.course?.mirrored(m); if (this.wet) this.wet.visible = false;
+      const shown = [...away, this.lie, this.motes.points, this.rain.group].map((o) => [o, o.visible] as const); for (const [o] of shown) o.visible = false; this.course?.mirrored(m); if (this.wet) this.wet.visible = false;
       this.renderer.render(this.scene, m); this.course?.mirrored(null); if (this.wet) this.wet.visible = true; for (const [o, on] of shown) o.visible = on;
     });
   }
   update(t: number, cam: THREE.PerspectiveCamera, px = 600): void {
-    this.time.value = t; LIGHT.lamps.value.w = t; this.floods.update(px); this.course?.update(cam); this.motes.update(cam, this.venue.height(cam.position.x, cam.position.z), t, this.wind, px);
+    if (this.rain.group.visible) this.rain.update(cam, this.venue.height(cam.position.x, cam.position.z), Math.min(0.1, Math.max(0, t - this.then)), this.wind); this.then = t; this.time.value = t; LIGHT.lamps.value.w = t; this.floods.update(px); this.course?.update(cam); this.motes.update(cam, this.venue.height(cam.position.x, cam.position.z), t, this.wind, px);
     waveFlags(this.props.flags, t, this.wind.to * DEG, Math.min(1, 0.2 + this.wind.speed / 6), cam.position);
   }
 }

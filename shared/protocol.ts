@@ -8,6 +8,7 @@ import type { TourNow } from './tour';
 import type { GameState, Music, Rules, Tune } from './game';
 import type { VenueId } from './venue';
 import type { Hour } from './hours';
+import type { Sky } from './sky';
 import type { Route } from './course';
 import type { Wind } from './wind';
 import type { Daily, Earned } from './rewards';
@@ -93,7 +94,7 @@ export interface ShotEvent {
 export type JoinMode = 'quick' | 'create' | 'code' | 'alone' | 'tour';
 
 export type ClientMessage =
-  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The tee time wanted; a room joined by its code keeps its own. */ hour?: Hour; /** Which holes, on the course. */ route?: Route; /** The kind of game, for whoever opens a private one. */ rules?: Rules; /** Only to watch. */ watch?: boolean; /** The tournament to play in, with mode `tour`. */ tour?: string; /** 2: this page knows all eighteen clubs and everything the shop has sold since; older ones are told the nearest thing they know. */ page?: number }
+  | { t: 'join'; v: number; mode: JoinMode; venue: VenueId; code?: string; token?: string; profile: Profile; /** The tee time wanted; a room joined by its code keeps its own. */ hour?: Hour; /** The weather wanted, by whoever opens the game. */ sky?: Sky | 'any'; /** Which holes, on the course. */ route?: Route; /** The kind of game, for whoever opens a private one. */ rules?: Rules; /** Only to watch. */ watch?: boolean; /** The tournament to play in, with mode `tour`. */ tour?: string; /** 2: this page knows all eighteen clubs and everything the shop has sold since; older ones are told the nearest thing they know. */ page?: number }
   | { t: 'set'; club?: ClubId; aim?: number; hand?: Hand }
   /** Walking about, or standing over `ball`. The server checks it and answers with 'placed' if it disagrees. */
   | ({ t: 'move' } & Place)
@@ -120,7 +121,7 @@ export type ClientMessage =
   | { t: 'ping'; c: number };
 
 export type ServerMessage =
-  | { t: 'welcome'; you: string; token: string; room: string; venue: VenueId; hour: Hour; route: Route; isPublic: boolean; /** Nobody else may join. */ alone: boolean; /** The day's wind, and how many seconds into the day it is. */ day: { seed: number; at: number }; players: PlayerState[]; live: ShotEvent[]; game: GameState | null; /** The last shot of theirs that reached the server before the line dropped. */ heard?: number }
+  | { t: 'welcome'; you: string; token: string; room: string; venue: VenueId; hour: Hour; route: Route; isPublic: boolean; /** Nobody else may join. */ alone: boolean; /** The day's wind, and how many seconds into the day it is. */ day: { seed: number; at: number; /** The weather; games opened before there was any have none. */ sky?: Sky }; players: PlayerState[]; live: ShotEvent[]; game: GameState | null; /** The last shot of theirs that reached the server before the line dropped. */ heard?: number }
   | { t: 'game'; game: GameState }
   | { t: 'music'; id: string; music: Music | null }
   /** Something everyone in the group should know. */

@@ -1,5 +1,6 @@
 import type { Route } from '../../shared/course';
 import type { Hour } from '../../shared/hours';
+import { settled, type Sky } from '../../shared/sky';
 import type { VenueId } from '../../shared/venue';
 import type { Rules } from '../../shared/game';
 import type { Member, Room } from '../../server/room';
@@ -23,7 +24,7 @@ export class NetClient {
   private ws: WebSocket | null = null;
   private profile!: Profile;
   private session: Saved | null = null;
-  private isPublic = true; private venue: VenueId = 'range'; private hour: Hour = 'day'; private route: Route = 'front';
+  private isPublic = true; private venue: VenueId = 'range'; private hour: Hour = 'day'; private route: Route = 'front'; /** The weather asked for. */ sky: Sky | 'any' = 'sunny';
   private rules: Rules | undefined; /** A game run by this browser, when nobody else needs to reach it. */ private local: { room: Room; me: Member; say: (m: ClientMessage) => void } | null = null;
   private tour: string | undefined; private wanted = false; private watching = false;
   private tries = 0;
@@ -47,7 +48,7 @@ export class NetClient {
   /** The same game, computer golfers and all, without a server. */
   async joinLocal(profile: Profile, venue: VenueId, hour: Hour, route: Route, rules: Rules, watch = false): Promise<void> {
     const { Room, dispatch } = await import('../../server/room'), room = new Room('LOCAL', false, venue, () => undefined, { finished: () => null, tally: () => undefined, did: () => null }, true, rules, hour, route);
-    const socket = { readyState: 1, OPEN: 1, close: () => undefined, send: (text: string) => { queueMicrotask(() => { if (this.local?.room === room) this.onMessage?.(JSON.parse(text)); }); } };
+    room.sky = venue === 'course' ? settled(this.sky) : undefined; const socket = { readyState: 1, OPEN: 1, close: () => undefined, send: (text: string) => { queueMicrotask(() => { if (this.local?.room === room) this.onMessage?.(JSON.parse(text)); }); } };
     this.close(); const me = room.join(socket, profile, null, watch); this.local = { room, me, say: (m) => dispatch(room, me, m) }; this.set('online'); await Promise.resolve();
   }
   private open(mode: JoinMode, code?: string, token?: string): Promise<void> {
@@ -58,7 +59,7 @@ export class NetClient {
       this.close();
       this.ws = ws;
       const timer = window.setTimeout(() => { fail('The multiplayer server did not respond.'); ws.close(); }, 8000);
-      ws.onopen = () => this.raw({ t: 'join', v: PROTOCOL, mode, venue: this.venue, hour: this.hour, route: this.route, code, token, profile: this.profile, rules: this.rules, watch: this.watching || undefined, tour: mode === 'tour' ? this.tour : undefined, page: 2 });
+      ws.onopen = () => this.raw({ t: 'join', v: PROTOCOL, mode, venue: this.venue, hour: this.hour, sky: this.sky, route: this.route, code, token, profile: this.profile, rules: this.rules, watch: this.watching || undefined, tour: mode === 'tour' ? this.tour : undefined, page: 2 });
       ws.onmessage = (e) => {
         if (this.ws !== ws) return;
         this.lastSeen = performance.now();

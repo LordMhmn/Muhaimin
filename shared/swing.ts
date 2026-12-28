@@ -13,7 +13,7 @@
  */
 import { clamp, lerp, smoothstep, type Vec3 } from './math';
 import { CLUBS, getClub, type ClubId } from './clubs';
-import { BALL_RADIUS, simulateShot, type Ground, type Launch } from './physics';
+import { BALL_RADIUS, CALM, simulateShot, type Ground, type Launch } from './physics';
 import type { Kit } from './gear';
 import { bayPosition } from './range';
 import { RANGE, type Venue } from './venue';
@@ -294,8 +294,8 @@ export function fromLie(v: Venue, launch: Launch, x: number, z: number, aimDeg: 
 /** A dead level green. Putts are planned on this, so no line on the screen ever gives away what the slope will do. */
 export const LEVEL_GREEN: Ground = { height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'green', waterLevel: () => -99, trunks: [], trunksNear: () => [] };
 /** How far a clean putt of this size rolls on a level green, and the size it takes to roll that far. */
-export function puttRoll(size: number, kit?: Kit): number { return simulateShot(evaluateSwing({ ...PURE, length: size, speed: 2.2 + 2.4 * Math.min(1, size) }, 'PT', 'right', 0, 1, kit).launch, { x: 0, y: BALL_RADIUS, z: 0 }, 0, LEVEL_GREEN).total; }
-export function puttSize(metres: number, kit?: Kit): number { let a = 0.05, b = 1; for (let i = 0; i < 9; i++) { const m = (a + b) / 2; if (puttRoll(m, kit) < metres) a = m; else b = m; } return (a + b) / 2; }
+export function puttRoll(size: number, kit?: Kit, wet = 0): number { return simulateShot(evaluateSwing({ ...PURE, length: size, speed: 2.2 + 2.4 * Math.min(1, size) }, 'PT', 'right', 0, 1, kit).launch, { x: 0, y: BALL_RADIUS, z: 0 }, 0, LEVEL_GREEN, { ...CALM, wet }).total; }
+export function puttSize(metres: number, kit?: Kit, wet = 0): number { let a = 0.05, b = 1; for (let i = 0; i < 9; i++) { const m = (a + b) / 2; if (puttRoll(m, kit, wet) < metres) a = m; else b = m; } return (a + b) / 2; }
 
 const PURE: SwingInput = { length: 1, speed: 4.6, path: 0, bend: 0, back: 0.5, rhythm: 3 };
 /** Yardage-book ground: dead level fairway, no greens or sand. */

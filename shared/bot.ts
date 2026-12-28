@@ -13,13 +13,13 @@ import { STILL, weather, type Wind } from './wind';
 import { playsLike } from './yardage';
 
 /** The club most people would reach for from here, and how much of a swing it takes. */
-export function pickClub(hole: number, { x, z }: Spot): { club: ClubId; size: number } {
+export function pickClub(hole: number, { x, z }: Spot, wet = 0): { club: ClubId; size: number } {
   const pin = PINS[hole], far = Math.hypot(pin.x - x, pin.d + z), on = COURSE.surface(x, z), want = playsLike(far, COURSE.height(pin.x, -pin.d) - COURSE.height(x, z), true);
   const reach = (c: ClubId) => CLUB_DISTANCE[c] * (1 - (lieAt(COURSE, x, z, c)?.loss ?? 0) / 100);
   let id: ClubId = 'SW', gap = Infinity;
   if (on === 'green') id = 'PT'; else if (on === 'sand') id = far > 90 ? '9I' : 'SW';
   else for (const c of CORE) { if (c.kind === 'putter' || (c.kind === 'driver' && on !== 'tee') || (on !== 'tee' && on !== 'fairway' && c.kind === 'wood')) continue; const g = Math.abs(reach(c.id) - want); if (g < gap) { gap = g; id = c.id; } }
-  return { club: id, size: id === 'PT' ? clamp(puttSize(far + 0.3), 0.08, 1) : clamp(want / reach(id), 0.3, 1) };
+  return { club: id, size: id === 'PT' ? clamp(puttSize(far + 0.3, undefined, wet), 0.08, 1) : clamp(want / reach(id), 0.3, 1) };
 }
 
 /** Numbers from here on stand for people who may wear and carry what came to the shop later; those below stay who they were. */

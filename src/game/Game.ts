@@ -1,4 +1,5 @@
 import type { Hour } from '../../shared/hours';
+import { SKIES, lawOf, raining, settled, type Sky } from '../../shared/sky';
 import { LIGHT, setLight } from './world/Light';
 import * as THREE from 'three';
 import { CLUBS, getClub, type ClubId, type ClubKind } from '../../shared/clubs';
@@ -172,10 +173,10 @@ export class Game {
   private sized = new ResizeObserver(() => { if (!this.disposed) this.resize(); });
   private wantsNext = false;
   /** The day's weather: a number it grows from, and when it began. */
-  private day = { seed: Math.floor(Math.random() * 1e6), dawn: performance.now() };
+  private day: { seed: number; dawn: number; sky?: Sky } = { seed: Math.floor(Math.random() * 1e6), dawn: performance.now(), sky: 'sunny' };
   private get second() { return Math.max(0, Math.floor((performance.now() - this.day.dawn) / 1000)); }
   /** The range is calm, so that is where the true distances are learnt. */
-  private windNow(at = this.second): Wind { return here.venue.id === 'course' ? windAt(this.day.seed, at) : STILL; }
+  private windNow(at = this.second): Wind { return here.venue.id === 'course' ? windAt(this.day.seed, at, this.day.sky, this.round?.hole ?? [...this.remotes.values()].find((r) => r.state.round && !r.state.round.done)?.state.round?.hole) : STILL; }
   private forward = false;
   private estimates = new Map<string, number>();
 
@@ -185,7 +186,7 @@ export class Game {
     this.quality = qualityOf(s.quality === 'auto' ? detectQuality() : s.quality);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !this.quality.post, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.CustomToneMapping;
-    setLight(getState().hour); this.renderer.toneMappingExposure = LIGHT.exposure;
+    setLight(getState().hour, getState().sky); this.renderer.toneMappingExposure = LIGHT.exposure;
     this.renderer.shadowMap.enabled = true; this.studio = new Studio(this.renderer);
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.post = this.quality.post && new Post(this.renderer, this.quality.post.samples, this.quality.post.taps);
@@ -261,9 +262,14 @@ export class Game {
   }
   /** Dawn, day, dusk or night. In the menu it is the player's own choice and is remembered; in a room it is the room's. */
   setHour(hour: Hour, mine = true): void {
-    if (mine) persist('palmera.hour', hour); setState({ hour }); if (this.world) this.world.setHour(hour); else setLight(hour); this.nightfall();
+    if (mine) persist('palmera.hour', hour); setState({ hour }); this.relight();
   }
-  private nightfall(): void { const dark = getState().hour === 'night'; this.audio.night = dark; this.wild?.sleep(dark); shineBalls(dark ? 0.16 : 0); }
+  /** The weather: the player's own choice in the menu, and the game's own while playing. "Surprise me" shows fair weather until it is known. */
+  setSky(sky: Sky | 'any', mine = true): void {
+    if (mine) { persist('palmera.sky', sky); setState({ skyWanted: sky }); } setState({ sky: sky === 'any' ? 'sunny' : sky }); this.relight();
+  }
+  private relight(): void { const { hour, sky } = getState(); if (this.world) this.world.setHour(hour, sky); else setLight(hour, sky); this.nightfall(); }
+  private nightfall(): void { const dark = getState().hour === 'night', wet = raining(getState().sky); this.audio.night = dark; this.audio.rain = wet; this.wild?.sleep(dark || wet); shineBalls(dark ? 0.16 : 0); }
   private staff!: Staff; private wild!: Wildlife;
   /** Build a venue and move everyone into it. The one before is thrown away: a phone cannot hold both. */
   private async openVenue(id: VenueId): Promise<void> {
@@ -326,10 +332,11 @@ export class Game {
     this.audio.unlock(); void goSideways();
     this.dress(profile);
     this.rig.side = handSign(profile.hand);
+    this.net.sky = getState().skyWanted;
     try {
       if (mode !== 'solo') await this.net.join(mode, profile, venue, getState().hour, getState().route, code, rules, watch, tour);
       else if (rules && venue === 'course' && (rules.bots.length || rules.format !== 'stroke')) await this.net.joinLocal(profile, venue, getState().hour, getState().route, rules, watch);
-      else { here.venue = VENUES[venue]; this.setRound(venue === 'course' ? newRound(this.bay, getState().route) : null); setState({ spectating: false, room: null, shots: 0, best: 0, roster: [] }); }
+      else { here.venue = VENUES[venue]; this.day.sky = settled(getState().skyWanted); this.setSky(venue === 'course' ? this.day.sky! : 'sunny', false); this.setRound(venue === 'course' ? newRound(this.bay, getState().route) : null); setState({ spectating: false, room: null, shots: 0, best: 0, roster: [] }); }
     } catch (e) { setState({ joining: false, menuError: (e as Error).message }); return; }
     if (this.disposed) return;
     const at = here.venue.id, choice = mode === 'code' ? at : venue; if (!tour) { persist('palmera.venue', choice); persist('palmera.route', getState().route); }
@@ -341,12 +348,12 @@ export class Game {
     this.refreshRoster();
     if (isTurned()) toast('Turn your phone sideways to play'); if (getState().spectating || (tour && this.round && (this.round.strokes || played(this.round)))) this.goToBall();
     if (tour && this.round) setState({ written: [...this.round.scores] }); // holes from an earlier sitting are already on the card
-    this.showcase(null); this.showOff(false); this.rig.intro(); this.pointer.grab();
+    this.showcase(null); this.showOff(false); this.rig.intro(); this.pointer.grab(); if (at === 'course' && this.day.sky && this.day.sky !== 'sunny') { const [, name, note] = SKIES.find(([k]) => k === this.day.sky)!; toast(`${name}. ${note}`); }
   }
   leave(): void {
     if (getState().room) history.replaceState(null, '', location.pathname);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    this.net.leave(); this.clearRemotes(); this.mine = this.up = null; this.closeClip(); this.setRound(null); this.ping.hide(); this.pinged = null; this.music = null; this.speaker.stop(); this.pending = null;
+    this.setSky(getState().skyWanted); this.net.leave(); this.clearRemotes(); this.mine = this.up = null; this.closeClip(); this.setRound(null); this.ping.hide(); this.pinged = null; this.music = null; this.speaker.stop(); this.pending = null;
     setState({ screen: 'menu', spectating: false, tour: null, earned: null, game: null, myId: 'me', tunable: null, privately: false, seat: null, cartNear: null, loose: false, room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none', practice: false, rehearsal: null, mode: 'walk', aiming: false });
     this.pointer.let(); this.letGo(); this.rig.riding = false; this.body?.stand(); this.rig.stepBack = 0; this.book.show(false); this.setAim(0); this.startAt(this.bay); this.showOff(true);
     this.onLive?.(null); void this.refresh();
@@ -468,7 +475,7 @@ export class Game {
     const { map, x, z } = hit, pin = map.pin, onFlag = pin && Math.hypot(pin.x - x, pin.z - z) * map.k < 20, p = onFlag ? { ...pin } : { x, z }, from = map.from, v = here.venue;
     const metres = Math.hypot(p.x - from.x, p.z - from.z), rise = v.height(p.x, p.z) - v.height(from.x, from.z), plays = playsLike(metres, rise, !!onFlag || v.surface(p.x, p.z) === 'green'), on = map.tee ? 'tee' : v.surface(from.x, from.z), putt = on === 'green' && v.surface(p.x, p.z) === 'green';
     let club: ClubId = 'PT', size = 1, short = 0;
-    if (putt) size = clamp(puttSize(metres + 0.3, this.myClubs), 0.05, 1);
+    if (putt) size = clamp(puttSize(metres + 0.3, this.myClubs, this.wet), 0.05, 1);
     else {
       const reach = (c: ClubId) => distanceOf(c, this.myClubs) * (1 - (map.tee ? 0 : lieAt(v, from.x, from.z, c)?.loss ?? 0) / 100);
       // The shortest club that gets there, or the longest one that can be used from here.
@@ -551,13 +558,14 @@ export class Game {
     this.rig.stepBack = on ? STEP_BACK : 0;
     setState({ practice: on, rehearsal: null });
   }
+  /** How wet the greens are, which slows a putt. */ private get wet(): number { return here.venue.id === 'course' && this.day.sky ? lawOf(this.day.sky).wet : 0; }
   /** Expected distance of a clean swing of this size, for distance control. */
   estimate(size: number): number {
-    const { club, aim } = getState(), k = Math.round(clamp(size, 0.05, 1.05) * 50) / 50, key = `${club}${k}|${aim}|${this.spot.x}|${this.spot.z}|${getState().shape}|${getState().loft}`;
+    const { club, aim } = getState(), k = Math.round(clamp(size, 0.05, 1.05) * 50) / 50, key = `${club}${k}|${aim}|${this.spot.x}|${this.spot.z}|${getState().shape}|${getState().loft}|${this.wet}`;
     let m = this.estimates.get(key);
     if (m === undefined) {
       if (this.estimates.size > 400) this.estimates.clear();
-      this.estimates.set(key, m = club === 'PT' ? puttRoll(k) : measured(club, simulateShot(this.clean(k), this.origin, aim, here.venue)));
+      this.estimates.set(key, m = club === 'PT' ? puttRoll(k, undefined, this.wet) : measured(club, simulateShot(this.clean(k), this.origin, aim, here.venue)));
     }
     return m;
   }
@@ -568,7 +576,7 @@ export class Game {
   }
   private get origin() { return ballAt(here.venue, this.spot.x, this.spot.z, getState().club); }
   private rehearse(swing: SwingInput, trace: Sample[]): void {
-    const { club, aim, profile, loft } = getState(), g = evaluateSwing(swing, club, profile.hand, aim, loft, profile.kit), r = club === 'PT' ? simulateShot(g.launch, { x: 0, y: BALL_RADIUS, z: 0 }, aim, LEVEL_GREEN) : simulateShot(fromLie(here.venue, g.launch, this.spot.x, this.spot.z, aim, club), this.origin, aim, here.venue);
+    const { club, aim, profile, loft } = getState(), g = evaluateSwing(swing, club, profile.hand, aim, loft, profile.kit), r = club === 'PT' ? simulateShot(g.launch, { x: 0, y: BALL_RADIUS, z: 0 }, aim, LEVEL_GREEN, weather({ ...STILL, wet: this.wet })) : simulateShot(fromLie(here.venue, g.launch, this.spot.x, this.spot.z, aim, club), this.origin, aim, here.venue);
     this.audio.brush(g.power); this.view.anim.pose = 1.3; this.view.anim.strike(g.power, ARC[getClub(club).kind]); this.sendPose(0);
     const o = trace[0], full = Math.max(1, Math.max(...trace.map((p) => Math.abs(p.x - o.x))) / Math.max(swing.length, 0.01)), step = Math.max(1, Math.floor(trace.length / 60));
     setState({ rehearsal: {
@@ -702,7 +710,7 @@ export class Game {
         // Back after the line dropped, in the same game: everything already here carries on, so nobody and nothing jumps.
         const again = getState().screen === 'playing' && this.meId === m.you && getState().room === m.room, was = getState().seat; this.meId = m.you; const card = !again && getState().tour !== null; // a tournament card, carried on with in a new room
         if (again) { for (const id of [...this.remotes.keys()]) if (!m.players.some((p) => p.id === id)) this.removeRemote(id); } else this.clearRemotes();
-        this.lookSent = null; const me = m.players.find((p) => p.id === m.you)!; this.day = { seed: m.day.seed, dawn: performance.now() - m.day.at * 1000 };
+        this.lookSent = null; const me = m.players.find((p) => p.id === m.you)!; this.day = { seed: m.day.seed, dawn: performance.now() - m.day.at * 1000, sky: m.day.sky }; { const sky = m.day.sky ?? 'sunny'; if (sky !== getState().sky) this.setSky(sky, false); }
         // The clubs as the server has weighed them for this round.
         if (JSON.stringify(me.kit ?? {}) !== JSON.stringify(getState().profile.kit ?? {})) setState((s) => ({ profile: { ...s.profile, kit: me.kit } }));
         this.bay = me.bay; this.moveKey = ''; here.venue = VENUES[m.venue]; const seat = me.seat === m.you ? 'me' : me.seat; if (!(again && was === 'me' && seat === 'me')) this.cart = { ...me.cart }; if (again) { if (was !== seat) this.sitIn(seat); } else setState({ seat });
@@ -1168,7 +1176,7 @@ export class Game {
     const size = Math.round(this.size * 100) / 100, key = `${s.club}|${s.aim}|${size}|${this.spot.x}|${this.spot.z}|${s.shape}|${s.loft}`;
     if (key === this.planKey) return;
     this.planKey = key;
-    const roll = s.club === 'PT' ? puttRoll(size) : 0, pin = this.round && this.pinSpot(), past = roll && pin ? roll - Math.hypot(pin.x - this.spot.x, pin.z - this.spot.z) : null;
+    const roll = s.club === 'PT' ? puttRoll(size, undefined, this.wet) : 0, pin = this.round && this.pinSpot(), past = roll && pin ? roll - Math.hypot(pin.x - this.spot.x, pin.z - this.spot.z) : null;
     const p = roll ? this.guide.putt(this.origin, s.aim, roll) : this.guide.plan(this.clean(size), this.origin, s.aim);
     // Over a putt the eyes stay on the hole's distance, so the mark can be seen to fall short of it or run past.
     const eye = past === null ? p.land : { x: this.origin.x + Math.sin(s.aim * DEG) * (roll - past), y: -99, z: this.origin.z - Math.cos(s.aim * DEG) * (roll - past) };

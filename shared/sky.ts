@@ -1,0 +1,13 @@
+/** The weather of a round. It is chosen with the tee time, the same for everybody in the game, and unlike the tee time it does change the ball: through the wind, and through wet ground. */
+export const SKIES = [['sunny', 'Sunny', 'A light breeze and firm, quick turf.'], ['cloudy', 'Cloudy', 'Soft light and a steady breeze.'], ['misty', 'Misty', 'Hardly any wind, and not much to see.'], ['windy', 'Windy', 'A strong wind. Allow for it on every shot.'], ['rain', 'Rain', 'Wet turf: a little less carry, less run, slower greens.'], ['storm', 'Rain and wind', 'Strong wind, wet turf and slow greens.']] as const;
+export type Sky = (typeof SKIES)[number][0];
+/** `blow` is how much stronger the wind is than on an ordinary day; `wet` is how wet the ground and the air are, 0 to 1. */
+const LAWS: Record<Sky, { blow: number; wet: number }> = { sunny: { blow: 1, wet: 0 }, cloudy: { blow: 1.15, wet: 0 }, misty: { blow: 0.5, wet: 0.35 }, windy: { blow: 1.8, wet: 0 }, rain: { blow: 1.15, wet: 1 }, storm: { blow: 1.7, wet: 1 } };
+export const lawOf = (s: Sky) => LAWS[s];
+export const cleanSky = (s: unknown): Sky | 'any' => (s === 'any' ? 'any' : SKIES.find(([k]) => k === s)?.[0] ?? 'sunny');
+export const skyName = (s: Sky): string => SKIES.find(([k]) => k === s)![1];
+export const raining = (s: Sky): boolean => s === 'rain' || s === 'storm';
+/** Turns "surprise me" into some weather. */
+export const settled = (s: Sky | 'any', r: () => number = Math.random): Sky => (s === 'any' ? SKIES[Math.floor(r() * SKIES.length)][0] : s);
+/** How exposed a hole is: the front nine lies between the hills, the back nine along the sea, and its last three holes out on the point catch the most. */
+export const exposed = (hole: number): number => (hole < 9 ? 1 : 1.08 + [0, 0, 0.02, 0.04, 0.06, 0.12, 0.22, 0.3, 0.38][Math.min(8, hole - 9)]);

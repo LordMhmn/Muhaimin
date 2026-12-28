@@ -19,6 +19,7 @@ import type { TourNow } from '../shared/tour';
 import type { Venue, VenueId } from '../shared/venue';
 import { VENUES } from '../shared/venues';
 import type { Hour } from '../shared/hours';
+import type { Sky } from '../shared/sky';
 import { PLACE_REACH, RUN_SPEED, canStand, onGrid, placeProblem } from '../shared/walk';
 import { PLAIN_RULES, PLAYERS_MAX, WATCHERS_MAX, cleanTune, type Rules } from '../shared/game';
 import { LOOKS, type ClientMessage, type Look, type Outfit } from '../shared/protocol';
@@ -53,7 +54,7 @@ export interface Member {
 }
 /** A room put away while one server hands over to the next. A change to what is in here needs a new number: a game in an older form is let go rather than half understood. */
 export const SAVED = 1;
-export interface SavedRoom { v: number; code: string; isPublic: boolean; place: VenueId; alone: boolean; rules: Rules; hour: Hour; route: Route; seed: number; dawn: number; shots: number; live: { event: ShotEvent; at: number }[]; tour?: string; members: Omit<Member, 'socket' | 'dropTimer'>[]; flight: SavedFlight | null }
+export interface SavedRoom { v: number; code: string; isPublic: boolean; place: VenueId; alone: boolean; rules: Rules; hour: Hour; route: Route; seed: number; dawn: number; shots: number; live: { event: ShotEvent; at: number }[]; sky?: Sky; tour?: string; members: Omit<Member, 'socket' | 'dropTimer'>[]; flight: SavedFlight | null }
 /** After a change of server people have this long to come back before the others are told they have gone. */
 const SETTLE_MS = 9000;
 /** Steps saved up while messages are delayed. */
@@ -76,6 +77,7 @@ export class Room {
 
   readonly venue: Venue; /** The game being played, on the course. */ readonly flight: Flight | null;
   private seed = Math.floor(Math.random() * 1e6); private dawn = Date.now();
+  /** The weather. Games opened by pages that know of none go on without. */ sky: Sky | undefined;
   /** The tournament this round belongs to. */ tour: string | null = null;
   get second() { return Math.floor((Date.now() - this.dawn) / 1000); }
 
@@ -84,11 +86,11 @@ export class Room {
   /** Stops the game where it is and gives everything another server needs to carry on with it. */
   pack(): SavedRoom {
     const flight = this.flight?.pack() ?? null; this.flight?.close();
-    return { v: SAVED, code: this.code, isPublic: this.isPublic, place: this.place, alone: this.alone, rules: this.flight?.rules ?? PLAIN_RULES, hour: this.hour, route: this.route, seed: this.seed, dawn: this.dawn, shots: this.shotCounter, live: this.live, ...(this.tour ? { tour: this.tour } : {}), flight,
+    return { v: SAVED, code: this.code, isPublic: this.isPublic, place: this.place, alone: this.alone, rules: this.flight?.rules ?? PLAIN_RULES, hour: this.hour, route: this.route, seed: this.seed, dawn: this.dawn, shots: this.shotCounter, live: this.live, ...(this.sky ? { sky: this.sky } : {}), ...(this.tour ? { tour: this.tour } : {}), flight,
       members: [...this.members.values()].map(({ socket: _s, dropTimer, ...m }) => { if (dropTimer) clearTimeout(dropTimer); return m; }) };
   }
   static unpack(s: SavedRoom, onEmpty: (r: Room) => void, ledger: Ledger): Room | null {
-    if (s.v !== SAVED) return null; const r = new Room(s.code, s.isPublic, s.place, onEmpty, ledger, s.alone, s.rules, s.hour, s.route); r.seed = s.seed; r.dawn = s.dawn; r.shotCounter = s.shots; r.live = s.live; r.tour = s.tour ?? null;
+    if (s.v !== SAVED) return null; const r = new Room(s.code, s.isPublic, s.place, onEmpty, ledger, s.alone, s.rules, s.hour, s.route); r.seed = s.seed; r.dawn = s.dawn; r.shotCounter = s.shots; r.live = s.live; r.sky = s.sky; r.tour = s.tour ?? null;
     for (const m of s.members) {
       m.state.outfit = dressed(m.state.outfit); const back: Member = { ...m, socket: null, dropTimer: null }; r.members.set(m.state.id, back); if (m.state.bot) continue;
       // For the others nobody has left, unless they are still missing in a few seconds.
@@ -158,7 +160,7 @@ export class Room {
     const now = Date.now();
     this.live = this.live.filter((l) => now - l.at < (l.event.result.duration / FLIGHT_PACE) * 1000 + 2000);
     send(m.socket, {
-      t: 'welcome', you: m.state.id, token: m.token, room: this.code, venue: this.place, hour: this.hour, route: this.route, isPublic: this.isPublic, alone: this.alone, day: { seed: this.seed, at: (Date.now() - this.dawn) / 1000 },
+      t: 'welcome', you: m.state.id, token: m.token, room: this.code, venue: this.place, hour: this.hour, route: this.route, isPublic: this.isPublic, alone: this.alone, day: { seed: this.seed, at: (Date.now() - this.dawn) / 1000, ...(this.sky ? { sky: this.sky } : {}) },
       players: [...this.members.values()].map((x) => x.state),
       live: this.live.map((l) => ({ ...l.event, elapsed: now - l.at })), game: this.flight?.state ?? null, heard,
     });
@@ -335,7 +337,7 @@ export class Room {
   /** A computer golfer takes a few steps, or is taken to a ball that is far away. */
   walk(m: Member, x: number, z: number, yaw: number): void { const st = m.state; x = Math.round(x * 1000) / 1000; z = Math.round(z * 1000) / 1000; Object.assign(st, { x, z, yaw: wrapAim(yaw), lift: 0 }); this.broadcast({ t: 'move', id: st.id, x, z, yaw: st.yaw, lift: 0, ball: st.ball }, m); }
   whisk(m: Member, at: { x: number; z: number; yaw: number }, cart: CartPose): void { const st = m.state; Object.assign(st, at, { lift: 0, ball: null }); for (const o of this.members.values()) if (o !== m && o.state.seat === st.id) this.seat(o, null, true); st.seat = null; st.cart = cart; this.broadcast({ t: 'moved', id: st.id, x: at.x, z: at.z, yaw: at.yaw, cart, round: st.round }); }
-  windNow() { return this.place === 'course' ? windAt(this.seed, this.second) : STILL; }
+  windNow(hole = 0, second = this.second) { return this.place === 'course' ? windAt(this.seed, second, this.sky, hole) : STILL; }
   private tuned = new WeakMap<Member, number>();
   /** The speaker belongs to the cart: whoever is sitting in it may choose, and its owner from beside it. */
   music(m: Member, cart: unknown, play: unknown): void {
@@ -378,7 +380,7 @@ export class Room {
     const grade = evaluateSwing(swing, club, st.hand, st.aim, cleanLoft(tall), st.bot ? undefined : st.kit);
     grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club);
     // The browser says which second it swung in, so that both feel the same wind; a second or two of delay is all it may differ by.
-    const second = this.second, wind = this.place === 'course' ? windAt(this.seed, num(at) ? clamp(at, second - 4, second + 2) : second) : STILL;
+    const second = this.second, wind = this.windNow(st.round?.hole, num(at) ? clamp(at, second - 4, second + 2) : second);
     const result = simulateShot(grade.launch, ballAt(this.venue, spot.x, spot.z, club), st.aim, this.venue, weather(wind));
     const before = st.round, deeds = [shotDeed(club, measured(club, result), before, spot, result, before && afterShot(before, st.bay, result).outcome)];
     if (st.round) { const was = st.round, next = afterShot(was, st.bay, result); st.round = this.flight ? this.flight.hit(m, was, next, result) : next.round; }

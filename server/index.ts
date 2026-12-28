@@ -1,6 +1,7 @@
 /** One process serves the built game and runs the multiplayer rooms. */
 import { cleanRoute, type Route } from '../shared/course';
 import { cleanHour, type Hour } from '../shared/hours';
+import { cleanSky, settled, type Sky } from '../shared/sky';
 import { randomInt } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
@@ -47,20 +48,20 @@ const closed = (r: Room) => { rooms.delete(r.code); };
 const ledger: Ledger = { finished: (id, scores, others, nine) => accounts.finished(id, scores, others, nine), tally: (id, shots, longest) => accounts.tally(id, shots, longest), did: (id, deeds, pay, best) => accounts.did(id, deeds, pay, best),
   tour: (id, event, round, keep, out) => tours.played(id, event, round, keep, out), standing: (id, event) => tours.standing(event, id) };
 
-function openRoom(isPublic: boolean, venue: VenueId, alone = false, rules?: Rules, hour: Hour = 'day', route: Route = 'front'): Room | null {
+function openRoom(isPublic: boolean, venue: VenueId, alone = false, rules?: Rules, hour: Hour = 'day', route: Route = 'front', sky?: Sky): Room | null {
   if (rooms.size >= MAX_ROOMS) return null;
   let code: string;
   do code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(''); while (rooms.has(code));
   const room = new Room(code, isPublic, venue, closed, ledger, alone, rules, hour, route);
-  rooms.set(code, room);
+  room.sky = sky; rooms.set(code, room);
   return room;
 }
 
 /** Busiest public range or course at that tee time that still has a free place. */
-function bestPublicRoom(venue: VenueId, hour: Hour, route: Route): Room | null {
+function bestPublicRoom(venue: VenueId, hour: Hour, route: Route, sky?: Sky): Room | null {
   let best: Room | null = null;
   for (const r of rooms.values()) if (r.isPublic && r.place === venue && r.hour === hour && (venue !== 'course' || r.route === route) && !r.full && (!best || r.size > best.size)) best = r;
-  return best ?? openRoom(true, venue, false, undefined, hour, route);
+  return best ?? openRoom(true, venue, false, undefined, hour, route, sky);
 }
 
 // ---------------------------------------------------------------- accounts
@@ -182,9 +183,9 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
         session = { room: known, member: returning };
         return;
       }
-      let room: Room | null | undefined; /** Computer golfers only, and whoever opened it watching. */ const show = msg.watch === true && (msg.mode === 'create' || msg.mode === 'alone') && cleanRules(msg.rules).bots.length > 0;
-      if (msg.mode === 'quick') room = bestPublicRoom(venueId(msg.venue), cleanHour(msg.hour), cleanRoute(msg.route));
-      else if (msg.mode === 'create' || msg.mode === 'alone') room = openRoom(false, venueId(msg.venue), msg.mode === 'alone', cleanRules(msg.rules, show ? PLAYERS_MAX : undefined), cleanHour(msg.hour), cleanRoute(msg.route));
+      const sky = msg.page === 2 && venueId(msg.venue) === 'course' ? settled(cleanSky(msg.sky)) : undefined; let room: Room | null | undefined; /** Computer golfers only, and whoever opened it watching. */ const show = msg.watch === true && (msg.mode === 'create' || msg.mode === 'alone') && cleanRules(msg.rules).bots.length > 0;
+      if (msg.mode === 'quick') room = bestPublicRoom(venueId(msg.venue), cleanHour(msg.hour), cleanRoute(msg.route), sky);
+      else if (msg.mode === 'create' || msg.mode === 'alone') room = openRoom(false, venueId(msg.venue), msg.mode === 'alone', cleanRules(msg.rules, show ? PLAYERS_MAX : undefined), cleanHour(msg.hour), cleanRoute(msg.route), sky);
       else if (msg.mode === 'code') {
         room = known;
         if (!room && settlingIn()) { if (token) { ws.close(1013, 'not here yet'); return; } return fail('busy', 'The game is being updated. Try that code again in a minute or two.'); }

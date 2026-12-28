@@ -4,6 +4,7 @@ import { botPerson, newSeed } from '../../shared/bot';
 import { BOTS_MAX, PLAYERS_MAX, FORMATS, ORDERS, cleanRules, type Rules } from '../../shared/game';
 import { ROUTES, cardOf, type Route } from '../../shared/course';
 import { HOURS, type Hour } from '../../shared/hours';
+import { SKIES } from '../../shared/sky';
 import { indexText } from '../../shared/handicap';
 import type { Figure, JoinMode, Profile } from '../../shared/protocol';
 import type { Game } from '../game/Game';
@@ -90,7 +91,7 @@ function Door({ invited, guest, sign }: { invited: string; guest: () => void; si
 
 interface LobbyProps { game: Game; /** A computer golfer asked along from the clubhouse. */ asked: number | null; took: () => void; p: Profile; name: (n: string) => void; figure: ((f: Figure) => void) | null; invited: string; play: (m: JoinMode | 'solo', code: string, rules?: Rules, watch?: boolean) => void; setHour: (h: Hour) => void }
 function Lobby({ game, asked, took, p, name, figure, invited, play, setHour }: LobbyProps) {
-  const joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), route = useStore((s) => s.route), course = venue === 'course', hour = useStore((s) => s.hour);
+  const joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), route = useStore((s) => s.route), course = venue === 'course', hour = useStore((s) => s.hour), sky = useStore((s) => s.skyWanted);
   const [last] = useState(lastGame), [who, setWho] = useState<Who>(SOLO && last.who !== 'watch' ? 'alone' : last.who), [rules, setRules] = useState<Rules>(last.rules), [code, setCode] = useState(invited);
   const choose = (w: Who, r: Rules) => {
     const bots = r.bots.slice(0, botsFor(w)); if (w === 'watch' && who !== 'watch') while (bots.length < PLAYERS_MAX) bots.push(newSeed()); else if ((w === 'watch' || (w === 'alone' && r.format !== 'stroke')) && !bots.length) bots.push(newSeed());
@@ -118,6 +119,7 @@ function Lobby({ game, asked, took, p, name, figure, invited, play, setHour }: L
         ))}
       </div>
       {!code && <Seg label="Tee time" value={hour} options={HOURS} pick={setHour} />}
+      {!code && course && <div className="noted"><Seg label="Weather" value={sky} options={[...SKIES, ['any', 'Surprise me']]} pick={(k) => game.setSky(k)} /><small className="soft">{SKIES.find(([k]) => k === sky)?.[2] ?? 'You find out on the first tee.'}</small></div>}
       {!code && (!SOLO || course) && <div className="noted"><Seg<Who> label="Who with" value={who === 'watch' && !course ? 'alone' : who} options={[...(SOLO ? [] : [['public', 'Anyone'], ['private', 'Friends']] as const), ['alone', 'Just me'], ...(course ? [['watch', 'Watch']] as const : [])]} pick={(w) => choose(w, rules)} />
         {show && <small className="soft">Computer golfers play and you follow them round. {SOLO ? '' : 'Friends can come and watch with the room code.'}</small>}</div>}
       {set && <div className="game-set">
@@ -145,5 +147,5 @@ function Lobby({ game, asked, took, p, name, figure, invited, play, setHour }: L
   </>);
 }
 export function Seg<T extends string>({ label, value, options, pick }: { label: string; value: T; options: readonly (readonly [T, string, ...unknown[]])[]; pick: (v: T) => void }) {
-  return <div className="field"><span>{label}</span><div className="seg" role="radiogroup" aria-label={label}>{options.map(([k, name]) => <button type="button" key={k} role="radio" aria-checked={value === k} onClick={() => pick(k)}>{name}</button>)}</div></div>;
+  return <div className="field"><span>{label}</span><div className={`seg ${options.length > 5 ? 'many' : ''}`} role="radiogroup" aria-label={label}>{options.map(([k, name]) => <button type="button" key={k} role="radio" aria-checked={value === k} onClick={() => pick(k)}>{name}</button>)}</div></div>;
 }

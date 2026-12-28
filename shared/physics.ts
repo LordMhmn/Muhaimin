@@ -20,7 +20,7 @@ export const STEP = 1 / 120;
 export const FLIGHT_PACE = 0.8;
 const MAX_TIME = 40;
 
-export interface Environment { airDensity: number; wind: Vec3 }
+export interface Environment { airDensity: number; wind: Vec3; /** 0 dry to 1 soaking: rain in the air costs a little carry, and wet turf stops the ball sooner. */ wet?: number }
 export const CALM: Environment = { airDensity: 1.19, wind: { x: 0, y: 0, z: 0 } };
 
 /** Everything the ball can touch. A future golf hole only has to supply another one of these. */
@@ -128,7 +128,7 @@ export class BallSim {
     const w = this.spin;
     const wm = Math.sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
     const ratio = (wm * BALL_RADIUS) / s;
-    const cd = 0.215 + 0.22 * Math.min(ratio, 0.6);
+    const cd = (0.215 + 0.011 * (this.env.wet ?? 0)) + 0.22 * Math.min(ratio, 0.6);
     const cl = wm > 1 ? Math.min(0.34, 0.5 * Math.pow(ratio, 0.55)) : 0;
     const k = (0.5 * airDensity * BALL_AREA) / BALL_MASS;
     const drag = k * cd * s;
@@ -171,10 +171,15 @@ export class BallSim {
     return true;
   }
 
+  /** Wet grass and sand are softer and slower; a wet path is as hard as ever. */
+  private turf(s: Surface): SurfaceProps {
+    const p = SURFACES[s], w = this.env.wet; if (!w || s === 'path' || s === 'water') return p;
+    return { ...p, bounce: p.bounce * (1 - 0.14 * w), least: p.least * (1 - 0.3 * w), roll: p.roll * (1 + (s === 'green' ? 0.22 : 0.3) * w), soften: p.soften * (1 + 0.25 * w) };
+  }
   private bounce(ground: number): void {
     const p = this.pos, v = this.vel, w = this.spin;
     const surface = this.ground.surface(p.x, p.z);
-    const props = SURFACES[surface];
+    const props = this.turf(surface);
     if (this.carry === null) this.carry = this.distance;
     p.y = ground;
     let n = this.ground.normal(p.x, p.z);
@@ -225,7 +230,7 @@ export class BallSim {
         return;
       }
     }
-    const props = SURFACES[surface];
+    const props = this.turf(surface);
     const n = this.ground.normal(p.x, p.z);
     const vn = v.x * n.x + v.y * n.y + v.z * n.z;
     v.x -= vn * n.x; v.y -= vn * n.y; v.z -= vn * n.z;

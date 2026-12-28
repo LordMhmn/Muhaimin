@@ -5,7 +5,7 @@ export { HAZE, SUN };
 
 const frag = /* glsl */ `
 varying vec3 vDir;
-uniform vec3 uSun; uniform vec3 uHaze, uZenith, uMid, uDisc, uHalo, uLit, uDark, uLining, uCirrus; uniform float uStars, uMoon;
+uniform vec3 uSun; uniform vec3 uHaze, uZenith, uMid, uDisc, uHalo, uLit, uDark, uLining, uCirrus; uniform float uStars, uMoon, uCover;
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
@@ -66,6 +66,9 @@ void main(){
     cc=mix(cc,uHaze*1.06,exp(-h*9.)*.55);
     col=mix(col,cc,(1.-through)*smoothstep(.004,.05,h));
   }
+  if(uCover>0.){ // one grey layer from edge to edge, with darker and lighter folds in it, thickest toward the horizon
+    vec2 q=d.xz/(max(d.y,0.)+.2)*.9; float fold=fbm(q*1.5+3.)*.65+fbm(q*vec2(4.2,3.1)+9.)*.35, gap=smoothstep(.30,.30+.55*(1.001-uCover),fold+uCover*.35);
+    vec3 sheet=mix(uDark*1.15,uLit*.92,smoothstep(.28,.72,fold)); sheet=mix(sheet,uHaze,exp(-h*7.)*.92); col=mix(col,sheet,gap*smoothstep(-.02,.05,d.y)*min(1.,uCover*1.25)); }
   gl_FragColor=vec4(col,1.);
 }`;
 
@@ -76,7 +79,7 @@ export function bakeSky(renderer: THREE.WebGLRenderer, size: number, over?: Sky)
   const scene = new THREE.Scene();
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, toneMapped: false,
-    uniforms: { uSun: { value: SUN }, uHaze: { value: HAZE }, uZenith: v(look.zenith), uMid: v(look.mid), uDisc: v(look.disc), uHalo: v(look.halo), uLit: v(look.lit), uDark: v(look.dark), uLining: v(look.lining), uCirrus: v(look.cirrus), uStars: { value: look.stars }, uMoon: { value: look.moon } },
+    uniforms: { uSun: { value: SUN }, uHaze: { value: HAZE }, uZenith: v(look.zenith), uMid: v(look.mid), uDisc: v(look.disc), uHalo: v(look.halo), uLit: v(look.lit), uDark: v(look.dark), uLining: v(look.lining), uCirrus: v(look.cirrus), uStars: { value: look.stars }, uMoon: { value: look.moon }, uCover: { value: look.cover ?? 0 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
     fragmentShader: frag,
   });
@@ -91,5 +94,5 @@ export function bakeSky(renderer: THREE.WebGLRenderer, size: number, over?: Sky)
   pm.dispose();
   renderer.toneMapping = tone;
   dome.geometry.dispose(); mat.dispose();
-  over?.env.dispose(); return { target, cube: target.texture, env, hour: LIGHT.hour };
+  over?.env.dispose(); return { target, cube: target.texture, env, hour: LIGHT.hour + LIGHT.sky };
 }
