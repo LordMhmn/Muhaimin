@@ -116,7 +116,7 @@ export class Flight {
   onRest?: () => void;
 
   constructor(private scene: THREE.Object3D, launch: Launch, origin: Vec3, color: string, width: number, private onEvent: (e: BallEvent) => void, private env: Environment = CALM, /** The golfer's own ball, when it is one to be played again from where it stops. */ ball?: THREE.Mesh, /** What a new one looks like. */ item?: string) {
-    this.lent = !!ball; this.ball = ball ?? makeBall(item); this.ball.visible = true;
+    this.start = launch; this.lent = !!ball; this.ball = ball ?? makeBall(item); this.ball.visible = true;
     this.sim = new BallSim(launch, origin, here.venue, env); this.lofted = launch.launchDeg > 1;
     this.sim.onEvent = onEvent;
     this.prev = { ...origin };
@@ -130,11 +130,18 @@ export class Flight {
 
   /** Swap in the server's launch, replaying up to the current moment. */
   correct(launch: Launch, env = this.env): void {
-    this.env = env; const t = this.sim.t, next = new BallSim(launch, this.sim.origin, here.venue, env);
+    this.start = launch; this.env = env; const t = this.sim.t, next = new BallSim(launch, this.sim.origin, here.venue, env);
     while (next.t < t && !next.done) next.step();
     next.onEvent = this.onEvent;
     this.sim = next;
   }
+  /** Where the server says it stops. Browsers can differ from it in the last decimal, which a tree turns into metres: the rest of the flight leans toward the right place. */
+  endsAt(rest: Vec3): void {
+    if (this.sim.done) { this.lean = { x: rest.x - this.sim.pos.x, z: rest.z - this.sim.pos.z, from: 0, to: 0 }; return; }
+    const on = new BallSim(this.start, this.sim.origin, here.venue, this.env); while (!on.done) on.step();
+    const x = rest.x - on.pos.x, z = rest.z - on.pos.z; this.lean = Math.hypot(x, z) > 0.02 ? { x, z, from: this.sim.t, to: on.t } : null;
+  }
+  private start: Launch; private lean: { x: number; z: number; from: number; to: number } | null = null;
   fastForward(seconds: number): void {
     this.sim.onEvent = undefined;
     for (let n = Math.floor(seconds / STEP); n > 0 && !this.sim.done; n--) { this.sim.step(); this.tracer.push(this.sim.pos); }
@@ -154,6 +161,7 @@ export class Flight {
     }
     const k = s.done ? 1 : this.acc / STEP, p = this.position;
     p.set(this.prev.x + (s.pos.x - this.prev.x) * k, this.prev.y + (s.pos.y - this.prev.y) * k, this.prev.z + (s.pos.z - this.prev.z) * k);
+    if (this.lean) { const u = s.done ? 1 : Math.min(1, Math.max(0, (s.t - this.lean.from) / (this.lean.to - this.lean.from || 1))), e = u * u * (3 - 2 * u); p.x += this.lean.x * e; p.z += this.lean.z * e; if (s.phase !== 'fly') p.y = groundHeight(p.x, p.z) + BALL_RADIUS; }
     const w = Math.hypot(s.spin.x, s.spin.y, s.spin.z);
     if (w > 0.5 && !s.done) {
       // Above ~40 rad/s rotation aliases on screen, so slow what is drawn.

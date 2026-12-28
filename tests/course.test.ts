@@ -160,4 +160,11 @@ describe('keeping score', () => {
   it('balls lost in awkward places are always given a playable lie', () => {
     for (let i = 0; i < 18; i++) for (let a = 0; a < CARDS[i].length; a += 17) for (const s of [-38, -24, -10, 0, 12, 26, 38]) { const p = onHole(i, a, s), l = fairLie(i, p.x, -p.d); expect(surfaceAt(l.x, l.z)).not.toBe('water'); expect(edgeOf(l.x, -l.z)).toBeLessThan(0); expect(Math.hypot(l.x - p.x, l.z + p.d)).toBeLessThan(26); }
   });
+  it('a ball is played from where it stopped, on a steep bank too, unless something is in the way', () => {
+    let steep = 0; for (let i = 0; i < 18; i++) for (let a = 20; a < CARDS[i].length; a += 9) for (const s of [-30, -20, -10, 0, 10, 20, 30]) {
+      const p = onHole(i, a, s), z = -p.d, n = COURSE.normal(p.x, z).y; if (surfaceAt(p.x, z) === 'water' || edgeOf(p.x, p.d) > -0.5 || n < 0.7 || COURSE.deck(p.x, z) !== null || COURSE.solidsNear(p.x, z).length) continue;
+      const l = fairLie(i, p.x, z); expect(Math.hypot(l.x - p.x, l.z - z)).toBeLessThan(0.02); if (n < 0.9) steep++;
+    }
+    expect(steep).toBeGreaterThan(3);
+  });
 });

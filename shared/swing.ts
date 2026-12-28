@@ -280,9 +280,9 @@ function lieOf(v: Venue, x: number, z: number, clubId: ClubId): { speed: number;
  */
 export function fromLie(v: Venue, launch: Launch, x: number, z: number, aimDeg: number, clubId: ClubId): Launch {
   const a = (aimDeg * Math.PI) / 180, fx = Math.sin(a) * 0.4, fz = -Math.cos(a) * 0.4, deg = 180 / Math.PI;
-  const slope = Math.atan2(v.height(x + fx, z + fz) - v.height(x - fx, z - fz), 0.8) * deg;
+  const flat = (v: number) => clamp(v, -20, 20), slope = flat(Math.atan2(v.height(x + fx, z + fz) - v.height(x - fx, z - fz), 0.8) * deg);
   // Right of the aim line is (cos, sin); positive when that side is lower.
-  const lean = v.id === 'range' || clubId === 'PT' ? 0 : Math.atan2(v.height(x + fz, z - fx) - v.height(x - fz, z + fx), 0.8) * deg;
+  const lean = v.id === 'range' || clubId === 'PT' ? 0 : flat(Math.atan2(v.height(x + fz, z - fx) - v.height(x - fz, z + fx), 0.8) * deg);
   const lie = lieOf(v, x, z, clubId);
   if (Math.abs(slope) < 0.01 && Math.abs(lean) < 0.01 && lie.speed === 1 && lie.spin === 1) return launch;
   return {

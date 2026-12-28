@@ -14,7 +14,7 @@ import { CART_REACH, CART_SPEED, drive, parkNear, parked, seatAt, stepOut, type 
 import { pickClub } from '../../shared/bot';
 import { mustWait, type Music, type Rules, type Tune } from '../../shared/game';
 import { Speaker } from './Speaker';
-import { CARDS, GIMME, PINS, ROUTES, lineOfPlay, nearestTee, poolAt } from '../../shared/course';
+import { edgeOf, CARDS, GIMME, PINS, ROUTES, lineOfPlay, nearestTee, poolAt } from '../../shared/course';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp, played, scoreName, type Outcome, type Round } from '../../shared/round';
 import { box, clearance, type VenueId } from '../../shared/venue';
 import { VENUES } from '../../shared/venues';
@@ -83,10 +83,11 @@ function describe(r: ShotResult): string | null {
 }
 const PLACES: Record<Surface, Resting> = { tee: 'Tee', fairway: 'Fairway', rough: 'Rough', green: 'Green', sand: 'Bunker', water: 'Hazard', beach: 'Beach', path: 'Cart path', jungle: 'Trees' };
 /** Where the ball ended up, and one line about it, for the pop-up. */
-function resting(r: ShotResult, outcome: Outcome | null, before: Round | null, note: string | null): { place: Resting; note: string } {
+function resting(r: ShotResult, outcome: Outcome | null, before: Round | null, note: string | null, lie?: Spot): { place: Resting; note: string } {
   const place = r.holed ? 'Holed' : outcome === 'out' ? 'Out of bounds' : PLACES[r.surface];
   if (!before || outcome !== 'play') return { place, note: (note ?? '').replace(/^(In the water|Out of bounds)\. /, '') };
-  const pin = PINS[before.hole], gap = Math.hypot(r.rest.x - pin.x, -r.rest.z - pin.d); return { place, note: `${gapText(gap)} to the flag` };
+  const pin = PINS[before.hole], gap = Math.hypot(r.rest.x - pin.x, -r.rest.z - pin.d), moved = lie ? Math.hypot(lie.x - r.rest.x, lie.z - r.rest.z) : 0;
+  return { place, note: `${moved > 0.3 ? `Free drop ${gapText(moved)} away, ${edgeOf(r.rest.x, -r.rest.z) > -0.05 ? 'off the edge' : 'clear of what it was against'}. ` : ''}${gapText(gap)} to the flag` };
 }
 /** The wind's share of a shot, in words. Nothing if it hardly mattered. */
 function gust(shot: { launch: Launch; aim: number; wind: Wind }): string | null {
@@ -664,7 +665,7 @@ export class Game {
       best: wet || club === 'PT' ? s.best : Math.max(s.best, r.carry),
       current: this.mine === shot ? card : s.current,
       phase: this.mine === shot && s.phase === 'flight' ? 'result' : s.phase,
-      finished: { id: card.id, club, total: r.total, carry: r.carry, gust: club === 'PT' ? null : gust(shot), ...resting(r, next?.outcome ?? null, before, card.note) },
+      finished: { id: card.id, club, total: r.total, carry: r.carry, gust: club === 'PT' ? null : gust(shot), ...resting(r, next?.outcome ?? null, before, card.note, next?.round.lie) },
     }));
     if (this.mine === shot) { if (next?.outcome === 'holed') this.audio.cup(r.rest); this.audio.chime(next?.outcome === 'holed' || (card.quality > 0.83 && next?.outcome !== 'water' && next?.outcome !== 'out')); }
     if (next?.outcome === 'holed' || (r.surface === 'green' && club !== 'PT')) this.staff.admire(r.rest.x, r.rest.z, () => this.me, 45);
@@ -778,10 +779,13 @@ export class Game {
     if (!shot || shot.n !== s.clientShot) return;
     shot.official = s.result; shot.round = s.round;
     const a = shot.launch, b = s.grade.launch;
-    if (Math.abs(a.speed - b.speed) + Math.abs(a.azimuthDeg - b.azimuthDeg) + Math.abs(a.launchDeg - b.launchDeg) + Math.abs(s.wind.speed - shot.wind.speed) + Math.abs(s.wind.to - shot.wind.to) > 1e-6) {
+    if (Math.abs(a.speed - b.speed) + Math.abs(a.azimuthDeg - b.azimuthDeg) + Math.abs(a.launchDeg - b.launchDeg) + Math.abs(a.backspin - b.backspin) + Math.abs(a.sidespin - b.sidespin) + Math.abs(s.wind.speed - shot.wind.speed) + Math.abs(s.wind.to - shot.wind.to) > 1e-6) {
       shot.launch = b; shot.wind = s.wind; shot.flight?.correct(b, weather(s.wind)); if (this.up === shot) this.ballCam.correct(b, s.wind);
       shot.card = this.card(shot.n, s.club, s.grade);
     }
+    if (!s.result.holed && s.result.surface !== 'water') shot.flight?.endsAt(s.result.rest);
+    // Down already, before the answer came: the server's card is the one that counts.
+    if (shot.settledAt !== null && s.round && this.round && (this.round.hole !== s.round.hole || this.round.strokes !== s.round.strokes || Math.hypot(this.round.lie.x - s.round.lie.x, this.round.lie.z - s.round.lie.z) > 0.01)) { if (getState().mode === 'ball' && getState().phase === 'address') this.stepAway(); this.setRound(s.round); }
   }
 
   private remoteShot(s: ShotEvent): void {

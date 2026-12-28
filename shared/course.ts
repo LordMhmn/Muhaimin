@@ -675,13 +675,13 @@ export function lineOfPlay(hole: number, x: number, z: number): number {
 }
 /** A fair place to play from: never in water, in a tree or on a bank too steep to stand on. Searches outward, never nearer the hole. */
 export function fairLie(hole: number, x: number, z: number, drop = false): { x: number; z: number } {
-  const pin = PINS[hole], far = Math.hypot(pin.x - x, pin.d + z), ok = (u: number, v: number) => {
+  const pin = PINS[hole], far = Math.hypot(pin.x - x, pin.d + z), ok = (u: number, v: number, moved = true) => {
     const s = surfaceAt(u, v);
-    if (s === 'water' || edgeOf(u, -v) > -1.5 || (drop && (s === 'sand' || s === 'green')) || groundNormal(u, v).y < 0.9) return false;
+    if (s === 'water' || edgeOf(u, -v) > (moved ? -1.5 : -0.05) || (drop && (s === 'sand' || s === 'green')) || groundNormal(u, v).y < (moved ? 0.9 : 0.68)) return false; // played as it lies, on a steep bank too
     const w = poolAt(u, -v); if (drop && ((w && w.sdf < 1.2) || shoreAt(u, -v) < 5)) return false;
     return COURSE.deck(u, v) === null && !near.solid.at(u, v).some((o) => clearance(o, u, v).gap < 0.45);
   };
-  if (ok(x, z) || (!drop && greenSdf(x, -z) < 0)) return { x: exact(x), z: exact(z) }; // beside the flagstick is fine: it comes out
+  if (ok(x, z, drop) || (!drop && greenSdf(x, -z) < 0)) return { x: exact(x), z: exact(z) }; // beside the flagstick is fine: it comes out
   for (let r = 0.5; r < 45; r += 0.5) for (let k = 0, n = Math.ceil(r * 4) + 6; k < n; k++) {
     const a = (k / n) * Math.PI * 2, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r;
     if ((!drop || Math.hypot(pin.x - u, pin.d + v) >= far - 0.5) && ok(u, v)) return { x: grid(u), z: grid(v) };
