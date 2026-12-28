@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { STATIONS, tuneFrom, type Music, type Tune } from '../../shared/game';
+import { STATIONS, tuneFrom, tuneTitle as title, type Tune } from '../../shared/game';
 import type { Game } from '../game/Game';
 import { isTurned, persist, useStore } from '../store';
 import { useDialog } from './Hud';
 import { Close, Minus, Note, Plus } from './icons';
 
 const SOLO = import.meta.env.VITE_SOLO === '1';
-const title = (m: Music) => (m.src === 'radio' ? STATIONS.find(([k]) => k === m.id)?.[1] ?? 'Radio' : m.src === 'list' ? 'YouTube playlist' : 'YouTube');
 /** What the speaker in this cart plays. Everyone near the cart hears it. */
 export function MusicSheet({ game, close }: { game: Game; close: () => void }) {
   const ref = useDialog(close, game), t = useStore((s) => s.tunable), s = useStore((x) => x.settings), error = useStore((x) => x.tubeError);
@@ -15,10 +14,10 @@ export function MusicSheet({ game, close }: { game: Game; close: () => void }) {
   const put = (play: Tune | null) => { game.tune(play); setBad(false); };
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="sheet panel music" role="dialog" aria-label="Cart speaker" ref={ref} tabIndex={-1}>
-        <header><h2>{t?.name ?? 'Cart'} speaker</h2><button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
+      <div className="sheet panel music" role="dialog" aria-label="Cart radio" ref={ref} tabIndex={-1}>
+        <header><h2>{t?.name ?? 'Cart'} radio</h2><button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
         <p className="now-on" aria-live="polite">{m ? <>Playing <b>{title(m)}</b></> : 'Nothing playing'}{m && <button className="btn" onClick={() => put(null)}>Turn it off</button>}</p>
-        <div className="field"><span>Radio</span><div className="choices" role="radiogroup" aria-label="Radio">{STATIONS.map(([id, name]) => <button type="button" key={id} role="radio" aria-checked={m?.src === 'radio' && m.id === id} onClick={() => put({ src: 'radio', id })}>{name}</button>)}</div></div>
+        <div className="field"><span>Stations</span><div className="choices" role="radiogroup" aria-label="Stations">{STATIONS.map(([id, name]) => <button type="button" key={id} role="radio" aria-checked={m?.src === 'radio' && m.id === id} onClick={() => put({ src: 'radio', id })}>{name}</button>)}</div></div>
         {!SOLO && <form className="field" onSubmit={(e) => { e.preventDefault(); const v = tuneFrom(link); if (!v) { setBad(true); return; } persist('palmera.tune', link.trim()); put(v); }}>
           <label htmlFor="tube-link">YouTube video or playlist</label><div className="link-row"><input id="tube-link" value={link} placeholder="Paste a YouTube link" autoComplete="off" spellCheck={false} onChange={(e) => { setLink(e.target.value); setBad(false); }} /><button className="btn primary" disabled={!link.trim()}>Play</button></div>
           {bad ? <p className="error" role="alert">That is not a YouTube link. Copy it from the Share button on YouTube.</p> : error && m && m.src !== 'radio' ? <p className="error" role="alert">{error}</p> : <small>YouTube shows its video in a small window while you are near the cart, and you can minimise it. The radio plays with no window at all.</small>}

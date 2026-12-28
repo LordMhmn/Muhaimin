@@ -8,6 +8,7 @@ import { partsOf, type Stuff } from '../../shared/stuff';
 import { BagModel } from './BagModel';
 import type { VenueId } from '../../shared/venue';
 import { Fader } from './fade';
+import { CartRadio } from './radio';
 import { here } from './here';
 import { Sculpt, rgb, shade, type RGB } from './body';
 
@@ -175,7 +176,7 @@ function nameplate(text: string): THREE.Mesh {
 
 /** A two-seat golf cart. Local -Z is forward, the origin is on the ground between the axles. */
 export class CartModel extends THREE.Group {
-  private cones: THREE.Mesh[] = []; private notes: THREE.Sprite[] = []; private lamp = new THREE.MeshStandardMaterial({ color: 0x1a2a22, emissive: 0x62e08c, emissiveIntensity: 0 });
+  private notes: THREE.Sprite[] = []; private radio: CartRadio | null = null;
   private wheels: THREE.Group[] = []; private helm = new THREE.Group(); private roll = 0; private tilt = new THREE.Quaternion(); private fresh = true; private body: THREE.Mesh; private shake = 0;
   /** Where it is drawn, easing toward where the server says for other people's. */
   readonly at: CartPose;
@@ -190,9 +191,6 @@ export class CartModel extends THREE.Group {
     this.add(this.body, soft, glass, badge);
     for (const [x, z] of [[-0.53, -0.83], [0.53, -0.83], [-0.53, 0.83], [0.53, 0.83]]) { const w = new THREE.Group(), spin = new THREE.Group(); spin.add(new THREE.Mesh(p.wheel, softMat), new THREE.Mesh(rimOf('', null), metalMat)); w.add(spin); w.position.set(x, 0.234, z); this.wheels.push(w); this.add(w); }
     this.helm.add(new THREE.Mesh(p.helm, softMat)); this.helm.position.set(-0.28, 0.24 + WHEEL.up, 0.2 - WHEEL.ahead); this.helm.rotation.set(-WHEEL.lean, 0, 0); this.add(this.helm, new THREE.Mesh(COLUMN, softMat));
-    // The speaker stands on the dash in front of the passenger, facing the seats.
-    const box = new THREE.Group(); box.position.set(0.25, 1.035, -0.585); box.rotation.x = -0.12; this.add(box); box.add(new THREE.Mesh(BOX, softMat), new THREE.Mesh(LAMP, this.lamp));
-    for (const x of [-0.085, 0.085]) { const k = new THREE.Mesh(CONE, softMat); k.position.set(x, 0, 0.056); this.cones.push(k); box.add(k); }
     this.seats = new THREE.Mesh(seatOf(null), softMat); this.bag = new BagModel(shadows, false, true); this.bag.position.set(0.16, 0.418, 0.944); this.bag.rotation.x = -0.045; this.add(this.seats, this.bag);
     // Whoever rides along has a place for theirs beside it, with a rest of its own.
     this.theirs = new BagModel(shadows, false, true); this.theirs.rotation.x = -0.045; this.guest.position.set(-0.205, 0.418, 0.944); this.guest.visible = false; this.guest.add(this.theirs, new THREE.Mesh(STRAP, softMat)); this.add(this.guest);
@@ -206,6 +204,7 @@ export class CartModel extends THREE.Group {
     this.seats.geometry = seatOf(seat?.colour ?? null); for (const w of this.wheels) (w.children[0].children[1] as THREE.Mesh).geometry = rimOf(rim?.style ?? '', rim?.colour ?? null);
     for (const o of this.extra) this.remove(o); this.extra = []; const add = (o: THREE.Mesh | null, cast = true) => { if (!o) return; o.castShadow = cast && this.shadows; o.receiveShadow = true; this.extra.push(o); this.add(o); };
     if (seat) add(printed(seat.style, seat.colour), false); if (cam) { let g = cameras.get(cam.colour); if (!g) cameras.set(cam.colour, (g = cameraOf(cam.colour))); add(new THREE.Mesh(g, softMat)); }
+    const set = partsOf(stuff.radio); if (this.radio) { this.remove(this.radio); this.radio.dispose(); this.radio = null; } if (set) { this.radio = new CartRadio(set.style, set.colour, this.shadows); this.add(this.radio); }
     if (cover) { add(new THREE.Mesh(coverOf(cover.colour), softMat)); const s = new THREE.Mesh(sheets(), vinylMat); s.renderOrder = 4; add(s, false); } this.fader.set(v);
   }
   /** The bags on the back: the owner's unless it is away on somebody else's cart, and that of whoever rides along. They pop up and drop away. */
@@ -231,9 +230,9 @@ export class CartModel extends THREE.Group {
     this.roll -= ((a.x - was.x) * s + (a.z - was.z) * c) / 0.234; const lock = 0.6 / (1 + Math.abs(a.v) * 0.17);
     this.wheels.forEach((w, i) => { if (i < 2) w.rotation.y = -a.steer * lock; w.children[0].rotation.x = this.roll; }); this.helm.children[0].rotation.z = -a.steer * WHEEL_TURN;
   }
-  /** The speaker is on: its cones beat, its lamp glows and a few notes drift up past the roof. */
-  play(on: boolean, clock: number): void {
-    const beat = on ? Math.max(0, Math.sin(clock * 12.6)) ** 6 : 0; this.lamp.emissiveIntensity = on ? 0.8 + beat : 0; for (const c of this.cones) c.scale.set(1 + beat * 0.07, 1 + beat * 0.07, 1 + beat * 0.6);
+  /** What the radio is playing, or null. A few notes drift up past the roof. */
+  play(label: string | null, clock: number): void {
+    const on = !!label && !!this.radio; this.radio?.play(label, clock);
     if (on && !this.notes.length) for (let i = 0; i < 3; i++) { const s = new THREE.Sprite(noteMaterial(i)); this.notes.push(s); this.add(s); }
     this.notes.forEach((s, i) => { const u = (clock * 0.32 + i / 3) % 1; s.visible = on; s.position.set(0.62 + Math.sin(clock * 1.3 + i * 2.1) * 0.1, 1.15 + u * 1.25, -0.5 + i * 0.1); s.scale.setScalar(0.17 * Math.sin(Math.min(1, u * 1.15) * Math.PI)); });
   }
@@ -242,10 +241,6 @@ export class CartModel extends THREE.Group {
 }
 /** For the bag of whoever rides along, measured from where it stands. */
 const STRAP = new Sculpt().add(soft3(0.24, 0.055, 0.035, 0.014), BLACK, [0, 0.62, -0.2]).geometry();
-const BOX = new Sculpt().add(soft3(0.36, 0.15, 0.1, 0.045, 5), [0.03, 0.034, 0.04]).add(pipe([[-0.12, 0.07, 0], [-0.1, 0.108, 0], [0.1, 0.108, 0], [0.12, 0.07, 0]], 0.008, 0.5), [0.5, 0.4, 0.2])
-  .add(new THREE.TorusGeometry(0.058, 0.006, 8, 28), [0.5, 0.4, 0.2], [-0.085, 0, 0.051]).add(new THREE.TorusGeometry(0.058, 0.006, 8, 28), [0.5, 0.4, 0.2], [0.085, 0, 0.051]).geometry();
-const CONE = new Sculpt().add(new THREE.CylinderGeometry(0.05, 0.03, 0.012, 24).rotateX(Math.PI / 2), [0.075, 0.08, 0.088]).add(new THREE.SphereGeometry(0.018, 14, 10), [0.2, 0.2, 0.21], [0, 0, 0.004]).geometry();
-const LAMP = new THREE.SphereGeometry(0.006, 10, 8).translate(0, -0.05, 0.05);
 const noteMats: THREE.SpriteMaterial[] = [];
 function noteMaterial(i: number): THREE.SpriteMaterial {
   if (noteMats[i]) return noteMats[i]; const c = document.createElement('canvas'); c.width = c.height = 96; const g = c.getContext('2d')!; g.fillStyle = ['#fbf6ea', '#f5b549', '#ff8063'][i]; g.strokeStyle = 'rgba(9,35,30,.55)'; g.lineWidth = 5;

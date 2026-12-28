@@ -61,7 +61,7 @@ export function SettingsFields({ game }: { game: Game }) {
         <dl className="keys">
           <dt>Walking</dt><dd>Mouse look, W A S D move, Shift run, Space jump, F put a ball down or play your shot, C get in or out of a cart, V first or third person</dd>
           <dt>Emotes</dt><dd>H opens them. 1 clap, 2 cheer, 3 sad, 4 crash out</dd>
-          <dt>Cart speaker</dt><dd>M chooses the music, in a cart or beside your own. Drag the video window by its top bar to move it</dd>
+          <dt>Cart radio</dt><dd>M chooses the music, in a cart that has a radio or beside your own. The shop fits one to yours. Drag the video window by its top bar to move it</dd>
           <dt>Driving</dt><dd>W S go and reverse, A D steer, Shift boost, Space brake. Sand, streams and lakes slow the cart but do not stop it</dd>
           <dt>Over the ball</dt><dd>Drag to swing, hold Space to look at the target and move it, X shot shape, U and J (tap or hold) raise and lower the launch angle, P practice swing, ← → fine aim, F step away, N next ball</dd>
           <dt>Any time</dt><dd>L metres or yards, mouse wheel or Q E change club, Y yardage book, R rangefinder (click to measure, scroll or Q E to zoom)</dd>

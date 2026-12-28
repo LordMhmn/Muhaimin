@@ -3,7 +3,7 @@ import type { ClubKind } from './clubs';
 import { BRANDS, brandOf, type BrandId } from './gear';
 
 /** One thing at most of each; what is missing is the club's own. The value is the shop's id, so it says both the style and the colour. */
-export const STUFF = ['bag', 'ball', 'tee', 'paint', 'seat', 'rim', 'camera', 'cover', 'panel', 'trim', 'headdriver', 'headwood', 'headhybrid', 'headputter', 'grip', 'shaft'] as const;
+export const STUFF = ['bag', 'ball', 'tee', 'paint', 'seat', 'rim', 'camera', 'cover', 'panel', 'trim', 'headdriver', 'headwood', 'headhybrid', 'headputter', 'grip', 'shaft', 'radio'] as const;
 export type StuffSlot = (typeof STUFF)[number];
 export type Stuff = Partial<Record<StuffSlot, string>>;
 
@@ -58,6 +58,8 @@ export const SEAT_COLOURS = ['#1c1d20', '#8a5a34', '#eeeae0', '#22386a', '#1f5c4
 export const RIMS = [['five', 'Five spoke'], ['mesh', 'Mesh'], ['dish', 'Deep dish'], ['turbine', 'Turbine']] as const;
 export const RIM_COLOURS = ['#c6c9ce', '#1b1c1f', '#c9a24a'];
 export const CAMERAS = [['dash', 'Dash camera']] as const, CAMERA_COLOURS = ['#17181b', '#e9ebee', '#e58a2b'];
+/** Built into the cart: the standard one comes without. The colour is that of the trim and the lights. */
+export const RADIOS = [['dash', 'Dash radio'], ['roof', 'Roof sound system']] as const, RADIO_COLOURS = ['#c9a24a', '#c6c9ce', '#e5383b', '#3a8fe0', '#62d08c', '#ff8a2a'];
 export const COVERS = [['full', 'All-weather cover']] as const, COVER_COLOURS = ['#1d1f23', '#d8cdb4', '#1f4a38', '#22386a'];
 /** Style and colour out of an id. */
 export const partsOf = (id: string | undefined): { style: string; colour: string } | null => { const p = id?.split(':'); return p?.length === 3 ? { style: p[1], colour: p[2] } : null; };

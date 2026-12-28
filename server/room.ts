@@ -151,7 +151,7 @@ export class Room {
     member.stride = 1000; // they kept walking while the line was down
     member.state.connected = true;
     member.state.hand = profile.hand;
-    if (who) { member.state.outfit = profile.outfit; member.state.kit = weighed(profile.kit ?? {}, member.state.kit); member.state.stuff = profile.stuff; } member.account = who?.id ?? null; member.state.handicap = who?.index ?? null; member.state.cartColour = profile.cartColour;
+    if (who) { member.state.outfit = profile.outfit; member.state.kit = weighed(profile.kit ?? {}, member.state.kit); member.state.stuff = profile.stuff; if (!profile.stuff?.radio) member.state.music = null; } member.account = who?.id ?? null; member.state.handicap = who?.index ?? null; member.state.cartColour = profile.cartColour;
     if (profile.name !== member.state.name) member.state.name = this.uniqueName(profile.name, member);
     this.broadcast({ t: 'joined', player: member.state }, member); // "joined" is an upsert on the client
     this.flight?.settle(); this.welcome(member, heard);
@@ -346,7 +346,7 @@ export class Room {
   music(m: Member, cart: unknown, play: unknown): void {
     const o = typeof cart === 'string' ? this.members.get(cart)?.state : undefined, st = m.state, now = Date.now(); if (!o || now - (this.tuned.get(m) ?? 0) < 400) return;
     if (st.seat !== o.id && !(o.id === st.id && Math.hypot(o.cart.x - st.x, o.cart.z - st.z) < 6)) return; this.tuned.set(m, now);
-    const tune = play === null ? null : cleanTune(play); if (play !== null && !tune) return; o.music = tune && { ...tune, since: (now - this.dawn) / 1000 }; this.broadcast({ t: 'music', id: o.id, music: o.music });
+    const tune = play === null ? null : cleanTune(play); if (play !== null && (!tune || !o.stuff?.radio)) return; o.music = tune && { ...tune, since: (now - this.dawn) / 1000 }; this.broadcast({ t: 'music', id: o.id, music: o.music });
   }
   rename(account: string, name: string): void { for (const m of this.members.values()) if (m.account === account && m.state.name !== name) { m.state.name = this.uniqueName(name, m); this.broadcast({ t: 'player', id: m.state.id, name: m.state.name }); } }
   pose(m: Member, s: unknown): void {

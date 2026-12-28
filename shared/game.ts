@@ -50,6 +50,7 @@ export function cleanTune(v: unknown): Tune | null {
   if (o.src === 'youtube' && /^[\w-]{11}$/.test(o.id)) return { src: 'youtube', id: o.id }; if (o.src === 'list' && /^[\w-]{12,64}$/.test(o.id)) return { src: 'list', id: o.id };
   return o.src === 'radio' && STATIONS.some(([k]) => k === o.id) ? { src: 'radio', id: o.id } : null;
 }
+export const tuneTitle = (m: Tune): string => (m.src === 'radio' ? STATIONS.find(([k]) => k === m.id)?.[1] ?? 'Radio' : m.src === 'list' ? 'YouTube playlist' : 'YouTube');
 /** Reads a pasted YouTube link: a video, a short, or a playlist. */
 export function tuneFrom(text: string): Tune | null {
   const t = text.trim(); if (/^[\w-]{11}$/.test(t)) return { src: 'youtube', id: t };

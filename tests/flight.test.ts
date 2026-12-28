@@ -106,7 +106,8 @@ describe('the speaker in the cart', () => {
   it('fades with distance to nothing', () => { let last = 2; for (let d = 0; d < 60; d += 1) { const v = speakerLoudness(d); expect(v).toBeLessThanOrEqual(last); last = v; } expect(speakerLoudness(0)).toBe(1); expect(speakerLoudness(10)).toBeLessThan(0.5); expect(speakerLoudness(47)).toBe(0); });
   it('answers to whoever sits in the cart, or its owner beside it, and to nobody else', () => {
     const room = open({}), a = person(room, 'Ann'), b = person(room, 'Ben'), on = () => a.m.state.music; const put = (m: Member, play: unknown) => { vi.advanceTimersByTime(500); room.music(m, a.m.state.id, play); };
-    put(b.m, { src: 'radio', id: 'bossa' }); expect(on()).toBeNull(); a.m.state.x = a.m.state.cart.x + 1.5; a.m.state.z = a.m.state.cart.z; put(a.m, { src: 'radio', id: 'bossa' }); expect(on()).toMatchObject({ src: 'radio', id: 'bossa' }); expect(b.s.log.at(-1)).toMatchObject({ t: 'music', id: a.m.state.id });
+    put(b.m, { src: 'radio', id: 'bossa' }); expect(on()).toBeNull(); a.m.state.x = a.m.state.cart.x + 1.5; a.m.state.z = a.m.state.cart.z; put(a.m, { src: 'radio', id: 'bossa' }); expect(on()).toBeNull(); // the standard cart has no radio
+    a.m.state.stuff = { radio: 'radio:dash:#c9a24a' }; put(a.m, { src: 'radio', id: 'bossa' }); expect(on()).toMatchObject({ src: 'radio', id: 'bossa' }); expect(b.s.log.at(-1)).toMatchObject({ t: 'music', id: a.m.state.id });
     b.m.state.x = a.m.state.x; b.m.state.z = a.m.state.z; room.seat(b.m, a.m.state.id); put(b.m, null); expect(on()).toBeNull(); put(b.m, { src: 'youtube', id: 'nope' }); expect(on()).toBeNull(); room.remove(a.m); room.remove(b.m);
   });
 });
