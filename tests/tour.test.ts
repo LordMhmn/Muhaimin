@@ -61,7 +61,7 @@ describe('a tournament room', () => {
     const open = () => { const r = new Room('TOUR', false, 'course', () => undefined, ledger, true, undefined, 'day', e.route); r.tour = e.id; const m = r.join(ws, { name: 'ann', hand: 'right', cartColour: 'white', outfit: randomGuest() }, { id: a.id, index: null }, false, tours.enter(a, e.id).entry); return { r, m }; };
     let { r, m } = open(); expect(said.at(-1)).toMatchObject({ t: 'tour', tour: { id: e.id, players: 49 } }); const first = m.state.round!.hole;
     for (let i = 0; i < 2; i++) dispatch(r, m, { t: 'round', do: 'pickup' }); expect(a.tours![e.id].round.hole).toBe(first + 2); r.remove(m);
-    ({ r, m } = open()); expect(m.state.round!.hole).toBe(first + 2); expect(m.lifted).toBeDefined(); dispatch(r, m, { t: 'round', do: 'again' }); expect(m.state.round!.hole).toBe(first + 2);
+    ({ r, m } = open()); expect(m.state.round!.hole).toBe(first + 2); expect(m.lifted).toBeDefined(); { const packed = JSON.parse(JSON.stringify(r.pack())); r = Room.unpack(packed, () => undefined, ledger)!; m = [...r.members.values()][0]; m.socket = ws; expect(r.tour).toBe(e.id); } dispatch(r, m, { t: 'round', do: 'again' }); expect(m.state.round!.hole).toBe(first + 2);
     for (let i = 0; i < 7; i++) dispatch(r, m, { t: 'round', do: 'pickup' }); expect(m.state.round!.done).toBe(true); const last = said.filter((x) => x.t === 'tour').at(-1)! as Extract<ServerMessage, { t: 'tour' }>; expect(last.tour).toMatchObject({ done: true, out: true, paid: 0 }); expect(a.coins ?? 0).toBe(0); dispatch(r, m, { t: 'round', do: 'again' }); expect(m.state.round!.done).toBe(true); r.remove(m); expect(pickUp(m.state.round!, 0)).toBe(m.state.round);
   });
 });

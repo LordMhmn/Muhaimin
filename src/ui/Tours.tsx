@@ -33,7 +33,7 @@ export function Tours({ game, sign, off }: { game: Game; sign: () => void; off: 
   }, [me?.username]);
   // The newest of each kind goes by its kind, so that the page stays on it when one closes and the next one opens.
   const seen = new Set<string>(), list = (all ?? []).map((v) => { const key = seen.has(v.kind) ? v.id : v.kind; seen.add(v.kind); return { key, v }; });
-  const groups: Group<string>[] = [{ name: 'Tournaments', kinds: list.length ? list.map(({ key, v }) => [key, `${v.name}${key === v.id ? ', to finish' : ''}`] as const) : [['npc', 'Tournaments']] }];
+  const groups: Group<string>[] = [{ name: 'Tournaments', kinds: list.length ? list.map(({ key, v }) => [key, `${key === v.id ? 'Last ' : ''}${v.name}`] as const) : [['npc', 'Tournaments']] }];
   const v = (list.find((l) => l.key === at) ?? list[0])?.v, holes = v ? holesOf(v) : 9, mine = v?.mine ?? null, closed = !!v && v.closes <= now;
   const profile = useStore((s) => s.profile), enter = () => { if (!v) return; off(); void game.play('tour', profile, 'course', undefined, undefined, false, v.id); };
   return (
