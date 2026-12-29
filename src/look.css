@@ -127,3 +127,4 @@ input[type=range], .switch input { accent-color: var(--go); } .hud .tilt input {
 .house h3 .btn { font: 600 15px Barlow, sans-serif; height: 38px; padding: 0 15px; }
 @container app (max-height: 480px) { .snug .course-art { height: 36px; } .snug .course-cards button { gap: 1px; padding: 4px 4px 6px; } .snug .course-cards b { font-size: 13.5px; } .snug .places { gap: 7px; } .snug .places button { padding: 5px 11px 6px; min-height: 0; line-height: 1.2; } .snug .step { gap: 9px; } }
 @container app (max-width: 760px) and (orientation: landscape) { .snug .party-dock { width: 46px; padding: 0; justify-content: center; } .snug .party-dock > span:last-of-type:not(.dock-heads), .snug .party-dock .head + .head { display: none; } .snug .beside .goal-pill { padding: 0 11px; } }
+.hole .to { padding: 0; margin: 0; border: 0; } .hole .to::before, .hole .to::after { content: none; }

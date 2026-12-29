@@ -29,8 +29,9 @@ You are either **walking** or **standing over a ball**. Each has its own control
 | Put a ball down, or play your ball on the course | `F` | The button in the middle |
 | Get in or out of a cart, yours or a friend's | `C` beside it; `W` `S` drive, `A` `D` steer, Shift boosts, Space brakes | "Drive", then the thumb stick; hold the arrows to boost |
 | Go straight to your ball or the next tee | `G` | "Go to your ball" |
-| First or third person | `V` | The person button |
+| First or third person | `V` | Menu, then "Third person view" |
 | Launch angle, a degree at a time | `U` higher, `J` lower (tap or hold) | The angle button, then drag the bar |
+| Map of the whole course, with everybody on it | `O` | Menu, then "Course map" |
 | Metres or yards | `L`, or Settings | Settings |
 
 | Over the ball | Computer | Phone |
@@ -48,13 +49,15 @@ You are either **walking** or **standing over a ball**. Each has its own control
 | Change club | Mouse wheel, `Q` longer, `E` shorter, or click the club card for the whole bag | Tap the club card (over the ball) |
 | Yardage book | `Y`; click a map to measure a shot, "Aim here" to play it; turn pages with the wheel, `Q` `E` or a click off the maps ; look closer with `+` `-` | The notebook button; tap a map to measure, off it to turn, pinch or `+` `-` to look closer |
 | Rangefinder | `R`; click to measure what is in the ring, scroll to zoom | The crosshair button; tap anything to measure it, pinch to zoom |
-| Scorecard (on the course) | `T`, or click your score at the top left | Tap your score at the top left |
+| Scorecard (on the course) | `T`, or click your score at the top left | Tap your score at the top left, or Menu |
 | Take a short putt as given | `K` | "Putt given" |
 | Keep or close the ball cam clip | `B` saves, `Z` closes | "Save" or "Close" |
 | Music in a cart (in it, or beside your own) | `M` | "Music" |
 | With only computer golfers: skip to your turn | `N` on foot | "Skip ahead" |
 | Emotes: clap, cheer, sad, crash out (on foot or at the ball) | `H` opens them; `1` `2` `3` `4` any time | The smile button |
 | Watch another player | The eye beside their name | Same |
+
+On phones and small windows the scorecard, course map, view, goals, settings and leaving wait behind one *Menu* button. Leaving always asks a second time. The bars beside it show the connection and how long a message takes to the server and back, in milliseconds. A changed shot shape or launch angle is for one shot only.
 
 **The pointer** belongs to the game while you play: a dot in the middle while you look around, an arrow over the ball. Tab frees the arrow while walking. Esc hands the mouse back to the computer; click the view to carry on. Its speed is in the settings.
 
@@ -119,11 +122,15 @@ Its pines, dogwoods, magnolias, oaks, azaleas, camellias and grasses (`PinePlant
 
 **Scorecard:** gross and nett, from the handicap the game works out once an account has finished six nines (or three eighteens). The rating (36.1) and slope (126) are halved or carried over from the published 18-hole blue-tee figures, because there is no official nine-hole rating.
 
+**Each course has its own sky, light and sounds.** `AIR` in `src/game/world/Light.ts` holds sun, sky, haze and clouds for each course and tee time (the floodlights are the same everywhere); `src/game/sound/Ambience.ts` its birds, water and wind; `Motor.ts` the cart. **Hole signs** (`HoleSigns.ts`) come in one design per course. **The edges** (`Borders.ts`) are closed with woods, banks, dunes and rocks of that course; people and carts cannot go past them (`inBounds`).
+
+**After a round** the scorecard shows fairways hit, greens in regulation, putts, one-putts and the longest drive. They are counted from shots already sent, so they cost nothing while playing.
+
 **Fishing boats** like those of the Malaysian coast lie at anchor off holes 15 to 18 (`src/game/world/Boats.ts`). They are scenery.
 
 **Bushes** slow and turn a ball by how thick they are, the same for every player. **Wind** is one wind for the whole course, changing slowly; it is stronger along the sea, most of all on 16 to 18 (`exposed`), and the range is calm. **Weather** (`shared/sky.ts`) is chosen with the tee time: sunny, cloudy, misty, windy, rain, or rain and wind. Rain costs a driver about 3% of its carry and more of its run, and slows putts by about a sixth. The server, every screen and every replay use the same numbers.
 
-**Around the course** thirteen staff in uniform (khaki and neck cloths for the greenkeepers, aprons for the gardeners, white and green for the clubhouse) rake, mow, trim and water, stop work and face you while anyone is within 10 m, wave the first time, and clap whoever hit a good shot. Hornbills, egrets, swiftlets and butterflies move about, over birdsong, cicadas and frogs. They are scenery on each player's own screen, not shared.
+**Around the course** thirteen staff in uniform (khaki and neck cloths for the greenkeepers, aprons for the gardeners, white and green for the clubhouse) rake, mow, trim and water, stop work and face you while anyone is within 10 m, walk off when a ball comes to rest close by and return once it has been played, wave the first time, and clap whoever hit a good shot. Hornbills, egrets, swiftlets and butterflies move about, over birdsong, cicadas and frogs. They are scenery on each player's own screen, not shared.
 
 **Carts** go through sand, streams, lakes, greens and bushes. Only trees, walls, signs, other carts and the edge of the course stop them. They fade from sight near a ball being addressed or on the line ahead of it, and when the eye is right against one.
 
@@ -152,6 +159,11 @@ Its pines, dogwoods, magnolias, oaks, azaleas, camellias and grasses (`PinePlant
 
 ### Shop, bag, cart and profiles
 
+- **The look** (`src/look.css`) has two materials: windows and menus are warm paper with green ink, everything over the course is a green enamel plate with a brass edge. Each hands its colours down as variables (`--cream`, `--lit`, `--go` and so on), so a new window needs no colours of its own. Nothing over the course blurs what is behind it, which is lighter on phones.
+- **Faces** (`Head.tsx`) are pictures of the golfer as dressed, taken once by `Studio.ts` and kept. **Course cards** (`CourseCards.tsx`) draw the real holes.
+- **Party**: the card on *Play* opens the party window. *Set up our game* makes a private game the others can join from there.
+- **Copy a bag** (`shared/copybag.ts`, `TheirBag.tsx`) from anybody's profile: each thing is marked as owned, with its price, or unavailable in the shop. What cannot be had stays as it was. During a round it takes effect from the next one.
+
 - **The menu** is a bar (Play, Tournaments, Golfer, Bag, Cart, Shop) and rooms that share one layout (`src/ui/Room.tsx`). *Golfer*, *Bag* and *Cart* show only what is owned; the Shop lets anyone try everything on. Buying is for members, checked and paid for by the server. On phones, tablets and small windows (`src/ui/snug.ts`) the bar becomes a strip of icons, *Play* asks one thing at a time (course, conditions, players), and the goals of the day fold into one button.
 - **Everything is listed in `shared/shop.ts`** (prices are `PRICE` and `CLUB_PRICE`, set so a casual day of one or two nines buys an outfit or a club, a full set costs 2,260 to 3,900 by brand, which is one long day for a good player and about two for a casual one, and the cart comes last) and `shared/gear.ts` (144 clubs: twelve made-up brands, six kinds, two models each). Each colour is an item of its own. New accounts start in a white T-shirt, black trousers and white derbies; accounts from before the shop keep what they wore.
 - **Club stats** run from 3 to 10; the club's own free set is worse than anything on sale. Every model gives something up for what it gains, and no carry changes by more than 8%. Computer golfers carry brands for show only.
@@ -161,6 +173,7 @@ Its pines, dogwoods, magnolias, oaks, azaleas, camellias and grasses (`PinePlant
 - **Models are made in code**: heads in `src/game/ClubModel.ts` (one design table per brand), artwork in `src/game/brand.ts`, bags in `BagModel.ts`, cart parts in `CartModel.ts`. Shop pictures are taken of the same models by `Studio.ts`.
 - **Riding along** brings your bag: it stands beside the driver's on the back of their cart, and is off your own cart until you get out (`carry` in `CartModel.ts`).
 - **Profiles** (`shared/golfer.ts`) open from any golfer's name: handicap, best nine and eighteen, longest shot, averages, how the holes went, last rounds and bag. Members' come from the server and never include email, coins or, except between friends, the username. A computer golfer's record is made from their number, so it never changes.
+- **The Magnet** is the owner's trick putter: never sold, shown or copied, and only accepted from the owner's account. It is carried as a second putter, finds the hole from anywhere, and does not work in tournaments.
 - **The owner's office** appears for one account, whose id is in `OWNER_ID` on the server: give or take coins and items, tell everybody something, and read what was given. The server checks every request; the name on the account plays no part.
 
 - **The Balance page** in the same office changes club stats, prices, what golf pays and the tournaments, for everybody and for good (`shared/balance.ts` lists every number with its limits). It is kept with the owner's account, together with a history. Rounds being played and tournaments already open finish on the old numbers.

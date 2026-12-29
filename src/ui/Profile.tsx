@@ -25,8 +25,8 @@ export function GolferFacts({ game, g }: { game: Game; g: GolferCard }) {
     <dl className="facts">{big.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     <dl className="facts small">{small.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
     {holes > 0 && <Holes spread={f.spread} all={holes} />}
-    {g.last.length > 0 && <div className="fact-list"><h3>Last rounds</h3><ul>{g.last.map((r, i) => <li key={i}><span>{ROUTES[r.nine].name}{r.at && <small>{day(r.at, false)}</small>}</span><b>{r.total}</b><em className={r.par < 0 ? 'under' : ''}>{parText(r.par)}</em></li>)}</ul></div>}
     <TheirBag game={game} g={g} mine={g.tie === 'you'} />
+    {g.last.length > 0 && <div className="fact-list"><h3>Last rounds</h3><ul>{g.last.map((r, i) => <li key={i}><span>{ROUTES[r.nine].name}{r.at && <small>{day(r.at, false)}</small>}</span><b>{r.total}</b><em className={r.par < 0 ? 'under' : ''}>{parText(r.par)}</em></li>)}</ul></div>}
   </>;
 }
 function Holes({ spread, all }: { spread: Spread; all: number }) {
