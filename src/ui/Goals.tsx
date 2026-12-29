@@ -5,6 +5,7 @@ import type { Game } from '../game/Game';
 import { setState, useStore } from '../store';
 import { gapText } from '../units';
 import { useDialog } from './Hud';
+import { useSnug } from './snug';
 import { Close, Coin } from './icons';
 
 export const coinText = (n: number) => n.toLocaleString('en');
@@ -22,8 +23,9 @@ export function GoalList({ daily }: { daily: Daily | null }) {
 }
 /** On the main menu: the same goals, always in sight. */
 export function GoalBoard({ sign }: { sign: () => void }) {
-  const me = useStore((s) => s.account);
-  return <section className="goal-board" aria-label="Goals of the day"><h2>Goals of the day</h2><GoalList daily={me?.daily ?? null} />{!me && <button type="button" className="textlink" onClick={sign}>Sign in to earn coins for these</button>}</section>;
+  const me = useStore((s) => s.account), snug = useSnug(), [open, setOpen] = useState(false), d = today(me?.daily ?? null, Date.now()), got = goalsOf(d.day).filter((g, i) => d.done[i] >= g.need).length;
+  if (snug && !open) return <button type="button" className="goal-pill" aria-expanded={false} onClick={() => setOpen(true)}><Coin /><span>Goals of the day</span><b>{got}/3</b></button>;
+  return <section className="goal-board" aria-label="Goals of the day">{snug && <button type="button" className="icon" aria-label="Close" onClick={() => setOpen(false)}><Close /></button>}<h2>Goals of the day</h2><GoalList daily={me?.daily ?? null} />{!me && <button type="button" className="textlink" onClick={sign}>Sign in to earn coins for these</button>}</section>;
 }
 const BEST = ['Best nine', 'Best eighteen'] as const;
 export const BestRounds = ({ bests }: { bests: Bests }) => <>{BEST.map((name, i) => <div key={name}><dt>{name}</dt><dd>{bests[i] === null ? 'None' : parText(bests[i]!)}</dd></div>)}</>;

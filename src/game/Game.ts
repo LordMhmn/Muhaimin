@@ -1566,9 +1566,10 @@ export class Game {
   }
   /** On an upright screen the panel fills the lower half, so what is being looked at goes above it. */
   raise(on: boolean): void { this.raised = on; if (!on && this.cam.view?.enabled) this.cam.clearViewOffset(); }
-  private raised = false;
+  private raised = false; private lifted = 0;
   private menuCamera(dt: number): void {
-    if (this.raised && this.cam.aspect <= 1.1) { if (!this.cam.view?.enabled) this.cam.setViewOffset(100 * this.cam.aspect, 100, 0, 25, 100 * this.cam.aspect, 100); } else if (this.cam.view?.enabled) this.cam.clearViewOffset();
+    const up = !this.raised ? 0 : this.cam.aspect <= 1.1 ? 25 : innerHeight < 560 && getState().footed ? (this.closeUp ? 24 : 15) : 0; this.lifted = Math.abs(up - this.lifted) < 0.05 || up === 25 ? up : this.lifted + (up - this.lifted) * (1 - Math.exp(-dt * 6));
+    if (this.lifted) this.cam.setViewOffset(100 * this.cam.aspect, 100, 0, this.lifted, 100 * this.cam.aspect, 100); else if (this.cam.view?.enabled) this.cam.clearViewOffset();
     this.menuAngle += dt * 0.3;
     const wide = this.cam.aspect > 1.1, a = Math.sin(this.menuAngle * 0.5) * 0.05, x = this.me.x - (wide ? 1.05 : 0) + a * 3, y = floorAt(here.venue, this.me.x, this.me.z);
     this.near += ((this.closeUp ? 1 : 0) - this.near) * (1 - Math.exp(-dt * 5)); if (this.closeUp) this.low += ((this.closeUp === 'feet' ? 1 : this.closeUp === 'hands' ? 0.52 : 0) - this.low) * (1 - Math.exp(-dt * 6)); const n = this.near, tall = getState().profile.outfit.figure === 'female' ? 1.6 : 1.72;

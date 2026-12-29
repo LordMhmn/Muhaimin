@@ -20,6 +20,7 @@ import { Owner } from './Owner';
 import { Shop } from './Shop';
 import { Tours } from './Tours';
 import { GoalBoard, coinText } from './Goals';
+import { useSnug } from './snug';
 import { Turn, Bag, Cart, Close, Coin, Crown, Flag, Hanger, Person, Plus, Shopping, Shuffle, Star, Trophy } from './icons';
 
 type View = 'door' | 'lobby' | 'tour' | 'golfer' | 'bag' | 'cart' | 'shop' | 'owner';
@@ -27,6 +28,7 @@ const TABS: [View, string, () => React.JSX.Element][] = [['lobby', 'Play', Flag]
 /** The nines and the eighteen of a course, and the range. */
 const placesOf = (site: SiteId): [Route | 'range', string, string][] => { const s = SITES[site], [a, b] = s.nines; return [[a, ROUTES[a].name, `Holes 1 to 9, par ${cardOf(a).par}`], [b, ROUTES[b].name, `Holes 10 to 18, par ${cardOf(b).par}`], [s.eighteen, '18 holes', `Both nines, par ${cardOf(s.eighteen).par}`], ['range', 'Driving range', 'Ten bays by the sea']]; };
 const swap = (r: Route, to: SiteId): Route => { const a = SITES[siteOn(r)], b = SITES[to], k = a.nines.indexOf(r as never); return k < 0 ? b.eighteen : b.nines[k]; };
+type Step = 'course' | 'sky' | 'players';
 type Who = 'public' | 'private' | 'alone' | 'watch';
 /** Places the computer golfers may take. */
 const botsFor = (w: Who) => (w === 'watch' ? PLAYERS_MAX : BOTS_MAX);
@@ -38,7 +40,7 @@ const guest = (p: Profile, figure: Figure = p.outfit.figure): Profile => ({ ...p
 const lastGame = (): { who: Who; rules: Rules } => { try { const v = JSON.parse(localStorage.getItem('palmera.game') ?? '{}'), who: Who = ['public', 'private', 'alone', 'watch'].includes(v.who) ? v.who : 'public'; return { who, rules: cleanRules(v.rules, botsFor(who)) }; } catch { return { who: 'public', rules: cleanRules(null) }; } };
 
 export function Menu({ game }: { game: Game }) {
-  const saved = useStore((s) => s.profile), me = useStore((s) => s.account);
+  const snug = useSnug(), saved = useStore((s) => s.profile), me = useStore((s) => s.account);
   const invited = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 4);
   const [p, set] = useState<Profile>(saved), [view, setView] = useState<View>(fromTour ? 'tour' : asGuest || SOLO ? 'lobby' : 'door'), [shelf, setShelf] = useState<Place>('driver'), [house, setHouse] = useState<'in' | 'new' | 'club' | 'goals' | null>(null), [asked, setAsked] = useState<number | null>(null);
   // The golfer standing on the tee tries everything on straight away.
@@ -51,10 +53,11 @@ export function Menu({ game }: { game: Game }) {
   // Whatever was only being tried on goes back on the shelf.
   useEffect(() => { if (last.current === 'shop' && at !== 'shop') game.preview(p); last.current = at; }, [at]);
   useEffect(() => { game.walkInto(at === 'shop' ? 'shop' : at === 'golfer' || at === 'bag' ? 'fitting' : 'lobby'); }, [at]);
+  useEffect(() => { if (at !== 'door' && at !== 'lobby' && at !== 'tour' && at !== 'owner') return; game.raise(snug); return () => game.raise(false); }, [at, snug]);
   // Dragging beside the panel turns whoever or whatever is standing there.
   const held = useRef<{ x: number; y: number } | null>(null), turns = at !== 'door' && at !== 'tour' && at !== 'owner' && !house, [turned, setTurned] = useState(false);
   return (
-    <div className={`menu at-${at}`} onPointerDown={(e) => { if (e.target !== e.currentTarget || !turns) return; held.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); game.turnShow(true); }}
+    <div className={`menu at-${at}${snug ? ' snug' : ''}`} onPointerDown={(e) => { if (e.target !== e.currentTarget || !turns) return; held.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); game.turnShow(true); }}
       onPointerMove={(e) => { const h = held.current; if (!h) return; game.turnShow(true, (e.clientX - h.x) * 0.011, (e.clientY - h.y) * 0.008); held.current = { x: e.clientX, y: e.clientY }; if (!turned) setTurned(true); }} onPointerUp={() => { held.current = null; game.turnShow(false); }} onPointerCancel={() => { held.current = null; game.turnShow(false); }}>
       {turns && at !== 'lobby' && <div className="turner"><button type="button" aria-label="Turn left" onClick={() => game.turnShow(false, -0.5)}><Turn /></button>{!turned && <span>Drag to turn</span>}<button type="button" aria-label="Turn right" onClick={() => game.turnShow(false, 0.5)}><Turn /></button></div>}
       {at !== 'door' && <header className="menu-bar"><span className="club-mark">Concede</span>
@@ -95,7 +98,7 @@ function Door({ invited, guest, sign }: { invited: string; guest: () => void; si
 
 interface LobbyProps { game: Game; /** A computer golfer asked along from the clubhouse. */ asked: number | null; took: () => void; p: Profile; name: (n: string) => void; figure: ((f: Figure) => void) | null; invited: string; play: (m: JoinMode | 'solo', code: string, rules?: Rules, watch?: boolean) => void; setHour: (h: Hour) => void }
 function Lobby({ game, asked, took, p, name, figure, invited, play, setHour }: LobbyProps) {
-  const joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), route = useStore((s) => s.route), course = venue === 'course', site = siteOn(route), hour = useStore((s) => s.hour), sky = useStore((s) => s.skyWanted);
+  const snug = useSnug(), joining = useStore((s) => s.joining), error = useStore((s) => s.menuError), me = useStore((s) => s.account), venue = useStore((s) => s.venue), route = useStore((s) => s.route), course = venue === 'course', site = siteOn(route), hour = useStore((s) => s.hour), sky = useStore((s) => s.skyWanted);
   const [last] = useState(lastGame), [who, setWho] = useState<Who>(SOLO && last.who !== 'watch' ? 'alone' : last.who), [rules, setRules] = useState<Rules>(last.rules), [code, setCode] = useState(invited);
   const choose = (w: Who, r: Rules) => {
     const bots = r.bots.slice(0, botsFor(w)); if (w === 'watch' && who !== 'watch') while (bots.length < PLAYERS_MAX) bots.push(newSeed()); else if ((w === 'watch' || (w === 'alone' && r.format !== 'stroke')) && !bots.length) bots.push(newSeed());
@@ -109,23 +112,20 @@ function Lobby({ game, asked, took, p, name, figure, invited, play, setHour }: L
     play(who === 'public' ? 'quick' : who === 'private' ? 'create' : 'solo', '', course && who !== 'public' ? rules : undefined);
   };
   const set = course && who !== 'public' && !code, crowd = (who === 'watch' ? rules.bots.length > 1 : rules.bots.length > 0) || who === 'private';
-  return (<>
-    <div className="menu-card" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) start(); }}>
-      {SOLO && <p className="soft">Solo preview: playing with others needs the full game with its server.</p>}
-      {!me && <div className={figure ? 'pair' : ''}>
+  const [step, setStep] = useState<Step>(invited ? 'players' : 'course');
+  const you = <>{!me && <div className={figure ? 'pair' : ''}>
         <label className="field"><span>Your name</span><input value={p.name} maxLength={16} placeholder="Golfer" autoComplete="nickname" onChange={(e) => name(e.target.value)} /></label>
         {figure && <Seg label="Golfer" value={p.outfit.figure} options={[['male', 'Male'], ['female', 'Female']]} pick={figure} />}
-      </div>}
-
-      <div className="noted which-course"><Seg label="Course" value={String(site)} options={SITES.map((s, i) => [String(i), s.name])} pick={(k) => setState({ venue: 'course', route: swap(route, Number(k) as SiteId) })} /><small className="soft">{SITES[site].about}</small></div>
+      </div>}</>;
+  const place = <><div className="noted which-course"><Seg label="Course" value={String(site)} options={SITES.map((s, i) => [String(i), s.name])} pick={(k) => setState({ venue: 'course', route: swap(route, Number(k) as SiteId) })} /><small className="soft">{SITES[site].about}</small></div>
       <div className="field places" role="radiogroup" aria-label="Where to play">
         {placesOf(site).map(([v, title, sub]) => (
           <button type="button" key={v} role="radio" aria-checked={v === 'range' ? !course : course && route === v} aria-label={title} onClick={() => setState(v === 'range' ? { venue: 'range' } : { venue: 'course', route: v })}><b>{title}</b><small>{sub}</small></button>
         ))}
-      </div>
-      {!code && <Seg label="Tee time" value={hour} options={HOURS} pick={setHour} />}
-      {!code && course && <div className="noted"><Seg label="Weather" value={sky} options={[...SKIES, ['any', 'Surprise me']]} pick={(k) => game.setSky(k)} /><small className="soft">{SKIES.find(([k]) => k === sky)?.[2] ?? 'You find out on the first tee.'}</small></div>}
-      {!code && (!SOLO || course) && <div className="noted"><Seg<Who> label="Who with" value={who === 'watch' && !course ? 'alone' : who} options={[...(SOLO ? [] : [['public', 'Anyone'], ['private', 'Friends']] as const), ['alone', 'Just me'], ...(course ? [['watch', 'Watch']] as const : [])]} pick={(w) => choose(w, rules)} />
+      </div></>;
+  const sort = <>{!code && <Seg label="Tee time" value={hour} options={HOURS} pick={setHour} />}
+      {!code && course && <div className="noted"><Seg label="Weather" value={sky} options={[...SKIES, ['any', 'Surprise me']]} pick={(k) => game.setSky(k)} /><small className="soft">{SKIES.find(([k]) => k === sky)?.[2] ?? 'You find out on the first tee.'}</small></div>}</>;
+  const others = <>{!code && (!SOLO || course) && <div className="noted"><Seg<Who> label="Who with" value={who === 'watch' && !course ? 'alone' : who} options={[...(SOLO ? [] : [['public', 'Anyone'], ['private', 'Friends']] as const), ['alone', 'Just me'], ...(course ? [['watch', 'Watch']] as const : [])]} pick={(w) => choose(w, rules)} />
         {show && <small className="soft">Computer golfers play and you follow them round. {SOLO ? '' : 'Friends can come and watch with the room code.'}</small>}</div>}
       {set && <div className="game-set">
         <Seg label="Game" value={rules.format} options={FORMATS} pick={(format) => choose(who, { ...rules, format })} />
@@ -138,16 +138,34 @@ function Lobby({ game, asked, took, p, name, figure, invited, play, setHour }: L
             {!only && <button type="button" className="icon" aria-label={`Leave ${b.name} out`} title="Leave out" onClick={() => choose(who, { ...rules, bots: rules.bots.filter((_, j) => j !== i) })}><Close /></button>}</li>; })}</ul>
           {(rules.bots.length < most || known) && <div className="adds">{rules.bots.length < most && <button type="button" className="btn add" onClick={() => choose(who, { ...rules, bots: [...rules.bots, newSeed()] })}><Plus />Add a computer golfer</button>}{known && <button type="button" className="btn add" onClick={() => setSheet(true)}><Star />Saved golfers</button>}</div>}
         </div>
-      </div>}
-      {error && <p className="error" role="alert">{error}</p>}
+      </div>}</>;
+  const begin = <>{error && <p className="error" role="alert">{error}</p>}
       <button className="btn primary big" type="button" disabled={joining} onClick={start}>
         {joining ? 'Joining…' : code.length === 4 ? `Join game ${code}` : show ? 'Watch them play' : SOLO ? (course ? 'Tee off' : 'Start practising') : who === 'private' ? 'Create private room' : who === 'alone' ? (course ? (rules.bots.length ? 'Tee off' : 'Play alone') : 'Practise alone') : course ? `Play the ${isEighteen(route) ? 'eighteen' : 'nine'} with others` : 'Play on the public range'}
       </button>
-      {!SOLO && code.length === 4 && <button type="button" className="btn" disabled={joining} onClick={() => play('code', code, undefined, true)}>Just watch</button>}
-      {!SOLO && <label className="code"><span>Have a room code?</span>
+      {!SOLO && code.length === 4 && <button type="button" className="btn" disabled={joining} onClick={() => play('code', code, undefined, true)}>Just watch</button>}</>;
+  const have = <>{!SOLO && <label className="code"><span>Have a room code?</span>
         <input value={code} maxLength={4} placeholder="····" autoCapitalize="characters" autoComplete="off" spellCheck={false} onChange={(e) => { setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); clear(); }} />
-      </label>}
-    </div>
+      </label>}</>;
+  const key = (e: React.KeyboardEvent) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) start(); }, solo = SOLO && <p className="soft">Solo preview: playing with others needs the full game with its server.</p>;
+  // Where there is little room one thing is chosen at a time, with what has been chosen for the others in sight.
+  const steps: [Step, string, string][] = [['course', 'Course', course ? ROUTES[route].name : 'Driving range'], ['sky', 'Conditions', code ? 'As they play' : `${HOURS.find(([k]) => k === hour)![1]}${course ? `, ${(SKIES.find(([k]) => k === sky)?.[1] ?? 'a surprise').toLowerCase()}` : ''}`], ['players', 'Players', code ? `Game ${code}` : show ? 'Watch' : who === 'public' ? 'Anyone' : who === 'private' ? 'Friends' : course && rules.bots.length ? `You and ${rules.bots.length}` : 'Just me']];
+  return (<>
+    {snug ? <div className="menu-card stepped" onKeyDown={key}>
+      <nav className="steps" role="tablist" aria-label="Your game">{steps.map(([k, name, now]) => <button type="button" key={k} role="tab" aria-selected={step === k} onClick={() => setStep(k)}><small>{name}</small><b>{now}</b></button>)}</nav>
+      <div className="step" role="tabpanel" key={step}>
+        {step === 'course' ? place : step === 'sky' ? (code ? <p className="soft">You join the game as it is being played, in its own light and weather.</p> : sort) : <>{solo}{others}{have}{you}</>}
+      </div>
+      <div className="step-go">{begin}</div>
+    </div> : <div className="menu-card" onKeyDown={key}>
+      {solo}
+      {you}
+      {place}
+      {sort}
+      {others}
+      {begin}
+      {have}
+    </div>}
     {sheet && <GolferSheet game={game} bots={rules.bots} most={most} add={(seed) => bring(who, seed)} close={() => setSheet(false)} />}
   </>);
 }

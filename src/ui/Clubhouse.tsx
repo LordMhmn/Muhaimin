@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { GolferCard } from '../../shared/golfer';
 import type { Friend, LiveGame, Me, Whereabouts } from '../../shared/account';
 import { CARDS, ROUTES, cardOf, type Route } from '../../shared/course';
@@ -28,12 +28,13 @@ const Note = ({ d }: { d: Doing }) => <>{d.error && <p className="error" role="a
 /** Everything that belongs to a player rather than to a game. */
 export function Clubhouse({ game, close, join, bring, way = 'in' }: { game: Game; close: () => void; /** Sets up a game with this computer golfer. */ bring: (seed: number) => void; join: (code: string, watch?: boolean) => void; way?: Way | 'goals' }) {
   const me = useStore((s) => s.account), [tab, setTab] = useState<Tab>(way === 'goals' ? 'goals' : me?.emailWaiting ? 'account' : 'history'), ref = useDialog(close, game);
+  const tabs = useRef<HTMLElement>(null); useEffect(() => { const row = tabs.current, on = row?.querySelector<HTMLElement>('[aria-selected=true]'); if (row && on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }, [tab, !!me]);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className="house panel" role="dialog" aria-label={me ? 'Clubhouse' : 'Sign in'} ref={ref} tabIndex={-1}>
         <header><h2>{me ? me.name : 'Sign in'}</h2>{me && <p>{me.index === null ? 'No handicap yet' : <>Handicap <b>{indexText(me.index)}</b></>}</p>}{me && <p className="purse"><Coin />{coinText(me.coins)}</p>}<button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
         {me ? <>
-          <nav role="tablist" aria-label="Clubhouse">{TABS.map(([id, name]) => { const n = id === 'friends' ? me.asking.length : id === 'party' ? me.invites.length : 0; return <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}{n > 0 && <i>{n}</i>}</button>; })}</nav>
+          <nav role="tablist" aria-label="Clubhouse" ref={tabs}>{TABS.map(([id, name]) => { const n = id === 'friends' ? me.asking.length : id === 'party' ? me.invites.length : 0; return <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}{n > 0 && <i>{n}</i>}</button>; })}</nav>
           <div className="house-body" role="tabpanel">
             {tab === 'goals' && <Goals me={me} />}{tab === 'history' && <History me={me} />}{tab === 'friends' && <Friends me={me} join={join} />}{tab === 'golfers' && <GolferList pick={{ word: 'Play with', go: bring, in: [], room: true }} />}{tab === 'party' && <Party me={me} join={join} />}
             {tab === 'live' && <Live games={me.live} join={join} />}{tab === 'settings' && <SettingsFields game={game} />}{tab === 'account' && <Account me={me} close={close} />}

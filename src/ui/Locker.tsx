@@ -12,7 +12,8 @@ import type { Game } from '../game/Game';
 import { FACES, HAIRSTYLES, HAIR_COLOURS, SKINS, dressed, randomOutfit } from '../outfits';
 import { BagParts, BallTone, Card, Dots, Plain, Sections, Shelves, StatBars, TwoTone, sectionsOf, twoTone, inUse, useOwned, using, wareWith, waresOf, without, type Place } from './Goods';
 import { Seg } from './Menu';
-import { Room } from './Room';
+import { Room, type Group } from './Room';
+import { useSnug } from './snug';
 import { Shuffle } from './icons';
 
 type Tab = 'face' | 'hair' | 'set' | Place;
@@ -20,13 +21,15 @@ type Tab = 'face' | 'hair' | 'set' | Place;
 interface Props { game: Game; p: Profile; set: (p: Profile) => void; shop: (at: Place) => void }
 const GOLFER: [Tab, string][] = [['face', 'Face'], ['hair', 'Hair'], ['hat', 'Hat'], ['glasses', 'Glasses'], ['top', 'Top'], ['bottom', 'Bottom'], ['glove', 'Gloves'], ['shoes', 'Shoes']];
 const BAG: [Tab, string][] = [['set', 'My 14 clubs'], ...KINDS.map(([k, name]): [Tab, string] => [k, name]), ['grip', 'Grips'], ['shaft', 'Shafts'], ['bag', 'Bag'], ['headdriver', 'Driver cover'], ['headwood', 'Wood covers'], ['headhybrid', 'Hybrid covers'], ['headiron', 'Iron covers'], ['headputter', 'Putter cover'], ['ball', 'Ball'], ['tee', 'Tee']];
+/** The same in groups, for the rows along the top of a small screen. */
+const CASE: Group<Tab>[] = ([['My 14 clubs', ['set']], ['Clubs', [...KINDS.map(([k]) => k), 'grip', 'shaft']], ['Bag', ['bag']], ['Covers', ['headdriver', 'headwood', 'headhybrid', 'headiron', 'headputter']], ['Ball and tee', ['ball', 'tee']]] as [string, Tab[]][]).map(([name, l]) => ({ name, kinds: BAG.filter(([k]) => l.includes(k)) }));
 const CART: [Tab, string][] = [['paint', 'Colour'], ['seat', 'Seats'], ['rim', 'Rims'], ['camera', 'Camera'], ['radio', 'Radio'], ['tv', 'TV'], ['cover', 'Cover']];
 /** What stands there when nothing of one's own does. Tops, bottoms and shoes always have something. */
 const OWN: Partial<Record<Tab, [string, string]>> = { hat: ['No hat', ''], glasses: ['No glasses', ''], glove: ['No glove', ''], bag: ['Club bag', 'Plain black'], headdriver: ['No cover', ''], headwood: ['No covers', ''], headhybrid: ['No covers', ''], headiron: ['No covers', ''], headputter: ['No cover', ''], ball: ['White ball', 'Standard'], grip: ['Black grips', 'Standard'], shaft: ['As made', 'Steel or black'], tee: ['Plain wood', 'Standard'], paint: ['White', 'Standard'], seat: ['Cream seats', 'Standard'], rim: ['Standard rims', 'Silver'], camera: ['No camera', ''], radio: ['No radio', 'Standard'], tv: ['No TV', 'Standard'], cover: ['No cover', ''] };
 
 /** The wardrobe, the golf bag and the garage: what is owned, used as it is picked. */
 function Closet({ game, p, set, shop, title, tabs, first }: Props & { title: string; tabs: [Tab, string][]; first: Tab }) {
-  const [tab, setTab] = useState<Tab>(first), [part, setPart] = useState(''), items = useOwned(), o = p.outfit, wear = (c: Partial<Outfit>) => set({ ...p, outfit: dressed({ ...o, ...c }) }), at = tab as Place, golfer = tabs === GOLFER, club = KINDS.find(([k]) => k === tab);
+  const snug = useSnug(), [tab, setTab] = useState<Tab>(first), [part, setPart] = useState(''), items = useOwned(), o = p.outfit, wear = (c: Partial<Outfit>) => set({ ...p, outfit: dressed({ ...o, ...c }) }), at = tab as Place, golfer = tabs === GOLFER, club = KINDS.find(([k]) => k === tab);
   useEffect(() => { game.showcase(golfer ? null : tabs === CART ? 'cart' : 'bag', at, p); if (golfer) game.closeUp = ['face', 'hair', 'hat', 'glasses'].includes(tab) ? 'face' : tab === 'shoes' ? 'feet' : tab === 'glove' ? 'hands' : null; }, [tab, p]);
   useEffect(() => { game.raise(true); return () => { game.showcase(null); game.closeUp = null; game.raise(false); }; }, [game]);
   const now = free(tab) ? null : inUse(p, at), wares = free(tab) ? [] : waresOf(at, o).map((w) => ({ ...w, colours: w.colours.filter((c) => owns(items, w.id(c))) })).filter((w) => (w.model ? owns(items, w.id(null)) : w.colours.length)), own = OWN[tab], held = club ? modelOf(p.kit?.[club[0]]) : undefined;
@@ -36,7 +39,7 @@ function Closet({ game, p, set, shop, title, tabs, first }: Props & { title: str
   };
   const sections = free(tab) ? [] : sectionsOf(at, wares), open = sections.some(([n]) => n === part) ? part : '', label = tabs.find(([k]) => k === tab)![1], all = free(tab) ? [] : waresOf(at, o), used = wares.find((w) => wareWith([w], now)), using_ = now ? itemOf(now) : undefined;
   return (
-    <Room name={title} groups={[{ name: title, kinds: tabs }]} at={tab} go={(t) => { setTab(t); setPart(''); }} title={label} bar={wares.length > 6 ? <Sections all={sections} part={open} go={setPart} /> : undefined}
+    <Room name={title} groups={snug && tabs === BAG ? CASE : [{ name: title, kinds: tabs }]} at={tab} go={(t) => { setTab(t); setPart(''); }} title={label} bar={wares.length > 6 ? <Sections all={sections} part={open} go={setPart} /> : undefined}
       side={golfer && (tab === 'face' || tab === 'hair') ? <button type="button" className="textlink" onClick={shuffle}><Shuffle />Surprise me</button> : <button type="button" className="textlink" onClick={() => shop(tab === 'set' ? 'driver' : at)}>{label === 'Bag' ? 'Shop for bags' : tab === 'set' ? 'Shop for clubs' : 'Shop for more'}</button>}
       foot={now && using_ ? <>
         <div className="foot-words">{held && <small className="maker">{brandOf(held.brand).name}</small>}<b>{using_.slot === 'grip' || using_.slot === 'shaft' ? `${used?.name} ${using_.slot}s` : using_.name}</b>{held && <p>{brandOf(held.brand).sells}.</p>}</div>

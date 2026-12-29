@@ -37,6 +37,8 @@ export interface UiState {
   fatal: string | null;
   /** A phone held upright. The range is then drawn sideways, so it is always played horizontally. */
   upright: boolean;
+  /** In the menu on a small screen: a card lies over the lower part of what is being looked at. */
+  footed: boolean;
   profile: Profile;
   /** Who is signed in. */ account: Me | null; /** Whether accounts outlive a restart of the server. */ lasting: boolean; /** Whether the server can send email. */ mail: boolean; /** What the player has pencilled on their card. */ written: (number | null)[];
   settings: Settings;
@@ -87,7 +89,7 @@ const read = <T,>(k: string, fallback: T): T => {
 export const persist = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 
 let state: UiState = {
-  screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null, upright: false,
+  screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null, upright: false, footed: false,
   profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomGuest(), cartColour: 'white' }),
   emoting: false, tubeAboard: false, tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, crowd: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto', units: 'm' }),
   notes: [], account: null, lasting: true, mail: false, written: CARDS.map(() => null),
