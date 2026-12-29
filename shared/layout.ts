@@ -295,7 +295,7 @@ const CLIMB = 0.14;
 /** Gives the line its height, smooth along its length, and cuts it into one piece per hole. */
 function grade(p: Spot2[], from: number[]): PathLine[] {
   const n = p.length;
-  let y = p.map((q) => base(q.x, q.d)); const mate = plan.lanes ? p.map((q, i) => { let b = -1, m = 5; p.forEach((o, j) => { if (Math.min(Math.abs(i - j), n - Math.abs(i - j)) < 15) return; const e = Math.hypot(o.x - q.x, o.d - q.d); if (e < m) { m = e; b = j; } }); return b; }) : [];
+  let y = p.map((q) => base(q.x, q.d)); const mate = plan.lanes ? p.map((q, i) => { let b = -1, m = 25; for (let j = 0; j < n; j++) { const o = p[j], u = o.x - q.x; if (u > 5 || u < -5) continue; const w = o.d - q.d, e = u * u + w * w; if (e >= m || Math.min(Math.abs(i - j), n - Math.abs(i - j)) < 15) continue; m = e; b = j; } return b; }) : [];
   for (let k = 0; k < 24; k++) { y = y.map((v, i) => (y[(i + n - 1) % n] + v + y[(i + 1) % n]) / 3); if (mate.length) y = y.map((v, i) => (mate[i] < 0 ? v : (v + y[mate[i]]) / 2)); } // where the way out and the way back share the road, they share its height
   // Hills too steep for a cart are eased: the crest is cut and the foot filled until no stretch climbs more than one in seven.
   for (let k = 0; k < 600; k++) { let over = false; for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[j].x - p[i].x, p[j].d - p[i].d) * CLIMB, e = y[j] - y[i]; if (Math.abs(e) > l + 0.002) { const c = (e - Math.sign(e) * l) / 2; y[i] += c; y[j] -= c; over = true; } } if (!over) break; }
