@@ -49,6 +49,7 @@ import { Gallery } from './world/Gallery';
 import { Staff } from './world/Staff';
 import { Wildlife, type Animals } from './world/Wildlife';
 import { HeadLife } from './world/HeadLife';
+import { postScores } from './world/ScoreBoard';
 import { PineLife } from './world/PineLife';
 import type { Around } from './sound/Audio';
 import { Post } from './Post';
@@ -348,7 +349,7 @@ export class Game {
   }
   private async construct(progress: (f: number, label: string) => void): Promise<void> {
     const world = new World(this.renderer, this.quality, here.venue, this.kit); await world.build(progress);
-    this.staff = new Staff(here.venue, this.quality.avatarShadows, this.audio); this.wild = here.venue.site === 2 ? new PineLife(here.venue, this.audio, this.quality.level === 'low') : here.venue.site ? new HeadLife(here.venue, this.audio, this.quality.level === 'low') : new Wildlife(here.venue, this.audio, this.quality.level === 'low');
+    this.staff = new Staff(here.venue, this.quality.avatarShadows, this.audio); postScores(getState().roster); this.wild = here.venue.site === 2 ? new PineLife(here.venue, this.audio, this.quality.level === 'low') : here.venue.site ? new HeadLife(here.venue, this.audio, this.quality.level === 'low') : new Wildlife(here.venue, this.audio, this.quality.level === 'low');
     world.scene.add(this.stage, this.staff.group, this.wild.group); this.world = this.out = world; this.nightfall();
     if (!this.regrading) { const p = here.venue.start(this.bay, this.round ? ROUTES[this.round.route].first : 0); this.cam.position.set(p.x, here.venue.height(p.x, p.z) + 1.7, p.z); this.cam.rotation.set(-0.1, -p.yaw * DEG, 0); this.cam.updateMatrixWorld(); } world.settle(this.cam);
     this.recast(); this.post?.prepare(world.scene, this.cam); if (!this.post) this.renderer.compile(world.scene, this.cam); this.lightenAll(Infinity); this.warm();
@@ -992,7 +993,7 @@ export class Game {
         id: r.state.id, name: r.state.name, you: false, bay: r.state.bay, shots: r.state.shots, best: r.state.best,
         connected: r.state.connected, color: r.state.outfit.shirt, last: r.last, round: r.state.round, handicap: r.state.handicap, bot: !!r.state.bot, seed: r.state.seed ?? null, watcher: !!r.state.watcher, card: r.state.card,
       }))]),
-    });
+    }); postScores(getState().roster);
   }
 
   // ------------------------------------------------------------ scene upkeep

@@ -277,6 +277,17 @@ const scenarios = {
     await on(99); await p.waitForSelector('[aria-label=Scorecard][role=dialog]'); const card = await p.locator('.paper').innerText(); check(card.includes('Cobble Cove') && !card.includes('Palmera'), 'the card carries the name of the club'); await p.screenshot({ path: `${OUT}/headland-card.png` });
     check(p.errors.length + c.errors.length === 0, `no page errors ${p.errors} ${c.errors}`);
   },
+  /** The third course: chosen, played over the water at the 12th, driven, its scoreboards kept up and its card. */
+  async pines(b, port) {
+    const p = await open(b, port, { venue: 'course', name: 'Aisha', ctx: { viewport: { width: 640, height: 380 } } }); await p.click('[aria-label=Course] >> text=Magnolia National'); await p.click('[role=radio][aria-label="18 holes"]'); await begin(p, 'Just me', 'Play alone'); await p.waitForSelector('.hud', { timeout: 120000 }); await skipIntro(p);
+    let s = await stats(p); check(s.venue === 'course' && s.round.hole === 36 && s.round.route === 'pines', 'the first tee of the third course'); check(/Hole 1 · Par 4 · 407 m/.test(await p.textContent('.tracker')), 'which reads as hole 1'); await p.screenshot({ path: `${OUT}/pines.png` });
+    const on = async (h) => { for (let i = 0; i < 20; i++) { const r = (await stats(p)).round; if (r.done || r.hole >= h) return; await p.evaluate(() => window.__game.pickUp()); await until(p, (x) => x.round.hole > r.hole || x.round.done, 'the next hole'); } }; await on(47); await sleep(500); await p.keyboard.press('g'); await sleep(600); s = await stats(p); check(s.round.hole === 47 && Math.hypot(s.cart.x - s.round.lie.x, s.cart.z - s.round.lie.z) < 45, 'on to hole 12, with the cart');
+    await p.keyboard.press('f'); await until(p, (x) => x.mode === 'ball' && x.down > 0.98, 'over the ball'); await p.evaluate(() => window.__game.setClub('8I')); await swing(p, { y: 220 }); await until(p, (x) => x.phase === 'flight', 'flight'); await until(p, (x) => x.round.strokes >= 1, 'finished'); check(true, 'a shot is played at the 12th'); await until(p, (x) => x.mode === 'walk', 'walk'); await p.screenshot({ path: `${OUT}/pines-12.png` });
+    await p.evaluate(() => { const g = window.__game; g.me.x = g.cart.x + Math.cos(g.cart.yaw) * -1.5; g.me.z = g.cart.z + Math.sin(g.cart.yaw) * -1.5; }); await until(p, (x) => x.cartNear, 'near the cart'); await p.keyboard.press('c'); await until(p, (x) => x.seat === 'me', 'seated'); const c0 = (await stats(p)).cart; await p.keyboard.down('w'); await until(p, (x) => Math.hypot(x.cart.x - c0.x, x.cart.z - c0.z) > 3, 'the cart drives there'); await p.keyboard.up('w'); check(true, 'the cart drives there'); await p.keyboard.press('c'); await until(p, (x) => !x.seat, 'out');
+    const life = await p.evaluate(() => window.__game.wild.seen); check(life.turkeys.length > 0 && life.ducks > 0 && life.turtles.length > 0, 'its own animals are about');
+    await on(99); await p.waitForSelector('[aria-label=Scorecard][role=dialog]'); const card = await p.locator('.paper').innerText(); check(card.includes('Magnolia National') && !card.includes('Palmera'), 'the card carries the name of the club'); await p.screenshot({ path: `${OUT}/pines-card.png` });
+    check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
   /** Choosing a tee spot, the ball cam and its clip, putting, a conceded putt, the zoom and the card. */
   async round(b, port) {
     const p = await open(b, port, { venue: 'course' }); await begin(p, 'Just me', 'Play alone'); await skipIntro(p);

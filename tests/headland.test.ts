@@ -11,8 +11,8 @@ const land = courseOf(1), v = venueOf('course', 'head'), N = Array.from({ length
 
 describe('Cobble Cove', () => {
   it('follows the card of the links it is modelled on, under a name of its own', () => {
-    expect(cardOf('head')).toMatchObject({ first: 18, last: 35, par: 72 }); expect(CARDS.slice(18).map((h) => h.par)).toEqual([4, 5, 4, 4, 3, 5, 3, 4, 4, 4, 4, 3, 4, 5, 4, 4, 3, 5]);
-    expect([...CARDS.slice(18).map((h) => h.index)].sort((a, b) => a - b)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1)); expect(JSON.stringify([SITES[1], CARDS.slice(18)])).not.toMatch(/pebble/i); expect(siteOn('headin')).toBe(1); expect(v.site).toBe(1);
+    expect(cardOf('head')).toMatchObject({ first: 18, last: 35, par: 72 }); expect(CARDS.slice(18, 36).map((h) => h.par)).toEqual([4, 5, 4, 4, 3, 5, 3, 4, 4, 4, 4, 3, 4, 5, 4, 4, 3, 5]);
+    expect([...CARDS.slice(18, 36).map((h) => h.index)].sort((a, b) => a - b)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1)); expect(JSON.stringify([SITES[1], CARDS.slice(18, 36)])).not.toMatch(/pebble/i); expect(siteOn('headin')).toBe(1); expect(v.site).toBe(1);
   });
   it('is as long on the ground as on the card, give or take a corner', () => { for (const i of N) { let l = 0; const n = CARDS[i].length; for (let a = 0; a < n; a += 2) { const p = onHole(i, a, 0), q = onHole(i, Math.min(a + 2, n), 0); l += Math.hypot(p.x - q.x, p.d - q.d); } expect(Math.abs(l - n), `hole ${i - 17}`).toBeLessThan(6); } });
   it('has level tees, flags on greens, and trees off the playing ground', () => {

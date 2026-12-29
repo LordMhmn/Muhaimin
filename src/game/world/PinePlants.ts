@@ -53,9 +53,9 @@ const CROWN: ((r: () => number, few: boolean) => Cloud[])[] = [
 ];
 /** The same shapes in the fewest masses, for far off. */
 const PLAIN: Cloud[][] = [
-  [[0.02, 0.86, 0, 0.46, 0.2], [0.36, 0.4, 0.16, 0.46, 0.17], [-0.34, 0.26, -0.14, 0.48, 0.16], [0.02, -0.14, 0.1, 0.5, 0.13]],
+  [[0.03, 0.86, 0, 0.5, 0.32], [0.4, 0.42, 0.2, 0.46, 0.28], [-0.38, 0.34, -0.12, 0.48, 0.3], [0.06, -0.02, -0.34, 0.42, 0.22], [-0.1, 0.0, 0.42, 0.4, 0.2]],
   [[0, 0.5, 0, 0.56, 0.18], [0.36, 0.1, 0.2, 0.56, 0.14], [-0.36, 0.08, -0.16, 0.56, 0.14]],
-  [[0, 0.9, 0, 0.44, 0.66], [0, 0, 0, 0.76, 0.66], [0, -0.8, 0, 0.92, 0.56]],
+  [[0, 0.98, 0, 0.4, 0.62], [0, 0.42, 0, 0.62, 0.7], [0, -0.22, 0, 0.82, 0.74], [0, -0.86, 0, 0.92, 0.56]],
   [[0, 0.44, 0, 0.6, 0.3], [0.54, 0.05, 0.2, 0.5, 0.26], [-0.5, 0.02, 0.26, 0.5, 0.26], [0, 0.04, -0.58, 0.52, 0.26]],
 ];
 const LEAF: [V, V][] = [[[0.036, 0.074, 0.03], [0.125, 0.19, 0.062]], [[0.46, 0.48, 0.38], [0.9, 0.9, 0.84]], [[0.018, 0.05, 0.02], [0.062, 0.122, 0.04]], [[0.036, 0.078, 0.024], [0.112, 0.178, 0.05]]];
@@ -88,15 +88,15 @@ export function pinePlants({ TREES, BUSHES, edgeOf, groundHeight, poolAt }: Cour
     return { near: wood ? far : make(false, low ? Math.round(cards * 0.55) : cards, low ? size * 1.2 : size), far, material: tree, plants: lists[i], detail: wood ? 0 : near, reach: wood ? 1900 : 1500, last: { shape: blobs(241 + i, 'round', LEAF[f][0], LEAF[f][1], PLAIN[f]), beyond: wood ? beyond * 0.6 : beyond } };
   };
   const plant = (i: number, a: THREE.BufferGeometry, b: THREE.BufferGeometry, c?: [V, V], reach = { low: 90, medium: 165, high: 250 }[q.level]): PlantKind => ({ near: a, far: b, material: bush, plants: lists[5 + i], detail: near * 0.7, reach, shades: false, last: c && { shape: blobs(261 + i, 'bush', c[0], c[1]), beyond: { low: 15, medium: 40, high: 120 }[q.level] } });
-  const mound = (seed: number, leaf: Cell, base: V, tip: V, size: number, flower?: V, share?: number): [THREE.BufferGeometry, THREE.BufferGeometry] => [shrub(seed, 'dome', low ? 54 : 100, size * (low ? 1.2 : 1), base, tip, flower, { leaf, bloom: BLOOM, share }), shrub(seed, 'dome', 24, size * 1.7, base, tip, flower, { leaf, bloom: BLOOM, share })];
+  const mound = (seed: number, leaf: Cell, base: V, tip: V, size: number, flower?: V, share?: number, cards = low ? 54 : 100): [THREE.BufferGeometry, THREE.BufferGeometry] => [shrub(seed, 'dome', cards, size * (low ? 1.2 : 1), base, tip, flower, { leaf, bloom: BLOOM, share }), shrub(seed, 'dome', 24, size * 1.7, base, tip, flower, { leaf, bloom: BLOOM, share })];
   // Azaleas are a landmark: they are drawn far beyond any other shrub, so a bank of them glows from the tee.
-  const show = { low: 260, medium: 420, high: 620 }[q.level], azalea = (i: number, flower: V, dim: V): PlantKind => plant(i, ...mound(303 + i, GLOSS, [0.05, 0.1, 0.03], [0.13, 0.2, 0.06], 0.4, flower, 0.86), [dim, flower], show);
+  const show = { low: 260, medium: 420, high: 620 }[q.level], azalea = (i: number, flower: V, dim: V): PlantKind => plant(i, ...mound(303 + i, GLOSS, [0.05, 0.1, 0.03], [0.13, 0.2, 0.06], 0.36, flower, 0.93, q.level === 'high' ? 150 : undefined), [dim, flower], show);
   return new Scatter([
     { near: trunk(8, 6), far: trunk(5, 1), material: bark, plants: lists[0], detail: near, reach: 700 },
     crown(0, 1, low ? 260 : 210, 0.4), crown(1, 2, 260, 0.3), crown(2, 3, 380, 0.3), crown(3, 4, 620, 0.17),
     azalea(0, [0.84, 0.1, 0.42], [0.3, 0.06, 0.15]), azalea(1, [0.9, 0.86, 0.86], [0.36, 0.38, 0.3]), azalea(2, [0.9, 0.24, 0.17], [0.34, 0.1, 0.06]),
     plant(3, ...mound(306, GLOSS, [0.028, 0.066, 0.024], [0.078, 0.14, 0.045], 0.36, [0.72, 0.06, 0.1], 0.1), [[0.03, 0.068, 0.024], [0.08, 0.135, 0.042]]),
-    plant(4, shrub(307, 'grass', low ? 6 : 9, 0.9, [0.17, 0.2, 0.07], [0.42, 0.4, 0.19], undefined, { leaf: BLADES }), shrub(307, 'grass', 4, 1.2, [0.17, 0.2, 0.07], [0.42, 0.4, 0.19], undefined, { leaf: BLADES })),
+    plant(4, shrub(307, 'grass', low ? 8 : 16, 0.72, [0.12, 0.17, 0.06], [0.32, 0.34, 0.16], undefined, { leaf: BLADES }), shrub(307, 'grass', 6, 0.95, [0.12, 0.17, 0.06], [0.32, 0.34, 0.16], undefined, { leaf: BLADES })),
     plant(5, ...mound(308, PLUME, [0.04, 0.09, 0.066], [0.11, 0.18, 0.125], 0.44), [[0.045, 0.095, 0.07], [0.1, 0.165, 0.115]]),
     crown(0, 11, 0, 0.5), { near: trunk(4, 1), far: trunk(4, 1), material: bark, plants: lists[12], detail: 0, reach: { low: 260, medium: 420, high: 700 }[q.level], shades: false },
   ]);

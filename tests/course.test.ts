@@ -121,7 +121,7 @@ describe('keeping score', () => {
     r = afterShot(r, 1, res({ rest: { x: f.x, y: 0, z: -f.d } })).round; expect(r).toMatchObject({ hole: 0, strokes: 1 }); expect(r.lie.x).toBeCloseTo(f.x, 1);
     const w = afterShot(r, 1, res({ surface: 'water', rest: { x: lake.x, y: 0, z: -lake.d }, dry: { x: bank.x, z: -bank.d } })); expect(w.outcome).toBe('water'); expect(w.round.strokes).toBe(3); expect(surfaceAt(w.round.lie.x, w.round.lie.z)).not.toBe('water');
     const o = afterShot(w.round, 1, res({ rest: { x: wood.x, y: 0, z: -wood.d } })); expect(edgeOf(wood.x, wood.d)).toBeGreaterThan(0); expect(o.outcome).toBe('out'); expect(o.round).toMatchObject({ strokes: 5, lie: w.round.lie });
-    const h = afterShot(o.round, 1, res({ holed: true, surface: 'green' })); expect(h.round).toMatchObject({ hole: 1, strokes: 0, scores: [6, ...Array(35).fill(null)] }); expect(h.round.lie).toEqual(teeSpot(1, 1));
+    const h = afterShot(o.round, 1, res({ holed: true, surface: 'green' })); expect(h.round).toMatchObject({ hole: 1, strokes: 0, scores: [6, ...Array(ALL.length - 1).fill(null)] }); expect(h.round.lie).toEqual(teeSpot(1, 1));
     expect(toPar(h.round)).toBe(1); expect(parText(1)).toBe('+1'); expect(scoreName(6, 5)).toBe('Bogey'); expect(scoreName(1, 3)).toBe('Hole in one');
     let p = h.round; for (let i = 1; i < 9; i++) p = pickUp(p, 1); expect(p.done).toBe(true); for (const [route, n, first] of [['front', 9, 0], ['back', 9, 9], ['full', 18, 0]] as const) { let q = newRound(0, route); expect(q.hole).toBe(first); for (let i = 0; i < n; i++) { expect(q.done).toBe(false); q = pickUp(q, 0); } expect(q.done).toBe(true); } expect(strokesTotal(p)).toBe(6 + 2 * (36 - 5)); expect(pickUp(p, 1)).toBe(p);
   });

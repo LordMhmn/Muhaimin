@@ -91,9 +91,17 @@ Every player plays their own ball at their own pace, from where it lies. Water a
 
 ## Cobble Cove: the Clifftop Nine and the Headland Nine
 
-The second club, chosen in the menu, in rooms of its own (`shared/headland.ts`). It is inspired by a famous Californian links by the sea; the club, the nines and the holes have names of their own, and no logo or name of the original is used. Pars, lengths (par 72) and stroke indexes follow the published card; the lines of the holes, greens, bunkers, rocks and the coast follow OpenStreetMap (map data © OpenStreetMap contributors, openstreetmap.org/copyright). **Heights, slopes, pins, fairway widths, trees, the ditches on 2 and 16, and the exact edge of the cliffs beside some bunkers and round the cove on 8 are this game's own estimate.** Rating 75.1 and slope 145 are listed by GolfAdvisor.
+The second club, chosen in the menu, in rooms of its own (`shared/headland.ts`). It is inspired by a famous Californian links by the sea; the club, the nines and the holes have names of their own, and no logo or name of the original is used. Pars, lengths (par 72) and stroke indexes follow the published card. The land is surveyed: heights come from the public elevation survey (USGS 3DEP by way of AWS Terrain Tiles, packed into `headland-land.ts`), and the greens, bunkers, fairways, rocks and coast from OpenStreetMap (© OpenStreetMap contributors, by way of the Overture Maps Foundation, Open Database Licence). **The pins, forward tees, cart path, trees and the finer swells of the greens are this game's own.** Rating 75.1 and slope 145 are listed by GolfAdvisor.
 
 A ball at the foot of a cliff, which nobody could play out of, costs one stroke and is dropped up on top (`upTop`). Its cypresses, pines, oaks, coastal shrubs, sea lions, seals, otters, cormorants, pelicans, gulls, deer and monarchs (`HeadPlants.ts`, `Rocks.ts`, `HeadLife.ts`) are its own. It has no clubhouse yet: rounds start on the first tee. In the code its holes are numbered 18 to 35 and lie far to the east of Palmera in the same world.
+
+## Magnolia National: the Pinewood Nine and the Creekside Nine
+
+The third club (`shared/magnolia.ts`), inspired by the most famous inland course in Georgia, again with names of its own for the club and every hole and no logo or name of the original. Par 72 and 7,565 yards follow the 2026 card. Heights, greens, bunkers, fairways, ponds, the creek and the edges of the woods come from the same surveys as Cobble Cove's (`magnolia-land.ts`, `magnolia-shapes.ts`, `magnolia-wild.ts`). **Designed here: the pins, forward tees, stroke indexes, cart path, where each tree and azalea stands, and the scoreboards.** The rating of 78.1 and slope of 137 are an unofficial published estimate; the club has none.
+
+Its pines, dogwoods, magnolias, oaks, azaleas, camellias and grasses (`PinePlants.ts`), stone bridges (`StoneBridge.ts`), scoreboards showing the scores of whoever is playing (`ScoreBoard.ts`), and its bluebirds, cardinals, squirrels, turkeys, geese, herons, wood ducks, turtles, swallowtails and fireflies (`PineLife.ts`) are its own. Holes are 36 to 53 in the code, far to the west of Palmera. No clubhouse yet.
+
+**Cart paths** on both surveyed courses were routed over the gentlest ground (`*-lanes.ts`). On every course the path is level from side to side and hills are eased until none climbs more than about one in seven (`CLIMB` in `shared/layout.ts`, checked in `tests/magnolia.test.ts`).
 
 **Games**, chosen before teeing off with friends or alone:
 

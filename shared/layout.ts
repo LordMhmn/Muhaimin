@@ -6,7 +6,7 @@
  * to the right of it. World axes are as on the range: +x right (east), +y up, and d = -z (north).
  */
 import { getClub } from './clubs';
-import { MAST_RADIUS, type Flood } from './hours';
+import { MAST_RADIUS, litAt, type Flood } from './hours';
 import { DEG, clamp, fbm2, lerp, noise2, smoothstep, type Vec3 } from './math';
 import { shape, type Shape } from './shape';
 import type { Survey } from './survey';
@@ -77,7 +77,7 @@ export interface Plan {
   /** Real outlines of the greens (one to a hole), the bunkers and the fairways, in place of ovals and strips. */ shapes?: { greens: number[][]; sands: [number, number[]][]; fairways: number[][][] };
   /** Cart paths already routed, one from each tee to the next, as x and d in turn. */ lanes?: number[][];
   /** Ponds by their outline and streams by their middle and half width (x, d and r in turn), for a hole counted from nought. */ waters?: ['lake' | 'creek', number, number[]][];
-  /** Metres from the middle of a hole to out of bounds, 42 if not said. */ walk?: number; /** How much the ground is forest floor, 0 to 1, where the woods are mapped. */ floor?(x: number, d: number): number; /** Rise in the middle of a bridge. */ arch?: number; /** Colour of the flags. */ flag?: string;
+  /** Metres from the middle of a hole to out of bounds, 42 if not said. */ walk?: number; /** How much the ground is forest floor, 0 to 1, where the woods are mapped. */ floor?(x: number, d: number): number; /** Rise in the middle of a bridge. */ arch?: number; /** Holes with a scoreboard behind the green. */ boards?: number[]; /** Colour of the flags. */ flag?: string;
   grow(g: Garden): void; house: House | null;
 }
 export type Course = ReturnType<typeof makeCourse>;
@@ -291,11 +291,14 @@ const padSdf = (t: Pad, x: number, d: number) => {
  * It is graded too: `y` is its own height, level from side to side and smooth along its length.
  */
 
+const CLIMB = 0.14;
 /** Gives the line its height, smooth along its length, and cuts it into one piece per hole. */
 function grade(p: Spot2[], from: number[]): PathLine[] {
   const n = p.length;
   let y = p.map((q) => base(q.x, q.d)); const mate = plan.lanes ? p.map((q, i) => { let b = -1, m = 5; p.forEach((o, j) => { if (Math.min(Math.abs(i - j), n - Math.abs(i - j)) < 15) return; const e = Math.hypot(o.x - q.x, o.d - q.d); if (e < m) { m = e; b = j; } }); return b; }) : [];
   for (let k = 0; k < 24; k++) { y = y.map((v, i) => (y[(i + n - 1) % n] + v + y[(i + 1) % n]) / 3); if (mate.length) y = y.map((v, i) => (mate[i] < 0 ? v : (v + y[mate[i]]) / 2)); } // where the way out and the way back share the road, they share its height
+  // Hills too steep for a cart are eased: the crest is cut and the foot filled until no stretch climbs more than one in seven.
+  for (let k = 0; k < 600; k++) { let over = false; for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[j].x - p[i].x, p[j].d - p[i].d) * CLIMB, e = y[j] - y[i]; if (Math.abs(e) > l + 0.002) { const c = (e - Math.sign(e) * l) / 2; y[i] += c; y[j] -= c; over = true; } } if (!over) break; }
   return from.map((_, i) => ({ pts: Array.from({ length: (i + 1 < from.length ? from[i + 1] : n) - from[i] + 1 }, (_, k) => { const j = (from[i] + k) % n; return { ...p[j], y: y[j] }; }) }));
 }
 function pave(routes: Spot2[][], ease: number): PathLine[] {
@@ -430,9 +433,9 @@ function groundHeight(x: number, z: number): number {
   let pad = 1;
   const pads = near.tee.at(x, d);
   for (const t of pads) { const s = padSdf(t, x, d); if (s < 6) { let hold = 1 - smoothstep(0.3, 6, s); for (const o of pads) if (o !== t) hold *= smoothstep(0.3, 2.2, padSdf(o, x, d)); h = lerp(h, t.level, hold); // two tees close together leave each other flat
-    pad = Math.min(pad, smoothstep(0.1, 1.2, s)); } }
+    pad = Math.min(pad, land ? smoothstep(0, 0.45, s) : smoothstep(0.1, 1.2, s)); } }
   // A level bench cut for the path, giving way to tee platforms and to the water's edge.
-  const way = pathSdf(x, d), bench = graded; if (way < (land ? 11 : 5)) h = lerp(h, graded, (1 - (land ? smoothstep(2.4, 11, way) : smoothstep(0.3, 5, way))) * pad * (w ? smoothstep(0.2, 3, w.sdf) : 1) * (c < 9 ? smoothstep(3, 9, c) : 1));
+  const way = pathSdf(x, d), bench = graded; if (way < (land ? 11 : 5)) h = lerp(h, graded, (1 - (land ? smoothstep(2.4, 11, way) : smoothstep(0.3, 5, way))) * pad * (w ? smoothstep(0.2, land ? 1.7 : 3, w.sdf) : 1) * (c < 9 ? smoothstep(3, 9, c) : 1));
   const lawn = house ? house.levelled(x, z) : 0; if (lawn > 0) h = lerp(h, house!.ground, lawn);
   for (const g of near.green.at(x, d)) {
     const s = greenEdge(g, x, d), out = g.s ? 9 : 7; if (s >= out) continue;
@@ -506,6 +509,18 @@ const SIGNS: Stand[] = HOLES.map((h, i) => { // beside the tee, on whichever sid
   const at = (side: number) => onHole(i, 3, side * h.path * (TEE_WIDTH + 2.2)), tee = onHole(i, 3, 0), low = (q: Spot2) => groundHeight(tee.x, -tee.d) - groundHeight(q.x, -q.d), p = plan.site && low(at(-1)) > 0.85 && Math.abs(low(at(1))) < 0.5 ? at(1) : at(-1);
   return { x: p.x, z: -p.d, yaw: headingAt(i, 0) }; });
 for (const s of SIGNS) solid(box(s.x, s.z, 0.75, 0.12, 9, -s.yaw * DEG));
+/** Scoreboards, facing the green from the nearest clear ground beside or behind it. */
+const BOARDS: Stand[] = (plan.boards ?? []).flatMap((i) => {
+  const g = greens[i]; let best: Stand | null = null, v = Infinity;
+  for (let r = 24; r < 48; r += 2) for (let k = 0; k < 24; k++) {
+    const x = g.x + Math.cos(k * 0.262) * r, d = g.d + Math.sin(k * 0.262) * r, away = Math.cos(Math.atan2(x - g.x, d - g.d) - g.hd), score = r - away * 12; if (score > v || away < -0.35) continue;
+    const yaw = Math.atan2(x - g.x, d - g.d), ends = [-3.6, 0, 3.6].map((u) => ({ x: x + Math.cos(yaw) * u, d: d - Math.sin(yaw) * u })), hs = ends.map((e) => groundHeight(e.x, -e.d));
+    if (Math.max(...hs) - Math.min(...hs) > 0.7 || ends.some((e) => fairwaySdf(e.x, e.d) < 3 || greenSdf(e.x, e.d) < 10 || teeSdf(e.x, e.d) < 8 || pathSdf(e.x, e.d) < 3 || bunkerSdf(e.x, e.d) < 2 || (poolAt(e.x, e.d)?.sdf ?? 9) < 2 || TREES.some((t) => Math.hypot(t.x - e.x, t.z + e.d) < 2.6) || BUSHES.some((b) => Math.hypot(b.x - e.x, b.z + e.d) < 1.6))) continue;
+    v = score; best = { x, z: -d, yaw: yaw / DEG };
+  }
+  return best ? [best] : [];
+});
+for (const s of BOARDS) solid(box(s.x, s.z, 3.3, 0.2, 9, -s.yaw * DEG));
 for (const s of house?.solids ?? []) solid(s);
 /**
  * Floodlights, placed as on a real course lit for the evening: masts stand in the rough between the fairway and the trees, on
@@ -517,7 +532,7 @@ const FLOODS: Flood[] = [];
   const free = (x: number, d: number) => {
     const w = poolAt(x, d);
     return fairwaySdf(x, d) > 1.6 && greenSdf(x, d) > 4.5 && teeSdf(x, d) > 2.6 && bunkerSdf(x, d) > 1.4 && pathSdf(x, d) > 1 && (!w || w.sdf > 1.4) && edgeOf(x, d) < 6 && shoreAt(x, d) > 4 && !house?.inView(x, -d) && (house?.levelled(x, -d) ?? 0) < 0.5
-      && !TREES.some((t) => Math.abs(t.x - x) < 2.2 && Math.abs(t.z + d) < 2.2) && !SIGNS.some((s) => Math.hypot(s.x - x, s.z + d) < 3) && !FLOODS.some((f) => Math.hypot(f.x - x, f.z + d) < 19);
+      && !TREES.some((t) => Math.abs(t.x - x) < 2.2 && Math.abs(t.z + d) < 2.2) && !SIGNS.some((s) => Math.hypot(s.x - x, s.z + d) < 3) && !BOARDS.some((s) => Math.hypot(s.x - x, s.z + d) < 8) && !FLOODS.some((f) => Math.hypot(f.x - x, f.z + d) < 19);
   };
   HOLES.forEach((h, i) => {
     const L = h.length, wide = h.fairway ? h.fairway[1] : 11;
@@ -528,9 +543,14 @@ const FLOODS: Flood[] = [];
     };
     mast(-4, -h.path || 1, TEE_WIDTH + 3, [16, 0]);
     for (const s of [-1, 1]) mast(L - 13, s, 17, [L + 1, 0]);
-    let side: number = h.path || 1; for (let a = 44; a < L - 42; a += 44) { if (!mast(a, side, wide + 2.4, [a + 12, 0])) mast(a, -side, wide + 2.4, [a + 12, 0]); side = -side; }
+    if (plan.site === 2 && h.par === 5) for (const s of [-1, 1]) mast(L - 30, s, 14, [L - 14, 0]);
+    let side: number = h.path || 1; for (let a = 44; a < L - 42; a += 44) { if (!mast(a, side, wide + 2.4, [a + 12, 0])) { if (!mast(a, -side, wide + 2.4, [a + 12, 0]) && plan.site === 2) for (const [da, s] of [[14, side], [-14, side], [14, -side], [-14, -side]]) if (mast(a + da, s, wide + 2.4, [a + (da > 0 ? -2 : 10), 0])) break; } side = -side; }
   });
 }
+if (plan.site === 2) HOLES.forEach((h, i) => { // whatever the pines left in the dark gets a mast of its own
+  for (let a = 0; a <= h.length; a += 8) { const p = onHole(i, a, 0); if (litAt(FLOODS, p.x, -p.d) > 0.11) continue; let best: { x: number; d: number } | null = null, m = 40;
+    for (let r = 9; r < 40 && !best; r += 1) for (let k = 0; k < 32; k++) { const x = p.x + Math.cos(k * 0.196) * r, d = p.d + Math.sin(k * 0.196) * r, w = poolAt(x, d); if (r < m && fairwaySdf(x, d) > 1 && greenSdf(x, d) > 4 && teeSdf(x, d) > 2.6 && bunkerSdf(x, d) > 1 && pathSdf(x, d) > 1 && (!w || w.sdf > 1.4) && !TREES.some((t) => Math.hypot(t.x - x, t.z + d) < 1.4)) { m = r; best = { x, d }; } }
+    if (!best) { const near = [...FLOODS].sort((a, b) => Math.hypot(a.x - p.x, a.z + p.d) - Math.hypot(b.x - p.x, b.z + p.d)); for (const f of near.slice(0, 2)) f.far = 1.5; } else FLOODS.push({ x: best.x, z: -best.d, y: groundHeight(best.x, -best.d), h: 15, yaw: Math.atan2(p.x - best.x, p.d - best.d) / DEG }); } });
 for (const f of FLOODS) solid(post(f.x, f.z, MAST_RADIUS, 99));
 
 // ---------------------------------------------------------------- playing it
@@ -602,5 +622,5 @@ const COURSE: Venue = {
   // In a line beside the first tee of the round.
   parking: (i, g = 0) => { const h = g % 18, p = onHole(h, -20 + i * 3.2, 11 * plan.park(h)); return { x: p.x, z: -p.d, yaw: wrap(HOLES[h].heading - 42 * plan.park(h)) }; }, // at an angle, so each can drive straight out past the next
 };
-return { plan, COURSE, HOLES, STRIPS, COAST, PINS, GREENS, TEES, SANDS, POOLS, PATHS, BRIDGES, TREES, BUSHES, SIGNS, FLOODS, onHole, headingAt, placeOn, upTop, capeSdf, shoreAt, greenSdf, bunkerSdf, teeSdf, pathSdf, poolAt, fairwaySdf, layout, edgeOf, groundHeight, groundNormal, waterLevelAt, surfaceAt, teeSpot, teeOk, nearestTee, lineOfPlay, fairLie };
+return { plan, COURSE, HOLES, STRIPS, COAST, PINS, GREENS, TEES, SANDS, POOLS, PATHS, BRIDGES, TREES, BUSHES, SIGNS, BOARDS, FLOODS, onHole, headingAt, placeOn, upTop, capeSdf, shoreAt, greenSdf, bunkerSdf, teeSdf, pathSdf, poolAt, fairwaySdf, layout, edgeOf, groundHeight, groundNormal, waterLevelAt, surfaceAt, teeSpot, teeOk, nearestTee, lineOfPlay, fairLie };
 }

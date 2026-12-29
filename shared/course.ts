@@ -35,7 +35,7 @@ export const cleanRoute = (v: unknown): Route => (typeof v === 'string' && Objec
 export const SITES = [
   { name: 'Palmera', club: 'Palmera Golf Club, Sarawak', first: 0, eighteen: 'full', nines: ['front', 'back'], rating: 36.1, slope: 126, about: 'Rainforest hills, then holes along a warm sea.' },
   { name: 'Cobble Cove', club: 'Cobble Cove Golf Links', first: 18, eighteen: 'head', nines: ['headout', 'headin'], rating: 37.55, slope: 145, about: 'Cliffs, small greens and wind off a cold ocean. Hard when it blows.' },
-  { name: 'Magnolia National', club: 'Magnolia National Golf Club', first: 36, eighteen: 'pines', nines: ['pinesout', 'pinesin'], rating: 39.05, slope: 137, about: 'Tall pines, azaleas and the quickest greens. The hardest of the three.' },
+  { name: 'Magnolia National', club: 'Magnolia National Golf Club', first: 36, eighteen: 'pines', nines: ['pinesout', 'pinesin'], rating: 39.05, slope: 137, about: 'Tall pines, banks of azaleas and a creek that decides rounds. The longest of the three.' },
 ] as const satisfies { name: string; club: string; first: number; eighteen: Route; nines: readonly Route[]; rating: number; slope: number; about: string }[];
 export type SiteId = 0 | 1 | 2;
 export const siteOf = (hole: number): SiteId => (hole < 18 ? 0 : hole < 36 ? 1 : 2);

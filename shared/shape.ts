@@ -18,7 +18,7 @@ export function shape(outline: number[], step: number, holes: number[][] = []): 
       const ax = p[k], ad = p[k + 1], bx = p[(k + 2) % p.length] - ax, bd = p[(k + 3) % p.length] - ad, l2 = bx * bx + bd * bd || 1;
       const i0 = Math.max(0, Math.floor((Math.min(ax, ax + bx) - REACH - gx) / step)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, ax + bx) + REACH - gx) / step)), j0 = Math.max(0, Math.floor((Math.min(ad, ad + bd) - REACH - gd) / step)), j1 = Math.min(nd - 1, Math.ceil((Math.max(ad, ad + bd) + REACH - gd) / step));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const ox = gx + i * step - ax, od = gd + j * step - ad, t = clamp((ox * bx + od * bd) / l2, 0, 1), q = (ox - bx * t) ** 2 + (od - bd * t) ** 2, c = j * nx + i; if (q < g[c]) g[c] = q; }
-      if (bd !== 0) { const ed = p[(k + 3) % p.length], lo = Math.min(ad, ed), hi = Math.max(ad, ed); for (let j = Math.max(0, Math.ceil((lo - gd) / step)); j < nd; j++) { const d = gd + j * step; if (d < lo) continue; if (d >= hi) break; const i = Math.ceil((ax + (bx * (d - ad)) / bd - gx) / step); if (i < nx) odd[j * nx + Math.max(0, i)] ^= 1; } }
+      if (bd !== 0) { const ed = p[(k + 3) % p.length], lo = Math.min(ad, ed), hi = Math.max(ad, ed); for (let j = Math.max(0, Math.floor((lo - gd) / step)); j < nd; j++) { const d = gd + j * step; if (d < lo) continue; if (d >= hi) break; const i = Math.ceil((ax + (bx * (d - ad)) / bd - gx) / step); if (i < nx) odd[j * nx + Math.max(0, i)] ^= 1; } }
     }
     for (let j = 0; j < nd; j++) { let inside = 0; for (let i = 0; i < nx; i++) { const c = j * nx + i; inside ^= odd[c]; g[c] = inside ? -Math.sqrt(g[c]) : Math.sqrt(g[c]); } }
     return g;

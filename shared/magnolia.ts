@@ -67,7 +67,7 @@ export const HOLES: HoleSpec[] = [
     fairway: [99, 19], green: { rx: 13, rd: 11, rot: 0, pin: [3.7, 4.7] }, path: 1, tees: [434, 378], bunkers: [], water: [] },
   { n: 16, par: 3, index: 18, length: 155, name: 'Hydrangea', note: 'All water down the left. The slope on the right feeds the ball round to the flag.',
     start: [-4240.6, -77.8], heading: -24, line: [[-4240.6, -77.8], [-4305.1, 63.6]], bends: [],
-    fairway: null, green: { rx: 13, rd: 11, rot: 0, pin: [-13.6, 4.3] }, path: 1, tees: [142, 131], bunkers: [], water: [] },
+    fairway: null, green: { rx: 13, rd: 11, rot: 0, pin: [-13.6, 4.3] }, path: 1, tees: [133, 126], bunkers: [], water: [] },
   { n: 17, par: 4, index: 14, length: 411, name: 'Loblolly', note: 'Uphill through the pines to a hump of a green.',
     start: [-4297.0, 95.4], heading: 108, line: [[-4297.0, 95.4], [-4094.4, 28.4], [-3903.6, -24.9]], bends: [],
     fairway: [103, 16], green: { rx: 13, rd: 11, rot: 0, pin: [5.0, 4.6] }, path: 1, tees: [338, 294], bunkers: [], water: [] },
@@ -131,5 +131,5 @@ const PARK: Record<number, number> = { 0: 1, 9: -1 };
 let made: Course | null = null;
 /** The course, laid out the first time anybody goes there. */
 export const magnolia = (): Course => (made ??= makeCourse({
-  site: 2, holes: HOLES, box: [-4570, -3064, -778, 874], loops: [{ from: 0, to: 17, ease: 8 }], walk: 58, park: (h) => PARK[h] ?? 1, shore: () => ({ coast: [], cape: [] }), land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: SANDS, fairways: FAIRWAYS }, waters: WATERS, floor: straw, arch: 0.62, flag: '#f3c61c', grow, house: null,
+  site: 2, boards: [1, 5, 8, 10, 12, 14, 15, 17], holes: HOLES, box: [-4570, -3064, -778, 874], loops: [{ from: 0, to: 17, ease: 8 }], walk: 58, park: (h) => PARK[h] ?? 1, shore: () => ({ coast: [], cape: [] }), land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: SANDS, fairways: FAIRWAYS }, waters: WATERS, floor: straw, arch: 0.62, flag: '#f3c61c', grow, house: null,
 }));

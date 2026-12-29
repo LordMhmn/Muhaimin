@@ -23,7 +23,7 @@ void main(){
   vec3 R = reflect(-V, N); R.y = abs(R.y);
   vec3 sky = textureCube(uSky, vec3(-R.x, R.y, R.z)).rgb;
   if (abs(vW.y - uLevel) < .06) { vec4 m = uMirrorM * vec4(vW, 1.); vec2 uv = m.xy / m.w * .5 + .5 + r * vec2(.22, .5) * mix(1., .35, smoothstep(10., 160., dist)) * vec2(1., -.6); sky = texture2D(uMirror, clamp(uv, .002, .998)).rgb; }
-  sky *= uDim; vec3 body = mix(uShallow, uDeep, smoothstep(0., 1., vShore));
+  sky *= mix(1., uDim, min(1., uDay)); vec3 body = mix(uShallow, uDeep, smoothstep(0., 1., vShore));
   body *= (.85 + .3 * a.x) * uDay;
   vec3 c = mix(body, sky, f);
   c += uGlint * pow(max(dot(R, uSun), 0.), 240.) * 2.2;

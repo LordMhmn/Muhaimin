@@ -19,6 +19,7 @@ import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddle
 import { buildSea } from './Water';
 import { headPlants } from './HeadPlants';
 import { pinePlants } from './PinePlants';
+import { scoreBoards } from './ScoreBoard';
 import { stoneBridge } from './StoneBridge';
 import { bayHills, rocks, tide } from './Rocks';
 
@@ -84,7 +85,7 @@ function holeSign(h: HoleCard, white = false): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
-function props({ BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight, onHole, plan, surfaceAt }: Course): Props {
+function props({ BOARDS, BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight, onHole, plan, surfaceAt }: Course): Props {
   const group = new THREE.Group(), s = new Solids(), flags: THREE.Mesh[] = [];
   PINS.forEach((t) => {
     const z = -t.d, y = groundHeight(t.x, z), h = t.stick;
@@ -101,6 +102,7 @@ function props({ BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight, onHole
     for (const k of [-0.68, 0.68]) { const [x, z] = at(k); s.add(box(0.09, 1.55, 0.09), WOOD, x, y + 0.72, z, 0, ry); } s.add(box(1.36, 1.02, 0.07), WOOD_DARK, p.x, y + 1.02, p.z, 0, ry);
     const b = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 0.96), new THREE.MeshStandardMaterial({ map: holeSign(HOLES[i], plan.site === 2), roughness: 0.6, envMapIntensity: 0.6 })), [x, z] = at(0, 0.041); b.position.set(x, y + 1.02, z); b.rotation.y = ry; b.userData.sign = () => holeSign(HOLES[i], plan.site === 2); group.add(b);
   });
+  scoreBoards(group, s, BOARDS, HOLES, plan.site * 18, groundHeight);
   for (const b of plan.site === 2 ? BRIDGES : []) stoneBridge(s, b, plan.arch!, (x, d) => groundHeight(x, -d));
   for (const b of plan.site === 2 ? [] : BRIDGES) {
     const n = Math.ceil((b.half * 2) / 0.24), hump = (v: number) => b.y0 + ((b.y1 - b.y0) * (v + b.half)) / (2 * b.half) + 0.28 * (1 - (v / b.half) ** 2), at = (v: number, u: number): [number, number] => [b.x + Math.sin(b.hd) * v + Math.cos(b.hd) * u, -(b.d + Math.cos(b.hd) * v - Math.sin(b.hd) * u)];
