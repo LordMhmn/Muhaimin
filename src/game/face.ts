@@ -57,6 +57,7 @@ export function face(o: Outfit, n: number, skin: RGB, hair: RGB, fine: boolean):
     const k = 1 - 0.18 * (1 - smoothstep(-0.1265, -0.116, y)); col.push(skin[0] * k, skin[1] * k * (0.97 + 0.03 * k), skin[2] * k * (0.96 + 0.04 * k));
   }
   for (let r = 0; r < ys.length - 1; r++) for (let c = 0; c < cols; c++) { const a = r * cols + c, b = r * cols + ((c + 1) % cols); idx.push(a, a + cols, b, b, a + cols, b + cols); }
+  { const r = (ys.length - 1) * cols, tip = pos.length / 3; pos.push(flow(SKULL, 0.128, 3), 0.1287, 0); col.push(...skin); for (let c = 0; c < cols; c++) idx.push(r + c, tip, r + ((c + 1) % cols)); } // closed at the crown, for a bald head
   { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); s.add(g, null); }
   // ---- ears
   for (const k of [-1, 1]) { const g = ear(fine ? 0.0018 : 0.003).clone(), c = g.attributes.color; for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * skin[0], c.getY(i) * skin[1], c.getZ(i) * skin[2]); g.rotateY(-0.3).rotateZ(0.13).scale(her ? 0.88 : 1, her ? 0.88 : 1, 0.92); if (k < 0) { g.scale(1, 1, -1); const e = g.index!.array; for (let i = 0; i < e.length; i += 3) { const t = e[i]; e[i] = e[i + 1]; e[i + 1] = t; } } g.translate(-0.006, -0.011, k * 0.0765 * n); s.add(g, null); }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { dozing } from '../still';
 import { clamp } from '../../../shared/math';
 import { houseAt } from '../../../shared/houses';
@@ -25,8 +26,19 @@ function tool(job: Job): THREE.BufferGeometry | null {
   if (job === 'trim') { const s = new Sculpt(); for (const k of [-1, 1]) s.add(new THREE.CylinderGeometry(0.013, 0.013, 0.26, 8), [0.5, 0.05, 0.03], [0, -0.02, k * 0.09], [k * 0.62, 0, 0]).add(new THREE.BoxGeometry(0.006, 0.34, 0.035), STEEL, [k * 0.004, -0.3, k * -0.018], [k * 0.1, 0, 0]); return s.geometry(); }
   if (job === 'water') return new Sculpt().add(new THREE.CylinderGeometry(0.018, 0.022, 0.2, 10), YELLOW, [0, -0.08, 0]).add(new THREE.CylinderGeometry(0.032, 0.02, 0.07, 12), DARK, [0, -0.2, 0]).geometry();
   if (job === 'mow') {
-    // A walking greens mower, standing ahead of whoever pushes it: grass box, drum, engine and handles.
-    const s = new Sculpt().add(new THREE.BoxGeometry(0.42, 0.26, 0.66), GREEN, [1.28, 0.27, 0], [0, 0, 0.12]).add(new THREE.CylinderGeometry(0.13, 0.13, 0.6, 20), STEEL, [0.95, 0.13, 0], [Math.PI / 2, 0, 0]).add(new THREE.CylinderGeometry(0.07, 0.07, 0.6, 14), DARK, [1.16, 0.07, 0], [Math.PI / 2, 0, 0]).add(new THREE.BoxGeometry(0.3, 0.22, 0.32), DARK, [0.95, 0.4, 0]).add(new THREE.BoxGeometry(0.18, 0.08, 0.22), YELLOW, [0.95, 0.55, 0]);
+    // A walking greens mower, standing ahead of whoever pushes it: catcher, drum, reel, engine and handles.
+    const s = new Sculpt(), slab = (w: number, h: number, d: number, r = 0.02) => new RoundedBoxGeometry(w, h, d, 3, r), flat = (pts: [number, number][], deep: number, bevel: number) => { const h = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))); return new THREE.ExtrudeGeometry(h, { depth: deep - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, steps: 1 }).translate(0, 0, bevel - deep / 2); };
+    const across = (r: number, len: number, n = 24) => new THREE.CylinderGeometry(r, r, len, n).rotateX(Math.PI / 2), DEEP: RGB = [0.012, 0.08, 0.042], CUT: RGB = [0.12, 0.27, 0.05];
+    // The catcher hangs in front, wider at its lip, with a morning's clippings in it.
+    s.add(flat([[1.12, 0.17], [1.38, 0.19], [1.47, 0.4], [1.08, 0.4]], 0.6, 0.018), GREEN).add(slab(0.44, 0.035, 0.645, 0.015), DEEP, [1.275, 0.415, 0]).add(new THREE.SphereGeometry(0.2, 22, 8, 0, Math.PI * 2, 0, Math.PI / 2), CUT, [1.275, 0.428, 0], [0, 0, 0], [0.9, 0.22, 1.4]);
+    // Frame plates, the drum it runs on, the reel between them and a small front roller.
+    for (const k of [-1, 1]) s.add(flat([[0.86, 0.1], [1.2, 0.05], [1.22, 0.12], [1.08, 0.24], [0.98, 0.34], [0.86, 0.3]], 0.024, 0.006), DEEP, [0, 0, k * 0.325]).add(across(0.032, 0.02), STEEL, [0.95, 0.13, k * 0.342]).add(across(0.02, 0.02), STEEL, [1.17, 0.085, k * 0.342]);
+    s.add(across(0.128, 0.62, 32), STEEL, [0.95, 0.13, 0]).add(across(0.045, 0.62), DARK, [1.18, 0.05, 0]); for (const k of [-0.2, 0, 0.2]) s.add(across(0.1295, 0.008, 32), DARK, [0.95, 0.13, k]); for (let i = 0; i < 7; i++) s.add(new THREE.BoxGeometry(0.008, 0.05, 0.6), STEEL, [1.11 + Math.cos(i * 0.9) * 0.035, 0.11 + Math.sin(i * 0.9) * 0.035, 0], [0, 0, i * 0.9 + 1.57]);
+    // The engine: finned block, starter housing, exhaust, and a yellow tank with its cap.
+    s.add(slab(0.34, 0.03, 0.62, 0.012), DEEP, [0.96, 0.32, 0]).add(slab(0.24, 0.17, 0.25, 0.03), DARK, [0.96, 0.415, -0.02]); for (let i = 0; i < 5; i++) s.add(slab(0.258, 0.008, 0.268, 0.003), [0.1, 0.1, 0.105], [0.96, 0.375 + i * 0.024, -0.02]);
+    s.add(across(0.085, 0.05, 28), [0.05, 0.05, 0.055], [0.96, 0.43, 0.13]).add(across(0.05, 0.02, 24), STEEL, [0.96, 0.43, 0.16]).add(slab(0.09, 0.08, 0.1, 0.02), STEEL, [0.99, 0.41, -0.18]).add(slab(0.21, 0.095, 0.24, 0.04), YELLOW, [0.95, 0.54, -0.01]).add(new THREE.CylinderGeometry(0.026, 0.026, 0.026, 18), DARK, [0.95, 0.595, 0.03]);
+    // Handles joined by two bars, with the throttle on the right one.
+    s.add(across(0.012, 0.4, 10), DARK, [0.52, 0.838, 0]).add(across(0.012, 0.4, 10), DARK, [0.82, 0.497, 0]).add(slab(0.05, 0.02, 0.03, 0.006), STEEL, [0.45, 0.93, 0.2], [0, 0, -0.85]).add(new THREE.SphereGeometry(0.013, 10, 8), [0.5, 0.05, 0.03], [0.44, 0.96, 0.2]);
     for (const k of [-1, 1]) s.add(new THREE.CylinderGeometry(0.013, 0.013, 0.86, 8), DARK, [0.66, 0.68, k * 0.2], [0, 0, 0.72]).add(new THREE.CylinderGeometry(0.018, 0.018, 0.13, 8), [0.05, 0.05, 0.05], [0.4, 0.99, k * 0.2], [0, 0, 1.2]);
     return s.geometry();
   }

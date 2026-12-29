@@ -37,7 +37,7 @@ async function open(browser, port, { ctx = {}, path = '/', name = 'Tester', left
   return page;
 }
 /** Past the first window, as a guest. */
-const enter = async (page) => { await page.waitForSelector('.menu', { timeout: 60000 }); await page.click('text=Play as guest'); await page.waitForSelector('.places'); };
+const enter = async (page) => { await page.waitForSelector('.menu', { timeout: 60000 }); await page.click('text=Play as guest'); await page.waitForSelector('.menu-card'); };
 /** Two courses at once are too much to draw without a graphics card, so the picture is switched off while only the game matters. */
 const blind = (p, on) => p.evaluate((on) => { const g = window.__game, r = g.renderer, t = g.studio, none = () => {}; r.real ??= r.render; t.real ??= t.work; r.render = on ? none : r.real; t.work = on ? () => { r.render = r.real; t.real(); r.render = none; } : t.real; }, on);
 /** On a small screen the menu asks one thing at a time; this opens the page something is on. */
@@ -281,6 +281,15 @@ const scenarios = {
     await p.evaluate(() => { const g = window.__game; for (let i = 0; i < 1; i++) g.pickUp(); }); s = await until(p, (x) => x.round.done, 'done'); await p.waitForSelector('[aria-label=Scorecard][role=dialog]'); check(true, 'the card comes out when the nine is done'); await p.click('[role=dialog] >> text=Play the nine again'); s = await until(p, (x) => x.round.hole === 0 && !x.round.done, 'again'); check(s.round.scores.every((v) => v === null), 'and can be started again');
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
+  /** Choosing a course in the menu changes the clubhouse behind it, in every room, with nothing of the other clubs left in sight. */
+  async rooms(b, port) {
+    const room = (q, name) => q.click(`.menu-bar nav >> text="${name}"`), p = await open(b, port, { venue: 'course' }), seen = () => p.evaluate(() => { const l = window.__game.lounge, on = []; for (const [k, c] of Object.entries(l.clubs)) for (const [room, g] of Object.entries(c.rooms)) if (g.visible) on.push(`${k}:${room}`); return on.join(); });
+    for (const [name, site] of [['Cobble Cove', 1], ['Magnolia National', 2], ['Palmera', 0]]) {
+      if (!(await p.locator(`.menu-card >> text="${name}"`).first().isVisible().catch(() => false))) await room(p, 'Play'); await choose(p, 'Course', name); await p.waitForFunction((k) => { const c = window.__game.lounge.clubs[k]; return c?.rooms.lobby?.visible && c.hole?.visible; }, site); check((await seen()) === `${site}:lobby`, `${name}: its own reception, and only that`); await p.screenshot({ path: `${OUT}/rooms-${site}.png` });
+      await room(p, 'Shop'); await p.waitForFunction((k) => window.__game.lounge.clubs[k]?.rooms.shop?.visible, site); check((await seen()) === `${site}:shop`, `${name}: its own shop`); await room(p, 'Play');
+    }
+    check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
   /** The second course: chosen in the menu, played, driven, read about, and joined by a friend. */
   async headland(b, port) {
     const small = { ctx: { viewport: { width: 640, height: 380 } } }, p = await open(b, port, { venue: 'course', name: 'Aisha', ...small }); await choose(p, 'Course', 'Cobble Cove'); await choose(p, 'Where to play', '18 holes'); await begin(p, 'Friends', 'Create private room'); await p.waitForSelector('.room', { timeout: 120000 }); await skipIntro(p);
@@ -470,7 +479,9 @@ const scenarios = {
   /** Coins and the goals of the day, for a member. */
   async coins(b, port) {
     const p = await open(b, port, { venue: 'range' }); if (await p.locator('.bar-me >> text=Sign in').count()) await p.click('.bar-me'); await p.click('text=Create an account'); await p.fill('[autocomplete=username]', `coin${Date.now() % 1e7}`); await p.fill('[autocomplete=new-password]', 'longpassword1'); await p.click('text=Create account >> visible=true'); await p.waitForSelector('.bar-coins');
-    check((await p.textContent('.bar-coins')) === '0', 'a new member starts with nothing'); check((await p.locator('.menu > .goal-board .goals li').count()) === 3 && await p.locator('.goal-board').isVisible() && await p.evaluate(() => { const a = document.querySelector('.goal-board').getBoundingClientRect(), b = document.querySelector('.menu-card').getBoundingClientRect(); return a.bottom <= b.top || a.left >= b.right; }), 'the goals of the day are on the main menu, clear of the panel'); await p.click('.bar-coins'); check((await p.locator('.scrim .goals li').count()) === 3, 'three goals for today'); await p.screenshot({ path: `${OUT}/goals.png` }); await p.keyboard.press('Escape');
+    check((await p.textContent('.bar-coins')) === '0', 'a new member starts with nothing'); const clear = (q) => p.evaluate((q) => { const a = document.querySelector(q).getBoundingClientRect(), b = document.querySelector('.menu-card').getBoundingClientRect(); return a.bottom <= b.top || a.left >= b.right || a.top >= b.bottom; }, q), pill = p.locator('.menu > .goal-pill');
+    // A small window folds the goals into one button beside the panel; a large one always shows them.
+    if (await pill.count()) { check(await clear('.goal-pill') && /0\/3/.test(await pill.textContent()), 'the goals of the day are one button on the main menu, clear of the panel'); await pill.click(); check((await p.locator('.menu > .goal-board .goals li').count()) === 3, 'which opens them'); await p.click('.goal-board [aria-label=Close]'); } else check((await p.locator('.menu > .goal-board .goals li').count()) === 3 && await clear('.goal-board'), 'the goals of the day are on the main menu, clear of the panel'); await p.click('.bar-coins'); check((await p.locator('.scrim .goals li').count()) === 3, 'three goals for today'); await p.screenshot({ path: `${OUT}/goals.png` }); await p.keyboard.press('Escape');
     await begin(p, 'Just me', 'Practise alone'); await toBall(p); const done = () => p.evaluate(async () => (await (await fetch('/api/me')).json()).me?.daily?.done); await swing(p); await until(p, (s) => s.phase === 'flight', 'flight'); await until(p, (s) => s.phase === 'address', 'landed'); check(Array.isArray(await done()), `the server keeps count (${await done()})`);
     await p.click('[aria-label="Goals of the day"]'); check((await p.locator('.goal-sheet .goals li').count()) === 3, 'the goals are at hand while playing'); await p.keyboard.press('Escape');
     await p.evaluate(() => window.__game.onServer({ t: 'earned', items: [{ what: 'Finished nine holes', coins: 100 }, { what: '2 under par', coins: 100 }], coins: 200, daily: { day: '2020-01-01', done: [0, 0, 0] } })); await p.waitForSelector('.earned'); check((await p.textContent('.earned-sum')).includes('200'), 'a finished round shows what it paid'); await p.screenshot({ path: `${OUT}/earned.png` });

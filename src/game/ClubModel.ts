@@ -248,17 +248,17 @@ function build(id: ClubId, model?: Model) {
     if (hollow) {
       // The cavity: a rim all round, wide at the bottom, a clean wall, and a floor of its own colour.
       const r1 = inset(o, look.rim), hi = Math.max(...r1.map((p) => p.y)), raise = (p: THREE.Vector2, k = 1) => new THREE.Vector2(p.x, hi - (hi - p.y) * (1 - look.up * 0.8 * k)), lipL = r1.map((p) => raise(p)), wall = inset(lipL, 0.0011);
-      put(stack([...solid, flat(lipL, (p) => back(p.y)), flat(wall, () => floorZ)], 0.6), metal, look.edge); put(new THREE.ShapeGeometry(new THREE.Shape(wall)).rotateY(0).translate(0, 0, floorZ + 0.00012), kind === look.floor && model ? soft : metal, model ? kind : SATIN);
-      if (model) { const box = new THREE.Box2().setFromPoints(wall), c = box.getCenter(new THREE.Vector2()), wide = Math.min((box.max.x - box.min.x) * 0.7, (box.max.y - box.min.y) * 1.4); badge.push(card(wide, floorZ + 0.0004, c.x + 0.007 * grow, c.y - 0.0008 * grow, 0.1, cellOf(model, 'cavity'))); }
+      put(stack([...solid, flat(lipL, (p) => back(p.y)), flat(wall, () => floorZ)], 0.6), metal, look.edge); put(new THREE.ShapeGeometry(new THREE.Shape(wall)).rotateY(0).translate(0, 0, floorZ + 0.0004), kind === look.floor && model ? soft : metal, model ? kind : SATIN);
+      if (model) { const box = new THREE.Box2().setFromPoints(wall), c = box.getCenter(new THREE.Vector2()), wide = Math.min((box.max.x - box.min.x) * 0.7, (box.max.y - box.min.y) * 1.4); badge.push(card(wide, floorZ + 0.0007, c.x + 0.007 * grow, c.y - 0.0008 * grow, 0.1, cellOf(model, 'cavity'))); }
     } else {
       // A blade: solid, with the weight in a step behind the bottom half.
       const line = (x: number) => tall * (0.37 + (0.1 * x) / (0.077 * grow)), low = inset(o, 0.0016).map((p) => new THREE.Vector2(p.x, Math.min(p.y, line(p.x)))), heavy = thick * 0.74;
       put(stack([...solid.slice(0, 2), flat(o, () => top - 0.0008), flat(inset(o, 0.0008), () => top)], 0.6), metal, look.edge); put(stack([flat(low, () => 0.001), flat(low, () => heavy - 0.0011), flat(inset(low, 0.0005), () => heavy - 0.0003), flat(inset(low, 0.0014), () => heavy)], 0.75), metal, look.edge);
       if (model) badge.push(card(0.036 * grow, heavy + 0.00025, 0.036 * grow, tall * 0.2, 0, cellOf(model, 'cavity')));
     }
-    put(new THREE.ShapeGeometry(new THREE.Shape(inset(o, 0.0008))).rotateY(Math.PI).scale(-1, 1, 1).translate(0, 0, -0.0001), metal, look.plate);
+    put(new THREE.ShapeGeometry(new THREE.Shape(inset(o, 0.0008))).rotateY(Math.PI).scale(-1, 1, 1).translate(0, 0, -0.0004), metal, look.plate);
     for (const g of badge) g.rotateX(a).translate(0, 0, -0.0045).applyMatrix4(new THREE.Matrix4().makeRotationZ(tilt)).translate(0, -L, 0);
-    if (!lite) for (let i = 0; i < (wedge ? 12 : 10); i++) { const y = (0.0055 + i * 0.0036) * grow, x0 = 0.0135 * grow + Math.max(0, i - 7) * 0.0068 * grow, x1 = 0.0585 * grow; if (x1 - x0 > 0.006) put(new THREE.BoxGeometry(x1 - x0, 0.0006, 0.0004).translate((x0 + x1) / 2, y, -0.0001), soft, [0.07, 0.07, 0.08]); }
+    if (!lite) for (let i = 0; i < (wedge ? 12 : 10); i++) { const y = (0.0055 + i * 0.0036) * grow, x0 = 0.0135 * grow + Math.max(0, i - 7) * 0.0068 * grow, x1 = 0.0585 * grow; if (x1 - x0 > 0.006) put(new THREE.BoxGeometry(x1 - x0, 0.0006, 0.0004).translate((x0 + x1) / 2, y, -0.0004), soft, [0.07, 0.07, 0.08]); }
     // The hosel flows out of the heel in one curve.
     const up = new THREE.Vector3(0, 1, 0).applyAxisAngle(new THREE.Vector3(0, 0, 1), -tilt), on = (y: number, z: number, x = 0) => new THREE.Vector3(x, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a) - 0.0045);
     head(metal, neck(new THREE.CatmullRomCurve3([on(0.0115 * grow, 0.0034, -0.0045 * grow), on(0.02 * grow, 0.003, -0.0095 * grow), up.clone().multiplyScalar(0.037).setZ(0.0014), up.clone().multiplyScalar(0.05), up.clone().multiplyScalar(0.068)], false, 'centripetal'), !lite), look.edge, [0, 0, 0]);

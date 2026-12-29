@@ -15,7 +15,7 @@ export function stoneBridge(s: Solids, b: Bridge, rise: number, ground: (x: numb
     if (under > -99) s.add(box(BRIDGE_HALF_WIDTH * 2 + 0.3, 0.26, step * 1.12), stone(), x, under + 0.13, z, 0, -b.hd); // the vault
     for (const u of [-1, 1]) {
       const [px, pz] = at(v, u * out), foot = Math.max(under, Math.min(ground(px, -pz), top) - 0.5), head = top + 0.34; let y = foot;
-      while (y < head - 0.02) { const h = Math.min(0.3 + r() * 0.12, head - y); s.add(box(0.34 + r() * 0.05, h * 0.97, step * (0.96 + r() * 0.05)), stone(), px, y + h / 2, pz, 0, -b.hd); y += h; }
+      while (y < head - 0.02) { const h = Math.min(0.3 + r() * 0.12, head - y); s.add(box(0.34 + (i % 2) * 0.03 + r() * 0.022, h * 0.97, step * (0.96 + r() * 0.05)), stone(), px, y + h / 2, pz, 0, -b.hd); y += h; }
       const [cx, cz] = at(v, u * out); s.add(box(0.44, 0.1, step * 0.98), [0.43, 0.405, 0.36], cx, head + 0.05, cz, 0, -b.hd); // coping
     }
   }

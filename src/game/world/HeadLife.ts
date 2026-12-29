@@ -4,9 +4,9 @@ import { courseOf } from '../../../shared/course';
 import { SEA } from '../../../shared/layout';
 import { rng } from '../../../shared/math';
 import type { Venue } from '../../../shared/venue';
-import { Sculpt, loft, smooth, type RGB, type Ring } from '../body';
+import { Sculpt, loft, type RGB, type Ring } from '../body';
 import type { GameAudio } from '../sound/Audio';
-import { Flyer, along, wing, type Animals } from './Wildlife';
+import { Flyer, along, flesh, wing, type Animals } from './Wildlife';
 import { rockTop, stones } from './Rocks';
 
 /** The animals of Cobble Cove: sea lions and harbour seals on the rocks, otters in the kelp, cormorants, pelicans, gulls, deer and monarch butterflies. */
@@ -17,32 +17,40 @@ type At = { x: number; y: number; z: number; yaw: number };
 /** Harbour seal, 1.6 m, lying like a banana: head and tail up. Nose to +X. */
 function seal(): THREE.BufferGeometry {
   const s = new Sculpt(), spots = (x: number, y: number, z: number): RGB => { const k = Math.sin(x * 41 + z * 17) * Math.sin(y * 37 + z * 29) > 0.28 ? 0.45 : 1; return [SILVER[0] * k, SILVER[1] * k, SILVER[2] * k]; };
-  s.add(smooth([[-0.78, 0.05, 0.07, -0.3], [-0.62, 0.1, 0.12, -0.22], [-0.3, 0.2, 0.24, -0.06], [0.05, 0.245, 0.29, 0], [0.38, 0.2, 0.23, -0.05], [0.6, 0.135, 0.15, -0.17], [0.72, 0.115, 0.12, -0.25], [0.84, 0.085, 0.09, -0.28], [0.92, 0.04, 0.05, -0.27]], 16, 4), spots, [0, 0.24, 0], lay);
-  for (const z of [1, -1]) s.add(ball(0.13), SILVER, [-0.86, 0.55, z * 0.09], [0, z * 0.35, 0.7], [1.2, 0.2, 0.55]).add(ball(0.11), SILVER, [0.3, 0.13, z * 0.25], [z * 0.5, 0, 0.3], [1.2, 0.3, 0.6]).add(ball(0.014), BLACK, [0.84, 0.54, z * 0.066]);
-  return s.add(ball(0.018), BLACK, [0.925, 0.5, 0]).geometry();
+  s.add(flesh([[-0.78, 0.05, 0.07, -0.3], [-0.62, 0.1, 0.12, -0.22], [-0.3, 0.2, 0.24, -0.06], [0.05, 0.245, 0.29, 0], [0.38, 0.2, 0.23, -0.05], [0.6, 0.135, 0.15, -0.17], [0.72, 0.115, 0.12, -0.25], [0.84, 0.085, 0.09, -0.28], [0.92, 0.04, 0.05, -0.27]], 16, 4), spots, [0, 0.24, 0], lay);
+  for (const z of [1, -1]) s.add(ball(0.13), SILVER, [-0.86, 0.545, z * 0.05], [0, z * 0.35, 0.7], [1.2, 0.2, 0.55]).add(ball(0.11), SILVER, [0.3, 0.13, z * 0.25], [z * 0.5, 0, 0.3], [1.2, 0.3, 0.6]).add(ball(0.014), BLACK, [0.84, 0.54, z * 0.066]);
+  return s.add(ball(0.018), BLACK, [0.948, 0.515, 0]).geometry();
 }
 /** Sea lion bull or cow, sitting up on long front flippers with the nose in the air. */
 function lion(): THREE.BufferGeometry {
   const s = new Sculpt(), c = (_x: number, y: number): RGB => { const k = 0.8 + y * 0.3; return [TAN[0] * k, TAN[1] * k, TAN[2] * k]; };
-  s.add(smooth([[-1.0, 0.05, 0.09, 0.02], [-0.7, 0.17, 0.21, 0], [-0.3, 0.27, 0.32, -0.05], [0.05, 0.31, 0.32, -0.2]], 16, 4), c, [0, 0.28, 0], lay);
-  s.add(smooth([[0, 0.3, 0.32], [0.3, 0.27, 0.27, 0.06], [0.6, 0.18, 0.17, 0.16], [0.82, 0.125, 0.12, 0.24], [0.95, 0.12, 0.11, 0.3], [1.04, 0.05, 0.06, 0.34]], 16, 4), c, [0.02, 0.42, 0], [0, 0, -0.16]);
-  s.add(smooth([[0, 0.085, 0.085], [0.12, 0.065, 0.068], [0.23, 0.045, 0.05], [0.27, 0.012, 0.02]], 12, 3), c, [0.42, 1.32, 0], [0, 0, -1.05]);
-  for (const z of [1, -1]) s.add(smooth([[0, 0.09, 0.05], [-0.3, 0.075, 0.035, 0.04], [-0.52, 0.06, 0.025, 0.12]], 10, 3), COAL, [0.16, 0.6, z * 0.24], [-z * 0.32, 0, 0]).add(ball(0.13), COAL, [0.34, 0.06, z * 0.42], [0, -z * 0.5, 0], [1.5, 0.2, 0.7]).add(ball(0.14), COAL, [-1.1, 0.24, z * 0.13], [0, z * 0.3, 0.1], [1.4, 0.2, 0.6]).add(ball(0.016), BLACK, [0.5, 1.42, z * 0.075]).add(ball(0.022), TAN, [0.415, 1.33, z * 0.108]);
+  s.add(flesh([[-1.0, 0.05, 0.09, 0.02], [-0.7, 0.17, 0.21, 0], [-0.3, 0.27, 0.32, -0.05], [0.05, 0.31, 0.32, -0.2]], 16, 4), c, [0, 0.28, 0], lay);
+  s.add(flesh([[0, 0.3, 0.32], [0.3, 0.27, 0.27, 0.06], [0.6, 0.18, 0.17, 0.16], [0.82, 0.125, 0.12, 0.24], [0.95, 0.12, 0.11, 0.3], [1.04, 0.05, 0.06, 0.34]], 16, 4), c, [0.02, 0.42, 0], [0, 0, -0.16]);
+  s.add(flesh([[0, 0.085, 0.085], [0.12, 0.065, 0.068], [0.23, 0.045, 0.05], [0.27, 0.012, 0.02]], 12, 3), c, [0.42, 1.32, 0], [0, 0, -1.05]);
+  for (const z of [1, -1]) s.add(flesh([[0, 0.09, 0.05], [-0.3, 0.075, 0.035, 0.04], [-0.52, 0.06, 0.025, 0.12]], 10, 3), COAL, [0.16, 0.6, z * 0.24], [-z * 0.32, 0, 0]).add(ball(0.13), COAL, [0.34, 0.06, z * 0.42], [0, -z * 0.5, 0], [1.5, 0.2, 0.7]).add(ball(0.14), COAL, [-1.11, 0.25, z * 0.1], [0, z * 0.3, 0.1], [1.4, 0.2, 0.6]).add(ball(0.016), BLACK, [0.5, 1.42, z * 0.075]).add(ball(0.022), TAN, [0.415, 1.33, z * 0.108]);
   return s.add(ball(0.022), BLACK, [0.665, 1.45, 0]).geometry();
 }
 /** Sea otter on its back, paws on its chest, feet out of the water. */
 function otter(): THREE.BufferGeometry {
-  const s = new Sculpt(); s.add(smooth([[-0.62, 0.03, 0.04, -0.02], [-0.42, 0.07, 0.1], [-0.05, 0.13, 0.17, 0], [0.3, 0.12, 0.15, -0.01], [0.46, 0.085, 0.09, -0.05]], 14, 3), FUR, [0, 0, 0], lay).add(ball(0.098), CREAM, [0.56, 0.09, 0], [0, 0, 0], [1, 0.95, 1.05]).add(ball(0.05), CREAM, [0.6, 0.155, 0], [0, 0, 0], [1, 0.8, 1.3]).add(ball(0.02), BLACK, [0.625, 0.195, 0]);
-  for (const z of [1, -1]) s.add(ball(0.012), BLACK, [0.555, 0.18, z * 0.045]).add(ball(0.045), FUR, [0.24, 0.135, z * 0.05], [0, 0, 0], [1.5, 0.7, 0.8]).add(ball(0.075), FUR, [-0.58, 0.09, z * 0.075], [0, 0, 0.9], [1.5, 0.35, 0.8]).add(ball(0.018), FUR, [0.5, 0.12, z * 0.098]); return s.geometry();
+  const s = new Sculpt(); s.add(flesh([[-0.62, 0.03, 0.04, -0.02], [-0.42, 0.07, 0.1], [-0.05, 0.13, 0.17, 0], [0.3, 0.12, 0.15, -0.01], [0.46, 0.085, 0.09, -0.05]], 14, 3), FUR, [0, 0, 0], lay).add(ball(0.098), CREAM, [0.56, 0.09, 0], [0, 0, 0], [1, 0.95, 1.05]).add(ball(0.05), CREAM, [0.6, 0.155, 0], [0, 0, 0], [1, 0.8, 1.3]).add(ball(0.02), BLACK, [0.625, 0.195, 0]);
+  for (const z of [1, -1]) s.add(ball(0.012), BLACK, [0.555, 0.18, z * 0.045]).add(ball(0.045), FUR, [0.24, 0.135, z * 0.05], [0, 0, 0], [1.5, 0.7, 0.8]).add(ball(0.075), FUR, [-0.63, 0.06, z * 0.045], [0, 0, 0.9], [1.5, 0.35, 0.8]).add(ball(0.018), FUR, [0.5, 0.12, z * 0.098]); return s.geometry();
+}
+/** A wing held out to dry: a thick arm up to the wrist and on to the tip, with long feathers hanging from it, each to its own length. */
+function spread(side: number): THREE.BufferGeometry {
+  const n = 22, pos: number[] = [], idx: number[] = [], arm = (u: number): [number, number, number] => [0.03 - 0.05 * u - 0.05 * Math.sin(u * Math.PI), 0.5 + 0.13 * Math.sin(Math.min(1, u / 0.5) * Math.PI * 0.5) - 0.17 * Math.max(0, u - 0.5) ** 1.3, 0.05 + 0.56 * u];
+  for (let i = 0; i <= n; i++) { const u = i / n, [x, y, z] = arm(u), long = (0.3 - 0.03 * Math.cos(u * 9) - 0.2 * Math.max(0, u - 0.55) / 0.45) * (i % 2 ? 1 : u > 0.45 ? 0.74 : 0.93), out = Math.max(0, u - 0.4) * 0.22, thick = 0.022 * (1 - u * 0.75);
+    for (const [dx, dy, dz] of [[thick, -0.012, 0], [0, 0.012, 0], [-thick, -0.012, 0], [-0.03, -long * 0.5, out * 0.45], [-0.015, -long, out]]) pos.push(x + dx, y + dy, (z + dz) * side); if (i) for (let k = 0; k < 4; k++) { const a = (i - 1) * 5 + k, b = i * 5 + k; if (side > 0) idx.push(a, a + 1, b, a + 1, b + 1, b); else idx.push(a, b, a + 1, a + 1, b, b + 1); } }
+  for (let i = 1; i <= n; i++) { const a = (i - 1) * 5, b = i * 5; if (side > 0) idx.push(a, b, a + 3, b, b + 3, a + 3); else idx.push(a, a + 3, b, b, a + 3, b + 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
 /** Cormorant on a rock: upright, neck in an S. With `dry` it holds its wings out to the sun. */
 function cormorant(dry: boolean): THREE.BufferGeometry {
-  const s = new Sculpt(); s.add(smooth([[-0.12, 0.03, 0.06, -0.16], [0.05, 0.075, 0.08, -0.08], [0.25, 0.1, 0.1, 0], [0.42, 0.06, 0.06, 0.04]], 12, 3), BLACK, [0, 0.14, 0]).add(smooth([[0, 0.05, 0.05], [0.12, 0.03, 0.03, 0.05], [0.24, 0.024, 0.024, 0.02], [0.32, 0.034, 0.03, 0.05], [0.36, 0.01, 0.012, 0.08]], 10, 3), BLACK, [0.04, 0.52, 0]).add(new THREE.ConeGeometry(0.013, 0.12, 6), COAL, [0.17, 0.86, 0], [0, 0, -1.35]).add(ball(0.02), BILL, [0.115, 0.835, 0]).add(new THREE.BoxGeometry(0.03, 0.26, 0.09), BLACK, [-0.2, 0.02, 0], [0, 0, -0.5]);
-  for (const z of [1, -1]) if (dry) s.add(wing(0.34, 0.3, 0.32, BLACK, COAL, 0), null, [0.02, 0.5, z * 0.07], [z > 0 ? -0.35 : Math.PI + 0.35, 0, -1.25]).add(wing(0.36, 0.32, 0.16, BLACK, COAL, 0.2), null, [0.02, 0.61, z * 0.38], [z > 0 ? 0.5 : Math.PI - 0.5, 0, -1.25]); else s.add(ball(0.12), COAL, [-0.06, 0.36, z * 0.07], [z * 0.1, 0, -0.45], [0.55, 1.75, 0.32]); return s.geometry();
+  const s = new Sculpt(); s.add(flesh([[-0.12, 0.03, 0.06, -0.16], [0.05, 0.075, 0.08, -0.08], [0.25, 0.1, 0.1, 0], [0.42, 0.06, 0.06, 0.04]], 12, 3), BLACK, [0, 0.14, 0]).add(flesh([[0, 0.05, 0.05], [0.12, 0.03, 0.03, 0.05], [0.24, 0.024, 0.024, 0.02], [0.32, 0.034, 0.03, 0.05], [0.36, 0.01, 0.012, 0.08]], 10, 3), BLACK, [0.04, 0.52, 0]).add(new THREE.ConeGeometry(0.013, 0.12, 6), COAL, [0.17, 0.86, 0], [0, 0, -1.35]).add(ball(0.02), BILL, [0.115, 0.835, 0]).add(new THREE.BoxGeometry(0.03, 0.26, 0.09), BLACK, [-0.2, 0.02, 0], [0, 0, -0.5]);
+  for (const z of [1, -1]) if (dry) s.add(spread(z), (_x, y) => (y > 0.52 ? BLACK : COAL), [0, 0, 0]); else s.add(ball(0.12), COAL, [-0.06, 0.36, z * 0.07], [z * 0.1, 0, -0.45], [0.55, 1.75, 0.32]); return s.geometry();
 }
 /** Brown pelican: heavy body, head drawn back on the shoulders, the great bill resting on the neck. */
 function pelican(): THREE.BufferGeometry {
-  const s = new Sculpt(); along(s, [[-0.42, 0.02, 0.06], [-0.25, 0.09, 0.11], [0.02, 0.16, 0.16], [0.24, 0.11, 0.11], [0.34, 0.05, 0.05]], [0.13, 0.11, 0.095]); s.add(smooth([[0, 0.06, 0.055], [0.1, 0.048, 0.045, 0.06], [0.2, 0.05, 0.045, 0.03], [0.27, 0.02, 0.02, 0.04]], 10, 3), [0.72, 0.68, 0.54], [0.24, 0.03, 0]).add(new THREE.ConeGeometry(0.035, 0.44, 8), [0.36, 0.3, 0.24], [0.5, 0.17, 0], [0, 0, -1.75], [1.6, 1, 0.7]).add(ball(0.05), [0.2, 0.15, 0.1], [0.42, 0.125, 0], [0, 0, -0.2], [2.4, 0.7, 0.55]); for (const z of [1, -1]) s.add(ball(0.03), COAL, [-0.34, -0.05, z * 0.04], [0, 0, 0], [2, 0.5, 0.8]); return s.geometry();
+  const s = new Sculpt(); along(s, [[-0.42, 0.02, 0.06], [-0.25, 0.09, 0.11], [0.02, 0.16, 0.16], [0.24, 0.11, 0.11], [0.34, 0.05, 0.05]], [0.13, 0.11, 0.095]); s.add(flesh([[0, 0.06, 0.055], [0.1, 0.048, 0.045, 0.06], [0.2, 0.05, 0.045, 0.03], [0.27, 0.02, 0.02, 0.04]], 10, 3), [0.72, 0.68, 0.54], [0.24, 0.03, 0]).add(new THREE.ConeGeometry(0.035, 0.44, 8), [0.36, 0.3, 0.24], [0.5, 0.17, 0], [0, 0, -1.75], [1.6, 1, 0.7]).add(ball(0.05), [0.2, 0.15, 0.1], [0.42, 0.125, 0], [0, 0, -0.2], [2.4, 0.7, 0.55]); for (const z of [1, -1]) s.add(ball(0.03), COAL, [-0.34, -0.05, z * 0.04], [0, 0, 0], [2, 0.5, 0.8]); return s.geometry();
 }
 /** Western gull, white with a slate back. */
 function gull(standing: boolean): THREE.BufferGeometry {
@@ -51,8 +59,8 @@ function gull(standing: boolean): THREE.BufferGeometry {
 /** Black-tailed deer in its parts, so it can walk and graze. */
 function deer(m: THREE.Material): { group: THREE.Group; neck: THREE.Object3D; legs: THREE.Object3D[] } {
   const group = new THREE.Group(), body = new Sculpt(), mesh = (g: THREE.BufferGeometry) => { const o = new THREE.Mesh(g, m); o.castShadow = true; return o; }, coat = (_x: number, y: number): RGB => (y < -0.13 ? CREAM : DEER);
-  body.add(smooth([[-0.56, 0.05, 0.06, 0.05], [-0.46, 0.15, 0.13, 0.02], [-0.22, 0.175, 0.15], [0.1, 0.185, 0.15, 0.03], [0.36, 0.175, 0.13, 0.01], [0.5, 0.09, 0.075, -0.06]], 16, 4), (x) => (x > 0.13 ? CREAM : DEER), [0, 0, 0], lay).add(ball(0.05), BLACK, [-0.55, 0.03, 0], [0, 0, 0.35], [0.8, 1.7, 0.7]).add(ball(0.07), CREAM, [-0.53, -0.05, 0], [0, 0, 0.3], [0.7, 1.3, 1]); const b = mesh(body.geometry()); b.position.y = 0.78; group.add(b);
-  const head = new Sculpt().add(smooth([[-0.06, 0.1, 0.075], [0.18, 0.068, 0.055, 0.07], [0.4, 0.055, 0.048, 0.15], [0.5, 0.06, 0.055, 0.19]], 12, 3), coat).add(smooth([[-0.08, 0.05, 0.045], [0.02, 0.07, 0.06], [0.12, 0.052, 0.045], [0.24, 0.034, 0.032], [0.28, 0.016, 0.02]], 12, 3), DEER, [0.24, 0.53, 0], [0, 0, -1.85]).add(ball(0.02), BLACK, [0.51, 0.455, 0]);
+  body.add(flesh([[-0.56, 0.05, 0.06, 0.05], [-0.46, 0.15, 0.13, 0.02], [-0.22, 0.175, 0.15], [0.1, 0.185, 0.15, 0.03], [0.36, 0.175, 0.13, 0.01], [0.5, 0.09, 0.075, -0.06]], 16, 4), (x) => (x > 0.13 ? CREAM : DEER), [0, 0, 0], lay).add(ball(0.05), BLACK, [-0.55, 0.03, 0], [0, 0, 0.35], [0.8, 1.7, 0.7]).add(ball(0.07), CREAM, [-0.53, -0.05, 0], [0, 0, 0.3], [0.7, 1.3, 1]); const b = mesh(body.geometry()); b.position.y = 0.78; group.add(b);
+  const head = new Sculpt().add(flesh([[-0.06, 0.1, 0.075], [0.18, 0.068, 0.055, 0.07], [0.4, 0.055, 0.048, 0.15], [0.5, 0.06, 0.055, 0.19]], 12, 3), coat).add(flesh([[-0.08, 0.05, 0.045], [0.02, 0.07, 0.06], [0.12, 0.052, 0.045], [0.24, 0.034, 0.032], [0.28, 0.016, 0.02]], 12, 3), DEER, [0.24, 0.53, 0], [0, 0, -1.85]).add(ball(0.02), BLACK, [0.51, 0.455, 0]);
   for (const z of [1, -1]) head.add(ball(0.05), DEER, [0.15, 0.64, z * 0.09], [z * 0.75, 0, 0.35], [0.45, 1.9, 0.75]).add(ball(0.011), BLACK, [0.29, 0.56, z * 0.055]); const n = new THREE.Group(), nm = mesh(head.geometry()); n.add(nm); n.position.set(0.42, 0.85, 0); n.scale.set(0.95, 0.84, 1); group.add(n);
   const legs = [[0.34, 1], [0.34, -1], [-0.38, 1], [-0.38, -1]].map(([x, z]) => { const g = new Sculpt().add(loft([[0.05, 0.075, 0.055], [-0.18, 0.05, 0.036], [-0.34, 0.026, 0.024], [-0.62, 0.017, 0.017], [-0.67, 0.026, 0.022]] as Ring[], 9), DEER).add(loft([[-0.665, 0.025, 0.021], [-0.72, 0.03, 0.025]] as Ring[], 8), BLACK), o = mesh(g.geometry()); o.position.set(x, 0.72, z * 0.085); group.add(o); return o; });
   return { group, neck: n, legs };

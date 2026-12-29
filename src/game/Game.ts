@@ -15,7 +15,7 @@ import { CART_REACH, CART_SPEED, bagOn, loadBag, drive, parkNear, parked, seatAt
 import { pickClub } from '../../shared/bot';
 import { mustWait, tuneTitle, type Music, type Rules, type Tune } from '../../shared/game';
 import { Speaker } from './Speaker';
-import { edgeOf, CARDS, GIMME, pinOf, ROUTES, lineOfPlay, nearestTee, poolAt } from '../../shared/course';
+import { edgeOf, CARDS, GIMME, pinOf, ROUTES, lineOfPlay, nearestTee, poolAt, siteOn } from '../../shared/course';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp, played, scoreName, type Outcome, type Round } from '../../shared/round';
 import { box, clearance, type VenueId } from '../../shared/venue';
 import { venueOf } from '../../shared/venues';
@@ -256,7 +256,7 @@ export class Game {
     this.ping = new Marker(this.stage, 'arrow'); this.lieMark = new Marker(this.stage, 'arrow', 0.9); this.pinMark = new Marker(this.stage, 'flag');
     this.tee = teePeg(); this.replay = new Replay(this.stage, teePeg(), this.res); this.contact = contactShadow();
     this.stage.add(this.book, this.view, this.ball, this.tee, this.contact, this.scars);
-    this.lounge = new Showroom(this.renderer, this.quality, this.kit); await this.lounge.build((progress, label) => setState({ loading: { progress, label } })); this.lounge.scene.add(this.stage); this.world = this.lounge; this.wipe(); this.nightfall();
+    this.lounge = new Showroom(this.renderer, this.quality, this.kit, siteOn(getState().route)); await this.lounge.build((progress, label) => setState({ loading: { progress, label } })); this.lounge.scene.add(this.stage); this.world = this.lounge; this.wipe(); this.nightfall();
     this.dress(getState().profile); this.warmFades();
     this.applySettings(getState().settings);
     this.startAt(this.bay);
@@ -300,7 +300,7 @@ export class Game {
       this.dropClip(); this.pack(); this.stand?.o.removeFromParent(); this.stand = null; this.lounge.scene.remove(this.stage); this.lounge.dispose(); const { grass, noise, sky } = this.kit; grass?.map.dispose(); noise?.dispose(); sky?.cube.dispose(); sky?.env.dispose(); this.kit = {};
       this.quality = qualityOf(level); this.post?.dispose(); this.post = this.finish(); this.ballCam.grade(level); this.adaptive.reset();
       const part = (from: number, to: number) => (f: number) => setState({ loading: { progress: from + (to - from) * f, label: `Setting graphics to ${level}` } });
-      here.venue = LOUNGE; this.lounge = new Showroom(this.renderer, this.quality, this.kit); await this.lounge.build(part(0.02, at ? 0.25 : 1));
+      here.venue = LOUNGE; this.lounge = new Showroom(this.renderer, this.quality, this.kit, siteOn(getState().route)); await this.lounge.build(part(0.02, at ? 0.25 : 1));
       if (at) { here.venue = at; await this.construct(part(0.25, 1)); this.focus(); } else { this.lounge.scene.add(this.stage); this.world = this.lounge; this.walkInto(this.room); this.nightfall(); this.warm(); }
     } catch (e) { console.error(e); setState({ fatal: 'The scenery could not be built. Reload the page to try again.' }); return; } finally { this.regrading = false; }
     if (this.disposed) return; this.resize(); this.lastFrame = performance.now(); setState({ screen }); void this.regrade(); // in case it was changed again meanwhile
@@ -1399,7 +1399,8 @@ export class Game {
     this.showLook(); this.rig.show = !!this.body?.doing;
     for (const r of this.remotes.values()) if (r.avatar.doing && r.gait.speed > 0.6) r.avatar.perform(null);
     this.claps = this.claps.filter((c) => c.at > this.clock || (this.staff?.admire(c.x, c.z, c.who), false));
-    if (this.world !== this.lounge) { this.staff?.update(dt, this.cam, screen === 'playing' ? this.me : { x: 1e6, z: 1e6 }, [...this.remotes.values()].map((r) => r.at)); this.watchers(dt); this.wild?.update(dt, this.cam, this.cam.position); }
+    if (this.world === this.lounge) this.lounge.visit(siteOn(getState().route)); // the clubhouse is that of the course that is picked
+    else { this.staff?.update(dt, this.cam, screen === 'playing' ? this.me : { x: 1e6, z: 1e6 }, [...this.remotes.values()].map((r) => r.at)); this.watchers(dt); this.wild?.update(dt, this.cam, this.cam.position); }
     this.listen(); this.listenToCarts();
     this.view.update(dt, aim, this.rig.down);
     this.divots.update(dt); this.part();

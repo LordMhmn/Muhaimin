@@ -103,3 +103,11 @@ export function headPlants({ TREES, BUSHES, edgeOf, groundHeight, capeSdf, shore
     crown(1, 10, 0, 0.5), crown(0, 11, 0, 0.5),
   ]);
 }
+
+/** One of each of a few plants, for the view from the clubhouse. Trees come as a trunk and a crown, one metre across. */
+export function coveGrowth(low: boolean, time: { value: number }) {
+  const own = leaves(), mound = (seed: number, leaf: Cell, base: V, tip: V, size: number, flower?: V, share?: number) => shrub(seed, 'dome', low ? 40 : 70, size * (low ? 1.35 : 1.15), base, tip, flower, { leaf, bloom: PUFFS, share });
+  return { tree: treeMaterial(time, 0.09, false, own), bush: treeMaterial(time, 0.7, true, own), bark: new THREE.MeshLambertMaterial({ vertexColors: true }), tint: BARK, trunk: trunk(low ? 6 : 9, low ? 3 : 7),
+    ...(([crowns, far]) => ({ crowns, far }))([low, true].map((few, n) => [0, 1, 2].map((f) => broadleaf(131 + f, 'round', n ? 64 : low ? 130 : 260, n ? 0.6 : low ? 0.4 : 0.31, LEAF[f][0], LEAF[f][1], few, { clouds: CROWN[f](rng(17 + f), few), cell: CELLS[f], bark: BARK[f], thick: [0.05, 0.034, 0.055][f] })))),
+    sage: mound(203, SAGE, [0.052, 0.084, 0.036], [0.15, 0.185, 0.07], 0.36), lilac: mound(204, SAGE, [0.03, 0.072, 0.03], [0.085, 0.14, 0.05], 0.36, [0.17, 0.24, 0.66], 0.62), succulent: mound(205, FINGERS, [0.075, 0.115, 0.035], [0.25, 0.165, 0.06], 0.42, [0.74, 0.13, 0.42], 0.2), fescue: shrub(206, 'grass', low ? 7 : 10, 1, [0.25, 0.185, 0.075], [0.52, 0.41, 0.2], undefined, { leaf: FESCUE }) };
+}

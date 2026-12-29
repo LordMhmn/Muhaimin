@@ -103,3 +103,11 @@ export function pinePlants({ TREES, BUSHES, edgeOf, groundHeight, poolAt }: Cour
     crown(0, 11, 0, 0.5), { near: trunk(4, 1), far: trunk(4, 1), material: bark, plants: lists[12], detail: 0, reach: { low: 260, medium: 420, high: 700 }[q.level], shades: false },
   ]);
 }
+
+/** One of each of a few plants, for the view from the clubhouse. Trees come as a trunk and a crown, one metre across. */
+export function pineGrowth(low: boolean, time: { value: number }) {
+  const own = leaves(), mound = (seed: number, leaf: Cell, base: V, tip: V, size: number, flower?: V, share?: number) => shrub(seed, 'dome', low ? 48 : 90, size * (low ? 1.3 : 1.1), base, tip, flower, { leaf, bloom: BLOOM, share }), azalea = (i: number, flower: V) => mound(303 + i, GLOSS, [0.05, 0.1, 0.03], [0.13, 0.2, 0.06], 0.36, flower, 0.93);
+  return { tree: treeMaterial(time, 0.07, false, own), bush: treeMaterial(time, 0.45, true, own), bark: new THREE.MeshLambertMaterial({ vertexColors: true }), tint: BARK, trunk: trunk(low ? 6 : 8, low ? 3 : 6),
+    ...(([crowns, far]) => ({ crowns, far }))([low, true].map((few, n) => [0, 1, 2, 3].map((f) => broadleaf(231 + f, 'round', n ? 48 : low ? [90, 110, 150, 200][f] : [190, 220, 300, 420][f], n ? 0.64 : [0.42, 0.34, 0.34, 0.24][f] * (low ? 1.25 : 1), LEAF[f][0], LEAF[f][1], few, { clouds: CROWN[f](rng(29 + f), few), cell: CELLS[f], bark: BARK[f], thick: THICK[f] })))),
+    azaleas: [azalea(0, [0.84, 0.1, 0.42]), azalea(1, [0.9, 0.86, 0.86]), azalea(2, [0.9, 0.24, 0.17])], juniper: mound(308, PLUME, [0.04, 0.09, 0.066], [0.11, 0.18, 0.125], 0.44) };
+}

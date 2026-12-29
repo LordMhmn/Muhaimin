@@ -75,7 +75,7 @@ export function hairOn(s: Sculpt, o: Outfit, c: RGB, n: number, fine: boolean): 
   else if (style === 'curly') put({ curls: [105, 0.2, 0.0115], round: 0.34, thick: (_a, _d, y) => 0.0125 + 0.0095 * smoothstep(0.02, 0.09, y) });
   else if (style === 'afro') put({ curls: [300, 0.118, 0.0052], round: 0.62, thick: (a, down, y) => 0.013 + 0.038 * smoothstep(-0.06, 0.075, y) - 0.008 * Math.exp(-((a / 0.7) ** 2)) * smoothstep(0, 0.4, down) });
   else if (style === 'bob' || style === 'long') {
-    const long = style === 'long', end = long ? -0.158 : -0.104, part = (a: number, down: number) => 0.0045 * Math.exp(-((a - 0.3) ** 2) / 0.02) * (1 - smoothstep(0.5, 1, down));
+    const long = style === 'long', end = long ? -0.158 : -0.104, part = (a: number, down: number) => 0.0045 * smoothstep(0, 0.22, down) * Math.exp(-((a - 0.3) ** 2) / 0.02) * (1 - smoothstep(0.5, 1, down));
     put({ line: [[0, 0.086], [0.35, 0.08], [0.62, 0.062], [0.8, 0.03], [0.96, end * 0.55], [1.12, end + 0.012], [1.5, end], [3.1416, end - (long ? 0.014 : 0)]], comb: 0.0026, thick: (a, down, y) => 0.0108 + 0.0045 * smoothstep(0.05, 0.1, y) - part(a, down),
       hang: long ? [[0.02, 0.0955, 0.0775, -0.002], [-0.03, 0.0955, 0.081, -0.005], [-0.09, 0.094, 0.0815, -0.011], [-0.14, 0.088, 0.078, -0.019], [-0.18, 0.08, 0.071, -0.027]] : [[0.02, 0.0955, 0.0775, -0.002], [-0.03, 0.097, 0.0835, -0.005], [-0.07, 0.0965, 0.0845, -0.008], [-0.105, 0.087, 0.0755, -0.01]] });
   } else {

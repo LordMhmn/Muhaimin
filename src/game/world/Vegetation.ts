@@ -225,14 +225,16 @@ export type ShrubForm = 'dome' | 'flower' | 'fern' | 'grass';
 export function shrub(seed: number, form: ShrubForm, cards: number, size: number, base: V, tipC: V, flower?: V, own?: { leaf: Cell; bloom?: Cell; share?: number }): THREE.BufferGeometry {
   const r = rng(seed), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [];
   const quad = (q: V[], n: V, low: V, high: V, cx: number, cy: number, v0 = 0, v1 = 1) => { for (const [j, u, v] of [[0, 0, 0], [1, 1, 0], [2, 1, 1], [0, 0, 0], [2, 1, 1], [3, 0, 1]]) { pos.push(...q[j]); nor.push(...n); col.push(...(v ? high : low)); if (own) { const c = cy === 1 && cx === 0 ? own.bloom! : own.leaf; uv.push(c[0] + (0.012 + u * 0.976) * c[2], c[1] + (0.012 + (v0 + (v1 - v0) * v) * 0.976) * c[3]); } else uv.push((cx + 0.012 + u * 0.976) / 2, (cy + 0.012 + (v0 + (v1 - v0) * v) * 0.976) / 2); } };
+  /** A spray close to the eye curls back at its corners, so that none is ever seen as a line from its edge. */
+  const curl = (q: V[], mid: V, n: V, c: V, cy: number) => { const at = (u: number, v: number) => uv.push((0.012 + u * 0.976) / 2, (cy + 0.012 + v * 0.976) / 2), w = [[0, 0], [1, 0], [1, 1], [0, 1]]; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; for (const [p, u, v] of [[q[i], ...w[i]], [q[j], ...w[j]], [mid, 0.5, 0.5]] as [V, number, number][]) { pos.push(...p); nor.push(...n); col.push(...c); at(u, v); } } };
   if (form === 'fern' || form === 'grass') {
     const fern = form === 'fern', n = cards, parts = fern && size < 1.2 ? 4 : 2;
     for (let i = 0; i < n; i++) {
       const inner = i / n, a = i * 2.39996 + r() * 0.5, ca = Math.cos(a), sa = Math.sin(a), long = (fern ? 1.32 : 1.4) * (0.8 + r() * 0.3), rise = fern ? 0.85 + inner * 0.95 : 1.05 + inner * 0.35, half = (fern ? 0.2 : 0.42) * size, bright = 0.72 + r() * 0.42;
-      const at = (t: number): V => { const out = long * (fern ? 0.95 - inner * 0.5 : 0.5) * t, up = fern ? rise * long * (1.25 * t - 0.95 * t * t) : rise * long * t * (0.86 - 0.16 * t); return [ca * out, up + 0.02, sa * out]; };
+      const at = (t: number): V => { const out = long * (fern ? (0.95 - inner * 0.42) * t ** (1 + inner * 0.7) : 0.5 * t), up = fern ? rise * long * (1.25 * t - (0.95 - inner * 0.42) * t * t) : rise * long * t * (0.86 - 0.16 * t); return [ca * out, up + 0.02, sa * out]; };
       for (let k = 0; k < parts; k++) {
-        const t0 = k / parts, t1 = (k + 1) / parts, p = at(t0), q = at(t1), w = half, lit = (t: number) => (0.42 + 0.72 * t) * bright, nn = norm(ca * 0.4, 0.95, sa * 0.4), tint = mix(base, tipC, r() * 0.8 + 0.1);
-        quad([[p[0] + sa * w, p[1], p[2] - ca * w], [p[0] - sa * w, p[1], p[2] + ca * w], [q[0] - sa * w, q[1], q[2] + ca * w], [q[0] + sa * w, q[1], q[2] - ca * w]], nn, mul(tint, lit(t0) * 1.25), mul(tint, lit(t1) * 1.25), 1, fern ? 0 : 1, t0, t1);
+        const t0 = k / parts, t1 = (k + 1) / parts, p = at(t0), q = at(t1), w = half * (fern ? 1 - t0 * 0.35 : 1), e = half * (fern ? 1 - t1 * 0.35 : 1), lit = (t: number) => (0.42 + 0.72 * t) * bright, nn = norm(ca * 0.4, 0.95, sa * 0.4), tint = mix(base, tipC, r() * 0.8 + 0.1);
+        quad([[p[0] + sa * w, p[1], p[2] - ca * w], [p[0] - sa * w, p[1], p[2] + ca * w], [q[0] - sa * e, q[1], q[2] + ca * e], [q[0] + sa * e, q[1], q[2] - ca * e]], nn, mul(tint, lit(t0) * 1.25), mul(tint, lit(t1) * 1.25), 1, fern ? 0 : 1, t0, t1);
       }
     }
   } else {
@@ -248,7 +250,7 @@ export function shrub(seed: number, form: ShrubForm, cards: number, size: number
         const f = norm(k0[0] + (r() - 0.5) * 0.9, k0[1] * 0.8 + 0.4 + (r() - 0.5) * 0.5, k0[2] + (r() - 0.5) * 0.9), t0 = norm(f[1] + 0.01, -f[0], 0.02), t1: V = [f[1] * t0[2] - f[2] * t0[1], f[2] * t0[0] - f[0] * t0[2], f[0] * t0[1] - f[1] * t0[0]], spin = r() * 6.28, cs = Math.cos(spin), sn = Math.sin(spin);
         const put = (h: number, lift: number) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [0, 1, 2].map((q) => c[q] + f[q] * (lift - h * 0.2) + (t0[q] * cs + t1[q] * sn) * h * u + (t1[q] * cs - t0[q] * sn) * h * v) as V);
         const h = size * (0.8 + r() * 0.45) * 0.5, lit = (0.45 + 0.72 * Math.min(1, c[1] / 1.0)) * (0.86 + r() * 0.3) * 1.3, tint = mul(mix(base, tipC, Math.min(1, hue + r() * 0.5 + Math.max(0, y) * 0.2)), lit), nn = norm(k0[0] * 0.8, k0[1] * 0.6 + 0.6, k0[2] * 0.8);
-        quad(put(h, 0), nn, tint, tint, 0, 0); if (bloom) { const petal = mul(flower!, 0.85 + r() * 0.4); quad(put(h * 0.62, size * 0.13), nn, petal, petal, 0, 1); }
+        if (cards <= 60 || own) quad(put(h, 0), nn, tint, tint, 0, 0); else curl(put(h, -h * 0.34), [0, 1, 2].map((q) => c[q] + f[q] * h * 0.1) as V, nn, tint, 0); if (bloom) { const petal = mul(flower!, 0.85 + r() * 0.4); if (cards <= 60 || own) quad(put(h * 0.62, size * 0.13), nn, petal, petal, 0, 1); else curl(put(h * 0.62, size * 0.13 - h * 0.2), [0, 1, 2].map((q) => c[q] + f[q] * size * 0.15) as V, nn, petal, 1); }
       }
     }
     const stems = cards < 40 ? 0 : 6; for (let i = 0; i < stems; i++) { const a = i * 1.05 + r(), g = new THREE.CylinderGeometry(0.011, 0.019, 0.5, 4, 1, true).toNonIndexed(); g.translate(0, 0.25, 0).rotateZ(0.35 + r() * 0.3).rotateY(a); const p = g.attributes.position, q = g.attributes.normal; for (let k = 0; k < p.count; k++) { pos.push(p.getX(k), p.getY(k), p.getZ(k)); nor.push(q.getX(k), q.getY(k), q.getZ(k)); col.push(0.12, 0.09, 0.055); uv.push(-1, -1); } }

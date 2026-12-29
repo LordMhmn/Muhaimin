@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { dozing } from '../still';
 import { PALMERA } from '../../../shared/palmera';
 import type { Venue } from '../../../shared/venue';
-import { Sculpt, loft, smooth, type RGB } from '../body';
+import { Sculpt, eased, loft, smooth, type RGB, type Ring } from '../body';
 import type { GameAudio } from '../sound/Audio';
 
 const INK: RGB = [0.014, 0.014, 0.017], CREAM: RGB = [0.86, 0.83, 0.74], GOLD: RGB = [0.95, 0.5, 0.04], RED: RGB = [0.75, 0.12, 0.02], WHITE: RGB = [0.88, 0.89, 0.88], GREY: RGB = [0.08, 0.08, 0.085];
@@ -15,15 +15,20 @@ export function wing(len: number, root: number, tip: number, c: RGB, edge: RGB |
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
 }
+/** A limb or a body: eased between its rings like cloth, and closed at both ends by a dome, so that nothing living ends in a flat cut. */
+export function flesh(rings: Ring[], sides = 14, steps = 3): THREE.BufferGeometry {
+  const cap = (i: number): Ring[] => { const e = rings[i], n = rings[i ? i - 1 : 1], up = Math.sign(e[0] - n[0]), r = Math.min(e[1], e[2]); return r < 0.004 ? [] : ([[0.4, 0.92], [0.72, 0.7], [0.93, 0.36], [1, 0.04]] as const).map(([y, k]): Ring => [e[0] + up * r * y * 0.85, e[1] * k, e[2] * k, e[3], e[4]]); };
+  return loft([...cap(0).reverse(), ...eased(rings, steps), ...cap(rings.length - 1)], sides);
+}
 /** Lathed along Y, then laid down so the beak points to +X. */
-export const along = (s: Sculpt, rings: Parameters<typeof smooth>[0], c: RGB, sides = 14) => s.add(smooth(rings, sides, 3), c, [0, 0, 0], [0, 0, -Math.PI / 2]);
+export const along = (s: Sculpt, rings: Ring[], c: RGB, sides = 14) => s.add(flesh(rings, sides, 3), c, [0, 0, 0], [0, 0, -Math.PI / 2]);
 
 /** Rhinoceros hornbill, Sarawak's own bird: black, white belly and tail with one black band, and a great upturned casque. */
 function hornbill(): THREE.BufferGeometry {
   const s = new Sculpt(); along(s, [[-0.3, 0.03, 0.05], [-0.18, 0.09, 0.1], [0.02, 0.115, 0.12], [0.2, 0.075, 0.08], [0.34, 0.04, 0.045], [0.45, 0.05, 0.05], [0.53, 0.045, 0.045], [0.58, 0.02, 0.02]], INK);
   s.add(new THREE.SphereGeometry(0.1, 12, 8), WHITE, [-0.18, -0.045, 0], [0, 0, 0], [1.4, 0.75, 0.9]);
-  for (const [x, c, l] of [[-0.42, WHITE, 0.26], [-0.6, INK, 0.12], [-0.7, WHITE, 0.09]] as [number, RGB, number][]) s.add(new THREE.BoxGeometry(l, 0.012, 0.17 - x * 0.05), c, [x, 0.01, 0]);
-  s.add(new THREE.ConeGeometry(0.034, 0.3, 10), CREAM, [0.7, -0.03, 0], [0, 0, -Math.PI / 2 - 0.2], [1.25, 1, 0.8]).add(smooth([[0, 0.034, 0.028], [0.08, 0.036, 0.028, 0.012], [0.15, 0.026, 0.02, 0.04], [0.21, 0.008, 0.008, 0.085]], 10), GOLD, [0.55, 0.035, 0], [0, 0, -0.95]).add(loft([[0, 0.035, 0.029], [0.03, 0.036, 0.03]], 10), RED, [0.552, 0.032, 0], [0, 0, -0.95]).add(new THREE.SphereGeometry(0.009, 6, 5), RED, [0.52, 0.022, 0.04]).add(new THREE.SphereGeometry(0.009, 6, 5), RED, [0.52, 0.022, -0.04]);
+  for (const [x, c, l] of [[-0.42, WHITE, 0.26], [-0.605, INK, 0.11], [-0.7, WHITE, 0.08]] as [number, RGB, number][]) s.add(new THREE.BoxGeometry(l, 0.012, 0.17 - x * 0.05), c, [x, 0.01, 0]);
+  s.add(new THREE.ConeGeometry(0.034, 0.3, 10), CREAM, [0.7, -0.03, 0], [0, 0, -Math.PI / 2 - 0.2], [1.25, 1, 0.8]).add(smooth([[0, 0.034, 0.028], [0.08, 0.036, 0.028, 0.012], [0.15, 0.026, 0.02, 0.04], [0.21, 0.008, 0.008, 0.085]], 10), GOLD, [0.55, 0.035, 0], [0, 0, -0.95]).add(loft([[0, 0.035, 0.029], [0.03, 0.036, 0.03]], 10), RED, [0.549, 0.03, 0], [0, 0, -0.95]).add(new THREE.SphereGeometry(0.009, 6, 5), RED, [0.52, 0.022, 0.04]).add(new THREE.SphereGeometry(0.009, 6, 5), RED, [0.52, 0.022, -0.04]);
   return s.geometry();
 }
 /** A bird in the air: a body and two hinged wings on each side. */
