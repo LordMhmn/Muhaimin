@@ -101,6 +101,33 @@ export function setLight(hour: Hour, sky: Sky = LIGHT.sky, place: Place = LIGHT.
 }
 setLight('day');
 
+/**
+ * The colour grade of each place, worked into the last step of every shader (`looks.ts`) where one fixed grade used to be: the same
+ * sums with other numbers, so it costs no pass, picture or triangle on any device. `rich` is how strong colours are; `turn` pulls
+ * greens toward yellow and blues toward teal (above 0) or greens toward sea-grey (`cool`); `shade` and `shine` tint the dark and the light.
+ */
+interface Grade { rich: number; turn: number; cool: number; shade: C3; shine: C3; bite: number }
+const PLAIN: Grade = { rich: 1.13, turn: 0, cool: 0, shade: [0.94, 1, 1.05], shine: [1.035, 1, 0.945], bite: 0.16 };
+const GRADES: Record<Place, Grade> = {
+  // Borneo: wet, lush and golden, with teal in the shade.
+  0: { rich: 1.25, turn: 0.10, cool: 0, shade: [0.91, 1.02, 1.03], shine: [1.065, 1.02, 0.89], bite: 0.17 },
+  // The cold side of the Pacific: salt air, soft contrast, silver light and sage in the greens.
+  1: { rich: 1.0, turn: 0, cool: 0.10, shade: [0.95, 1.02, 1.11], shine: [1.01, 1.015, 1.005], bite: 0.06 },
+  // Georgia in April: deep emerald, honey-coloured light and warm shade, like old colour film.
+  2: { rich: 1.24, turn: -0.05, cool: 0, shade: [1.06, 1.01, 0.93], shine: [1.13, 1.02, 0.82], bite: 0.20 },
+};
+export const GRADING = { uMix: { value: live(new THREE.Matrix3()) }, /** Tint of the shade, and how much contrast. */ uShade: { value: live(new THREE.Vector4()) }, uShine: { value: live(new THREE.Vector3()) } };
+/** The colours of a course; of none for the rooms of the menu and the pictures in the shop. At night it is half as strong, for the floodlights are the same everywhere. */
+let graded: Place | null = null;
+/** Says which grade there was before. */
+export function gradeFor(place: Place | null): Place | null {
+  const g = place === null ? PLAIN : GRADES[place], k = LIGHT.hour === 'night' ? 0.5 : 1, to = (a: number, b: number) => a + (b - a) * k, s = to(PLAIN.rich, g.rich), t = g.turn * k, c = g.cool * k, [r, n, b] = [0.2126 * (1 - s), 0.7152 * (1 - s), 0.0722 * (1 - s)];
+  // Every row adds up as it did, so white stays white and grey stays grey.
+  GRADING.uMix.value.set(r + s, n + t - c * 0.5, b - t + c * 0.5, r, n + s, b, r - c, n + c, b + s);
+  GRADING.uShade.value.set(...(PLAIN.shade.map((v, i) => to(v, g.shade[i])) as C3), to(PLAIN.bite, g.bite)); GRADING.uShine.value.set(...(PLAIN.shine.map((v, i) => to(v, g.shine[i])) as C3)); const was = graded; graded = place; return was;
+}
+gradeFor(null);
+
 /** Where floodlight falls, painted once per venue: brightness, which way it comes from, and the ground the masts stand on. */
 const SIDE = 512, field = new Float32Array(SIDE * SIDE * 4);
 export const FLOOD = {

@@ -17,6 +17,7 @@ import { glovesOn } from './gloves';
 import { buildHead } from './head';
 import { buildShoe } from './shoes';
 import { printed } from './print';
+import { gradeFor } from './world/Light';
 import { restBones, tailor } from './tailor';
 
 const W = 300, H = 220, BACK = '#c3d0ba';
@@ -34,7 +35,7 @@ export class Studio {
   }
   /** Takes what has been asked for, for a few milliseconds. The canvas is painted over by the frame that follows. */
   work(): void {
-    if (!this.waiting.size) return; const until = performance.now() + 9; const r = this.r;
+    if (!this.waiting.size) return; const until = performance.now() + 9, r = this.r, was = gradeFor(null); // the same picture on every course
     if (!this.scene) { this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(BACK); const p = new THREE.PMREMGenerator(r), room = new RoomEnvironment(); this.scene.environment = p.fromScene(room, 0.04).texture; this.scene.environmentIntensity = 0.62; p.dispose(); const key = new THREE.DirectionalLight(0xfff1dc, 2.1), fill = new THREE.DirectionalLight(0xbfdcff, 0.7); key.position.set(-1.2, 2, 2); fill.position.set(2, 0.5, 1); this.scene.add(key, fill); }
     const size = r.getDrawingBufferSize(new THREE.Vector2()), ratio = r.getPixelRatio(), k = Math.min(2, size.x / W, size.y / H), w = Math.floor(W * k), h = Math.floor(H * k), light = r.toneMappingExposure, auto = r.shadowMap.autoUpdate; r.toneMappingExposure = 0.95; r.shadowMap.autoUpdate = false; r.setRenderTarget(null); r.setViewport(0, 0, w / ratio, h / ratio); r.setScissor(0, 0, w / ratio, h / ratio); r.setScissorTest(true);
     for (const [key, job] of this.waiting) {
@@ -42,7 +43,7 @@ export class Studio {
       const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(r.domElement, 0, size.y - h, w, h, 0, 0, W, H); if (this.done.size > 400) this.done.delete(this.done.keys().next().value!); this.done.set(key, c); for (const s of job.show) { s.getContext('2d')!.drawImage(c, 0, 0); s.dataset.ready = '1'; }
       if (o.userData.own) o.traverse((m) => { if (m instanceof THREE.Mesh) m.geometry.dispose(); }); if (performance.now() > until) break;
     }
-    r.setScissorTest(false); r.setViewport(0, 0, size.x / ratio, size.y / ratio); r.toneMappingExposure = light; r.shadowMap.autoUpdate = auto;
+    r.setScissorTest(false); r.setViewport(0, 0, size.x / ratio, size.y / ratio); r.toneMappingExposure = light; r.shadowMap.autoUpdate = auto; gradeFor(was);
   }
   private mesh(...gs: THREE.BufferGeometry[]): THREE.Group { const o = new THREE.Group(); for (const g of gs) o.add(new THREE.Mesh(g, g.groups.length ? [this.cloth, this.cloth] : this.cloth)); o.userData.own = true; return o; }
   private pose(id: string, who: Outfit): [THREE.Object3D, View] {

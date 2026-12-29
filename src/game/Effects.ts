@@ -1,4 +1,4 @@
-import { LIGHT } from './world/Light';
+import { GRADING, LIGHT } from './world/Light';
 import * as THREE from 'three';
 import type { BallEvent } from '../../shared/physics';
 import type { Vec3 } from '../../shared/math';
@@ -12,7 +12,7 @@ interface Burst { n: number; kind: number; color: [number, number, number]; /** 
 export class Effects {
   private pos = new Float32Array(CAP * 3); private col = new Float32Array(CAP * 3); private look = new Float32Array(CAP * 4); private vel = new Float32Array(CAP * 3);
   private life = new Float32Array(CAP); private span = new Float32Array(CAP).fill(1); private size = new Float32Array(CAP); private kind = new Uint8Array(CAP); private solid = new Float32Array(CAP); private turn = new Float32Array(CAP); private floor = new Float32Array(CAP);
-  private next = 0; private live = 0; private geo = new THREE.BufferGeometry(); private u = { uPx: { value: 500 }, uDay: LIGHT.day }; private rings: { m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; age: number; wait: number; size: number }[] = []; private ring = 0;
+  private next = 0; private live = 0; private geo = new THREE.BufferGeometry(); private u = { ...GRADING, uPx: { value: 500 }, uDay: LIGHT.day }; private rings: { m: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; age: number; wait: number; size: number }[] = []; private ring = 0;
   constructor(scene: THREE.Object3D) {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3)); this.geo.setAttribute('look', new THREE.BufferAttribute(this.look, 4));
     const m = new THREE.Points(this.geo, new THREE.ShaderMaterial({
@@ -32,7 +32,7 @@ export class Effects {
     m.frustumCulled = false; m.renderOrder = 4; scene.add(m);
     const flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     for (let i = 0; i < RINGS; i++) {
-      const r = new THREE.Mesh(flat, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uDay: LIGHT.day }, vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      const r = new THREE.Mesh(flat, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...GRADING, uT: { value: 0 }, uDay: LIGHT.day }, vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
         fragmentShader: 'varying vec2 v; uniform float uT, uDay; void main(){ float r=length(v), a=0.; for(int i=0;i<3;i++){ float at=uT*(1.-float(i)*.24); a+=smoothstep(.055,.0,abs(r-at))*step(.02,at)*(1.-float(i)*.3); } gl_FragColor=vec4(vec3(.8,.92,.96)*mix(.35,1.,uDay),a*.5*(1.-uT)*smoothstep(1.,.9,r));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); r.visible = false; r.renderOrder = 3; scene.add(r); this.rings.push({ m: r, age: 9, wait: 0, size: 1 });
     }
   }

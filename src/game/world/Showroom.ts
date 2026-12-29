@@ -9,7 +9,7 @@ import type { Hour } from '../../../shared/hours';
 import type { Sky as Weather } from '../../../shared/sky';
 import { RANGE, type Venue } from '../../../shared/venue';
 import type { Quality } from '../quality';
-import { FLOOD, LIGHT, SUN, lightKey, setLight } from './Light';
+import { FLOOD, LIGHT, gradeFor, SUN, lightKey, setLight } from './Light';
 import { fitting, lobby, shop } from './ClubRooms';
 import { outlook, porch } from './Outlook';
 import { bakeSky } from './Sky';
@@ -62,7 +62,7 @@ export class Showroom extends World {
   }
   /** The light of the room: outside it follows the tee time, indoors the lamps are always lit, and only the view changes. */
   private dress(): void {
-    FLOOD.box.value.set(1e7, 1e7, 1e-3, 1e-3); FLOOD.house.value.set(0, 0, 0, 0); FLOOD.beam.value.w = 0; this.tint(); const fog = this.scene.fog as THREE.FogExp2, out = this.room === 'porch'; this.bulbs.emissiveIntensity = LIGHT.lamps.value.y * 4 + (LIGHT.hour === 'day' ? 0 : 1); this.bulbs.color.set(0xfff3dc);
+    FLOOD.box.value.set(1e7, 1e7, 1e-3, 1e-3); FLOOD.house.value.set(0, 0, 0, 0); FLOOD.beam.value.w = 0; this.tint(); gradeFor(null); const fog = this.scene.fog as THREE.FogExp2, out = this.room === 'porch'; this.bulbs.emissiveIntensity = LIGHT.lamps.value.y * 4 + (LIGHT.hour === 'day' ? 0 : 1); this.bulbs.color.set(0xfff3dc);
     const k = OUTDOORS[LIGHT.hour], dim = LIGHT.sky === 'sunny' || LIGHT.sky === 'windy' ? 1 : 0.72; for (const { m, base } of this.clubs[this.site]?.greens ?? []) { m.color.copy(base); if (!out) { m.color.r *= k[0] * dim; m.color.g *= k[1] * dim; m.color.b *= k[2] * dim; } }
     if (out) { if (LIGHT.hour === 'night') { this.skyLight.intensity = Math.max(this.skyLight.intensity, 1.5); this.sun.color.set(0xffd9a4); this.sun.intensity = 1.5; } return; }
     if (!this.indoors) { const p = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment(); this.indoors = p.fromScene(room, 0.04).texture; p.dispose(); room.dispose(); }

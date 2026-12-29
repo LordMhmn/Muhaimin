@@ -3,20 +3,21 @@
  * phone: the colour grade, air that glows toward the sun, and soft shadow edges. Import before any material is made.
  */
 import * as THREE from 'three';
-import { FLOOD, LIGHT, SUN } from './Light';
+import { FLOOD, GRADING, LIGHT, SUN } from './Light';
 
 const C = THREE.ShaderChunk;
 /** Every built-in material gets these, so a new tee time or a passing headlight reaches all of them at once. */
-for (const l of Object.values(THREE.ShaderLib) as { uniforms: Record<string, THREE.IUniform> }[]) Object.assign(l.uniforms, { uSunTo: { value: SUN }, uGlow: LIGHT.glow, uLamps: LIGHT.lamps, uFlood: FLOOD.map, uFloodBox: FLOOD.box, uHouse: FLOOD.house, uBeam: FLOOD.beam });
+for (const l of Object.values(THREE.ShaderLib) as { uniforms: Record<string, THREE.IUniform> }[]) Object.assign(l.uniforms, { uSunTo: { value: SUN }, uGlow: LIGHT.glow, uLamps: LIGHT.lamps, uFlood: FLOOD.map, uFloodBox: FLOOD.box, uHouse: FLOOD.house, uBeam: FLOOD.beam, ...GRADING });
 
-/** Filmic curve, then a grade: cool shadows, warm highlights, a little more contrast and colour in the greens. */
+/** Filmic curve, then the grade of the place (`GRADING`). A shader of our own that asks for tone mapping needs those uniforms too. */
 export const GRADE = /* glsl */ `
+uniform mat3 uMix; uniform vec4 uShade; uniform vec3 uShine;
 vec3 grade( vec3 c ) {
   float l = dot( c, vec3( .2126, .7152, .0722 ) );
-  c = mix( vec3( l ), c, 1.13 );
-  c *= mix( vec3( .94, 1.0, 1.05 ), vec3( 1.035, 1.0, .945 ), smoothstep( .02, .62, l ) );
+  c = uMix * c;
+  c *= mix( uShade.rgb, uShine, smoothstep( .02, .62, l ) );
   c = max( c, 0. ); vec3 s = c * c * ( 3. - 2. * min( c, 1. ) );
-  return clamp( mix( c, s, .16 ) + vec3( .0015, .002, .004 ), 0., 1. );
+  return clamp( mix( c, s, uShade.w ) + vec3( .0015, .002, .004 ), 0., 1. );
 }`;
 C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `${GRADE}\nvec3 CustomToneMapping( vec3 color ) { return grade( ACESFilmicToneMapping( color ) ); }`);
 

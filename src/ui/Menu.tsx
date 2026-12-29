@@ -121,7 +121,7 @@ function Lobby({ game, asked, took, p, name, figure, invited, play, setHour }: L
         <label className="field"><span>Your name</span><input value={p.name} maxLength={16} placeholder="Golfer" autoComplete="nickname" onChange={(e) => name(e.target.value)} /></label>
         {figure && <Seg label="Golfer" value={p.outfit.figure} options={[['male', 'Male'], ['female', 'Female']]} pick={figure} />}
       </div>}</>;
-  const place = <><div className="noted which-course"><CourseCards site={site} route={course ? route : undefined} pick={(k) => setState({ venue: 'course', route: swap(route, k) })} /><small className="soft">{SITES[site].about}</small></div>
+  const place = <><div className="noted which-course"><CourseCards site={site} pick={(k) => setState({ venue: 'course', route: swap(route, k) })} /><small className="soft">{SITES[site].about}</small></div>
       <div className="field places" role="radiogroup" aria-label="Where to play">
         {placesOf(site).map(([v, title, sub]) => (
           <button type="button" key={v} role="radio" aria-checked={v === 'range' ? !course : course && route === v} aria-label={title} onClick={() => setState(v === 'range' ? { venue: 'range' } : { venue: 'course', route: v })}><b>{title}</b><small>{sub}</small></button>

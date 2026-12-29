@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GRADING } from './Light';
 import type { Course } from '../../../shared/layout';
 import { ROCKS } from '../../../shared/headland';
 import { fbm2, noise2, rng } from '../../../shared/math';
@@ -51,7 +52,7 @@ function surf(c: Course, all: ReturnType<typeof stones>): THREE.Mesh {
   for (let k = 0; k < 2; k++) line.forEach((p, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], x = a.nx + p.nx * 2 + b.nx, z = a.nz + p.nz * 2 + b.nz, l = Math.hypot(x, z) || 1; p.nx = x / l; p.nz = z / l; });
   strip(line, 3, 15); for (const s of all) strip(Array.from({ length: 25 }, (_, i) => { const a = (i / 24) * 6.2832; return { x: s.x + Math.cos(a) * s.rx * 0.95, z: s.z + Math.sin(a) * s.rz * 0.95, nx: Math.cos(a), nz: Math.sin(a) }; }), 0.6, s.big ? 6 : 2.6);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: TIDE, uDay: DAY },
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: TIDE, uDay: DAY, ...GRADING },
     vertexShader: 'varying vec2 vU; varying vec3 vW; void main(){ vU=uv; vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
     fragmentShader: `varying vec2 vU; varying vec3 vW; uniform float uTime,uDay;
       float h(vec2 p){ p=fract(p*vec2(.1031,.1130)); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x); }

@@ -3,7 +3,7 @@ import { inSquares } from './split';
 import { houseAt } from '../../../shared/houses';
 import { FLOOD_REACH, throwOf, type Flood } from '../../../shared/hours';
 import type { Venue } from '../../../shared/venue';
-import { FLOOD, LIGHT } from './Light';
+import { FLOOD, GRADING, LIGHT } from './Light';
 import { Solids, box, cyl } from './Props';
 
 type V = [number, number, number];
@@ -29,7 +29,7 @@ function paint(floods: Flood[], house: ReturnType<typeof houseAt> | null): void 
 
 /** The masts, and after dark the glare of their lamps: one draw for all the steel, one for all the glow. */
 export class Floods {
-  readonly group = new THREE.Group(); private glass = new THREE.MeshStandardMaterial({ color: 0xaeb6b4, roughness: 0.25, emissive: new THREE.Color(1, 0.98, 0.9), emissiveIntensity: 0 }); private glow: THREE.Points; private u = { uPx: { value: 600 }, uOn: { value: 0 } };
+  readonly group = new THREE.Group(); private glass = new THREE.MeshStandardMaterial({ color: 0xaeb6b4, roughness: 0.25, emissive: new THREE.Color(1, 0.98, 0.9), emissiveIntensity: 0 }); private glow: THREE.Points; private u = { ...GRADING, uPx: { value: 600 }, uOn: { value: 0 } };
   /** Its light on the ground, painted again after another venue had the map. */ again(): void { paint(this.venue.floods, this.venue.site === undefined ? null : houseAt(this.venue.site)); }
   constructor(private venue: Venue) {
     const s = new Solids(), g = new Solids(), at: number[] = [], look: number[] = []; paint(venue.floods, venue.site === undefined ? null : houseAt(venue.site));

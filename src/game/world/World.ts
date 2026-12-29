@@ -7,7 +7,7 @@ import type { Quality } from '../quality';
 import { buildLieGrass, buildTerrain, type TreeShadow } from './Terrain';
 import { bakeSky, type Sky } from './Sky';
 import { Floods } from './Floods';
-import { FLOOD, HAZE, LIGHT, SUN, lightKey, setLight, type Place } from './Light';
+import { FLOOD, HAZE, LIGHT, gradeFor, SUN, lightKey, setLight, type Place } from './Light';
 import type { Hour } from '../../../shared/hours';
 import { raining, type Sky as Weather } from '../../../shared/sky';
 import { Rain } from './Rain';
@@ -97,7 +97,7 @@ export class World {
   /** Puts the colours of the tee time on the lights and the air. */
   protected tint(): void {
     const { scene } = this, sky = this.kit.sky!, fog = scene.fog as THREE.FogExp2; scene.background = sky.cube; scene.environment = sky.env; scene.environmentIntensity = LIGHT.env; fog.color.copy(HAZE); fog.density = LIGHT.fog;
-    this.sun.color.copy(LIGHT.sun); this.sun.intensity = LIGHT.sunPower; this.skyLight.color.copy(LIGHT.skyLight); this.skyLight.groundColor.copy(LIGHT.groundLight); this.skyLight.intensity = LIGHT.fill; this.renderer.toneMappingExposure = LIGHT.exposure;
+    this.sun.color.copy(LIGHT.sun); this.sun.intensity = LIGHT.sunPower; this.skyLight.color.copy(LIGHT.skyLight); this.skyLight.groundColor.copy(LIGHT.groundLight); this.skyLight.intensity = LIGHT.fill; this.renderer.toneMappingExposure = LIGHT.exposure; gradeFor(this.place);
   }
   /** Paints the distances on the signs again, in the units now chosen. */
   relabel(): void { this.scene.traverse((o) => { const draw = o.userData.sign as (() => THREE.Texture) | undefined; if (!draw) return; const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; m.map?.dispose(); m.map = draw(); }); }

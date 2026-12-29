@@ -7,6 +7,7 @@ import { CLUBHOUSE, TEE_WIDTH, courseOf } from '../../../shared/course';
 import type { PlayerState } from '../../../shared/protocol';
 import type { Venue } from '../../../shared/venue';
 import { canStand } from '../../../shared/walk';
+import { GRADING } from './Light';
 import { Avatar, strideLength, type Act, type Gait, type Uniform } from '../Avatar';
 import { dressed } from '../../../shared/wardrobe';
 import { Sculpt, clothMaterial, loft, type RGB } from '../body';
@@ -88,7 +89,7 @@ export class Staff {
     });
     if (this.crew.some((w) => w.post.job === 'water')) {
       const n = 110, seed = new Float32Array(n * 3); for (let i = 0; i < seed.length; i++) seed[i] = Math.random(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(seed, 3));
-      this.jet = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: this.jetT }, vertexShader: 'uniform float t; varying float a; void main(){ float u=fract(position.x+t*1.15); vec3 p=vec3(u*(4.6+position.y*.9), u*(1.5-3.1*u)-(u*u*.05), (position.z-.5)*u*1.3); p.y+=(position.y-.5)*u*.4; vec4 v=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*v; gl_PointSize=clamp(26./-v.z,1.5,9.); a=(1.-u*.6)*.6; }', fragmentShader: 'varying float a; void main(){ vec2 q=gl_PointCoord-.5; if(dot(q,q)>.25) discard; gl_FragColor=vec4(.82,.93,.97,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); this.jet.frustumCulled = false; this.group.add(this.jet);
+      this.jet = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...GRADING, t: this.jetT }, vertexShader: 'uniform float t; varying float a; void main(){ float u=fract(position.x+t*1.15); vec3 p=vec3(u*(4.6+position.y*.9), u*(1.5-3.1*u)-(u*u*.05), (position.z-.5)*u*1.3); p.y+=(position.y-.5)*u*.4; vec4 v=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*v; gl_PointSize=clamp(26./-v.z,1.5,9.); a=(1.-u*.6)*.6; }', fragmentShader: 'varying float a; void main(){ vec2 q=gl_PointCoord-.5; if(dot(q,q)>.25) discard; gl_FragColor=vec4(.82,.93,.97,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); this.jet.frustumCulled = false; this.group.add(this.jet);
     }
   }
   /** Stop work and turn to somebody. Whatever comes next waits until they are face to face. */

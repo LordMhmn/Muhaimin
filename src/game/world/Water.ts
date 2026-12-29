@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { POND, POND_LEVEL, SEA_LEVEL, pondSdf } from '../../../shared/range';
 import { MIRROR } from './Mirror';
-import { HAZE, LIGHT, SUN } from './Light';
+import { GRADING, HAZE, LIGHT, SUN } from './Light';
 
 const vert = /* glsl */ `
 attribute float shore; varying float vShore; varying vec3 vW;
@@ -38,7 +38,7 @@ void main(){
 export function waterMaterial(noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }, scale: number, deep: THREE.Color, shallow: THREE.Color, /** How bright what it reflects is: less under tall trees. */ dim = 1) {
   return new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag,
-    uniforms: {
+    uniforms: { ...GRADING,
       uNoise: { value: noise }, uSky: { value: sky }, uTime: time, uScale: { value: scale }, uFade: { value: 0.00042 },
       uSun: { value: SUN }, uGlow: LIGHT.glow, uGlint: LIGHT.glint, uDay: LIGHT.day, uHaze: { value: HAZE }, uMirror: MIRROR.map, uMirrorM: MIRROR.matrix, uLevel: MIRROR.level, uDim: { value: dim }, uDeep: { value: deep }, uShallow: { value: shallow },
     },

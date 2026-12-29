@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ROUTES, SITES, cardOf, siteOn, type Route } from '../../shared/course';
 import { SKIES } from '../../shared/sky';
+import { Crest } from './Crest';
 import { getState } from '../store';
 import { far, farUnit } from '../units';
 
@@ -21,7 +22,7 @@ export function Loading({ progress, label, route }: { progress: number; label: s
   const site = siteOn(route), card = cardOf(route), name = ROUTES[route].name, sky = SKIES.find(([k]) => k === getState().sky)?.[1];
   return (
     <div className={`loading to-course site-${site}`}>
-      <div className="go-going"><h1 className="wordmark">{SITES[site].name}</h1><p className="nine">{name === SITES[site].name ? '18 holes' : name}</p>
+      <div className="go-going"><Crest site={site} /><h1 className="wordmark">{SITES[site].name}</h1><p className="nine">{name === SITES[site].name ? '18 holes' : name}</p>
         <p className="go-facts">Par {card.par}<i />{Math.round(far(card.length)).toLocaleString('en')} {farUnit()}{sky && <><i />{sky}</>}</p></div>
       <div className="go-making">{bar}<p>{label}</p></div>
       <p className="go-tip" key={tip}>{TIPS[tip]}</p>

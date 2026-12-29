@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LIGHT, SUN } from './world/Light';
+import { GRADING, LIGHT, SUN } from './world/Light';
 
 const quad = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const DEPTH = /* glsl */ `
@@ -64,7 +64,7 @@ export class Post {
   constructor(private r: THREE.WebGLRenderer, private samples: number, taps: number, /** Smooth edges only: no shade and no sunbeams. */ private bare = false) {
     const m = (fragmentShader: string, uniforms: Record<string, unknown>, toneMapped = false) => new THREE.ShaderMaterial({ vertexShader: quad, fragmentShader, depthTest: false, depthWrite: false, toneMapped, uniforms: Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }])) });
     this.ao = m(occlusion(taps), { uDepth: null, uInv: new THREE.Matrix4(), uNF: new THREE.Vector2(), uPx: new THREE.Vector2(), uFocal: 1 }); this.blur = m(soften, { uAo: null, uPx: new THREE.Vector2() });
-    this.rays = m(shafts, { uScene: null, uDepth: null, uSunAt: new THREE.Vector2(), uAspect: 1 }); this.out = m(last, { uScene: null, uAo: null, uRays: null, uSunny: 0, uAoOn: 1, uBeams: LIGHT.rays.value }, true);
+    this.rays = m(shafts, { uScene: null, uDepth: null, uSunAt: new THREE.Vector2(), uAspect: 1 }); this.out = m(last, { uScene: null, uAo: null, uRays: null, uSunny: 0, uAoOn: 1, uBeams: LIGHT.rays.value }, true); Object.assign(this.out.uniforms, GRADING);
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.out); this.mesh.frustumCulled = false; this.scene.add(this.mesh);
   }
   private targets(slot: string, w: number, h: number): Targets {

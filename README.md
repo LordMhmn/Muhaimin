@@ -122,7 +122,7 @@ Its pines, dogwoods, magnolias, oaks, azaleas, camellias and grasses (`PinePlant
 
 **Scorecard:** gross and nett, from the handicap the game works out once an account has finished six nines (or three eighteens). The rating (36.1) and slope (126) are halved or carried over from the published 18-hole blue-tee figures, because there is no official nine-hole rating.
 
-**Each course has its own sky, light and sounds.** `AIR` in `src/game/world/Light.ts` holds sun, sky, haze and clouds for each course and tee time (the floodlights are the same everywhere); `src/game/sound/Ambience.ts` its birds, water and wind; `Motor.ts` the cart. **Hole signs** (`HoleSigns.ts`) come in one design per course. **The edges** (`Borders.ts`) are closed with woods, banks, dunes and rocks of that course; people and carts cannot go past them (`inBounds`).
+**Each course has its own sky, light and sounds.** `AIR` in `src/game/world/Light.ts` holds sun, sky, haze and clouds for each course and tee time, `GRADES` its colour grade (the floodlights are the same everywhere); `src/game/sound/Ambience.ts` its birds, water and wind; `Motor.ts` the cart. **Hole signs** (`HoleSigns.ts`) come in one design per course. **The edges** (`Borders.ts`) are closed with woods, banks, dunes and rocks of that course; people and carts cannot go past them (`inBounds`).
 
 **After a round** the scorecard shows fairways hit, greens in regulation, putts, one-putts and the longest drive. They are counted from shots already sent, so they cost nothing while playing.
 
@@ -160,7 +160,7 @@ Its pines, dogwoods, magnolias, oaks, azaleas, camellias and grasses (`PinePlant
 ### Shop, bag, cart and profiles
 
 - **The look** (`src/look.css`) has two materials: windows and menus are warm paper with green ink, everything over the course is a green enamel plate with a brass edge. Each hands its colours down as variables (`--cream`, `--lit`, `--go` and so on), so a new window needs no colours of its own. Nothing over the course blurs what is behind it, which is lighter on phones.
-- **Faces** (`Head.tsx`) are pictures of the golfer as dressed, taken once by `Studio.ts` and kept. **Course cards** (`CourseCards.tsx`) draw the real holes.
+- **Faces** (`Head.tsx`) are pictures of the golfer as dressed, taken once by `Studio.ts` and kept. **Course cards** (`CourseCards.tsx`) show the emblem of each club (`Crest.tsx`), drawn for this game.
 - **Party**: the card on *Play* opens the party window. *Set up our game* makes a private game the others can join from there.
 - **Copy a bag** (`shared/copybag.ts`, `TheirBag.tsx`) from anybody's profile: each thing is marked as owned, with its price, or unavailable in the shop. What cannot be had stays as it was. During a round it takes effect from the next one.
 

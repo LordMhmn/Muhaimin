@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LIGHT, SUN } from './Light';
+import { GRADING, LIGHT, SUN } from './Light';
 
 /** Life in the air round the player: pollen and dust that light up toward the sun, small insects, and now and then a falling leaf. */
 export class Motes {
@@ -7,7 +7,7 @@ export class Motes {
   constructor(count: number, time: { value: number }) {
     const seed = new Float32Array(count * 4), pos = new Float32Array(count * 3); for (let i = 0; i < seed.length; i++) seed[i] = Math.random();
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
-    this.u = { uTime: time, uAt: { value: new THREE.Vector3() }, uFloor: { value: 0 }, uPx: { value: 600 }, uWind: { value: new THREE.Vector2() }, uSun: { value: SUN }, uGlint: LIGHT.glint, uDay: LIGHT.day };
+    this.u = { ...GRADING, uTime: time, uAt: { value: new THREE.Vector3() }, uFloor: { value: 0 }, uPx: { value: 600 }, uWind: { value: new THREE.Vector2() }, uSun: { value: SUN }, uGlint: LIGHT.glint, uDay: LIGHT.day };
     this.points = new THREE.Points(g, new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false, vertexShader: /* glsl */ `
         attribute vec4 seed; uniform float uTime, uFloor, uPx; uniform vec3 uAt, uSun, uGlint; uniform float uDay; uniform vec2 uWind; varying vec4 vC; varying float vLeaf, vTurn;
