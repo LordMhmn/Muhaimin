@@ -4,7 +4,7 @@ import { LIGHT, setLight } from './world/Light';
 import * as THREE from 'three';
 import { CLUBS, getClub, type ClubId, type ClubKind } from '../../shared/clubs';
 import { lerp, DEG, clamp } from '../../shared/math';
-import { POND, type Surface } from '../../shared/range';
+import { FRINGE, POND, type Surface } from '../../shared/range';
 import { BALL_RADIUS, FLIGHT_PACE, finishResult, simulateShot, type Launch, type ShotResult, windPush } from '../../shared/physics';
 import { type ClientMessage, EMOTES, EMOTE_GAP_MS, MIN_SHOT_GAP_MS, type Emote, type Look, wrapAim, type JoinMode, type PlayerState, type Profile, type ServerMessage, type ShotEvent, type Spot } from '../../shared/protocol';
 import { ClipMaker, CLIP, deliver } from './ClipMaker';
@@ -99,7 +99,7 @@ function describe(r: ShotResult): string | null {
 const PLACES: Record<Surface, Resting> = { tee: 'Tee', fairway: 'Fairway', rough: 'Rough', green: 'Green', sand: 'Bunker', water: 'Hazard', beach: 'Beach', path: 'Cart path', jungle: 'Trees' };
 /** Where the ball ended up, and one line about it, for the pop-up. */
 function resting(r: ShotResult, outcome: Outcome | null, before: Round | null, note: string | null, lie?: Spot): { place: Resting; note: string } {
-  const place = r.holed ? 'Holed' : outcome === 'out' ? 'Out of bounds' : PLACES[r.surface];
+  const place = r.holed ? 'Holed' : outcome === 'out' ? 'Out of bounds' : r.surface === 'fairway' && here.venue.greenSdf(r.rest.x, -r.rest.z) < FRINGE ? 'Fringe' : PLACES[r.surface];
   if (!before || outcome !== 'play') return { place, note: (note ?? '').replace(/^(In the water|Down the cliff|Out of bounds)\. /, '') };
   const pin = pinOf(before.hole), gap = Math.hypot(r.rest.x - pin.x, -r.rest.z - pin.d), moved = lie ? Math.hypot(lie.x - r.rest.x, lie.z - r.rest.z) : 0;
   return { place, note: `${moved > 0.3 ? `Free drop ${gapText(moved)} away, ${edgeOf(r.rest.x, -r.rest.z) > -0.05 ? 'off the edge' : 'clear of what it was against'}. ` : ''}${gapText(gap)} to the flag` };
@@ -344,22 +344,37 @@ export class Game {
   /** Build a venue and move everyone into it. The one before is thrown away: a phone cannot hold both. */
   private async openVenue(id: VenueId): Promise<void> {
     here.venue = venueOf(id, this.round?.route ?? getState().route);
-    if (this.world !== this.lounge && this.world?.venue === here.venue) return;
-    if (this.out?.venue === here.venue) { const { hour, sky } = getState(); this.out.scene.add(this.stage); this.world = this.out; this.out.setHour(hour, sky, true); this.nightfall(); return; }
-    setState({ screen: 'loading', loading: { progress: 0.02, label: here.venue.site === 1 ? 'Heading for the cliffs' : here.venue.site === 2 ? 'Heading for the pines' : id === 'course' ? 'Heading for the hills' : 'Warming up' } });
-    this.pack(); this.wipe(); await this.construct((progress, label) => setState({ loading: { progress, label } }));
+    const route = id === 'course' ? this.round?.route ?? getState().route : undefined, tell = (progress: number, label: string) => setState({ screen: 'loading', loading: { progress, label, route } });
+    if (this.world !== this.lounge && this.world?.venue === here.venue) { await this.stockUp(tell, 0); return; }
+    if (this.out?.venue === here.venue) { const { hour, sky } = getState(); this.out.scene.add(this.stage); this.world = this.out; this.out.setHour(hour, sky, true); this.nightfall(); if (await this.stockUp(tell, 0)) this.warm(); return; }
+    tell(0.02, here.venue.site === 1 ? 'Heading for the cliffs' : here.venue.site === 2 ? 'Heading for the pines' : id === 'course' ? 'Heading for the hills' : 'Warming up'); await new Promise((r) => setTimeout(r, 0));
+    this.pack(); this.wipe(); await this.construct((progress, label) => tell(progress * 0.62, label), tell);
   }
-  private async construct(progress: (f: number, label: string) => void): Promise<void> {
+  /** The nine that is about to be played, first hole first. */
+  private nine(): number[] { const from = this.round && !this.round.done ? this.round.hole : ROUTES[getState().route].first, first = from - (from % 9); return Array.from({ length: 9 }, (_, i) => first + ((from - first + i) % 9)); }
+  /** Makes all the land and every page of the yardage book for that nine, so that none of it has to be made during play. Says whether there was anything to do. */
+  private async stockUp(tell: (f: number, label: string) => void, from: number): Promise<boolean> {
+    if (here.venue.id !== 'course') return false; const holes = this.nine(), world = this.world, breathe = () => new Promise((r) => setTimeout(r, 0)); let did = false;
+    for (const [i, h] of holes.entries()) for (let f = world.stock(h, 90); f < 1; f = world.stock(h, 90)) { did = true; tell(from + (0.92 - from) * ((i + f) / 9), `Walking hole ${(h % 18) + 1}`); await breathe(); if (this.disposed) return did; }
+    this.print(0); for (let n = 0; waiting(); n++) { work(90); if (did || n > 1) { did = true; tell(0.92 + 0.05 * (1 - 0.94 ** n), 'Printing the yardage book'); } await breathe(); if (this.disposed) return did; }
+    return did;
+  }
+  private async construct(progress: (f: number, label: string) => void, after = progress): Promise<void> {
     const world = new World(this.renderer, this.quality, here.venue, this.kit); await world.build(progress);
     this.staff = new Staff(here.venue, this.quality.avatarShadows, this.audio); postScores(getState().roster); this.wild = here.venue.site === 2 ? new PineLife(here.venue, this.audio, this.quality.level === 'low') : here.venue.site ? new HeadLife(here.venue, this.audio, this.quality.level === 'low') : new Wildlife(here.venue, this.audio, this.quality.level === 'low');
     world.scene.add(this.stage, this.staff.group, this.wild.group); this.world = this.out = world; this.nightfall();
     if (!this.regrading) { const p = here.venue.start(this.bay, this.round ? ROUTES[this.round.route].first : 0); this.cam.position.set(p.x, here.venue.height(p.x, p.z) + 1.7, p.z); this.cam.rotation.set(-0.1, -p.yaw * DEG, 0); this.cam.updateMatrixWorld(); } world.settle(this.cam);
+    await this.stockUp(after, after === progress ? 0.92 : 0.62); if (this.disposed) return; after(0.97, 'Setting the flags'); await new Promise((r) => setTimeout(r, 0)); world.settle(this.cam);
     this.recast(); this.post?.prepare(world.scene, this.cam); if (!this.post) this.renderer.compile(world.scene, this.cam); this.lightenAll(Infinity); this.warm();
-    // The page of the first hole is ready before play; the others follow while it goes on.
-    if (here.venue.id === 'course') { this.print(0); progress(0.97, 'Printing the yardage book'); while (!this.disposed && !work(30) && waiting()) await new Promise((r) => setTimeout(r, 0)); }
     this.book.turnTo(this.bookData); this.book.warm(this.renderer, this.bookData);
     // One look through the rangefinder, so that the first one in play finds everything far off already on the graphics card.
     { const { fov } = this.cam; this.cam.fov = 14; this.cam.updateProjectionMatrix(); world.settle(this.cam); this.warm(); this.cam.fov = fov; this.cam.updateProjectionMatrix(); world.settle(this.cam); }
+    // Last, the first view at its real size, a few times over and still out of sight, until the device draws it at an even pace.
+    after(0.98, 'Teeing it up'); this.resize(); const until = performance.now() + 1500; let even = 0; for (let i = 0, last = Infinity; i < 14 && even < 3 && performance.now() < until && !this.disposed; i++) {
+      const t = performance.now(); if (this.post) this.post.render(world.scene, this.cam, this.res.x, this.res.y, 'main', true); else this.renderer.render(world.scene, this.cam);
+      await new Promise<void>((r) => { let once = () => { once = () => undefined; r(); }; requestAnimationFrame(() => once()); setTimeout(() => once(), 120); }); const took = performance.now() - t; even = took < last * 1.35 && took < 90 ? even + 1 : 0; last = Math.max(took, 12);
+    }
+    after(1, 'Teeing it up');
   }
   // ------------------------------------------------------------ feelings
   private felt = -1e9;
@@ -545,6 +560,11 @@ export class Game {
     if (here.venue.id !== 'course') return; const site = here.venue.site ?? 0, hole = this.round && !this.round.done ? this.round.hole : this.printed >= 0 && siteOf(this.printed) === site ? this.printed : ROUTES[getState().route].first;
     if (hole !== this.printed && siteOf(hole) === site) { this.printed = hole; prepare(plansFor(site, hole)); }
     const key = work(ms); if (key && getState().tool === 'book') this.book.finished(key, this.bookData);
+  }
+  /** In quiet moments: the pages of the book, and the land of the hole after this one if it was not made before play. */
+  private ahead(): void {
+    this.print(getState().tool === 'book' ? 7 : 1.5); const r = this.round; if (waiting() || !r || r.done || this.world === this.lounge || getState().tool !== 'none' || this.up) return;
+    if (this.world.stock(r.hole, 1.5) === 1 && r.hole < ROUTES[r.route].last) this.world.stock(r.hole + 1, 1.5);
   }
   /** Zoom the rangefinder in (above 1) or out. */
   zoomScope(by: number): void { if (getState().tool !== 'scope') return; this.rig.times = clamp(this.rig.times * by, SCOPE_MIN, SCOPE_MAX); this.onZoom?.(this.rig.times); }
@@ -1430,7 +1450,7 @@ export class Game {
     this.lightenAll(performance.now() + 3); this.guide.update(this.cam, this.res);
     const { mode, out } = this.rig;
     this.view.visible = screen === 'playing' && !onFoot && out < 0.4 && mode !== 'watch' && mode !== 'scope';
-    this.book.update(dt, this.cam, this.rig.side, this.clock, this.res.y); if (screen === 'playing' && phase !== 'swinging' && !this.rig.pressing && !this.flights.size) this.print(getState().tool === 'book' ? 7 : 1.5);
+    this.book.update(dt, this.cam, this.rig.side, this.clock, this.res.y); if (screen === 'playing' && phase !== 'swinging' && !this.rig.pressing && !this.flights.size) this.ahead();
     this.flagMark(); Marker.draw(this.cam, getState().tool !== 'book');
     if (this.body) {
       const b = this.body, { anim } = b, playing = screen === 'playing';

@@ -8,6 +8,8 @@ import { clamp, fbm2, lerp, noise2, rng, smoothstep } from './math';
 
 /** A place on the map: x to the right, d up the page. */
 export interface Spot2 { x: number; d: number }
+/** The ring of short grass round every green, between the putting surface and the rest, in metres. It plays like fairway. */
+export const FRINGE = 1.3;
 export type Surface = 'tee' | 'fairway' | 'rough' | 'green' | 'sand' | 'water' | 'beach' | 'path' | 'jungle';
 
 export interface Ellipse { x: number; d: number; rx: number; rd: number; rot: number }

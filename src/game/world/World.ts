@@ -106,6 +106,8 @@ export class World {
   }
   /** Everything this view needs, before it is shown. */
   settle(cam: THREE.PerspectiveCamera): void { this.course?.settle(cam); }
+  /** Makes a hole ready before anybody gets there. 1 once it is. */
+  stock(hole: number, ms: number): number { return this.course?.stock(hole % 18, ms) ?? 1; }
   /** Give the graphics card back what only this venue used. */
   dispose(): void {
     const kept = new Set<unknown>([this.kit.grass?.map, this.kit.noise, this.kit.sky?.cube, this.kit.sky?.env]);

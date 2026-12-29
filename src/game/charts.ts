@@ -38,7 +38,7 @@ function* survey(p: Plan, fine: number): Generator<undefined, Uint8Array> {
   };
   // No square wider than about three metres is taken on trust: a stream is hardly more.
   let big = 1; while (big < 16 && (big * 2) / (p.k * fine) < 3) big *= 2;
-  for (let y = 0; y < h; y += big) for (let x = 0; x < w; x += big) { fill(x, y, big); if (!((x / big) & 31)) yield; }
+  for (let y = 0; y < h; y += big) for (let x = 0; x < w; x += big) { if (x + y) yield; fill(x, y, big); } // one square a step: along a coast even that is a few milliseconds on a phone
   return kinds;
 }
 function paint(kinds: Uint8Array, w: number, h: number, line: number): HTMLCanvasElement {

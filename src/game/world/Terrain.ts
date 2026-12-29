@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  SEA_LEVEL, POND_LEVEL, bunkerSdf, fairwaySdf, greenSdf, groundHeight, teeSdf,
+  SEA_LEVEL, POND_LEVEL, bunkerSdf, fairwaySdf, greenSdf, groundHeight, teeSdf, FRINGE,
 } from '../../../shared/range';
 import type { Quality } from '../quality';
 import { through } from './looks';
@@ -112,7 +112,8 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           float ca = smoothstep(-.15, .15, sin(p.x * 1.9 + p.y * .5)), cb = smoothstep(-.15, .15, sin(p.y * 1.9 - p.x * .5));
           vec3 green = mix(vec3(.105,.215,.054), vec3(.126,.248,.064), abs(ca - cb));
           green *= mix(vec3(1.), detail, .45) * (.9 + macro * .2);
-          vec3 collar = vec3(.076,.162,.036) * detail;
+          // The fringe: a clear ring a little longer than the green, cut one way round, with a step down to it and another out of it.
+          vec3 collar = vec3(.092,.192,.046) * detail * (.94 + .12 * texture2D(uNoise, p * .9).b);
 
           float ts = smoothstep(-.1, .1, sin(way.x * 1.57)); 
           vec3 tee = mix(vec3(.062,.128,.026), vec3(.075,.150,.031), ts) * detail * (.86 + macro * .28);
@@ -121,8 +122,10 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           sand *= .93 + .09 * sin(d * 9. + n1.g * 26.) * (1. - smoothstep(8., 40., dist));
 
           vec3 c = mix(rough, fair, 1. - smoothstep(-w, w, s.b));
-          c = mix(c, collar, 1. - smoothstep(-w, w, s.r - .9));
+          c = mix(c, collar, 1. - smoothstep(-w, w, s.r - ${FRINGE.toFixed(2)}));
+          c *= 1. - .26 * (1. - smoothstep(.03, .16 + w * .5, abs(s.r - ${FRINGE.toFixed(2)}))) * (1. - smoothstep(.25, 1.2, w));
           c = mix(c, green, 1. - smoothstep(-w, w, s.r));
+          c *= 1. - .15 * (1. - smoothstep(.02, .1 + w * .5, abs(s.r))) * (1. - smoothstep(.2, .9, w));
           ${course ? `vec3 slab = ${pines ? 'vec3(.40,.335,.255)' : 'vec3(.50,.475,.425)'} * (.9 + .16 * n1.g) * (.97 + .06 * texture2D(uNoise, p * vec2(.9, 2.3)).b); slab *= 1. - .16 * smoothstep(-.34, -.05, path) * (.6 + .4 * n1.g); c *= 1. - .34 * (1. - smoothstep(0., .34, abs(path))); c = mix(c, slab, 1. - smoothstep(-w, w, path));` : ''}
           c = mix(c, tee, 1. - smoothstep(-w, w, s.a));
           // Shaded lip where turf rolls over into the bunker.

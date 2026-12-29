@@ -10,6 +10,7 @@ import { randomGuest } from '../shared/wardrobe';
 import { Room } from '../server/room';
 import { plansFor } from '../src/game/bookPages';
 import { prepare, ready, work } from '../src/game/charts';
+import { FRINGE } from '../shared/range';
 
 afterEach(() => vi.useRealTimers());
 describe('from every tee', () => {
@@ -42,4 +43,17 @@ describe('Ready golf', () => {
 });
 describe('the yardage book', () => {
   it('works out the plans of a nine in slices, the hole being played first', () => { const all = plansFor(1, 20); expect(all.map((p) => p.key)).toEqual(['h20', 'headout', 'h21', 'h22', 'h23', 'h24', 'h25', 'h26', 'h18', 'h19']); prepare(all.slice(0, 1)); expect(ready(all[0])).toBe(false); let n = 0, got = null; while (!got && n++ < 5000) got = work(2); expect(got).toBe('h20'); expect(n).toBeGreaterThan(2); expect(ready(all[0])).toBe(true); });
+
+  it('rings every green with fringe, broken only where a bunker cuts in', () => {
+    for (const site of [0, 1, 2] as const) {
+      const c = courseOf(site);
+      c.PINS.forEach((p, i) => {
+        let whole = 0; for (let a = 0; a < 72; a++) {
+          const u = Math.cos(a * (Math.PI / 36)), v = Math.sin(a * (Math.PI / 36)); let r = 0; while (r < 40 && c.greenSdf(p.x + u * r, p.d + v * r) < 0.05) r += 0.1;
+          if ([0.3, 0.7, FRINGE - 0.2].every((o) => { const on = c.surfaceAt(p.x + u * (r + o), -(p.d + v * (r + o))); if (on !== 'fairway' && on !== 'green') expect(on, `course ${site}, hole ${i + 1}`).toBe('sand'); return on !== 'sand'; })) whole++;
+        }
+        expect(whole / 72, `course ${site}, hole ${i + 1}`).toBeGreaterThan(0.7);
+      });
+    }
+  });
 });

@@ -4,6 +4,7 @@ import { isTurned, setState, useStore } from '../store';
 import { watchAccount } from '../net/account';
 import { Hud } from './Hud';
 import { Menu } from './Menu';
+import { Loading } from './Loading';
 import { Notes } from './Notes';
 import { ProfileSheet } from './Profile';
 
@@ -40,11 +41,7 @@ export function App() {
       <canvas ref={canvas} className="stage" aria-label="Golf" />
       <div className="marks" hidden={screen !== 'playing'} />
       {screen === 'loading' && !fatal && (
-        <div className="loading">
-          <h1 className="wordmark">Concede</h1>
-          <div className="bar"><i style={{ transform: `scaleX(${loading.progress})` }} /></div>
-          <p>{loading.label}</p>
-        </div>
+        <Loading {...loading} />
       )}
       {screen === 'menu' && game && <Menu game={game} />}
       {screen === 'playing' && game && <Hud game={game} />}

@@ -16,7 +16,7 @@ import type { TourNow } from '../shared/tour';
 import type { NetStatus } from './net/client';
 import { dressed, randomGuest } from './outfits';
 
-export type Resting = 'Tee' | 'Fairway' | 'Rough' | 'Bunker' | 'Green' | 'Hazard' | 'Cart path' | 'Trees' | 'Beach' | 'Out of bounds' | 'Holed';
+export type Resting = 'Tee' | 'Fairway' | 'Fringe' | 'Rough' | 'Bunker' | 'Green' | 'Hazard' | 'Cart path' | 'Trees' | 'Beach' | 'Out of bounds' | 'Holed';
 export interface ShotCard {
   id: number; club: ClubId; grade: string; quality: number; power: number; tempo: string; shape: Shape;
   ballSpeedKmh: number; launchDeg: number;
@@ -33,7 +33,7 @@ export interface Settings { sound: boolean; /** Birds, wind and water, 0 to 1. *
 
 export interface UiState {
   screen: 'loading' | 'menu' | 'playing';
-  loading: { progress: number; label: string };
+  loading: { progress: number; label: string; /** Where the player is going, while a course is being made ready. */ route?: Route };
   fatal: string | null;
   /** A phone held upright. The range is then drawn sideways, so it is always played horizontally. */
   upright: boolean;

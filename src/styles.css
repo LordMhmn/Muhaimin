@@ -26,8 +26,16 @@ ul { list-style: none; }
 
 .loading, .fatal { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; background: radial-gradient(120% 90% at 50% 100%, #1c5a4a, #0b2a24 70%); padding: 24px; text-align: center; }
 .loading p { color: var(--soft); }
+.loading .bar { display: block; } .loading .bar i { width: 100%; height: 100%; background: var(--sun); border-radius: 0; transition: none; }
 .bar { width: 220px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--sun); transform-origin: left; transition: transform .3s; }
+.loading.to-course { place-content: stretch; grid-template-rows: 1fr auto auto; justify-items: start; text-align: left; gap: clamp(10px, 3cqh, 22px); padding: var(--safe-t) max(var(--safe-r), 6cqw) max(var(--safe-b), 7cqh) max(var(--safe-l), 6cqw); }
+.loading.site-1 { background: radial-gradient(130% 100% at 80% 110%, #2c6d86, #0c2836 68%); } .loading.site-2 { background: radial-gradient(130% 100% at 80% 110%, #6b3550, #10301f 62%); }
+.go-going { align-self: end; display: grid; gap: 8px; } .go-going .wordmark { font-size: clamp(38px, 11cqh, 84px); } .loading .nine { color: var(--cream); font-size: clamp(18px, 4.4cqh, 26px); }
+.go-facts { display: flex; align-items: center; gap: 10px; } .go-facts i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .6; }
+.go-making { width: 100%; display: grid; gap: 10px; } .go-making .bar { width: 100%; height: 4px; } 
+.go-tip { min-height: 2.6em; max-width: 60ch; font-size: 15px; animation: tip-in .5s ease-out; } @keyframes tip-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .go-tip { animation: none; } }
 .fatal p { max-width: 38ch; }
 
 /* ------------------------------------------------------------ menu */

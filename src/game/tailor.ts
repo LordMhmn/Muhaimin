@@ -136,10 +136,16 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit, gloves: [Glove | nul
   } else {
     pants(shape[cut], 0.122, trousers, 0, cut === 'shorts' ? lowSecond ?? shade(trousers, 0.84) : cut === 'joggers' ? lowSecond ?? shade(trousers, 0.7) : undefined);
     if (tucked) {
-      const leather: RGB = kit ? [0.12, 0.06, 0.025] : BLACK, ring = (y: number, g: number): V[] => Array.from({ length: 44 }, (_, j) => { const a = (j / 44) * TAU; return [Math.cos(a) * (round(y) + g), y, Math.sin(a) * (round(y, 2) + g)]; }), at = (y: number, a: number, g: number): V => [Math.cos(a) * (round(y) + g), y, Math.sin(a) * (round(y, 2) + g)];
-      pelvis.sheet([ring(0.127, -0.012), ring(0.127, 0.001), ring(0.1245, 0.0035), ring(0.0925, 0.0035), ring(0.09, 0.0005)], leather, trunk);
-      for (const a of [0.62, -0.62, 2.25, -2.25, Math.PI]) { const p = at(0.108, a, 0.004), m = new THREE.Matrix4().makeRotationY(-Math.atan2(Math.sin(a) / round(0.1, 2), Math.cos(a) / round(0.1))).setPosition(...p); pelvis.solid(new THREE.BoxGeometry(0.0045, 0.044, 0.011), shade(trousers, 0.92), trunk, m); }
-      const front = at(0.1085, 0, 0.0035); pelvis.solid(new THREE.TorusGeometry(0.0165, 0.0026, 6, 4, TAU).rotateZ(Math.PI / 4).scale(1.35, 0.95, 1).rotateY(Math.PI / 2), [0.55, 0.55, 0.57], trunk, new THREE.Matrix4().makeTranslation(front[0] + 0.002, front[1], 0));
+      // A slim belt that covers the top of the trousers and the tail of the shirt, with a small flat buckle that follows its curve.
+      const leather: RGB = kit ? [0.12, 0.06, 0.025] : BLACK, metal: RGB = [0.4, 0.4, 0.41], half = her ? 0.0125 : 0.015, top = 0.127, low = top - half * 2, mid = top - half, thick = 0.0028;
+      const ring = (y: number, g: number): V[] => Array.from({ length: 44 }, (_, j) => { const a = (j / 44) * TAU; return [Math.cos(a) * (round(y) + g), y, Math.sin(a) * (round(y, 2) + g)]; }), at = (y: number, z: number, g: number): V => { const w = round(y, 2) + g; return [(round(y) + g) * Math.sqrt(Math.max(0, 1 - (z / w) ** 2)), y, z]; };
+      pelvis.sheet([ring(top, -0.012), ring(top, 0.0006), ring(top - 0.002, thick), ring(low + 0.002, thick), ring(low, 0.0004)], leather, trunk);
+      for (const a of [0.62, -0.62, 2.25, -2.25, Math.PI]) { const x = Math.cos(a) * (round(mid) + thick), z = Math.sin(a) * (round(mid, 2) + thick), m = new THREE.Matrix4().makeRotationY(-Math.atan2(Math.sin(a) / round(mid, 2), Math.cos(a) / round(mid))).setPosition(x, mid, z); pelvis.solid(new THREE.BoxGeometry(0.0036, half * 2 + 0.006, 0.008), shade(trousers, 0.92), trunk, m); }
+      const wire = (pts: [number, number][], r: number, closed: boolean, out: number, col: RGB, n: number) => pelvis.solid(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([y, z]) => new THREE.Vector3(...at(mid + y, z, thick + out))), closed), n, r, 5, closed), col, trunk);
+      const h = half - 0.0012, w = her ? 0.0125 : 0.015, c = 0.003;
+      const quarter = (y: number, z: number): [number, number][] => [0.15, 0.5, 0.85].map((t) => { const a = (t * Math.PI) / 2; return [y * (h - c + c * Math.cos(y * z > 0 ? a : Math.PI / 2 - a)), z * (w - c + c * Math.sin(y * z > 0 ? a : Math.PI / 2 - a))]; });
+      wire([[h, 0], ...quarter(1, 1), [0, w], ...quarter(-1, 1), [-h, 0], ...quarter(-1, -1), [0, -w], ...quarter(1, -1)], 0.0011, true, 0.0003, metal, 32); wire([[0, -w], [0, w * 0.2], [0, w]], 0.0008, false, 0.0008, metal, 4);
+      wire([[-half, w + 0.013], [0, w + 0.013], [half, w + 0.013]], 0.0015, false, -0.0004, leather, 4); // the loop that holds the end of the strap
     }
   }
   {

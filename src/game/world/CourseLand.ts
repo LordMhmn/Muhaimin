@@ -69,8 +69,20 @@ export class Land {
     }
     this.ring.forEach((a, i) => { const k = (row * row + i) * 3; for (let e = 0; e < 3; e++) { pos[k + e] = pos[a * 3 + e]; nor[k + e] = nor[a * 3 + e]; } pos[k + 1] -= step * 0.7 + 0.1; });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(this.index);
+    // The graphics card has its own copy by then; a whole nine of these would be a lot to hold twice.
+    for (const a of [g.attributes.position, g.attributes.normal] as THREE.BufferAttribute[]) a.onUpload(function (this: THREE.BufferAttribute) { this.array = NOTHING; });
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(n.x + n.size / 2, (low + high) / 2, -(n.d + n.size / 2)), Math.hypot(n.size * 0.71, (high - low) / 2) + 1);
     n.mesh = new THREE.Mesh(g, n.size <= 128 && this.c.PINS.some((p) => p.x > n.x - 1 && p.x < n.x + n.size + 1 && p.d > n.d - 1 && p.d < n.d + n.size + 1) ? this.cut : this.mat); n.mesh.matrixAutoUpdate = false; n.mesh.receiveShadow = n.size <= 64; n.mesh.visible = false; n.mesh.name = 'terrain'; this.group.add(n.mesh); this.made.push(n); return true;
+  }
+
+  /** How many tiles are kept before the ones out of sight are let go. */ private room = 640;
+  /** Makes everything there is to see on a hole from tee to green ahead of time, a bit each step, so that nothing is left to make while it is played. */
+  *stock(hole: number): Generator<number> {
+    const cam = new THREE.PerspectiveCamera(64, 2.2, 0.1, 4000), H = this.c.HOLES[hole], end = H.length + 24; this.room = Math.max(this.room, this.finest === 16 ? 5200 : 2600);
+    for (let a = 0; a <= end; a += 40) {
+      const p = this.c.onHole(hole, a, 0), yaw = this.c.headingAt(hole, a); cam.position.set(p.x, this.c.groundHeight(p.x, -p.d) + 1.7, -p.d); cam.rotation.set(-0.05, -yaw, 0, 'YXZ');
+      for (const fov of a ? [64] : [64, 14]) { cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); do { this.update(cam, STEP.ms); yield a / end; } while (this.waiting); }
+    }
   }
 
   /** Shows the right tiles for this view, spending at most `budget` milliseconds making new ones. */
@@ -98,13 +110,14 @@ export class Land {
     for (const [, n] of wanted) { if (!this.make(n, until)) break; made++; }
     this.waiting = wanted.length - made;
     // Let go of tiles not looked at for a while.
-    if (this.made.length > 640) {
+    if (this.made.length > this.room) {
       const old = this.made.filter((n) => n.size < 512 && this.frame - n.used > 300).sort((a, b) => a.used - b.used).slice(0, 80);
       for (const n of old) { this.group.remove(n.mesh!); n.mesh!.geometry.dispose(); n.mesh = null; }
       if (old.length) this.made = this.made.filter((n) => n.mesh);
     }
   }
 }
+/** The time one step of making tiles ahead may take. */ export const STEP = { ms: 30 }; const NOTHING = new Float32Array(0);
 const FRUSTUM = new THREE.Frustum(), M = new THREE.Matrix4(), SPHERE = new THREE.Sphere();
 
 /** Lakes and creeks: water only where the banks hold it, at the level the ball will find it. */

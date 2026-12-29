@@ -9,7 +9,7 @@ import { buildBoats } from './Boats';
 import { buildClubhouse, housePlants } from './Clubhouse';
 import { buildCove } from './CoveHouse';
 import { buildPines } from './PineHouse';
-import { Land, areaOf, buildPools, courseMaps } from './CourseLand';
+import { Land, STEP, areaOf, buildPools, courseMaps } from './CourseLand';
 import { Solids, WOOD, WOOD_DARK, box, cyl, islands, type Props } from './Props';
 import { LIGHT, SUN } from './Light';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
@@ -28,7 +28,7 @@ import { bayHills, rocks, tide } from './Rocks';
 type V = [number, number, number];
 /** Metres out to sea, for the colour of the water: pale over the sand, then deep. */
 const shelf = (c: Course, x: number, d: number) => Math.max(0, Math.min(c.capeSdf(x, d), Math.max(-x - 250, d - 960, -d - 800)) + 20) * 1.6;
-export interface CourseScene extends Props { /** Follow a new tee time. */ shine(): void; update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number, light?: boolean): void; settle(cam: THREE.PerspectiveCamera): void; /** Put away the water and show only light plants, for a reflection; null puts all back. */ mirrored(cam: THREE.PerspectiveCamera | null): void }
+export interface CourseScene extends Props { /** Follow a new tee time. */ shine(): void; update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number, light?: boolean): void; settle(cam: THREE.PerspectiveCamera): void; /** Makes the land of a hole ahead of time, up to `ms` at a go; how much of it is done, up to 1. */ stock(hole: number, ms: number): number; /** Put away the water and show only light plants, for a reflection; null puts all back. */ mirrored(cam: THREE.PerspectiveCamera | null): void }
 
 /** A trunk one metre high and one metre across the base; instances stretch and lean it. */
 function trunk(sides: number, rings: number, palm: boolean): THREE.BufferGeometry {
@@ -158,12 +158,18 @@ export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit
   progress(0.88, head ? 'Letting the tide in' : pines ? 'Filling the ponds' : 'Filling the lakes'); await pause();
   const low = q.level === 'low', p = props(course), wet = [inSquares(buildPools(course, kit.noise, kit.sky.cube, time), 120), ...(pines ? [] : [head ? buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(0, course.capeSdf(x, -z)) / 260, { x: 3900, z: 260, rings: low ? 70 : 110, seg: low ? 160 : 260, deep: new THREE.Color(0.006, 0.07, 0.15), shallow: new THREE.Color(0.045, 0.27, 0.28) }) : buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(course, x, -z) / 420)])]; group.add(p.group, ...wet);
   const boats = head || pines ? null : buildBoats(q.level); if (boats) { group.add(boats.group); boats.update(0); } else if (head) group.add(rooted(rocks(course, q.level)), rooted(bayHills())); for (const o of [land.group, forest.group, pits, p.group, ...wet]) rooted(o);
+  let behind = false; const stocked = new Set<number>(); let job: { hole: number; steps: Generator<number>; f: number } | null = null;
   const spare = { low: 2, medium: 3, high: 4 }[q.level];
   return {
     group, shine() { shine(); boats?.shine(); }, flags: [...p.flags, house.flag],
-    update(cam) { if (head) tide(time.value, LIGHT.day.value); boats?.update(time.value); look(cam); land.update(cam, spare); forest.update(cam); house.update(cam); },
+    update(cam) { if (head) tide(time.value, LIGHT.day.value); boats?.update(time.value); look(cam); land.update(cam, spare); behind = land.waiting > 0; forest.update(cam); house.update(cam); },
     drone(cam, budget, light) { if (cam) { look(cam); land.update(cam, budget); } forest.second(cam, 'drone', light ? 0.12 : 0.45); if (cam) house.update(cam); },
     mirrored(cam) { forest.second(cam, 'mirror', 0); for (const w of wet) w.visible = !cam; },
+    stock(hole, ms) {
+      if (stocked.has(hole)) return 1; if (ms < 10 && behind) return job?.f ?? 0; // what can be seen now comes first
+      if (job?.hole !== hole) { job = { hole, steps: land.stock(hole), f: 0 }; }
+      STEP.ms = ms; const r = job.steps.next(); if (!r.done) return (job.f = Math.min(0.99, r.value)); stocked.add(hole); job = null; return 1;
+    },
     settle(cam) { for (let i = 0; i < 12; i++) { land.update(cam, 400); if (!land.waiting) break; } forest.update(cam, true); },
   };
 }
