@@ -260,7 +260,7 @@ const scenarios = {
     await swing(p); await until(p, (s) => s.phase === 'flight', 'flight'); check(true, 'and swings the club'); await until(p, (s) => s.phase === 'result', 'result'); check((await lastDistance(p)) > 120, `hit properly: ${await lastDistance(p)} m`);
     await until(p, (s) => s.phase === 'address', 'address'); await p.keyboard.press('f'); await until(p, (s) => s.mode === 'walk' && !s.pointer.steering, 'walking'); await p.keyboard.press('Tab'); await until(p, (s) => s.pointer.steering, 'loose'); check(true, 'Tab frees the pointer while walking'); await p.keyboard.press('Tab');
     await p.keyboard.press('r'); await until(p, (s) => s.tool === 'scope', 'scope'); await sleep(600); await p.mouse.down(); await p.mouse.up(); await sleep(200); check((await stats(p)).tool === 'scope', 'clicking pings what is in the ring'); await p.keyboard.press('r');
-    await p.evaluate(() => document.querySelector('[aria-label=Settings]').click()); await p.waitForSelector('[role=dialog]'); await sleep(200); check(!(await stats(p)).pointer.locked, 'a dialog gives an ordinary pointer back'); await p.click('[role=dialog] [aria-label=Close]'); await sleep(300);
+    await p.evaluate(() => { document.querySelector('.more > button')?.click(); setTimeout(() => document.querySelector('[aria-label=Settings]').click(), 150); }); await p.waitForSelector('[role=dialog]'); await sleep(200); check(!(await stats(p)).pointer.locked, 'a dialog gives an ordinary pointer back'); await p.click('[role=dialog] [aria-label=Close]'); await sleep(300);
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
   /** On the course: tee up, hit, go to the ball, drive the cart, read the card. */

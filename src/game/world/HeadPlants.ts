@@ -92,9 +92,10 @@ export function headPlants(course: Course, area: Area, q: Quality, time: { value
   // The links end at an old stone wall, with gorse and sage grown up behind it and wind-bent trees behind that.
   for (const p of border(course, 1.46, 1.2)) lists[14].push({ x: p.x, y: p.y, z: p.z, sx: 1.03, sy: 0.92 + r() * 0.16, sz: 1, turn: p.turn, tint: [0.92 + r() * 0.16, 0.92 + r() * 0.14, 0.92 + r() * 0.12] });
   thicket(border(course, 2.3, 3), 41, (r, k) => { const t = r() * 0.8 + k * 0.6; if (t < -0.12) return null; const s = 1 + r() * 0.8; return { list: lists[t < 0.3 ? 4 : t < 0.62 ? 8 : t < 0.74 ? 5 : 7], s, h: s * (0.95 + r() * 0.35), out: r() * 1.4, tint: tint(r()) }; });
-  for (const [every, out, bare] of [[6, 7, -0.3], [8, 15, -0.1]]) thicket(border(course, every, out), 42 + out, (r, k) => { if (k < bare) return null; const s = 2.5 + r() * 2.2, pine = r() < 0.4; return { list: lists[pine ? 10 : 11], s, h: s * (0.9 + r() * 0.7), out: r() * 7, tint: tint(r()) }; }); for (const l of [lists[10], lists[11]]) for (const q of l) q.y += q.sx * 0.55;
+  for (const [every, out, bare] of low ? [[8, 9, -0.3]] : [[6, 7, -0.3], [8, 15, -0.1]]) thicket(border(course, every, out), 42 + out, (r, k) => { if (k < bare) return null; const s = 2.5 + r() * 2.2, pine = r() < 0.4; return { list: lists[pine ? 10 : 11], s, h: s * (0.9 + r() * 0.7), out: r() * 7, tint: tint(r()) }; }); for (const l of [lists[10], lists[11]]) for (const q of l) q.y += q.sx * 0.55;
   // Woods on the hills behind, in stands with golden meadow between them, and none on the open cliffs.
-  const want = 3100 * q.canopy;
+  // On phones the trees that close the edges are taken off these, so there are no more than there were.
+  const want = 3100 * q.canopy - (low ? lists[10].length + lists[11].length : 0);
   for (let i = 0, n = 0; n < want && i < want * 9; i++) {
     const x = area.x0 - 160 + r() * (area.x1 - area.x0 + 420), d = area.d0 + r() * (area.d1 - area.d0 + 420), e = edgeOf(x, d); if (e < 7 || (e > 110 && r() < 0.62)) continue; if (capeSdf(x, d) > -45 || shoreAt(x, d) < 45) continue;
     const k = noise2(x * 0.011 + 5, d * 0.011 + 1) + fbm2(x * 0.03, d * 0.03, 2) * 0.5; if (k < -0.16) continue; const y = groundHeight(x, -d); if (y < SEA + 5) continue; const old = Math.max(0, Math.min(1, 0.5 + noise2(x * 0.009, d * 0.009 + 5) * 0.9)), s = 2.4 + old * 2 + r() * 2, pine = r() < 0.6; n++;
