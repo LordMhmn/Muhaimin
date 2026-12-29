@@ -6,6 +6,8 @@ import { box, clearance, type Solid, type Venue } from './venue';
 export interface CartPose { x: number; z: number; yaw: number; v: number; steer: number }
 export const CART_SPEED = 10.2, CART_REVERSE = 3, /** Times faster while boosting. */ CART_BOOST = 1.45;
 export const CART_REACH = 3.2;
+/** Bushes give way to a cart, but hold it back. */
+const BRUSH = 0.55;
 const WHEELBASE = 1.66, HALF = 0.62, NOSE = 0.72;
 export const parked = (p: { x: number; z: number; yaw: number }): CartPose => ({ x: p.x, z: p.z, yaw: (p.yaw * Math.PI) / 180, v: 0, steer: 0 });
 
@@ -65,11 +67,11 @@ export function drive(v: Venue, c: CartPose, p: Pedals, dt: number, others: read
   let bump = 0; const near = others.filter((o) => Math.hypot(o.x - c.x, o.z - c.z) < 12), fits = (x: number, z: number, yaw: number) => cartFits(v, x, z, yaw) && apart({ x, z, yaw }, c, near);
   for (let left = Math.min(dt, 0.25); left > 1e-5;) {
     const h = Math.min(left, 1 / 60); left -= h;
-    const on = v.surface(c.x, c.z), /* grass is as quick as the path */ grip = on === 'path' || on === 'tee' || on === 'fairway' || on === 'green' || on === 'rough' ? 1 : on === 'beach' ? 0.6 : on === 'sand' ? 0.52 : on === 'water' && v.deck(c.x, c.z) === null ? 0.42 : on === 'water' ? 1 : 0.5;
+    const on = v.surface(c.x, c.z), /* grass is as quick as the path */ grip = (v.bush?.(c.x, c.z) && v.deck(c.x, c.z) === null ? BRUSH : 1) * (on === 'path' || on === 'tee' || on === 'fairway' || on === 'green' || on === 'rough' ? 1 : on === 'beach' ? 0.6 : on === 'sand' ? 0.52 : on === 'water' && v.deck(c.x, c.z) === null ? 0.42 : on === 'water' ? 1 : 0.5);
     const f = { x: Math.sin(c.yaw), z: -Math.cos(c.yaw) };
     const hill = clamp((cartFloor(v, c.x + f.x * 0.8, c.z + f.z * 0.8) - cartFloor(v, c.x - f.x * 0.8, c.z - f.z * 0.8)) / 1.6, -0.5, 0.5);
     const want = p.go >= 0 ? p.go * CART_SPEED * (p.boost ? CART_BOOST : 1) * grip * (1 - Math.max(0, hill) * 0.9 - Math.min(0, hill) * 0.15) : p.go * CART_REVERSE;
-    const against = p.go !== 0 && Math.sign(p.go) !== Math.sign(c.v) && Math.abs(c.v) > 0.3, rate = p.brake || against ? 7.5 : p.go !== 0 && Math.abs(want) > Math.abs(c.v) ? (p.boost ? 6.5 : 4) : 2.6;
+    const against = p.go !== 0 && Math.sign(p.go) !== Math.sign(c.v) && Math.abs(c.v) > 0.3, rate = p.brake || against ? 7.5 : p.go !== 0 && Math.abs(want) > Math.abs(c.v) ? (p.boost ? 6.5 : 4) : Math.abs(c.v) > Math.abs(want) + 1 && grip < 0.6 ? 6 : 2.6;
     const goal = p.brake || against ? 0 : want; c.v += clamp(goal - c.v, -rate * h, rate * h);
     c.steer += clamp(p.turn - c.steer, -4.2 * h, 4.2 * h);
     const lock = 0.6 / (1 + Math.abs(c.v) * 0.17), yaw = c.yaw + (Math.tan(c.steer * lock) / WHEELBASE) * c.v * h;
@@ -99,21 +101,25 @@ export function lean(v: Venue, x: number, z: number, yaw: number): number {
 }
 /** On a tee, or so close to one that it stands in somebody's way. */
 export const nearTee = (v: Venue, x: number, z: number): boolean => { for (const r of [1.4, 3]) for (let k = 0; k < 8; k++) if (v.surface(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r) === 'tee') return true; return false; };
-/** Somewhere level to leave a cart by a ball at `at`: beside or behind it rather than in the way of the shot, and clear of other carts. */
+/**
+ * Somewhere to leave a cart by a ball at `at`: a few steps away, beside or behind whoever plays it, never in the view of the shot,
+ * and clear of other carts. Level ground is worth a few steps more, but only a few: nobody wants to look for their cart.
+ */
 export function parkNear(v: Venue, at: { x: number; z: number }, aim: number, others: readonly At[] = [], from = 3.6): CartPose | null {
-  // A flat place a little further off is better than a slope close by.
-  for (const [most, reach] of [[0.045, 26], [0.075, 36], [0.12, 48], [9, 60]]) for (let r = from; r < reach; r *= 1.12) for (const k of most < 9 ? BEHIND : ANYWHERE) {
-    const a = aim + (k * Math.PI) / 2, x = at.x + Math.sin(a) * r, z = at.z - Math.cos(a) * r;
-    if (!cartFits(v, x, z, aim, true) || others.some((o) => cartGap({ x, z, yaw: aim }, o) < 0.5) || nearTee(v, x, z)) continue;
-    // Room to drive straight off, unless there is nowhere better.
-    if (most < 9 && [1.2, 2.4, 3.6].some((m) => !cartFits(v, x + Math.sin(aim) * m, z - Math.cos(aim) * m, aim))) continue;
-    if (lean(v, x, z, aim) <= most) return { x, z, yaw: aim, v: 0, steer: 0 };
+  for (const [side, slope] of [[1.45, 0.17], [1.05, 0.26], [0.7, 9]]) {
+    let best: CartPose | null = null, worth = Infinity;
+    for (let r = from; r < 60 && r < worth; r += r < 16 ? 0.7 : 1.6) for (let k = 0, n = r < 12 ? 9 : 13; k <= n; k++) for (const s of k === n ? [1] : [1, -1]) {
+      const a = side + ((Math.PI - side) * k) / n, x = at.x + Math.sin(aim + a * s) * r, z = at.z - Math.cos(aim + a * s) * r; if (r + a * 0.4 >= worth) continue;
+      if (!cartFits(v, x, z, aim, true) || others.some((o) => cartGap({ x, z, yaw: aim }, o) < 0.5) || nearTee(v, x, z)) continue;
+      const tilt = lean(v, x, z, aim); if (tilt > slope) continue;
+      // Room to drive straight off is worth looking a little further for.
+      const cost = r + a * 0.4 + Math.max(0, tilt - 0.04) * 45 + ([1.2, 2.4, 3.6].some((m) => !cartFits(v, x + Math.sin(aim) * m, z - Math.cos(aim) * m, aim)) ? 6 : 0);
+      if (cost < worth) { worth = cost; best = { x, z, yaw: aim, v: 0, steer: 0 }; }
+    }
+    if (best) return best;
   }
   return null;
 }
-
-/** Which way from the ball, in right angles from the line of the shot. Ahead of it only where there is nowhere else. */
-const BEHIND = [1, -1, 1.25, -1.25, 1.5, -1.5, 1.75, -1.75, 2], ANYWHERE = [...BEHIND, 0.75, -0.75, 0.5, -0.5];
 
 /** Getting into a cart puts that player's bag on it. There is room for one guest's, so whoever left theirs there before gets it back on their own. */
 export function loadBag(all: Iterable<{ id: string; bag?: string | null }>, id: string, cart: string): void { for (const o of all) if (o.id === id) o.bag = cart === id ? null : cart; else if (cart !== id && o.bag === cart) o.bag = null; }

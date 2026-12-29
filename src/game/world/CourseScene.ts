@@ -1,7 +1,6 @@
-import { farText } from '../../units';
 import * as THREE from 'three';
 import { rng } from '../../../shared/math';
-import { BRIDGE_HALF_WIDTH, SEA, type Course, type HoleCard } from '../../../shared/layout';
+import { BRIDGE_HALF_WIDTH, SEA, type Course } from '../../../shared/layout';
 import { HOLE_DEPTH, HOLE_RADIUS } from '../../../shared/physics';
 import { SEA_LEVEL } from '../../../shared/range';
 import type { Quality } from '../quality';
@@ -14,11 +13,12 @@ import { Solids, WOOD, WOOD_DARK, box, cyl, islands, type Props } from './Props'
 import { LIGHT, SUN } from './Light';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
 import { turf, type TreeShadow } from './Terrain';
-import { canvas } from './textures';
 import { inSquares } from './split';
 import { rooted } from '../still';
 import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddlePlant, palmCrown, shrub as bushShape, solid, treeMaterial } from './Vegetation';
 import { buildSea } from './Water';
+import { border, thicket } from './Borders';
+import { holeSign } from './HoleSigns';
 import { headPlants } from './HeadPlants';
 import { pinePlants } from './PinePlants';
 import { scoreBoards } from './ScoreBoard';
@@ -52,6 +52,8 @@ function plants({ TREES, BUSHES, edgeOf, groundHeight, ...course }: Course, q: Q
   const slot = [7, 8, 9, 10, 13, 14];
   for (const b of BUSHES) lists[slot[b.kind]].push({ x: b.x, y: b.y, z: b.z, sx: b.s, sy: b.h, sz: b.s, turn: b.turn, tint: tint(b.tint) });
   { const at = { dome: 7, paddle: 8, red: 9, gold: 10, fern: 13 }; for (const { kind, plant } of housePlants()) lists[at[kind]].push(plant); }
+  // The edge of the course is a wall of undergrowth, taller than anybody.
+  { const c = { TREES, BUSHES, edgeOf, groundHeight, ...course } as Course; for (const [row, every] of [[1.7, 2.1], [3.8, 2.6]]) thicket(border(c, every, row), 900 + every * 10, (r, k) => { const t = r() + k * 0.35, s = 1.35 + r() * 0.7, big = t > 0.42 && t < 0.72; return { list: lists[t < 0.42 ? 7 : big ? 8 : t < 0.98 ? 13 : t < 1.08 ? 9 : 10], s: big ? s * 1.05 : s, h: big ? s * 1.75 : s * (1.15 + r() * 0.4), out: 0, tint: tint(r()) }; }); }
   // Rainforest closing in beyond the holes: only its roof can ever be seen.
   const want = 5200 * q.canopy;
   for (let i = 0, n = 0; n < want && i < want * 6; i++) {
@@ -77,16 +79,6 @@ function plants({ TREES, BUSHES, edgeOf, groundHeight, ...course }: Course, q: Q
   ]);
 }
 
-/** Magnolia National keeps to plain white boards with dark green lettering. */
-function holeSign(h: HoleCard, white = false): THREE.CanvasTexture {
-  const [c, g] = canvas(512, 384), font = (w: number, s: number) => `${w} ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`;
-  const ink = white ? '#0d4a2c' : '#fbf6ea'; g.fillStyle = white ? '#f7f5ec' : '#12382f'; g.fillRect(0, 0, 512, 384); g.strokeStyle = white ? '#0d4a2c' : '#d9b566'; g.lineWidth = 6; g.strokeRect(14, 14, 484, 356);
-  g.fillStyle = ink; g.textAlign = 'left'; g.font = font(700, 250); g.fillText(String(h.n), h.n > 9 ? 34 : 44, 226, 160);
-  g.font = font(600, 78); g.fillText(`PAR ${h.par}`, 208, 122); g.fillStyle = white ? '#0d4a2c' : '#e6c679'; g.font = font(600, 72); g.fillText(farText(h.length), 208, 200);
-  g.fillStyle = ink; g.font = font(500, 46); g.fillText(h.name, 44, 296, 430); g.fillStyle = white ? '#4d6b58' : '#b9c9bd'; g.font = font(500, 38); g.fillText(`Stroke index ${h.index}`, 44, 344);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
-
 function props({ BOARDS, BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight, onHole, plan, surfaceAt }: Course): Props {
   const group = new THREE.Group(), s = new Solids(), flags: THREE.Mesh[] = [];
   PINS.forEach((t) => {
@@ -99,11 +91,7 @@ function props({ BOARDS, BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight
   });
   const color = { blue: [0.03, 0.11, 0.42], white: [0.85, 0.84, 0.8], red: [0.5, 0.03, 0.03] } as Record<string, V>;
   for (const t of TEES) for (const side of [-1, 1]) { const x = t.x + Math.cos(t.hd) * side * 4.5 + Math.sin(t.hd) * 3.4, d = t.d - Math.sin(t.hd) * side * 4.5 + Math.cos(t.hd) * 3.4; s.add(new THREE.SphereGeometry(0.075, 16, 12), color[t.tee], x, groundHeight(x, -d) + 0.06, -d); }
-  SIGNS.forEach((p, i) => {
-    const y = groundHeight(p.x, p.z), ry = (-p.yaw * Math.PI) / 180, at = (side: number, f = 0): [number, number] => [p.x + Math.cos(ry) * side + Math.sin(ry) * f, p.z - Math.sin(ry) * side + Math.cos(ry) * f];
-    for (const k of [-0.68, 0.68]) { const [x, z] = at(k); s.add(box(0.09, 1.55, 0.09), WOOD, x, y + 0.72, z, 0, ry); } s.add(box(1.36, 1.02, 0.07), WOOD_DARK, p.x, y + 1.02, p.z, 0, ry);
-    const b = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 0.96), new THREE.MeshStandardMaterial({ map: holeSign(HOLES[i], plan.site === 2), roughness: 0.6, envMapIntensity: 0.6 })), [x, z] = at(0, 0.041); b.position.set(x, y + 1.02, z); b.rotation.y = ry; b.userData.sign = () => holeSign(HOLES[i], plan.site === 2); group.add(b);
-  });
+  SIGNS.forEach((p, i) => group.add(holeSign(s, plan.site, HOLES[i], p, groundHeight)));
   scoreBoards(group, s, BOARDS, HOLES, plan.site * 18, groundHeight);
   for (const b of plan.site === 2 ? BRIDGES : []) stoneBridge(s, b, plan.arch!, (x, d) => groundHeight(x, -d));
   for (const b of plan.site === 2 ? [] : BRIDGES) {

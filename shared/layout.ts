@@ -115,6 +115,10 @@ function surveyed(h: HoleSpec, k0: number): Strip {
 
 export function makeCourse(plan: Plan) {
 const land = plan.land, WALK = plan.walk ?? 42;
+if (land) { // where golf is played nothing is steeper than a bank; the cliffs over the sea stay as they are
+  const lines = plan.holes.filter((h) => h.line).flatMap((h) => h.line!.slice(1).map((q, k) => [...h.line![k], ...q] as const)), wet = (x: number, d: number) => { let m = 1; for (const r of [9, 18, 26]) for (let k = 0; k < 12; k++) if (raw(x + Math.cos(k * 0.5236) * r, d + Math.sin(k * 0.5236) * r) < SEA + 1.5) m = Math.min(m, r === 9 ? 0 : r === 18 ? 0.35 : 0.8); return m; }, raw = land.height;
+  land.ease((x, d) => { let off = Infinity; for (const [ax, ad, bx, bd] of lines) { const ux = bx - ax, ud = bd - ad, t = clamp(((x - ax) * ux + (d - ad) * ud) / (ux * ux + ud * ud), -0.08, 1.08); off = Math.min(off, Math.hypot(x - ax - ux * t, d - ad - ud * t)); if (off < 20) break; } const w = 1 - smoothstep(30, 56, off); return w <= 0 ? 0 : plan.site === 1 ? w * wet(x, d) : w; }, 0.3);
+}
 const HOLES = plan.holes, house = plan.house, away = (x: number, d: number) => (house ? Math.hypot(x - house.x, d - house.d) : Infinity);
 function strip(h: HoleSpec, k0: number): Strip {
   if (h.line) { const c = surveyed(h, k0); if (land) c.y = relax(c.x.map((x, i) => land.height(x, c.d[i])), 2); c.walk = WALK; return c; }
@@ -263,9 +267,18 @@ const FALLS: [number, number][] = greens.map((g, i) => {
 });
 const PINS: Target[] = HOLES.map((h, i) => { const g = greens[i], p = g.s ? { x: g.x + h.green.pin[0], d: g.d + h.green.pin[1] } : onHole(i, h.length + h.green.pin[1], h.green.pin[0]); return { id: `h${h.n}`, distance: i + 1, x: p.x, d: p.d, rx: g.rx, rd: g.rd, rot: g.rot, color: plan.flag ?? '#e4573d', stick: 2.6 }; });
 const GREENS: Ellipse[] = greens;
+/** A tee is set on the ground it lies on, not on a stand. */
+function bed(t: { x: number; d: number; hd: number }): number { let y = 0; for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) y += base(t.x + (Math.cos(t.hd) * u + Math.sin(t.hd) * v) * 4.5, t.d + (Math.cos(t.hd) * v - Math.sin(t.hd) * u) * 4.5) / 9; return y + (land ? 0.3 : 0.4); }
+/** Ground that hid the target from a tee, taken down until it does not: from the tee, which way, how far, and the height of the eye and of the target. */
+const cuts: { x: number; d: number; s: number; c: number; far: number; y0: number; y1: number }[] = [];
 const TEES: Pad[] = HOLES.flatMap((h, i) => ([['blue', h.length], ['white', h.tees[0]], ['red', h.tees[1]]] as const).map(([tee, l]) => {
-  const a = h.length - l, p = onHole(i, a, 0); return { x: p.x, d: p.d, hd: headingAt(i, a) * DEG, level: heightAt(holeStrips[i], (a + LEAD) / holeStrips[i].step) + (land ? 0.35 : 0.5), hole: i, tee };
+  const a = h.length - l, p = onHole(i, a, 0); const hd = headingAt(i, a) * DEG; const t = { x: p.x, d: p.d, hd, level: 0, hole: i, tee }; t.level = bed(t); return t;
 }));
+HOLES.forEach((h, i) => { // what stands between each back tee and the flag of a par three, or the landing of a good drive
+  const t = TEES[i * 3], q = h.par === 3 ? PINS[i] : onHole(i, 200, 0), far = Math.hypot(q.x - t.x, q.d - t.d), s = (q.x - t.x) / far, c = (q.d - t.d) / far, y0 = t.level + 1.6, y1 = (h.par === 3 ? greens[i].level : lie(q.x, q.d)) + 1; let over = -9;
+  for (let a = 6; a < far - 10; a += 2) over = Math.max(over, lie(t.x + s * a, t.d + c * a) - lerp(y0, y1, a / far)); if (over > -0.6) cuts.push({ x: t.x, d: t.d, s, c, far, y0, y1 });
+});
+for (const t of TEES) if (cuts.length) t.level = bed(t);
 const SANDS: (Ellipse & { hole: number; line?: number[] })[] = sandShapes ? sandShapes.map(({ hole, s }) => ({ ...oval(s), hole })) : HOLES.flatMap((h, i) => [...h.bunkers.map((b) => { const p = onHole(i, b.a, b.s); return { x: p.x, d: p.d, rx: b.rx, rd: b.rd, rot: (b.rot ?? 0) - headingAt(i, b.a) * DEG, hole: i }; }), ...(h.sands ?? []).map(([x, d, rx, rd, rot]) => ({ x, d, rx, rd, rot, hole: i }))]);
 
 /** The ground before anything is cut into it, at a node: used to set water levels. */
@@ -295,7 +308,7 @@ const CLIMB = 0.14;
 /** Gives the line its height, smooth along its length, and cuts it into one piece per hole. */
 function grade(p: Spot2[], from: number[]): PathLine[] {
   const n = p.length;
-  let y = p.map((q) => base(q.x, q.d)); const mate = plan.lanes ? p.map((q, i) => { let b = -1, m = 25; for (let j = 0; j < n; j++) { const o = p[j], u = o.x - q.x; if (u > 5 || u < -5) continue; const w = o.d - q.d, e = u * u + w * w; if (e >= m || Math.min(Math.abs(i - j), n - Math.abs(i - j)) < 15) continue; m = e; b = j; } return b; }) : [];
+  let y = p.map((q) => base(q.x, q.d)); const mate = plan.lanes ? p.map((q, i) => { let b = -1, m = 25; for (let j = 0; j < n; j++) { const o = p[j], u = o.x - q.x; if (u > 5 || u < -5) continue; const w = o.d - q.d, e = u * u + w * w; if (e >= m || Math.min(Math.abs(i - j), n - Math.abs(i - j)) < 6) continue; m = e; b = j; } return b; }) : [];
   for (let k = 0; k < 24; k++) { y = y.map((v, i) => (y[(i + n - 1) % n] + v + y[(i + 1) % n]) / 3); if (mate.length) y = y.map((v, i) => (mate[i] < 0 ? v : (v + y[mate[i]]) / 2)); } // where the way out and the way back share the road, they share its height
   // Hills too steep for a cart are eased: the crest is cut and the foot filled until no stretch climbs more than one in seven.
   for (let k = 0; k < 600; k++) { let over = false; for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[j].x - p[i].x, p[j].d - p[i].d) * CLIMB, e = y[j] - y[i]; if (Math.abs(e) > l + 0.002) { const c = (e - Math.sign(e) * l) / 2; y[i] += c; y[j] -= c; over = true; } } if (!over) break; }
@@ -308,7 +321,8 @@ function pave(routes: Spot2[][], ease: number): PathLine[] {
     for (let k = 0; k < r.length - 1; k++) { const a = r[k], b = r[k + 1], l = Math.hypot(b.x - a.x, b.d - a.d); let t = carry; for (; t < l; t += LAY) p.push({ x: lerp(a.x, b.x, t / l), d: lerp(a.d, b.d, t / l) }); carry = t - l; }
   }
   if (plan.lanes) { // already routed over the easiest ground: only the corners are left to round off
-    const n = p.length; for (let pass = 0; pass < 5; pass++) { const was = p.map((q) => ({ ...q })); for (let i = 0; i < n; i++) { const a = was[(i + n - 1) % n], b = was[(i + 1) % n]; p[i].x += ((a.x + b.x) / 2 - p[i].x) * 0.8; p[i].d += ((a.d + b.d) / 2 - p[i].d) * 0.8; } }
+    const n = p.length; for (let pass = 0; pass < 5; pass++) { const was = p.map((q) => ({ ...q })); for (let i = 0; i < n; i++) { const a = was[(i + n - 1) % n], b = was[(i + 1) % n]; p[i].x += ((a.x + b.x) / 2 - p[i].x) * 0.8; p[i].d += ((a.d + b.d) / 2 - p[i].d) * 0.8; }
+      if (pass > 1) for (const q of p) for (const t of TEES) { if (Math.abs(q.x - t.x) > 16 || Math.abs(q.d - t.d) > 16) continue; const s = padSdf(t, q.x, q.d) - PATH_HALF - 1.1; if (s >= 0) continue; const gx = padSdf(t, q.x + 0.2, q.d) - s - PATH_HALF - 1.1, gd = padSdf(t, q.x, q.d + 0.2) - s - PATH_HALF - 1.1, l = Math.hypot(gx, gd) || 1; q.x -= (gx / l) * s; q.d -= (gd / l) * s; } }
     return grade(p, from);
   }
   const n = p.length, hard = new Cells<(x: number, d: number) => number>(24), put = (f: (x: number, d: number) => number, x: number, d: number, r: number) => hard.add(f, x, d, r + 10);
@@ -330,12 +344,12 @@ const PATHS: PathLine[] = (() => {
 })();
 
 const near = { green: new Cells<(typeof greens)[number]>(16), tee: new Cells<Pad>(16), sand: new Cells<Ellipse>(16), pit: new Cells<Shape>(16), mown: new Cells<Shape>(32), pool: new Cells<{ pool: Pool; k: number }>(16), path: new Cells<[Spot2 & { y: number }, Spot2 & { y: number }]>(16), trunk: new Cells<Palm>(8), solid: new Cells<Solid>(8), bridge: new Cells<Bridge>(16) };
-for (const g of greens) near.green.add(g, g.x, g.d, g.s ? Math.max(g.s.x1 - g.s.x0, g.s.d1 - g.s.d0) * 0.6 + 16 : 24);
+for (const g of greens) near.green.add(g, g.x, g.d, g.s ? Math.max(g.s.x1 - g.s.x0, g.s.d1 - g.s.d0) * 0.6 + 22 : 34);
 for (const { s } of sandShapes ?? []) near.pit.add(s, s.x, s.d, Math.max(s.x1 - s.x0, s.d1 - s.d0) / 2 + 14);
 for (const s of mown ?? []) near.mown.add(s, s.x, s.d, Math.max(s.x1 - s.x0, s.d1 - s.d0) / 2 + 14);
 const greenEdge = (g: (typeof greens)[number], x: number, d: number) => (g.s ? g.s.sdf(x, d) : ellipseSdf(g, x, d, 0.09));
-for (const t of TEES) near.tee.add(t, t.x, t.d, 18);
-if (!sandShapes) for (const b of SANDS) near.sand.add(b, b.x, b.d, Math.max(b.rx, b.rd) + 8);
+for (const t of TEES) near.tee.add(t, t.x, t.d, 26);
+if (!sandShapes) for (const b of SANDS) near.sand.add(b, b.x, b.d, Math.max(b.rx, b.rd) + 15);
 for (const pool of POOLS) for (let k = 0; k < pool.pts.length - 1; k++) { const p = pool.pts[k], q = pool.pts[k + 1]; near.pool.add({ pool, k }, (p.x + q.x) / 2, (p.d + q.d) / 2, Math.hypot(p.x - q.x, p.d - q.d) / 2 + Math.max(p.r, q.r) + 14); }
 for (const l of PATHS) for (let k = 0; k < l.pts.length - 1; k++) { const p = l.pts[k], q = l.pts[k + 1]; near.path.add([p, q], (p.x + q.x) / 2, (p.d + q.d) / 2, Math.hypot(p.x - q.x, p.d - q.d) / 2 + (land ? 13 : 8)); }
 
@@ -397,13 +411,34 @@ function edgeOf(x: number, d: number): number {
 }
 
 // ---------------------------------------------------------------- the land
+/**
+ * How far out a green, a tee or a bunker is worked into the ground round it: the more it stands above or below its surroundings,
+ * the longer the slope, so that nothing ends in a wall. `soft` is the steepest it should get.
+ */
+const skirtOf = (ring: { x: number; d: number }[], level: (p: Spot2) => number, least: number, most: number, soft = 0.3): number => {
+  let m = 0; for (const p of ring) { if (shoreAt(p.x, p.d) < 12 || (land && land.steep(p.x, p.d) > 0.75) || (poolAt(p.x, p.d)?.sdf ?? 9) < 3) continue; m = Math.max(m, Math.abs(level(p) - base(p.x, p.d))); }
+  return clamp((m * 1.5) / soft, least, most);
+};
+const greenSkirt = greens.map((g) => skirtOf(Array.from({ length: 16 }, (_, k) => { const a = k * 0.3927; let r = 3; while (r < 34 && greenEdge(g, g.x + Math.cos(a) * r, g.d + Math.sin(a) * r) < 9) r += 1; return { x: g.x + Math.cos(a) * r, d: g.d + Math.sin(a) * r }; }), () => g.level, g.s ? 9 : 7, g.s ? 14 : 20));
+const teeSkirt = new Map(TEES.map((t) => [t, skirtOf(Array.from({ length: 12 }, (_, k) => ({ x: t.x + Math.cos(k * 0.5236) * 13, d: t.d + Math.sin(k * 0.5236) * 13 })), () => t.level, 6, 17)]));
+/** Bunkers are dug into a shelf that is close to level, whatever the slope they lie on. */
+interface Shelf { s: (x: number, d: number) => number; x: number; d: number; y: number; gx: number; gd: number; skirt: number }
+const shelves = new Cells<Shelf>(16);
 function wild(x: number, d: number): number {
   if (land) return land.height(x, d);
   const u = clamp((x - X0) / COARSE, 0, CX - 1.001), v = clamp((d - D0) / COARSE, 0, CD - 1.001), i = Math.floor(u), j = Math.floor(v), fu = smoothstep(0, 1, u - i), fv = smoothstep(0, 1, v - j), at = (a: number, b: number) => country[b * CX + a], sunk = (a: number, b: number) => afloat[b * CX + a];
   return plan.wild!(x, d, lerp(lerp(at(i, j), at(i + 1, j), fu), lerp(at(i, j + 1), at(i + 1, j + 1), fu), fv), lerp(lerp(sunk(i, j), sunk(i + 1, j), u - i), lerp(sunk(i, j + 1), sunk(i + 1, j + 1), u - i), v - j));
 }
 /** Ground shaped by the holes and paths, before tees, greens, water and sand are cut in. */
-function base(x: number, d: number): number {
+function seen(x: number, d: number, h: number): number {
+  for (const k of cuts) {
+    const u = x - k.x, v = d - k.d, a = u * k.s + v * k.c; if (a < 0 || a > k.far) continue; const o = Math.abs(u * k.c - v * k.s), core = 9 + a * 0.05; if (o > core + 24) continue;
+    const over = h - (lerp(k.y0, k.y1, a / k.far) - 0.7); if (over <= -1) continue; const soft = over > 1 ? over : (over + 1) ** 2 / 4; h -= soft * (1 - smoothstep(core, core + 24, o)) * smoothstep(0, 14, a) * (1 - smoothstep(k.far - 14, k.far, a));
+  }
+  return h;
+}
+function base(x: number, d: number): number { const h = lie(x, d); return cuts.length ? seen(x, d, h) : h; }
+function lie(x: number, d: number): number {
   if (land) return land.height(x, d) + noise2(x * 0.11, d * 0.11) * 0.1;
   let sum = 0, weight = 0, left = 1, calm = 0;
   for (const n of cellAt(x, d)) {
@@ -420,7 +455,9 @@ function base(x: number, d: number): number {
 
 /** What the survey says a green does besides falling one way: its shelves and hollows, softened enough to putt on. */
 const swell = (g: (typeof greens)[number], u: number, v: number, x: number, d: number) => { const [back, side] = RAW[g.i], w = land!.height(x, d) - land!.height(g.x, g.d) - (v * back - u * side) * 0.01; return SWELL * Math.tanh((w * 0.6) / SWELL); }, SWELL = 0.3;
-function groundHeight(x: number, z: number): number {
+function groundHeight(x: number, z: number): number { return dug(x, -z, shaped(x, z)); }
+/** Everything but the bunkers. */
+function shaped(x: number, z: number): number {
   const d = -z; let h = base(x, d);
   const w = poolAt(x, d);
   if (w) {
@@ -428,25 +465,38 @@ function groundHeight(x: number, z: number): number {
     if (w.sdf < bank) { h = lerp(w.level + 0.35, h, smoothstep(0, bank, w.sdf)); h -= (w.creek ? 1.1 : 2.4) * smoothstep(0.3, w.creek ? -1.6 : -5, w.sdf); }
   }
   // The shore: a low bank down to a strip of sand, then the sea bed.
-  const c = shoreAt(x, d); if (land) { if (c < 14) h = c > 0 ? Math.min(h, 0.05 + 0.4 * c + 0.7 * Math.max(0, c - 2.5) ** 2) : Math.min(h, 0.14 * Math.max(c, -40) - 0.1); } // a ledge of sand at the foot of every cliff
+  const c = shoreAt(x, d); if (land) { if (c < 20) h = c > 0 ? Math.min(h, 0.05 + 0.4 * c + 0.14 * Math.max(0, c - 2.5) ** 2) : Math.min(h, 0.14 * Math.max(c, -40) - 0.1); } // a ledge of sand at the foot of every cliff
   else if (c < BANK) { const sand = c > 0 ? 1.25 * smoothstep(0, 5, c) : 0.14 * Math.max(c, -40) - 0.1; h = c > 0 ? lerp(SEA + sand, h, smoothstep(2.5, BANK, c)) : Math.min(h, SEA + sand); }
   let pad = 1;
-  const pads = near.tee.at(x, d);
-  for (const t of pads) { const s = padSdf(t, x, d); if (s < 6) { let hold = 1 - smoothstep(0.3, 6, s); for (const o of pads) if (o !== t) hold *= smoothstep(0.3, 2.2, padSdf(o, x, d)); h = lerp(h, t.level, hold); // two tees close together leave each other flat
+  const pads = near.tee.at(x, d), /** Long slopes stop short of water and of the shore. */ dry = (w ? smoothstep(-1, 6, w.sdf) : 1) * (c < 16 ? smoothstep(4, 16, c) : 1);
+  for (const t of pads) { const s = padSdf(t, x, d), wide = teeSkirt.get(t)!; if (s < wide) { let hold = Math.max(1 - smoothstep(0.3, 6, s), (1 - smoothstep(0.3, wide, s)) * dry); for (const o of pads) if (o !== t) hold *= lerp(1, smoothstep(0.3, 2.2, padSdf(o, x, d)), smoothstep(-0.2, 0.3, s)); h = lerp(h, t.level, hold); // two tees close together leave each other flat
     pad = Math.min(pad, land ? smoothstep(0, 0.45, s) : smoothstep(0.1, 1.2, s)); } }
   // A level bench cut for the path, giving way to tee platforms and to the water's edge.
   const way = pathSdf(x, d), bench = graded; if (way < (land ? 11 : 5)) h = lerp(h, graded, (1 - (land ? smoothstep(2.4, 11, way) : smoothstep(0.3, 5, way))) * pad * (w ? smoothstep(0.2, land ? 1.7 : 3, w.sdf) : 1) * (c < 9 ? smoothstep(3, 9, c) : 1));
   const lawn = house ? house.levelled(x, z) : 0; if (lawn > 0) h = lerp(h, house!.ground, lawn);
   for (const g of near.green.at(x, d)) {
-    const s = greenEdge(g, x, d), out = g.s ? 9 : 7; if (s >= out) continue;
+    const s = greenEdge(g, x, d), out = g.s ? 9 : 7, wide = greenSkirt[g.i]; if (s >= wide) continue;
     const u = (x - g.x) * Math.cos(g.hd) - (d - g.d) * Math.sin(g.hd), v = (x - g.x) * Math.sin(g.hd) + (d - g.d) * Math.cos(g.hd);
+    /** The slope round a green gives way to a tee or a path beside it. */ const give = Math.max(1 - smoothstep(0.4, 2, s), (pads.length ? smoothstep(0, 5, teeSdf(x, d)) : 1) * smoothstep(0.2, 4, way));
     // Falls toward the player, a little to one side, with a soft swale.
-    h = lerp(g.level + (v * FALLS[g.i][0] - u * FALLS[g.i][1]) * 0.01 + (g.s ? swell(g, u, v, x, d) : noise2(x * 0.11 + g.i * 5, d * 0.11) * 0.075), h, smoothstep(0.4, out, s));
+    h = lerp(g.level + (v * FALLS[g.i][0] - u * FALLS[g.i][1]) * 0.01 + (g.s ? swell(g, u, v, x, d) : noise2(x * 0.11 + g.i * 5, d * 0.11) * 0.075), h, 1 - Math.max(1 - smoothstep(0.4, out, s), (1 - smoothstep(0.4, wide, s)) * dry) * give);
     if (land && way < 4) h = lerp(h, bench, (1 - smoothstep(0.3, 4, way)) * pad * smoothstep(1, 3, s));
   }
+  return h;
+}
+function dug(x: number, d: number, h: number): number {
+  for (const f of shelves.at(x, d)) { const s = f.s(x, d); if (s >= f.skirt) continue; const g = greenSdf(x, d), t = teeSdf(x, d), p = pathSdf(x, d); h = lerp(h, f.y + (x - f.x) * f.gx + (d - f.d) * f.gd, (1 - smoothstep(-0.5, f.skirt, s)) * smoothstep(0.4, 4, g) * smoothstep(0.3, 3, t) * smoothstep(1.2, 5, p)); }
   const b = bunkerSdf(x, d);
   if (b < 1.6) { h -= 1.15 * smoothstep(0.1, -2.4, b); h += 0.26 * smoothstep(1.6, 0.35, b) * smoothstep(-0.5, 0.2, b); }
   return h;
+}
+for (const b of sandShapes ? sandShapes.map(({ s }) => ({ s: s.sdf.bind(s) as Shelf['s'], x: s.x, d: s.d, r: Math.max(s.x1 - s.x0, s.d1 - s.d0) / 2 })) : SANDS.map((b) => ({ s: ((x, d) => ellipseSdf(b, x, d, 0.24)) as Shelf['s'], x: b.x, d: b.d, r: Math.max(b.rx, b.rd) }))) {
+  // The lie of the land round its rim, as a plane.
+  const rim: { u: number; v: number; h: number }[] = []; for (let k = 0; k < 24; k++) { const a = k * 0.2618; let r = b.r + 3; while (r > 0.5 && b.s(b.x + Math.cos(a) * r, b.d + Math.sin(a) * r) > 0.9) r -= 0.4; const u = Math.cos(a) * r, v = Math.sin(a) * r; rim.push({ u, v, h: shaped(b.x + u, -(b.d + v)) }); }
+  let mu = 0, mv = 0, mh = 0; for (const p of rim) { mu += p.u / 24; mv += p.v / 24; mh += p.h / 24; } let uu = 1e-6, vv = 1e-6, uv = 0, uh = 0, vh = 0; for (const p of rim) { const u = p.u - mu, v = p.v - mv, h = p.h - mh; uu += u * u; vv += v * v; uv += u * v; uh += u * h; vh += v * h; }
+  const det = uu * vv - uv * uv || 1; let gx = (uh * vv - vh * uv) / det, gd = (vh * uu - uh * uv) / det; const steep = Math.hypot(gx, gd), k = steep > 0.09 ? 0.09 / steep : 1; gx *= k; gd *= k;
+  let off = 0; for (const p of rim) off = Math.max(off, Math.abs(p.h - mh - (p.u - mu) * gx - (p.v - mv) * gd)); if (off < 0.25) continue; const skirt = clamp(off * 4.5, 3, 13);
+  shelves.add({ s: b.s, x: b.x + mu, d: b.d + mv, y: mh, gx, gd, skirt }, b.x, b.d, b.r + skirt + 1);
 }
 function groundNormal(x: number, z: number): Vec3 {
   const e = 0.12, nx = groundHeight(x - e, z) - groundHeight(x + e, z), nz = groundHeight(x, z - e) - groundHeight(x, z + e), ny = 2 * e, l = Math.sqrt(nx * nx + ny * ny + nz * nz);
@@ -513,13 +563,15 @@ const inBush = (b: Bush, x: number, z: number) => Math.hypot(b.x - x, b.z - z) <
 const solid = (s: Solid) => near.solid.add(s, s.x, s.z, s.hx + s.hz + s.r + 2.6);
 for (const p of PINS) solid(post(p.x, -p.d, 0.02, 3));
 /** Sign beside each blue tee, clear of the swing. */
-const SIGNS: Stand[] = HOLES.map((h, i) => { // beside the tee, on whichever side is not over the edge
-  if (land) { // the first level spot near the front of the tee that is off the path and off the mown grass
-    let best = { x: 0, d: 0, v: Infinity }; const t = TEES[i * 3]; for (const a of [3, 6, 0, -3, 9]) for (const s of [1, -1]) for (const o of [2.2, 3.2, 4.4]) { const p = onHole(i, a, s * (TEE_WIDTH + o)), v = Math.abs(groundHeight(p.x, -p.d) - t.level) * 3 + (pathSdf(p.x, p.d) < 1.3 ? 50 : 0) + (bunkerSdf(p.x, p.d) < 1 || poolAt(p.x, p.d) ? 20 : 0) + o * 0.2 + Math.abs(a - 3) * 0.1; if (v < best.v) best = { ...p, v }; }
-    return { x: best.x, z: -best.d, yaw: headingAt(i, 0) };
+const SIGNS: Stand[] = HOLES.map((h, i) => { // beside the tee on ground that is flat from post to post, off the path, out of the plants and not over an edge
+  let best = { x: 0, d: 0, v: Infinity }; const t = TEES[i * 3], c = Math.cos(t.hd), sn = Math.sin(t.hd);
+  for (const a of [3, 5, 1, 7, -1, -3, 9]) for (const s of [-h.path || 1, h.path || -1]) for (const o of [1.7, 2.4, 3.2, 4.2, 5.4]) {
+    const p = onHole(i, a, s * (TEE_WIDTH + o)), hs = [-0.75, 0, 0.75].map((u) => groundHeight(p.x + c * u, -(p.d - sn * u))), lean = Math.max(...hs) - Math.min(...hs), w = poolAt(p.x, p.d);
+    const v = lean * 14 + Math.abs(hs[1] - t.level) * 2.5 + (pathSdf(p.x, p.d) < 1.3 ? 50 : 0) + (bunkerSdf(p.x, p.d) < 1.5 || (w && w.sdf < 1.5) ? 30 : 0) + (shoreAt(p.x, p.d) < 7 ? 20 : 0) + (near.trunk.at(p.x, -p.d).some((k) => Math.hypot(k.x - p.x, k.z + p.d) < 1.5) ? 20 : 0) + (bushCells.at(p.x, p.d).some((k) => Math.hypot(k.x - p.x, k.z + p.d) < k.s + 0.8) ? 6 : 0) + o * 0.15 + Math.abs(a - 3) * 0.12 + (i % 9 === 0 && s * plan.park(i) > 0 ? 25 : 0) /* carts set off from that side */ + (TEES.some((q) => q !== t && padSdf(q, p.x, p.d) < 1) ? 30 : 0);
+    if (v < best.v) best = { ...p, v };
   }
-  const at = (side: number) => onHole(i, 3, side * h.path * (TEE_WIDTH + 2.2)), tee = onHole(i, 3, 0), low = (q: Spot2) => groundHeight(tee.x, -tee.d) - groundHeight(q.x, -q.d), p = plan.site && low(at(-1)) > 0.85 && Math.abs(low(at(1))) < 0.5 ? at(1) : at(-1);
-  return { x: p.x, z: -p.d, yaw: headingAt(i, 0) }; });
+  return { x: best.x, z: -best.d, yaw: headingAt(i, 0) };
+});
 for (const s of SIGNS) solid(box(s.x, s.z, 0.75, 0.12, 9, -s.yaw * DEG));
 /** Scoreboards, facing the green from the nearest clear ground beside or behind it. */
 const BOARDS: Stand[] = (plan.boards ?? []).flatMap((i) => {

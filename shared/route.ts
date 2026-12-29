@@ -60,7 +60,7 @@ export function parkBeside(v: Venue, lines: readonly { pts: readonly { x: number
 
 /** Where a cart waits while its driver tees off: by the path, or failing that on level ground, but level with the tee or behind it and never on it. */
 export const parkByTee = (v: Venue, lines: Parameters<typeof parkBeside>[1], tee: Step, aim: number, others: readonly CartPose[]): CartPose | null =>
-  parkBeside(v, lines, tee, others, { aim, clear: 7.5, reach: 30, past: 0.5 }) ?? parkNear(v, tee, aim, others, 7.5) ?? parkNear(v, tee, aim, others);
+  parkBeside(v, lines, tee, others, { aim, clear: 7.5, reach: 20, past: 0.2 }) ?? parkNear(v, tee, aim, others, 7.5) ?? parkNear(v, tee, aim, others);
 
 /** What a driver has to go round: carts standing about or coming the other way, and people on foot. Whoever is going the same way is simply followed. */
 const inTheWay = (c: CartPose, others: readonly CartPose[], people: readonly Step[]): Solid[] => [

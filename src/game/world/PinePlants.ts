@@ -1,3 +1,4 @@
+import { border, thicket } from './Borders';
 import { pinePlants as byTheHouse } from './PineHouse';
 import * as THREE from 'three';
 import type { Course } from '../../../shared/layout';
@@ -77,7 +78,8 @@ function trunk(sides: number, rings: number): THREE.BufferGeometry {
   g.computeVertexNormals(); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
 }
 
-export function pinePlants({ TREES, BUSHES, edgeOf, groundHeight, poolAt }: Course, area: Area, q: Quality, time: { value: number }): Scatter {
+export function pinePlants(course: Course, area: Area, q: Quality, time: { value: number }): Scatter {
+  const { TREES, BUSHES, edgeOf, groundHeight, poolAt } = course;
   const low = q.level === 'low', r = rng(4021), own = leaves(), tree = treeMaterial(time, 0.07, false, own), bush = treeMaterial(time, 0.45, true, own), bark = new THREE.MeshLambertMaterial({ vertexColors: true });
   /** From blue-green to yellow-green: a whole stand leans one way, each tree a little further. */
   const tint = (t: number): V => [0.74 + t * 0.62, 0.84 + t * 0.36, 0.94 + t * 0.06], hue = (x: number, z: number) => Math.max(0, Math.min(1, 0.45 + noise2(x * 0.014 + 3, z * 0.014) * 0.5 + (r() - 0.5) * 0.65)), blossom = (t: number): V => (t < 0.68 ? [0.96, 0.98, 0.98] : [1, 0.52 + t * 0.12, 0.66]), lists: Plant[][] = Array.from({ length: 15 }, () => []);
@@ -87,11 +89,15 @@ export function pinePlants({ TREES, BUSHES, edgeOf, groundHeight, poolAt }: Cour
   }
   for (const b of BUSHES) lists[5 + b.kind].push({ x: b.x, y: b.y, z: b.z, sx: b.s, sy: b.h, sz: b.s, turn: b.turn, tint: tint(b.tint) });
   for (const { kind, plant } of byTheHouse()) lists[5 + kind].push(plant);
+  // The grounds end at a tall clipped hedge, dark and even, with white azaleas set into it here and there.
+  thicket(border(course, 1.5, 1.6), 51, (r, k) => { const bloom = k > 0.35 && r() < 0.5; return { list: lists[bloom ? 6 : 8], s: 1.22 + r() * 0.12, h: bloom ? 1.7 : 2.15 + r() * 0.14, out: 0, tint: tint(0.35 + r() * 0.3) }; });
+  // Close behind it the woods begin at once, two trees deep, so there is never bare land to look out over.
+  for (const [out, every] of [[5.5, 5], [11, 6]]) for (const p of border(course, every, out)) { if (r() < 0.12) continue; const j = (r() - 0.5) * 3, x = p.x + p.oz * j, z = p.z - p.ox * j, y = groundHeight(x, z), s = 2.7 + r() * 1.5, h = 6 + r() * r() * 11; lists[11].push({ x, y: y + h, z, sx: s, sy: s * (1.5 + r() * 0.8), sz: s, turn: r() * 6.28, tint: tint(hue(x, z)) }); lists[12].push({ x, y: y - 0.3, z, sx: 0.24, sy: h + s * 0.7, sz: 0.24, turn: 0, tint: BARK[0] }); if (r() < 0.6) lists[8].push({ x: x + 2, y: y - 0.1, z: z + 1, sx: 1.5, sy: 1.9, sz: 1.5, turn: r() * 6, tint: tint(r()) }); }
   // The pine woods going on behind the ones that can be reached.
   const want = 3900 * q.canopy;
   for (let i = 0, n = 0; n < want && i < want * 8; i++) {
     const x = area.x0 - 170 + r() * (area.x1 - area.x0 + 340), d = area.d0 - 170 + r() * (area.d1 - area.d0 + 340), e = edgeOf(x, d); if (e < 12 || (e > 110 && r() < 0.5)) continue; const inside = woodAt(x, d) < 1; if (!inside && (e < 26 || noise2(x * 0.012 + 4, d * 0.012) < -0.1)) continue; const w = poolAt(x, d); if (w && w.sdf < 3) continue;
-    const y = groundHeight(x, -d), old = Math.max(0, Math.min(1, 0.5 + noise2(x * 0.011 + 8, d * 0.011) * 0.9)), q0 = r(), s = 3 + old * 1.6 + q0 * 1.6, h = 7 + old * 13 + q0 * 9; n++; lists[11].push({ x, y: y + h, z: -d, sx: s, sy: s * (1.1 + r() * 0.9), sz: s, turn: r() * 6.28, tint: tint(hue(x, -d)) }); if (e < 130) lists[12].push({ x, y: y - 0.3, z: -d, sx: 0.28, sy: h + s * 0.7, sz: 0.28, turn: 0, tint: BARK[0] });
+    const y = groundHeight(x, -d), old = Math.max(0, Math.min(1, 0.5 + noise2(x * 0.011 + 8, d * 0.011) * 0.9)), q0 = r(), s = 3 + old * 1.6 + q0 * 1.6, h = 7 + old * 13 + q0 * 9; n++; const low = e >= 130, w0 = low ? s * 1.55 : s; lists[11].push({ x, y: low ? y + s * 0.95 : y + h, z: -d, sx: w0, sy: s * (1.1 + r() * 0.9), sz: w0, turn: r() * 6.28, tint: tint(hue(x, -d)) }); if (e < 130) lists[12].push({ x, y: y - 0.3, z: -d, sx: 0.28, sy: h + s * 0.7, sz: 0.28, turn: 0, tint: BARK[0] });
   }
   const near = { low: 24, medium: 36, high: 55 }[q.level], beyond = { low: 50, medium: 115, high: 300 }[q.level];
   const crown = (f: number, i: number, cards: number, size: number, shape = f): PlantKind => {

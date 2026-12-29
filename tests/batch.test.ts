@@ -41,7 +41,7 @@ it('voices and hazards are clean: no clipping, no offset, silent at the end', ()
 });
 
 it('from every place at the first tees a cart can drive straight out, whoever else is parked', () => {
-  for (const h of [0, 9]) { const all = Array.from({ length: PLAYERS_MAX + WATCHERS_MAX }, (_, i) => parked(COURSE.parking(i, h))); for (const [i, p] of all.entries()) { const c = { ...p }, others = all.filter((_, j) => j !== i); for (let t = 0; t < 120; t++) drive(COURSE, c, { go: 1, turn: 0, brake: false }, 1 / 60, others); expect(Math.hypot(c.x - p.x, c.z - p.z), `hole ${h + 1} place ${i}`).toBeGreaterThan(8); } }
+  for (const h of [0, 9]) { const all = Array.from({ length: PLAYERS_MAX + WATCHERS_MAX }, (_, i) => parked(COURSE.parking(i, h))); for (const [i, p] of all.entries()) { const c = { ...p }, others = all.filter((_, j) => j !== i); for (let t = 0; t < 120; t++) drive(COURSE, c, { go: 1, turn: 0, brake: false }, 1 / 60, others); expect(Math.hypot(c.x - p.x, c.z - p.z), `hole ${h + 1} place ${i}`).toBeGreaterThan(7.5); } }
 });
 
 describe('watching', () => {

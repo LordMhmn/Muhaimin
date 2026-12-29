@@ -1,3 +1,4 @@
+import { border, stoneWall, thicket } from './Borders';
 import { covePlants } from './CoveHouse';
 import * as THREE from 'three';
 import type { Course } from '../../../shared/layout';
@@ -76,10 +77,11 @@ function trunk(sides: number, rings: number): THREE.BufferGeometry {
   g.computeVertexNormals(); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
 }
 
-export function headPlants({ TREES, BUSHES, edgeOf, groundHeight, capeSdf, shoreAt }: Course, area: Area, q: Quality, time: { value: number }): Scatter {
+export function headPlants(course: Course, area: Area, q: Quality, time: { value: number }): Scatter {
+  const { TREES, BUSHES, edgeOf, groundHeight, capeSdf, shoreAt } = course;
   const low = q.level === 'low', r = rng(9127), own = leaves(), tree = treeMaterial(time, 0.09, false, own), bush = treeMaterial(time, 0.7, true, own), bark = new THREE.MeshLambertMaterial({ vertexColors: true });
   /** From blue-green to yellow-green: a whole stand leans one way, each tree a little further. */
-  const tint = (t: number): V => [0.74 + t * 0.62, 0.84 + t * 0.36, 0.92 + t * 0.06], hue = (x: number, z: number) => Math.max(0, Math.min(1, 0.45 + noise2(x * 0.013 + 3, z * 0.013) * 0.5 + (r() - 0.5) * 0.6)), lists: Plant[][] = Array.from({ length: 14 }, () => []);
+  const tint = (t: number): V => [0.74 + t * 0.62, 0.84 + t * 0.36, 0.92 + t * 0.06], hue = (x: number, z: number) => Math.max(0, Math.min(1, 0.45 + noise2(x * 0.013 + 3, z * 0.013) * 0.5 + (r() - 0.5) * 0.6)), lists: Plant[][] = Array.from({ length: 15 }, () => []);
   for (const t of TREES) {
     const f = t.form!, s = t.crown!; lists[0].push({ x: t.x, y: t.y - 0.3, z: t.z, sx: t.r!, sy: t.height + 0.3 + s * [-0.1, 0.35, 0][f], sz: t.r!, turn: 0, tint: BARK[f], lean: [t.leanX, t.leanZ] });
     // Every other cypress and pine is of a second shape, and each is drawn out or flattened a little of its own.
@@ -87,12 +89,16 @@ export function headPlants({ TREES, BUSHES, edgeOf, groundHeight, capeSdf, shore
   }
   for (const b of BUSHES) lists[4 + b.kind].push({ x: b.x, y: b.y, z: b.z, sx: b.s, sy: b.h, sz: b.s, turn: b.turn, tint: tint(b.tint) });
   for (const { kind, plant } of covePlants()) lists[4 + kind].push(plant);
+  // The links end at an old stone wall, with gorse and sage grown up behind it and wind-bent trees behind that.
+  for (const p of border(course, 1.46, 1.2)) lists[14].push({ x: p.x, y: p.y, z: p.z, sx: 1.03, sy: 0.92 + r() * 0.16, sz: 1, turn: p.turn, tint: [0.92 + r() * 0.16, 0.92 + r() * 0.14, 0.92 + r() * 0.12] });
+  thicket(border(course, 2.3, 3), 41, (r, k) => { const t = r() * 0.8 + k * 0.6; if (t < -0.12) return null; const s = 1 + r() * 0.8; return { list: lists[t < 0.3 ? 4 : t < 0.62 ? 8 : t < 0.74 ? 5 : 7], s, h: s * (0.95 + r() * 0.35), out: r() * 1.4, tint: tint(r()) }; });
+  for (const [every, out, bare] of [[6, 7, -0.3], [8, 15, -0.1]]) thicket(border(course, every, out), 42 + out, (r, k) => { if (k < bare) return null; const s = 2.5 + r() * 2.2, pine = r() < 0.4; return { list: lists[pine ? 10 : 11], s, h: s * (0.9 + r() * 0.7), out: r() * 7, tint: tint(r()) }; }); for (const l of [lists[10], lists[11]]) for (const q of l) q.y += q.sx * 0.55;
   // Woods on the hills behind, in stands with golden meadow between them, and none on the open cliffs.
   const want = 3100 * q.canopy;
   for (let i = 0, n = 0; n < want && i < want * 9; i++) {
     const x = area.x0 - 160 + r() * (area.x1 - area.x0 + 420), d = area.d0 + r() * (area.d1 - area.d0 + 420), e = edgeOf(x, d); if (e < 7 || (e > 110 && r() < 0.62)) continue; if (capeSdf(x, d) > -45 || shoreAt(x, d) < 45) continue;
     const k = noise2(x * 0.011 + 5, d * 0.011 + 1) + fbm2(x * 0.03, d * 0.03, 2) * 0.5; if (k < -0.16) continue; const y = groundHeight(x, -d); if (y < SEA + 5) continue; const old = Math.max(0, Math.min(1, 0.5 + noise2(x * 0.009, d * 0.009 + 5) * 0.9)), s = 2.4 + old * 2 + r() * 2, pine = r() < 0.6; n++;
-    lists[pine ? 10 : 11].push({ x, y: y + (pine ? 4 + old * 8 + r() * 4 : 3 + old * 2) + s * 0.4, z: -d, sx: s, sy: s * (0.9 + r() * 0.75), sz: s, turn: pine ? r() * 6.28 : r() * 0.6 - 0.5, tint: tint(r()) });
+    lists[pine ? 10 : 11].push({ x, y: y + s * (pine ? 0.75 : 0.5), z: -d, sx: s * (pine ? 1.25 : 1.15), sy: s * (0.9 + r() * 0.75), sz: s, turn: pine ? r() * 6.28 : r() * 0.6 - 0.5, tint: tint(r()) });
   }
   const near = { low: 26, medium: 38, high: 55 }[q.level];
   const crown = (f: number, i: number, cards: number, size: number, shape = f): PlantKind => {
@@ -112,6 +118,7 @@ export function headPlants({ TREES, BUSHES, edgeOf, groundHeight, capeSdf, shore
     plant(4, ...mound(207, SAGE, [0.06, 0.11, 0.055], [0.13, 0.2, 0.09], 0.38, [0.86, 0.62, 0.06], SPIKES, 0.5), [[0.07, 0.12, 0.05], [0.4, 0.34, 0.06]]),
     plant(5, ...tuft(208, 12, 0.8, [0.13, 0.17, 0.09], [0.36, 0.37, 0.2])),
     crown(1, 10, 0, 0.5), crown(0, 11, 0, 0.5),
+    { near: stoneWall(false), far: stoneWall(true), material: bark, plants: lists[14], detail: near * 0.8, reach: { low: 170, medium: 300, high: 480 }[q.level], shades: false },
   ]);
 }
 

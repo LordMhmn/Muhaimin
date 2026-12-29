@@ -13,7 +13,7 @@ import { LANES } from './headland-lanes';
 import { COVE } from './houses';
 import { FAIRWAYS, GREENS, SANDS } from './headland-shapes';
 import { SEA, makeCourse, type Course, type HoleSpec, type Plan, type Tree } from './layout';
-import { DEG, noise2, rng, smoothstep } from './math';
+import { DEG, lerp, noise2, rng, smoothstep } from './math';
 import type { Bush, Spot2 } from './range';
 import { Cells } from './venue';
 
@@ -48,9 +48,9 @@ export const HOLES: HoleSpec[] = [
     fairway: [104, 17], green: { rx: 10.2, rd: 12.1, rot: -2.71, pin: [0.1, -6.1] }, path: -1, pathAt: 18, tees: [425, 384],
     bunkers: [],
     water: [] },
-  { n: 7, par: 3, index: 18, length: 98, name: 'Sea Step', note: 'A hundred yards, straight down to the ocean. The wind chooses the club.',
-    start: [3910.4, -252.2], heading: 173, line: [[3910.4, -252.2], [3921.8, -349.5]], bends: [],
-    fairway: null, green: { rx: 7.2, rd: 9.5, rot: 3.02, pin: [0.9, 4.0] }, path: -1, pathAt: 17, tees: [86, 80],
+  { n: 7, par: 3, index: 18, length: 90, name: 'Sea Step', note: 'A hundred yards, straight down to the ocean. The wind chooses the club.',
+    start: [3917.3, -259.4], heading: 173, line: [[3917.3, -259.4], [3921.8, -349.5]], bends: [],
+    fairway: null, green: { rx: 7.2, rd: 9.5, rot: 3.02, pin: [0.9, 4.0] }, path: -1, pathAt: 17, tees: [77, 64],
     bunkers: [],
     water: [] },
   { n: 8, par: 4, index: 4, length: 380, name: 'The Chasm', note: 'Lay up to the cliff edge, then play across the corner of the cove to a green ringed with sand.',
@@ -213,8 +213,16 @@ const grow: Plan['grow'] = ({ HOLES, POOLS, TREES, BUSHES, bushCells, links, onH
 };
 const PARK: Record<number, number> = { 0: 1, 9: -1 };
 
+/** The bunkers as mapped, without the corners that hang over a cliff and without patches of beach or sand too far from any hole to be in play. */
+const bunkers = (): [number, number[]][] => SANDS.flatMap(([hole, line]): [number, number[]][] => {
+  const keep: number[] = []; let mx = 0, md = 0; for (let k = 0; k < line.length; k += 2) if (LAND.steep(line[k], line[k + 1]) < 0.42 && LAND.height(line[k], line[k + 1]) > 5) { keep.push(line[k], line[k + 1]); mx += line[k]; md += line[k + 1]; }
+  const n = keep.length / 2; if (n < 6 || n * 2 < line.length * 0.8) return []; mx /= n; md /= n;
+  let off = Infinity; for (const h of HOLES) for (let k = 0; k < h.line!.length - 1; k++) { const [ax, ad] = h.line![k], [bx, bd] = h.line![k + 1], t = Math.min(1, Math.max(0, ((mx - ax) * (bx - ax) + (md - ad) * (bd - ad)) / ((bx - ax) ** 2 + (bd - ad) ** 2))); off = Math.min(off, Math.hypot(mx - lerp(ax, bx, t), md - lerp(ad, bd, t))); }
+  return off > 44 ? [] : [[hole, keep]];
+});
+
 let made: Course | null = null;
 /** The course, laid out the first time anybody goes there. */
 export const headland = (): Course => (made ??= makeCourse({
-  site: 1, holes: HOLES, box: [2780, 5120, -1100, 860], loops: [{ from: 0, to: 17, ease: 8 }], pathSide: 26, keepOff: 9, park: (h) => PARK[h] ?? 1, shore, land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: SANDS, fairways: FAIRWAYS }, grow, house: COVE,
+  site: 1, holes: HOLES, box: [2780, 5120, -1100, 860], loops: [{ from: 0, to: 17, ease: 8 }], pathSide: 26, keepOff: 9, park: (h) => PARK[h] ?? 1, shore, land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: bunkers(), fairways: FAIRWAYS }, grow, house: COVE,
 }));

@@ -189,6 +189,10 @@ export class Game {
   private day: { seed: number; dawn: number; sky?: Sky } = { seed: Math.floor(Math.random() * 1e6), dawn: performance.now(), sky: 'sunny' };
   private get second() { return Math.max(0, Math.floor((performance.now() - this.day.dawn) / 1000)); }
   /** The range is calm, so that is where the true distances are learnt. */
+  /** Every ball that is waiting to be played, and which way it will go. */
+  private awaited(): { x: number; z: number; yaw: number }[] { const l: { x: number; z: number; yaw: number }[] = []; for (const r of [this.round, ...[...this.remotes.values()].map((o) => o.state.round)]) if (r && !r.done) l.push({ ...r.lie, yaw: this.shotWay(r.hole, r.lie) }); return l; }
+  private ways = new Map<string, number>();
+  private shotWay(hole: number, at: { x: number; z: number }): number { const k = `${hole}:${at.x}:${at.z}`; let y = this.ways.get(k); if (y === undefined) { if (this.ways.size > 60) this.ways.clear(); this.ways.set(k, (y = lineOfPlay(hole, at.x, at.z) * DEG)); } return y; }
   private windNow(at = this.second): Wind { return here.venue.id === 'course' ? windAt(this.day.seed, at, this.day.sky, this.round?.hole ?? [...this.remotes.values()].find((r) => r.state.round && !r.state.round.done)?.state.round?.hole) : STILL; }
   private forward = false;
   private estimates = new Map<string, number>();
@@ -1439,7 +1443,7 @@ export class Game {
     for (const r of this.remotes.values()) if (r.avatar.doing && r.gait.speed > 0.6) r.avatar.perform(null);
     this.claps = this.claps.filter((c) => c.at > this.clock || (this.staff?.admire(c.x, c.z, c.who), false));
     if (this.world === this.lounge) this.lounge.visit(siteOn(getState().route)); // the clubhouse is that of the course that is picked
-    else { this.staff?.update(dt, this.cam, screen === 'playing' ? this.me : { x: 1e6, z: 1e6 }, [...this.remotes.values()].map((r) => r.at)); this.watchers(dt); this.wild?.update(dt, this.cam, this.cam.position); }
+    else { this.staff?.update(dt, this.cam, screen === 'playing' ? this.me : { x: 1e6, z: 1e6 }, [...this.remotes.values()].map((r) => r.at), this.awaited()); this.watchers(dt); this.wild?.update(dt, this.cam, this.cam.position); }
     this.listen(); this.listenToCarts();
     this.view.update(dt, aim, this.rig.down);
     this.divots.update(dt); this.part();

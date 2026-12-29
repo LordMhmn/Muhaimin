@@ -2,6 +2,8 @@
 import { clearance, type Venue } from './venue';
 
 export const BODY_RADIUS = 0.28;
+/** Pushing through a bush is slower than walking round it. */
+const WADING = 0.5;
 export const WALK_SPEED = 2.2, RUN_SPEED = 5.6, JUMP_SPEED = 3.5, GRAVITY = 9.81;
 /** How far from their feet a player can put a ball. */
 export const PLACE_REACH = 3.2;
@@ -25,7 +27,7 @@ export const standing = (x: number, z: number): Walker => ({ x, z, lift: 0, vx: 
 export function walk(v: Venue, w: Walker, input: Steps, dt: number): void {
   for (let left = Math.min(dt, 0.25); left > 1e-5;) {
     const h = Math.min(left, 1 / 60); left -= h;
-    const air = w.lift > 0 || w.vy > 0, top = input.run ? RUN_SPEED : WALK_SPEED, grip = 1 - Math.exp(-h * (air ? 1.5 : input.x || input.z ? 9 : 13));
+    const air = w.lift > 0 || w.vy > 0, top = (input.run ? RUN_SPEED : WALK_SPEED) * (!air && v.bush?.(w.x, w.z) ? WADING : 1), grip = 1 - Math.exp(-h * (air ? 1.5 : input.x || input.z ? 9 : 13));
     w.vx += (input.x * top - w.vx) * grip; w.vz += (input.z * top - w.vz) * grip;
     if (input.jump && !air) w.vy = JUMP_SPEED;
     const from = floorAt(v, w.x, w.z);

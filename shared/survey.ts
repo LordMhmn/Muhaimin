@@ -8,7 +8,8 @@
 import { clamp, smoothstep } from './math';
 
 export interface Sheet { x0: number; d0: number; step: number; nx: number; nd: number; unit: number; data: string }
-export interface Survey { height(x: number, d: number): number; /** How far it rises per metre, taken over some ten metres. */ steep(x: number, d: number): number }
+export interface Survey { height(x: number, d: number): number; /** How far it rises per metre, taken over some ten metres. */ steep(x: number, d: number): number;
+  /** Works the ground until it is no steeper than golf is played on, as far as `where` says (0 to 1), cutting the tops to fill the hollows. */ ease(where: (x: number, d: number) => number, most: number): void }
 
 function unpack(s: Sheet): Float32Array {
   const raw = atob(s.data), v = new Float32Array(s.nx * s.nd), n = new Int32Array(s.nx * s.nd); let at = 0;
@@ -28,11 +29,18 @@ function spline(s: Sheet, v: Float32Array, x: number, d: number): number {
 /** Unpacked the first time anybody needs it. */
 export function survey(near: Sheet, far: Sheet): Survey {
   let a: Float32Array | null = null, b: Float32Array, slope: Float32Array; const x1 = near.x0 + (near.nx - 1) * near.step, d1 = near.d0 + (near.nd - 1) * near.step;
-  const open = () => {
-    a = unpack(near); b = unpack(far); slope = new Float32Array(a.length); const { nx, nd, step } = near;
-    for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) { const l = Math.max(0, i - 1), r = Math.min(nx - 1, i + 1), u = Math.max(0, j - 1), v = Math.min(nd - 1, j + 1); slope[j * nx + i] = Math.hypot((a[j * nx + r] - a[j * nx + l]) / ((r - l) * step), (a[v * nx + i] - a[u * nx + i]) / ((v - u) * step)); }
+  const open = () => { a = unpack(near); b = unpack(far); measure(); }, measure = () => {
+    slope = new Float32Array(a!.length); const { nx, nd, step } = near;
+    for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) { const l = Math.max(0, i - 1), r = Math.min(nx - 1, i + 1), u = Math.max(0, j - 1), v = Math.min(nd - 1, j + 1); slope[j * nx + i] = Math.hypot((a![j * nx + r] - a![j * nx + l]) / ((r - l) * step), (a![v * nx + i] - a![u * nx + i]) / ((v - u) * step)); }
   };
+  let eased = false;
   return {
+    ease(where, most) {
+      if (eased) return; eased = true; if (!a) open(); const { nx, nd, step } = near, w = new Float32Array(a!.length), on: number[] = [];
+      for (let j = 1; j < nd - 1; j++) for (let i = 1; i < nx - 1; i++) { const k = j * nx + i, v = where(near.x0 + i * step, near.d0 + j * step); if (v > 0.02) { w[k] = v; on.push(k); } }
+      for (let n = 0; n < 90; n++) { let still = true; for (const k of on) for (const o of [1, nx, nx + 1, nx - 1]) { const m = k + o; if (!w[m]) continue; const far = o === 1 || o === nx ? step : step * 1.414, e = a![m] - a![k], top = far * most, over = Math.abs(e) - top; if (over <= 0.02) continue; still = false; const f = (Math.sign(e) * over * 0.5) * 0.7; a![k] += f * w[k]; a![m] -= f * w[m]; } if (still) break; }
+      measure();
+    },
     height(x, d) {
       if (!a) open(); const inside = Math.min(x - near.x0, x1 - x, d - near.d0, d1 - d); if (inside >= 70) return spline(near, a!, x, d);
       const h = spline(far, b, x, d); return inside <= 0 ? h : h + (spline(near, a!, x, d) - h) * smoothstep(0, 70, inside);

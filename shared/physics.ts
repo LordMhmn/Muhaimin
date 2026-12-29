@@ -336,7 +336,7 @@ export class BallSim {
     const p = this.pos, near = this.ground.bushesNear?.(p.x, p.z); let inside: Bush | null = null;
     if (near) for (const b of near) { const u = (p.x - b.x) / (b.s * 0.95), n = (p.z - b.z) / (b.s * 0.95), h = (p.y - b.y) / b.h; if (h < 1 && u * u + n * n + h * h < 1) { inside = b; break; } }
     if (inside) {
-      const thick = THICKNESS[inside.kind];
+      const thick = THICKNESS[inside.kind] * (Math.hypot(inside.x - this.origin.x, inside.z - this.origin.z) < inside.s + 0.25 ? 0.25 : 1); // the club has opened whatever the ball lay in
       if (inside !== this.through) { if (this.speed > 1.2) this.emit('bush', 'rough', this.speed); if (this.speed > 3) this.knock(1 - 0.1 * thick, (this.chance(inside.x, inside.z) - 0.5) * 0.7 * thick); }
       this.brush(thick);
     }

@@ -6,6 +6,7 @@ import { houseAt } from '../../../shared/houses';
 import { CLUBHOUSE, TEE_WIDTH, courseOf } from '../../../shared/course';
 import type { PlayerState } from '../../../shared/protocol';
 import type { Venue } from '../../../shared/venue';
+import { canStand } from '../../../shared/walk';
 import { Avatar, strideLength, type Act, type Gait, type Uniform } from '../Avatar';
 import { dressed } from '../../../shared/wardrobe';
 import { Sculpt, clothMaterial, loft, type RGB } from '../body';
@@ -14,8 +15,10 @@ import type { GameAudio } from '../sound/Audio';
 type Job = 'rake' | 'sweep' | 'trim' | 'water' | 'mow' | 'idle';
 /** `yaw` like a walker's: radians clockwise from down-range. `to` is the other end of a mowing run. */
 interface Post { job: Job; x: number; z: number; yaw: number; to?: { x: number; z: number }; her?: boolean }
-interface Worker { post: Post; a: Avatar; yaw: number; gait: Gait; at: { x: number; z: number }; way: 1 | -1; mood: 'work' | 'look' | 'clap'; left: number; rest: number; greeted: boolean; far: boolean; /** Who they are turning to. */ who: (() => Spot) | null; /** Squarely facing them, so the wave or the clapping can start; back at it once the job is under way. */ set: boolean; /** The look comes with a wave. */ wave: boolean; /** Seconds spent turning. */ turning: number; /** Which way a mower was left standing. */ parked: number }
+interface Worker { post: Post; a: Avatar; yaw: number; gait: Gait; at: { x: number; z: number }; way: 1 | -1; mood: 'work' | 'look' | 'clap'; left: number; rest: number; greeted: boolean; far: boolean; /** Who they are turning to. */ who: (() => Spot) | null; /** Squarely facing them, so the wave or the clapping can start; back at it once the job is under way. */ set: boolean; /** The look comes with a wave. */ wave: boolean; /** Seconds spent turning. */ turning: number; /** Which way a mower was left standing. */ parked: number; /** Where they stand while a ball beside their work is played, and the ball. */ off: { x: number; z: number; ball: Spot; there: boolean; back: boolean; wait: number; slow: number } | null }
 interface Spot { x: number; z: number }
+/** Metres of room left round a ball that somebody is about to play, and how briskly they get out of the way. */
+const ROOM = 10, BRISK = 1.5;
 
 const STEEL: RGB = [0.35, 0.36, 0.38], WOOD: RGB = [0.42, 0.27, 0.13], GREEN: RGB = [0.03, 0.17, 0.09], DARK: RGB = [0.03, 0.03, 0.035], YELLOW: RGB = [0.75, 0.5, 0.05];
 const pole = (len: number, r: number, c: RGB, s = new Sculpt()) => s.add(new THREE.CylinderGeometry(r, r, len, 8), c, [0, -len / 2, 0]);
@@ -70,7 +73,7 @@ export function posts(v: Venue): Post[] {
   return list;
 }
 
-/** The people who look after the course. They get on with their work, stand aside while someone is near, and clap a good shot. */
+/** The people who look after the course. They get on with their work, stop while someone is near, walk clear of a ball that lands beside them, and clap a good shot. */
 export class Staff {
   readonly group = new THREE.Group(); private crew: Worker[]; private mat = clothMaterial(); private jet: THREE.Points | null = null; private jetT = { value: 0 }; private guest: Spot = { x: 1e6, z: 1e6 }; private mine = () => this.guest;
   constructor(private v: Venue, shadows: boolean, private audio: GameAudio) {
@@ -81,7 +84,7 @@ export class Staff {
       const a = new Avatar(look, shadows, false, kit); a.nameless = true; if (!shapes.has(post.job)) shapes.set(post.job, tool(post.job)); const g = shapes.get(post.job);
       if (g) { const m = new THREE.Mesh(g, this.mat); m.castShadow = shadows; m.receiveShadow = true; g.computeBoundingBox(); m.userData.length = -g.boundingBox!.min.y; a.hold(m, post.job === 'mow'); } else a.hold(new THREE.Object3D());
       a.onBeat = (act) => { const w = this.crew[i]; if (w.far) return; if (act === 'rake') audio.play('rake', { at: w.at, gain: 0.5, carry: 6, reach: 20, air: 0 }); else if (act === 'sweep') audio.play('rake', { at: w.at, gain: 0.45, rate: 1.4, carry: 6, reach: 20, air: 0 }); else if (act === 'trim') audio.play('snip', { at: w.at, gain: 0.4, carry: 6, reach: 20, air: 0 }); };
-      a.perform(post.job); this.group.add(dozing(a)); return { post, a, yaw: post.yaw, gait: { speed: 0, stride: i * 1.7, lift: 0 }, at: { x: post.x, z: post.z }, way: 1 as const, mood: 'work' as const, left: 0, rest: 2 + i, greeted: false, far: true, who: null, set: true, wave: false, turning: 0, parked: post.yaw };
+      a.perform(post.job); this.group.add(dozing(a)); return { post, a, yaw: post.yaw, gait: { speed: 0, stride: i * 1.7, lift: 0 }, at: { x: post.x, z: post.z }, way: 1 as const, mood: 'work' as const, left: 0, rest: 2 + i, greeted: false, far: true, who: null, set: true, wave: false, turning: 0, parked: post.yaw, off: null };
     });
     if (this.crew.some((w) => w.post.job === 'water')) {
       const n = 110, seed = new Float32Array(n * 3); for (let i = 0; i < seed.length; i++) seed[i] = Math.random(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(seed, 3));
@@ -92,10 +95,24 @@ export class Staff {
   private turn(w: Worker, mood: 'look' | 'clap', left: number, who: () => Spot): void { w.mood = mood; w.left = left; w.who = who; if (w.a.doing?.act === w.post.job && w.post.job !== 'idle') w.parked = w.yaw; w.set = false; w.turning = 0; w.a.perform('idle'); }
   /** A shot worth clapping, played from or finishing at `x, z`. They clap whoever hit it. Returns how many clapped. */
   admire(x: number, z: number, who: () => Spot, within = 55): number { let n = 0; for (const w of this.crew) if (!w.far && w.mood !== 'clap' && Math.hypot(w.at.x - x, w.at.z - z) < within) { this.turn(w, 'clap', 2.7, who); w.wave = false; w.rest = 6; n++; } return n; }
+  /** The nearest place to stand out of the way of a ball: beside or behind whoever plays it, on ground they can walk to. */
+  private clear(w: Worker, ball: Spot & { yaw?: number }): { x: number; z: number } | null {
+    const v = this.v, own = heading(ball, w.at), aim = ball.yaw; let best: Spot | null = null, worth = Infinity;
+    for (const r of [ROOM + 1.5, ROOM + 4]) for (let k = 0; k < 24; k++) {
+      const a = own + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.262, x = ball.x + Math.sin(a) * r, z = ball.z - Math.cos(a) * r; if ((aim !== undefined && Math.abs(near(aim, a)) < 1) || v.surface(x, z) === 'green' || v.bunkerSdf(x, -z) < 0.5) continue;
+      let ok = true; for (let i = 1; i <= 6 && ok; i++) ok = canStand(v, w.at.x + ((x - w.at.x) * i) / 6, w.at.z + ((z - w.at.z) * i) / 6); if (!ok) continue;
+      const far = Math.hypot(x - w.at.x, z - w.at.z); if (far < worth) { worth = far; best = { x, z }; }
+    }
+    return best;
+  }
+  private stroll(w: Worker, to: Spot, near: number): { yaw: number; go: number; there: boolean } { const d = Math.hypot(to.x - w.at.x, to.z - w.at.z); return { yaw: heading(w.at, to), go: d < near ? 0 : Math.min(BRISK, 0.5 + d), there: d < near }; }
+  private settle(w: Worker, dt: number, cam: THREE.PerspectiveCamera): void {
+    const { a, at } = w; const y = this.v.height(at.x, at.z); a.position.set(at.x, Math.max(y, (y + this.v.height(at.x + Math.sin(w.yaw) * 0.3, at.z - Math.cos(w.yaw) * 0.3)) / 2), at.z); if (w.post.job === 'rake') a.ahead = this.v.height(at.x + Math.sin(w.yaw) * 1.45, at.z - Math.cos(w.yaw) * 1.45) - a.position.y; a.setGait(w.gait, w.yaw); a.update(Math.min(dt, 0.1), cam);
+  }
   /** Room for somebody to walk by: how far to step aside. */
   bump(x: number, z: number): { x: number; z: number } | null { for (const w of this.crew) { const dx = x - w.at.x, dz = z - w.at.z, d = Math.hypot(dx, dz); if (d < 0.6 && d > 1e-3) return { x: (dx / d) * (0.6 - d), z: (dz / d) * (0.6 - d) }; } return null; }
   /** `who` is everybody there is to notice; `me` whoever is at this screen, who gets the greeting. */
-  update(dt: number, cam: THREE.PerspectiveCamera, me: { x: number; z: number }, who: { x: number; z: number }[]): void {
+  update(dt: number, cam: THREE.PerspectiveCamera, me: { x: number; z: number }, who: { x: number; z: number }[], /** Balls lying where they will be played from, and which way. */ balls: (Spot & { yaw?: number })[] = []): void {
     this.jetT.value += dt; let hose: Worker | null = null;
     for (const w of this.crew) {
       const { a, post, at } = w, dist = Math.hypot(at.x - cam.position.x, at.z - cam.position.z); w.far = dist > 170; a.visible = !w.far; if (w.far) continue;
@@ -107,6 +124,18 @@ export class Staff {
       else if (guest && w.mood === 'look') { w.left = 1.6; w.who = guest; if (w.set && w.wave && !a.doing) w.wave = false; }
       else if (guest && w.mood === 'clap' && w.set && w.left - dt < 0) { w.wave = false; this.turn(w, 'look', 1.6, guest); }
       else if (w.mood !== 'work' && w.set && (w.left -= dt) < 0) { w.mood = 'work'; w.set = false; w.turning = 0; w.who = null; w.rest = 7; a.perform('idle'); }
+      // A ball too close to where they work: they walk clear of it, watch it being played, and come back.
+      const beside = balls.find((b) => Math.hypot(b.x - at.x, b.z - at.z) < ROOM || (w.off && Math.hypot(b.x - post.x, b.z - post.z) < ROOM + 1));
+      if (beside && (!w.off || w.off.back) && w.mood !== 'clap') { const to = this.clear(w, beside); if (to) { w.off = { ...to, ball: beside, there: false, back: false, wait: 1.4, slow: 0 }; w.mood = 'look'; w.who = null; w.set = true; w.wave = false; a.perform('idle'); } }
+      if (w.off) {
+        const o = w.off; if (beside) { o.ball = beside; o.wait = 1.4; } else if (!o.back && (o.wait -= dt) < 0) { o.back = true; o.there = false; }
+        const s = o.there ? { yaw: heading(at, o.ball), go: 0, there: true } : this.stroll(w, o.back ? post : o, 0.35); w.mood = 'look'; w.left = 1; w.who = null; w.set = true; if (s.go && a.doing?.act !== 'idle') a.perform('idle');
+        if (s.there && !o.there) { o.there = true; if (o.back) { w.off = null; w.mood = 'work'; w.set = false; w.turning = 0; w.rest = 4; w.way = 1; } }
+        const by = clamp(near(w.yaw, s.yaw) * (1 - Math.exp(-dt * 6)), -3.4 * dt, 3.4 * dt), turned = Math.abs(near(w.yaw, s.yaw)) < 0.7; w.yaw += by; a.glance += (0 - a.glance) * (1 - Math.exp(-dt * 8)); a.shuffle += ((s.go ? 0 : clamp(Math.abs(by) / Math.max(dt, 1e-3) / 1.2, 0, 1)) - a.shuffle) * (1 - Math.exp(-dt * 8)); if (post.job === 'mow') a.parted = 0;
+        w.gait.speed += ((turned ? s.go : 0.1) * (s.go ? 1 : 0) - w.gait.speed) * (1 - Math.exp(-dt * 5)); if (w.gait.speed < 0.03) w.gait.speed = 0; w.gait.stride += (w.gait.speed * dt * Math.PI) / (2 * strideLength(w.gait.speed)); const nx = at.x + Math.sin(w.yaw) * w.gait.speed * dt, nz = at.z - Math.cos(w.yaw) * w.gait.speed * dt;
+        if (canStand(this.v, nx, nz)) { at.x = nx; at.z = nz; } else if ((o.slow += dt) > 4) { if (o.back) { at.x = post.x; at.z = post.z; } else o.there = true; o.slow = 0; }
+        this.settle(w, dt, cam); continue;
+      }
       const face = w.who ? heading(at, w.who()) : null, mower = post.job === 'mow'; let yaw = face ?? (w.set ? post.yaw : mower ? w.parked : post.yaw), go = 0;
       if (!w.set) {
         w.turning += dt; const off = Math.abs(near(w.yaw, yaw));
@@ -118,11 +147,11 @@ export class Staff {
       const working = w.mood === 'work' && w.set, glance = face === null ? 0 : clamp(near(w.yaw, face), -1.1, 1.1), most = (working ? 1.6 : 3.4) * dt, by = clamp(near(w.yaw, yaw) * (1 - Math.exp(-dt * (working && mower ? 1.6 : 5))), -most, most);
       a.glance += (glance - a.glance) * (1 - Math.exp(-dt * 8)); w.yaw += by; a.shuffle += ((working ? 0 : clamp(Math.abs(by) / Math.max(dt, 1e-3) / 1.2, 0, 1)) - a.shuffle) * (1 - Math.exp(-dt * 8)); if (mower) a.parted = working ? 0 : near(w.parked, w.yaw);
       w.gait.speed += (go - w.gait.speed) * (1 - Math.exp(-dt * 4)); if (w.gait.speed < 0.03) w.gait.speed = 0; w.gait.stride += (w.gait.speed * dt * Math.PI) / (2 * strideLength(w.gait.speed)); at.x += Math.sin(w.yaw) * w.gait.speed * dt; at.z -= Math.cos(w.yaw) * w.gait.speed * dt;
-      const y = this.v.height(at.x, at.z); a.position.set(at.x, Math.max(y, (y + this.v.height(at.x + Math.sin(w.yaw) * 0.3, at.z - Math.cos(w.yaw) * 0.3)) / 2), at.z); if (w.post.job === 'rake') a.ahead = this.v.height(at.x + Math.sin(w.yaw) * 1.45, at.z - Math.cos(w.yaw) * 1.45) - a.position.y; a.setGait(w.gait, w.yaw); a.update(Math.min(dt, 0.1), cam);
+      this.settle(w, dt, cam);
       if (post.job === 'water' && w.mood === 'work' && w.set) hose = w;
     }
     if (this.jet) { this.jet.visible = !!hose; if (hose) { const s = Math.sin((hose.a.doing?.t ?? 0) * 0.8); this.jet.position.set(hose.at.x + Math.sin(hose.yaw) * 0.6, hose.a.position.y + 0.98, hose.at.z - Math.cos(hose.yaw) * 0.6); this.jet.rotation.y = Math.PI / 2 - hose.yaw - 0.42 * s; } }
   }
-  /** For the tests. */ get people() { return this.crew.map((w) => ({ job: w.post.job, x: w.at.x, z: w.at.z, mood: w.mood, act: w.a.doing?.act ?? null as Act | null, far: w.far, glance: w.a.glance, yaw: w.yaw, set: w.set })); }
+  /** For the tests. */ get people() { return this.crew.map((w) => ({ job: w.post.job, x: w.at.x, z: w.at.z, mood: w.mood, act: w.a.doing?.act ?? null as Act | null, far: w.far, glance: w.a.glance, yaw: w.yaw, set: w.set, off: w.off ? (w.off.back ? 'back' : w.off.there ? 'waiting' : 'going') : null })); }
   dispose(): void { const g = new Set<THREE.BufferGeometry>(); this.group.traverse((o) => { if (o instanceof THREE.Mesh && o.material === this.mat) g.add(o.geometry); }); for (const w of this.crew) w.a.dispose(); for (const k of g) k.dispose(); this.mat.dispose(); }
 }

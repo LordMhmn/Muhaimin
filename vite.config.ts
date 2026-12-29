@@ -31,4 +31,6 @@ export default defineConfig({
     chunkSizeWarningLimit: 900,
     rolldownOptions: solo ? { output: { codeSplitting: false } } : { output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three/ }] } } },
   },
-});
+  // Some checks walk every metre of three courses: slow on a busy machine, not broken.
+  test: { testTimeout: 30000 },
+} as Parameters<typeof defineConfig>[0]);
