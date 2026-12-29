@@ -9,6 +9,7 @@ import { partsOf, type Stuff } from '../../shared/stuff';
 import { BagModel } from './BagModel';
 import type { Venue } from '../../shared/venue';
 import { Fader } from './fade';
+import { pad, panel, strut, type Station } from './panels';
 import { CartRadio, CartTv } from './radio';
 import { here } from './here';
 import { Sculpt, rgb, shade, type RGB } from './body';
@@ -25,8 +26,8 @@ const glassMat = new THREE.MeshStandardMaterial({ color: 0xcfe4ea, transparent: 
 export const CART_PAINT: Record<CartColour, string> = { white: '#f1ede1', green: '#1d4a35', navy: '#20355e' };
 const RUBBER: RGB = [0.02, 0.02, 0.022], STEEL: RGB = [0.6, 0.61, 0.63], CREAM: RGB = [0.79, 0.69, 0.49], SEAT: RGB = [0.63, 0.51, 0.33], BLACK: RGB = [0.022, 0.023, 0.026];
 type P3 = [number, number, number];
-const soft3 = (w: number, h: number, d: number, r: number, n = 3) => new RoundedBoxGeometry(w, h, d, n, Math.min(r, w / 2, h / 2, d / 2) * 0.999);
-const pipe = (pts: P3[], r: number, bend = 0, n = 20) => { const v = pts.map((p) => new THREE.Vector3(...p)); return new THREE.TubeGeometry(bend ? new THREE.CatmullRomCurve3(v, false, 'catmullrom', bend) : new THREE.LineCurve3(v[0], v[1]), bend ? n : 1, r, 9); };
+const soft3 = (w: number, h: number, d: number, r: number, n = 2) => new RoundedBoxGeometry(w, h, d, n, Math.min(r, w / 2, h / 2, d / 2) * 0.999);
+const pipe = (pts: P3[], r: number, bend = 0, n = 20) => { const v = pts.map((p) => new THREE.Vector3(...p)); return new THREE.TubeGeometry(bend ? new THREE.CatmullRomCurve3(v, false, 'catmullrom', bend) : new THREE.LineCurve3(v[0], v[1]), bend ? n : 1, r, 8); };
 
 /** Moulded bodywork: soft-cornered cross-sections joined from nose to tail. [z, half width, bottom, top, half width at the top] */
 type Rib = [number, number, number, number, number?];
@@ -40,46 +41,86 @@ function shell(ribs: Rib[], corner = 4.5, sides = 40): THREE.BufferGeometry {
   for (const [i, flip] of [[0, false], [n - 1, true]] as const) { const m = pos.length / 3; ring(fine[i]); const c = pos.length / 3; pos.push(0, (fine[i][2] + fine[i][3]) / 2, fine[i][0]); for (let j = 0; j < sides; j++) { const a = m + j, b = m + ((j + 1) % sides); if (flip) idx.push(c, a, b); else idx.push(c, b, a); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-/** Flared arch over a wheel, seen from the side. */
-function arch(width: number, inner = 0.262, outer = 0.325): THREE.BufferGeometry {
-  const s = new THREE.Shape(); s.absarc(0, 0, outer, -0.12, Math.PI + 0.12, false); s.absarc(0, 0, inner, Math.PI + 0.12, -0.12, true); s.closePath();
-  return new THREE.ExtrudeGeometry(s, { depth: width - 0.03, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.014, bevelSegments: 3, curveSegments: 22 }).translate(0, 0, -(width - 0.03) / 2).rotateY(Math.PI / 2);
+/** Flare over a wheel, seen from the side: fullest at the top and slimmer where it runs into the sill and the bumper. */
+function arch(width: number, inner = 0.258): THREE.BufferGeometry {
+  const s = new THREE.Shape(); s.moveTo(inner, -0.03); s.absarc(0, 0, inner, 0, Math.PI, false); s.lineTo(-inner, -0.03); s.lineTo(-0.314, -0.03); s.bezierCurveTo(-0.322, 0.14, -0.225, 0.316, 0, 0.316); s.bezierCurveTo(0.225, 0.316, 0.322, 0.14, 0.314, -0.03); s.closePath();
+  return new THREE.ExtrudeGeometry(s, { depth: width - 0.044, bevelEnabled: true, bevelThickness: 0.022, bevelSize: 0.018, bevelOffset: -0.004, bevelSegments: 3, curveSegments: 14 }).translate(0, 0, -(width - 0.044) / 2).rotateY(Math.PI / 2);
 }
+/** The bonnet and front wings: an upright nose, a clean shoulder line and a flat, sloping top up to the windscreen. */
+const COWL: Station[] = [
+  [-1.322, [[0.3, 0.478], [0.318, 0.53], [0.306, 0.6], [0.268, 0.638], [0.14, 0.652], [0, 0.656]]],
+  [-1.296, [[0.424, 0.472], [0.444, 0.538], [0.43, 0.63], [0.384, 0.672], [0.2, 0.692], [0, 0.698]]],
+  [-1.2, [[0.526, 0.464], [0.544, 0.55], [0.524, 0.68], [0.462, 0.73], [0.25, 0.754], [0, 0.762]]],
+  [-1.05, [[0.56, 0.462], [0.574, 0.58], [0.548, 0.745], [0.48, 0.802], [0.262, 0.826], [0, 0.834]]],
+  [-0.88, [[0.567, 0.462], [0.58, 0.62], [0.551, 0.815], [0.484, 0.87], [0.268, 0.892], [0, 0.899]]],
+  [-0.74, [[0.566, 0.47], [0.577, 0.64], [0.548, 0.862], [0.486, 0.918], [0.27, 0.939], [0, 0.945]]],
+  [-0.69, [[0.556, 0.49], [0.564, 0.65], [0.538, 0.86], [0.478, 0.913], [0.266, 0.933], [0, 0.939]]],
+];
+/** Black cladding round the front, level with the flares it runs into. */
+const CHIN: Station[] = [
+  [-1.352, [[0.3, 0.335], [0.325, 0.352], [0.33, 0.43], [0.31, 0.462], [0.15, 0.474], [0, 0.474]]],
+  [-1.334, [[0.418, 0.292], [0.452, 0.33], [0.458, 0.435], [0.436, 0.474], [0.2, 0.482], [0, 0.482]]],
+  [-1.24, [[0.528, 0.262], [0.562, 0.31], [0.566, 0.438], [0.544, 0.478], [0.26, 0.486], [0, 0.486]]],
+  [-1.12, [[0.566, 0.254], [0.602, 0.3], [0.606, 0.43], [0.586, 0.474], [0.28, 0.484], [0, 0.484]]],
+  [-1.07, [[0.56, 0.262], [0.592, 0.305], [0.594, 0.42], [0.576, 0.466], [0.28, 0.478], [0, 0.478]]],
+];
+const TAIL: Station[] = [
+  [1.1, [[0.545, 0.32], [0.582, 0.35], [0.586, 0.45], [0.564, 0.478], [0.28, 0.482], [0, 0.482]]],
+  [1.18, [[0.535, 0.31], [0.574, 0.345], [0.578, 0.452], [0.556, 0.48], [0.28, 0.484], [0, 0.484]]],
+  [1.246, [[0.49, 0.32], [0.522, 0.352], [0.526, 0.446], [0.506, 0.472], [0.26, 0.478], [0, 0.478]]],
+  [1.262, [[0.44, 0.345], [0.468, 0.366], [0.472, 0.432], [0.454, 0.456], [0.22, 0.464], [0, 0.464]]],
+];
+/** The roof: a deep rolled edge that turns down all the way round, and a gentle crown to shed the rain. */
+const roof = (z: number, w: number, drop = 0, k = 1): Station => [z, [[0, 1.872 - drop], [w - 0.075, 1.872 - drop], [w - 0.052, 1.838 - drop], [w - 0.012, 1.836 - drop], [w, 1.872 - drop], [w - 0.018, 1.915 - drop], [w - 0.09, 1.915 + 0.026 * k - drop], [w * 0.5, 1.915 + 0.052 * k - drop], [0, 1.915 + 0.06 * k - drop]]];
+const ROOF: Station[] = [roof(-0.886, 0.5, 0.004, -0.2), roof(-0.876, 0.57, 0.004, 0.3), roof(-0.82, 0.616, 0.003, 0.75), roof(-0.55, 0.636), roof(0.1, 0.64), roof(0.7, 0.636), roof(0.972, 0.616, 0.002, 0.75), roof(1.024, 0.572, 0.003, 0.3), roof(1.034, 0.5, 0.003, -0.2)];
+/** One place's backrest: square at the bottom, rounded over at the shoulder. */
+const BACKREST = (grow = 0): [number, number][] => [[-0.238, -0.225], [0.238, -0.225], [0.256, -0.04], [0.248, 0.13], [0.2, 0.228], [0, 0.236], [-0.2, 0.228], [-0.248, 0.13], [-0.256, -0.04]].map(([x, y]) => [x + Math.sign(x) * grow, y + Math.sign(y) * grow]);
+/** Round-cornered loop of piping, flat in x and y. */
+const piping = (w: number, h: number, r: number, thick: number) => { const p = new THREE.CurvePath<THREE.Vector3>(), q = (a: P3, m: P3, b: P3) => p.add(new THREE.QuadraticBezierCurve3(new THREE.Vector3(...a), new THREE.Vector3(...m), new THREE.Vector3(...b))), l = (a: P3, b: P3) => p.add(new THREE.LineCurve3(new THREE.Vector3(...a), new THREE.Vector3(...b))), X = w / 2, Y = h / 2; l([-X + r, -Y, 0], [X - r, -Y, 0]); q([X - r, -Y, 0], [X, -Y, 0], [X, -Y + r, 0]); l([X, -Y + r, 0], [X, Y - r, 0]); q([X, Y - r, 0], [X, Y, 0], [X - r, Y, 0]); l([X - r, Y, 0], [-X + r, Y, 0]); q([-X + r, Y, 0], [-X, Y, 0], [-X, Y - r, 0]); l([-X, Y - r, 0], [-X, -Y + r, 0]); q([-X, -Y + r, 0], [-X, -Y, 0], [-X + r, -Y, 0]); return new THREE.TubeGeometry(p as unknown as THREE.Curve<THREE.Vector3>, 28, thick, 4, true); };
 
 let parts: { soft: THREE.BufferGeometry;  wheel: THREE.BufferGeometry; helm: THREE.BufferGeometry } | null = null;
 const bodies = new Map<string, THREE.BufferGeometry>();
 function fixed() {
   if (parts) return parts;
   const s = new Sculpt();
-  // Black lower half: a bumper that wraps the front, flared arches, sills and a rear bumper.
-  s.add(shell([[-1.335, 0.3, 0.33, 0.43], [-1.32, 0.42, 0.29, 0.46], [-1.27, 0.52, 0.26, 0.475], [-1.17, 0.575, 0.25, 0.475], [-1.1, 0.58, 0.27, 0.46]], 3.4), BLACK);
-  s.add(shell([[-1.12, 0.4, 0.25, 0.5], [-0.6, 0.4, 0.23, 0.5]], 6), BLACK).add(shell([[0.5, 0.4, 0.24, 0.52], [1.12, 0.4, 0.27, 0.52]], 6), BLACK);
-  s.add(shell([[1.13, 0.55, 0.33, 0.47], [1.2, 0.56, 0.32, 0.48], [1.245, 0.5, 0.34, 0.46]], 3.6), BLACK);
-  for (const x of [-0.535, 0.535]) { s.add(arch(0.2), BLACK, [x, 0.25, -0.83]).add(arch(0.2), BLACK, [x, 0.25, 0.83]); s.add(soft3(0.12, 0.13, 1.06, 0.045), BLACK, [x, 0.275, 0]); }
-  s.add(soft3(1.02, 0.035, 0.9, 0.012), [0.045, 0.046, 0.05], [0, 0.325, -0.22]).add(soft3(1.0, 0.34, 0.05, 0.02), [0.04, 0.041, 0.045], [0, 0.47, -0.62], [-0.35, 0, 0]);
-  for (let i = -5; i <= 5; i++) s.add(soft3(0.012, 0.012, 0.5, 0.005, 1), BLACK, [i * 0.085, 0.345, -0.2]);
-  // Dash with cup wells.
-  s.add(shell([[-0.72, 0.5, 0.6, 0.945], [-0.62, 0.52, 0.62, 0.962], [-0.52, 0.5, 0.76, 0.91]], 4), BLACK); for (const x of [0.02, 0.4]) s.add(new THREE.TorusGeometry(0.042, 0.007, 6, 18), [0.09, 0.09, 0.1], [x, 0.948, -0.61], [Math.PI / 2 - 0.12, 0, 0]);
-  s.add(soft3(1.0, 0.34, 0.035, 0.015), BLACK, [0, 1.0, 0.65 + BACK], [LEAN, 0, 0]);
+  // Black lower half, one line from nose to tail: bumper, flares, sills and rear bumper.
+  const CLAD: RGB = [0.026, 0.027, 0.03], DEEP: RGB = [0.008, 0.008, 0.009], TRIM: RGB = [0.34, 0.345, 0.355];
+  s.add(panel(CHIN, { crease: 0.6 }), CLAD).add(panel(TAIL, { crease: 0.6, along: 2 }), CLAD);
+  // The intake, its two bars, and the seam between the nose and the bumper.
+  s.add(pad([[-0.27, -0.03], [0.27, -0.03], [0.292, 0.012], [0.27, 0.036], [-0.27, 0.036], [-0.292, 0.012]], 0.012, 0.003, 1), DEEP, [0, 0.392, -1.353]); for (const y of [0.383, 0.405]) s.add(soft3(0.5, 0.006, 0.01, 0.002, 1), [0.09, 0.09, 0.095], [0, y, -1.359]);
+  for (const [z0, z1] of [[-1.1, -0.6], [0.5, 1.12]]) s.add(soft3(0.82, 0.25, z1 - z0, 0.02, 1), DEEP, [0, 0.385, (z0 + z1) / 2]);
+  for (const x of [-0.532, 0.532]) { const o = Math.sign(x); s.add(arch(0.196), CLAD, [x, 0.252, -0.83]).add(arch(0.196), CLAD, [x, 0.252, 0.83]); s.add(soft3(0.15, 0.115, 1.08, 0.04, 3), CLAD, [x - o * 0.004, 0.278, 0]).add(soft3(0.05, 0.008, 0.74, 0.003, 1), TRIM, [x + o * 0.026, 0.3365, 0.02]); }
+  // Rubber mat with raised ribs, the toe board, and two pedals.
+  s.add(soft3(1.02, 0.035, 0.9, 0.012, 1), [0.045, 0.046, 0.05], [0, 0.325, -0.22]).add(soft3(1.0, 0.34, 0.05, 0.02, 1), [0.04, 0.041, 0.045], [0, 0.47, -0.62], [-0.35, 0, 0]);
+  for (let i = -6; i <= 6; i++) s.add(soft3(0.022, 0.012, 0.5, 0.005, 1), CLAD, [i * 0.074, 0.345, -0.2]);
+  for (const [x, w] of [[-0.4, 0.075], [-0.2, 0.05]]) { s.add(soft3(w, 0.105, 0.016, 0.006, 2), CLAD, [x, 0.462, -0.553], [-0.42, 0, 0]); for (const k of [-1, 0, 1]) s.add(soft3(w * 0.78, 0.007, 0.006, 0.002, 1), TRIM, [x, 0.462 + k * 0.026, -0.544 - k * 0.012], [-0.42, 0, 0]); }
+  // Dash: padded top, a pale band across it, an open shelf, two deep cup wells, a key and a small charge display.
+  s.add(shell([[-0.72, 0.5, 0.6, 0.945], [-0.62, 0.52, 0.62, 0.962], [-0.52, 0.5, 0.76, 0.91]], 6, 28), CLAD); for (const x of [-0.44, 0.44]) s.add(new THREE.TorusGeometry(0.043, 0.0055, 6, 22), TRIM, [x, 0.9635, -0.648], [Math.PI / 2 - 0.09, 0, 0]).add(new THREE.CylinderGeometry(0.041, 0.041, 0.004, 22), DEEP, [x, 0.9625, -0.648], [0.09, 0, 0]);
+  s.add(soft3(0.96, 0.016, 0.012, 0.005, 2), TRIM, [0, 0.79, -0.521]).add(pad([[-0.2, -0.032], [0.2, -0.032], [0.212, 0.014], [0.2, 0.034], [-0.2, 0.034], [-0.212, 0.014]], 0.01, 0.003, 1), DEEP, [0.22, 0.846, -0.517]);
+  s.add(soft3(0.1, 0.05, 0.016, 0.006, 2), DEEP, [-0.425, 0.86, -0.516]); for (let i = 0; i < 5; i++) s.add(new THREE.BoxGeometry(0.011, 0.02, 0.003), i < 4 ? [0.12, 0.62, 0.3] : [0.05, 0.12, 0.08], [-0.459 + i * 0.017, 0.86, -0.5075]); s.add(new THREE.CylinderGeometry(0.014, 0.016, 0.014, 14), TRIM, [-0.11, 0.848, -0.515], [Math.PI / 2, 0, 0]).add(soft3(0.006, 0.026, 0.02, 0.002, 1), DEEP, [-0.11, 0.848, -0.5]);
+  // Behind the backrests, a moulded shell the same shape.
+  for (const x of [-0.262, 0.262]) s.add(pad(BACKREST(0.004), 0.034, 0.012, 2), CLAD, [x, 1.004, 0.648 + BACK], [LEAN, 0, 0]);
   for (const x of [-0.555, 0.555]) {
-    s.add(pipe([[x, 0.66, 0.04], [x, 0.86, 0.0], [x, 0.935, 0.08], [x, 0.94, 0.27], [x, 0.89, 0.43]], 0.021, 0.5, 26), BLACK);
-    s.add(pipe([[x * 0.965, 0.86, -0.78], [x * 0.965, 1.1, -0.695], [x * 0.95, 1.86, -0.5]], 0.0175, 0.5), BLACK).add(pipe([[x * 0.955, 0.62, 0.76], [x * 0.95, 1.86, 0.735]], 0.0175), BLACK);
+    // Hip rail with a soft rest on top.
+    s.add(pipe([[x, 0.66, 0.05], [x, 0.83, 0.015], [x, 0.905, 0.075], [x, 0.913, 0.27], [x, 0.87, 0.43]], 0.0165, 0.5, 18), CLAD).add(soft3(0.052, 0.034, 0.255, 0.016, 3), [0.05, 0.051, 0.055], [x, 0.922, 0.185], [-0.03, 0, 0]);
+    s.add(strut([[x * 0.965, 0.892, -0.769], [x * 0.965, 1.1, -0.692], [x * 0.95, 1.87, -0.5]], 0.0155, 0.027), CLAD).add(strut([[x * 0.955, 0.62, 0.76], [x * 0.95, 1.87, 0.735]], 0.0155, 0.026), CLAD);
+    // Feet where the posts meet the body, the hinges the windscreen folds on, and a grab handle under the roof.
+    s.add(soft3(0.05, 0.034, 0.1, 0.012, 2), CLAD, [x * 0.962, 0.9, -0.768], [0.35, 0, 0]).add(soft3(0.05, 0.03, 0.09, 0.012, 2), CLAD, [x * 0.955, 0.752, 0.757]).add(soft3(0.05, 0.042, 0.05, 0.01, 2), CLAD, [x * 0.945, 1.43, -0.613]).add(pipe([[x * 0.93, 1.85, 0.0], [x * 0.95, 1.79, 0.03], [x * 0.95, 1.79, 0.2], [x * 0.93, 1.85, 0.23]], 0.0095, 0.35, 12), CLAD);
   }
-  s.add(pipe([[-0.53, 1.43, -0.613], [0.53, 1.43, -0.613]], 0.012), BLACK).add(pipe([[-0.53, 0.955, -0.748], [0.53, 0.955, -0.748]], 0.013), BLACK).add(soft3(1.08, 0.03, 1.36, 0.014), BLACK, [0, 1.862, 0.1]).add(pipe([[-0.53, 1.2, 0.75], [0.53, 1.2, 0.75]], 0.0135), BLACK);
+  s.add(soft3(1.05, 0.02, 0.016, 0.007, 2), CLAD, [0, 1.43, -0.613], [0.276, 0, 0]).add(soft3(1.05, 0.024, 0.018, 0.008, 2), CLAD, [0, 0.955, -0.748], [0.276, 0, 0]).add(soft3(1.12, 0.02, 1.6, 0.01, 1), [0.05, 0.051, 0.054], [0, 1.862, 0.08]).add(pipe([[-0.53, 1.2, 0.75], [0.53, 1.2, 0.75]], 0.0135), CLAD);
   // The well the bags stand in, sunk between the rear wheels: a ribbed floor, four walls and a rim of black trim round the opening.
   const WELL: RGB = [0.03, 0.031, 0.034]; s.add(soft3(0.83, 0.03, 0.46, 0.01), WELL, [0, 0.4, 0.93]); for (let i = -4; i <= 4; i++) s.add(soft3(0.03, 0.012, 0.36, 0.005, 1), BLACK, [i * 0.09, 0.417, 0.93]);
   for (const x of [-0.41, 0.41]) s.add(soft3(0.018, 0.33, 0.45, 0.006), WELL, [x, 0.565, 0.93]).add(pipe([[x, 0.742, 0.73], [x, 0.752, 0.9], [x, 0.735, 1.1], [x, 0.61, 1.145]], 0.011, 0.4, 24), BLACK); s.add(soft3(0.83, 0.34, 0.018, 0.006), WELL, [0, 0.57, 0.725]).add(soft3(0.83, 0.2, 0.016, 0.006), WELL, [0, 0.5, 1.138]).add(pipe([[-0.41, 0.61, 1.143], [0.41, 0.61, 1.143]], 0.011), BLACK);
   // A padded rest on the bar behind the seats, where the bag is belted on.
   s.add(soft3(0.24, 0.055, 0.035, 0.014), BLACK, [0.16, 1.045, 0.765]).add(soft3(1.06, 0.022, 0.022, 0.008), BLACK, [0, 1.045, 0.75]);
-  for (const x of [-0.465, 0.465]) s.add(soft3(0.1, 0.05, 0.03, 0.012), [0.42, 0.02, 0.02], [x, 0.61, 1.215]);
-  // Dark shut lines where the white panels meet the black ones keep the edges crisp.
-  s.add(shell([[-1.327, 0.34, 0.452, 0.472], [-1.29, 0.5, 0.44, 0.466], [-1.18, 0.556, 0.436, 0.462], [-1.05, 0.572, 0.438, 0.462]], 4), [0.008, 0.008, 0.009]);
+  // Tail lamps in dark bezels that wrap the corners.
+  for (const o of [-1, 1]) s.add(soft3(0.15, 0.066, 0.034, 0.014, 3), DEEP, [o * 0.452, 0.634, 1.2], [0, o * 0.3, 0]);
   // Tyres on bright eight-spoke wheels.
-  const tyre = new Sculpt().add(new THREE.LatheGeometry([[0.128, -0.078], [0.17, -0.092], [0.212, -0.09], [0.229, -0.07], [0.234, -0.03], [0.234, 0.03], [0.229, 0.07], [0.212, 0.09], [0.17, 0.092], [0.128, 0.078]].map(([x, y]) => new THREE.Vector2(x, y)), 28).rotateZ(Math.PI / 2), RUBBER);
-  for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; tyre.add(new THREE.BoxGeometry(0.13, 0.008, 0.018), [0.032, 0.032, 0.035], [0, Math.cos(a) * 0.233, Math.sin(a) * 0.233], [a, 0, 0]); }
-  tyre.add(new THREE.CylinderGeometry(0.13, 0.13, 0.1, 26), [0.012, 0.012, 0.013], [0, 0, 0], [0, 0, Math.PI / 2]);
-  const helm = new Sculpt().add(new THREE.TorusGeometry(0.165, 0.0155, 12, 40), BLACK).add(new THREE.CylinderGeometry(0.05, 0.056, 0.035, 20), BLACK, [0, 0, -0.012], [Math.PI / 2, 0, 0]);
-  for (const a of [0.62, -0.62, Math.PI - 0.62, Math.PI + 0.62]) helm.add(soft3(0.024, 0.13, 0.014, 0.006, 2), BLACK, [Math.sin(a) * 0.1, -Math.cos(a) * 0.1, -0.006], [0, 0, a]);
+  const tyre = new Sculpt().add(new THREE.LatheGeometry([[0.15, -0.08], [0.158, -0.092], [0.185, -0.096], [0.214, -0.091], [0.23, -0.072], [0.234, -0.035], [0.234, 0.035], [0.23, 0.072], [0.214, 0.091], [0.185, 0.096], [0.158, 0.092], [0.15, 0.08]].map(([x, y]) => new THREE.Vector2(x, y)), 28).rotateZ(Math.PI / 2), RUBBER);
+  for (let i = 0; i < 16; i++) for (const o of [-1, 1]) { const a = ((i + (o > 0 ? 0.5 : 0)) / 16) * Math.PI * 2; tyre.add(new THREE.BoxGeometry(0.066, 0.007, 0.022), [0.034, 0.034, 0.037], [o * 0.04, Math.cos(a) * 0.2335, Math.sin(a) * 0.2335], [a, 0, 0]); }
+  tyre.add(new THREE.CylinderGeometry(0.152, 0.152, 0.1, 26), [0.012, 0.012, 0.013], [0, 0, 0], [0, 0, Math.PI / 2]);
+  const helm = new Sculpt().add(new THREE.TorusGeometry(0.165, 0.0155, 10, 36), BLACK).add(pad([[-0.05, -0.05], [0.05, -0.05], [0.066, 0.03], [0.04, 0.05], [-0.04, 0.05], [-0.066, 0.03]], 0.04, 0.012, 3), [0.03, 0.031, 0.034], [0, 0, -0.006]).add(new THREE.TorusGeometry(0.021, 0.0025, 6, 20), [0.6, 0.45, 0.17], [0, 0.002, 0.0145]);
+  for (const [a, w] of [[1.42, 0.034], [-1.42, 0.034], [0, 0.044]]) helm.add(soft3(w, 0.13, 0.014, 0.006, 2), BLACK, [Math.sin(a) * 0.1, -Math.cos(a) * 0.1, -0.006], [0, 0, a]).add(soft3(w * 0.4, 0.075, 0.004, 0.0015, 1), [0.34, 0.345, 0.355], [Math.sin(a) * 0.1, -Math.cos(a) * 0.1, 0.002], [0, 0, a]);
   return (parts = { soft: s.geometry(), wheel: tyre.geometry(), helm: helm.geometry() });
 }
 const seats = new Map<string, THREE.BufferGeometry>(), rims = new Map<string, THREE.BufferGeometry>(), covers = new Map<string, THREE.BufferGeometry>(), prints = new Map<string, THREE.MeshStandardMaterial>();
@@ -87,8 +128,10 @@ const seats = new Map<string, THREE.BufferGeometry>(), rims = new Map<string, TH
 function seatOf(colour: string | null): THREE.BufferGeometry {
   const key = colour ?? '', had = seats.get(key); if (had) return had; const c = colour ? rgb(colour) : SEAT, s = new Sculpt();
   for (const x of [-0.262, 0.262]) {
-    s.add(soft3(0.515, 0.15, 0.53, 0.06, 3), c, [x, 0.695, 0.215], [0.06, 0, 0]).add(soft3(0.4, 0.03, 0.4, 0.014, 3), shade(c, 1.09), [x, 0.766, 0.21], [0.06, 0, 0]);
-    s.add(soft3(0.505, 0.43, 0.125, 0.06, 4), c, [x, 1.01, 0.575 + BACK], [LEAN, 0, 0]).add(soft3(0.38, 0.3, 0.03, 0.014, 3), shade(c, 1.09), [x, 1.015, 0.512 + BACK], [LEAN, 0, 0]);
+    // Cushion with raised sides and a rolled front, a padded middle, and piping round it in a darker thread.
+    s.add(soft3(0.515, 0.135, 0.53, 0.055, 3), c, [x, 0.69, 0.215], [0.06, 0, 0]).add(soft3(0.4, 0.03, 0.4, 0.014, 2), shade(c, 1.09), [x, 0.766, 0.21], [0.06, 0, 0]).add(piping(0.412, 0.412, 0.03, 0.0042), shade(c, 0.62), [x, 0.7705, 0.21], [Math.PI / 2 + 0.06, 0, 0]);
+    for (const o of [-1, 1]) s.add(new THREE.CapsuleGeometry(0.026, 0.38, 4, 10), c, [x + o * 0.228, 0.761, 0.21], [Math.PI / 2 + 0.06, 0, 0]);
+    s.add(pad(BACKREST(), 0.118, 0.05, 3), c, [x, 1.01, 0.578 + BACK], [LEAN, 0, 0]).add(soft3(0.38, 0.3, 0.03, 0.014, 2), shade(c, 1.09), [x, 1.015, 0.512 + BACK], [LEAN, 0, 0]).add(piping(0.392, 0.312, 0.03, 0.0042), shade(c, 0.62), [x, 1.0145, 0.508 + BACK], [LEAN, 0, 0]);
   }
   const g = s.geometry(); seats.set(key, g); return g;
 }
@@ -110,14 +153,14 @@ function printed(style: string, colour: string): THREE.Mesh | null {
 function rimOf(style: string, colour: string | null): THREE.BufferGeometry {
   const key = style + colour, had = rims.get(key); if (had) return had; const c = colour ? rgb(colour) : STEEL, s = new Sculpt(), spoke = (x: number, a: number, w: number, l: number, twist = 0, from = 0.03) => { const r = from + l / 2; s.add(new RoundedBoxGeometry(0.014, l, w, 1, 0.004), c, [x, Math.cos(a) * r, Math.sin(a) * r], [a + twist, 0, 0]); };
   for (const x of [-0.072, 0.072]) {
-    const out = Math.sign(x); s.add(new THREE.TorusGeometry(0.129, style === 'dish' ? 0.013 : 0.0095, 7, 30), c, [x, 0, 0], [0, Math.PI / 2, 0]).add(new THREE.CylinderGeometry(style === 'mesh' ? 0.028 : 0.034, 0.04, 0.024, 18), c, [x, 0, 0], [0, 0, Math.PI / 2]);
+    const out = Math.sign(x); s.add(new THREE.TorusGeometry(0.129, style === 'dish' ? 0.013 : 0.0095, 6, 28), c, [x, 0, 0], [0, Math.PI / 2, 0]).add(new THREE.CylinderGeometry(style === 'mesh' ? 0.028 : 0.034, 0.04, 0.024, 18), c, [x, 0, 0], [0, 0, Math.PI / 2]);
     if (style === 'five') for (let i = 0; i < 5; i++) spoke(x * 0.95, (i / 5) * Math.PI * 2, 0.04, 0.1);
     else if (style === 'mesh') for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; spoke(x * 0.95, a, 0.0075, 0.104, 0.42, 0.024); spoke(x * 0.9, a, 0.0075, 0.104, -0.42, 0.024); }
     else if (style === 'dish') { s.add(new THREE.ConeGeometry(0.124, 0.05, 30, 1, true).rotateZ((out * Math.PI) / 2), shade(c, 0.72), [x * 0.62, 0, 0]); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; s.add(new THREE.CylinderGeometry(0.0065, 0.0065, 0.014, 8), c, [x * 0.95, Math.cos(a) * 0.052, Math.sin(a) * 0.052], [0, 0, Math.PI / 2]); } s.add(new THREE.CylinderGeometry(0.066, 0.07, 0.012, 26), c, [x * 0.86, 0, 0], [0, 0, Math.PI / 2]); }
     else if (style === 'turbine') for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; s.add(new RoundedBoxGeometry(0.02, 0.098, 0.017, 1, 0.004), c, [x * 0.93, Math.cos(a) * 0.08, Math.sin(a) * 0.08], [a + 0.34, 0.5 * out, 0]); }
     else for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; s.add(soft3(0.014, 0.1, 0.021, 0.006, 1), STEEL, [x * 0.94, Math.cos(a) * 0.078, Math.sin(a) * 0.078], [a, 0, 0]); }
   }
-  const g = s.geometry(); rims.set(key, g); return g;
+  const g = s.geometry().scale(1.08, 1.165, 1.165); rims.set(key, g); return g;
 }
 /** Rolled hems, posts and a valance in canvas; the clear sheets are drawn apart. The sides stay clear of elbows. */
 function coverOf(colour: string): THREE.BufferGeometry {
@@ -147,15 +190,25 @@ function cameraOf(colour: string): THREE.BufferGeometry {
 const cameras = new Map<string, THREE.BufferGeometry>();
 function bodyOf(color: string): THREE.BufferGeometry {
   const had = bodies.get(color); if (had) return had; const k = new THREE.Color(color), c: RGB = [k.r * 0.9, k.g * 0.9, k.b * 0.9], s = new Sculpt();
-  // One soft bulging cowl from bumper to windscreen, and the seat box that runs back over the rear wheels.
-  s.add(shell([[-1.315, 0.33, 0.475, 0.6, 0.3], [-1.305, 0.41, 0.46, 0.645, 0.37], [-1.27, 0.485, 0.45, 0.7, 0.425], [-1.18, 0.54, 0.45, 0.765, 0.465], [-1.02, 0.562, 0.455, 0.85, 0.49], [-0.86, 0.567, 0.46, 0.915, 0.5], [-0.75, 0.565, 0.47, 0.95, 0.505], [-0.7, 0.56, 0.48, 0.955, 0.505], [-0.685, 0.545, 0.5, 0.94, 0.49]], 5.2, 48), c);
-  s.add(shell([[-0.065, 0.54, 0.345, 0.625, 0.525], [-0.05, 0.56, 0.335, 0.64, 0.54], [0.3, 0.566, 0.335, 0.648, 0.545], [0.46, 0.567, 0.345, 0.66, 0.545], [0.56, 0.568, 0.4, 0.7, 0.54], [0.66, 0.568, 0.45, 0.742, 0.53], [0.71, 0.566, 0.46, 0.744, 0.525], [0.725, 0.55, 0.47, 0.73, 0.51]], 7.5, 44), c);
+  const DARK: RGB = [0.01, 0.01, 0.011];
+  s.add(panel(COWL, { crease: 0.42 }), c);
+  // Swept headlamps let into the corners of the nose, and the two seams of the bonnet.
+  for (const o of [-1, 1]) {
+    const lamp: [number, number][] = [[-0.098, -0.03], [-0.02, -0.036], [0.084, -0.04], [0.1, -0.01], [0.092, 0.042], [0.0, 0.03], [-0.082, 0.014], [-0.108, -0.01]], flip = (l: [number, number][], k = 1) => l.map(([x, y]) => [x * o * k, y * k] as [number, number]);
+    s.add(pad(flip(lamp), 0.03, 0.006, 2), DARK, [o * 0.449, 0.594, -1.274], [-0.12, -o * 0.72, 0]).add(pad(flip(lamp, 0.86), 0.03, 0.008, 2), [0.62, 0.67, 0.72], [o * 0.4515, 0.5945, -1.2775], [-0.12, -o * 0.72, 0]);
+    s.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.23, 0.6915, -1.296], [0.285, 0.7515, -1.2], [0.312, 0.8225, -1.05], [0.33, 0.8885, -0.88], [0.34, 0.9345, -0.745]].map(([x, y, z]) => new THREE.Vector3(x * o, y, z))), 20, 0.0032, 4), shade(c, 0.58));
+  }
+  s.add(shell([[-0.065, 0.54, 0.345, 0.625, 0.525], [-0.05, 0.56, 0.335, 0.64, 0.54], [0.3, 0.566, 0.335, 0.648, 0.545], [0.46, 0.567, 0.345, 0.66, 0.545], [0.56, 0.568, 0.4, 0.7, 0.54], [0.66, 0.568, 0.45, 0.742, 0.53], [0.71, 0.566, 0.46, 0.744, 0.525], [0.725, 0.55, 0.47, 0.73, 0.51]], 7.5, 36), c);
   // Behind the seats the body is open: a flank over each rear wheel, and a low panel across the back, with the bag well between them.
   for (const x of [-0.485, 0.485]) s.add(shell([[0.69, 0.07, 0.46, 0.73], [0.71, 0.0815, 0.45, 0.745], [0.9, 0.0815, 0.45, 0.75], [1.1, 0.0805, 0.46, 0.735], [1.185, 0.077, 0.47, 0.705], [1.21, 0.066, 0.485, 0.675]], 6, 20).translate(x, 0, 0), c);
   s.add(shell([[1.13, 0.5, 0.41, 0.6], [1.142, 0.525, 0.4, 0.612], [1.19, 0.535, 0.41, 0.606], [1.215, 0.52, 0.425, 0.585]], 7, 28), c);
-  s.add(shell([[-0.87, 0.54, 1.868, 1.9], [-0.86, 0.585, 1.858, 1.915], [-0.82, 0.612, 1.852, 1.93], [-0.5, 0.63, 1.85, 1.955], [0.1, 0.634, 1.85, 1.965], [0.65, 0.63, 1.85, 1.953], [0.97, 0.612, 1.852, 1.928], [1.01, 0.585, 1.858, 1.913], [1.02, 0.54, 1.868, 1.9]], 6, 44), CREAM);
-  // Raised ribs that stiffen the roof, and the crease down the middle of the cowl.
-  for (const x of [-0.36, 0.36]) s.add(shell([[-0.74, 0.03, 1.93, 1.946], [-0.6, 0.045, 1.93, 1.968], [0.1, 0.045, 1.93, 1.978], [0.76, 0.045, 1.93, 1.966], [0.9, 0.03, 1.93, 1.945]], 4, 20).translate(x, 0, 0), CREAM);
+  s.add(panel(ROOF, { crease: 0.7, around: 2, along: 2 }), CREAM);
+  // Flanks: cooling louvres and the charging flap. Red lamps at the back.
+  for (const o of [-1, 1]) {
+    for (let i = 0; i < 4; i++) s.add(soft3(0.008, 0.011, 0.15, 0.004, 1), DARK, [o * 0.5605, 0.46 + i * 0.024, 0.13]);
+    s.add(soft3(0.128, 0.044, 0.034, 0.01, 2), [0.6, 0.012, 0.014], [o * 0.4545, 0.634, 1.2065], [0, o * 0.3, 0]);
+  }
+  s.add(soft3(0.008, 0.075, 0.095, 0.004, 2), shade(c, 0.9), [-0.5605, 0.5, 0.34]).add(soft3(0.004, 0.083, 0.103, 0.002, 1), shade(c, 0.4), [-0.5605, 0.5, 0.34]);
   const g = s.geometry(); bodies.set(color, g); return g;
 }
 /** The plate on the nose. The game's own name in the manner of the real thing: no real maker's badge is copied. */
@@ -187,7 +240,7 @@ export class CartModel extends THREE.Group {
   constructor(color: CartColour, pose: CartPose, private shadows: boolean, kit?: Kit, stuff?: Stuff) {
     super(); const p = fixed(); this.at = { ...pose };
     this.body = new THREE.Mesh(bodyOf(CART_PAINT[color]), paintMat); const soft = new THREE.Mesh(p.soft, softMat), glass = new THREE.Mesh(new THREE.PlaneGeometry(1.03, 0.5), glassMat); glass.position.set(0, 1.192, -0.68); glass.rotation.x = 0.276; glass.renderOrder = 3;
-    const badge = this.badge = nameplate('PALMERA'); badge.position.set(0, 0.6, -1.323); badge.rotation.set(-0.2, Math.PI, 0, 'YXZ');
+    const badge = this.badge = nameplate('PALMERA'); badge.position.set(0, 0.568, -1.3305); badge.rotation.set(0, Math.PI, 0, 'YXZ');
     this.add(this.body, soft, glass, badge);
     for (const [x, z] of [[-0.53, -0.83], [0.53, -0.83], [-0.53, 0.83], [0.53, 0.83]]) { const w = new THREE.Group(), spin = new THREE.Group(); spin.add(new THREE.Mesh(p.wheel, softMat), new THREE.Mesh(rimOf('', null), metalMat)); w.add(spin); w.position.set(x, 0.234, z); this.wheels.push(w); this.add(w); }
     this.helm.add(new THREE.Mesh(p.helm, softMat)); this.helm.position.set(-0.28, 0.24 + WHEEL.up, 0.2 - WHEEL.ahead); this.helm.rotation.set(-WHEEL.lean, 0, 0); this.add(this.helm, new THREE.Mesh(COLUMN, softMat));

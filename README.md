@@ -127,6 +127,8 @@ Its pines, dogwoods, magnolias, oaks, azaleas, camellias and grasses (`PinePlant
 
 **Carts** go through sand, streams, lakes, greens and bushes. Only trees, walls, signs, other carts and the edge of the course stop them. They fade from sight near a ball being addressed or on the line ahead of it, and when the eye is right against one.
 
+**The cart itself** (`CartModel.ts`) is made in code from pressed panels with real folds (`panels.ts`): bonnet with shut lines and swept headlamps, bumper, flares and sills in one black line, a roof with a turned-down edge, piped seats, pedals, cup wells and a charge display. Its size, seats, wheel, bag well and glass must stay where they are: hands, feet, bags, cart parts, collisions and the TV all rely on them. It is no heavier than the one before (77,000 triangles with a full bag, 25,000 far away).
+
 **The cart radio** (`radio.ts`) is built into the dash, and the dearer one adds a bar of speakers under the roof. A standard cart has none, and the server plays nothing on a cart without one. It plays three stations made by the game, or a YouTube video or playlist you paste in. It sounds from the cart's direction and fades out by 45 m; everyone near hears it. YouTube only allows playback in its own visible player, so a small video window shows while you are in earshot (drag it by its top bar, double click to put it back), and some videos cannot be played outside YouTube. It can be shrunk to the smallest size YouTube allows (200 by 200) and the music plays on. Its volume follows the distance, but not left and right. Spotify is not offered: its embedded player has no volume control, and full playback needs a paid account for every listener.
 
 ### Playing, watching, coins
