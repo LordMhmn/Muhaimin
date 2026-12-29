@@ -37,6 +37,7 @@ export class World {
   private props!: Props;
   private lie!: THREE.InstancedMesh;
   private grown!: Float32Array;
+  get chart(): CourseScene['chart'] | null { return this.course?.chart ?? null; }
   private course: CourseScene | null = null; private wet: THREE.Object3D | null = null; private mirror: Mirror | null = null; private motes!: Motes; private rain!: Rain; private then = 0;
 
   constructor(protected renderer: THREE.WebGLRenderer, protected q: Quality, readonly venue: Venue, protected kit: Partial<Kit>) {

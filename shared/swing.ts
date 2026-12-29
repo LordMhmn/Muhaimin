@@ -291,6 +291,11 @@ export function fromLie(v: Venue, launch: Launch, x: number, z: number, aimDeg: 
   };
 }
 
+/** Hit with the trick putter: off a green it goes up in the air, and from anywhere it ends in the hole. */
+export function lured(v: Venue, launch: Launch, x: number, z: number, pin: { x: number; d: number }): Launch {
+  const lure = { x: pin.x, z: -pin.d }; return v.surface(x, z) === 'green' ? { ...launch, lure } : { ...launch, speed: 16 + launch.speed * 2.4, launchDeg: 24, backspin: 2500, sidespin: 0, lure };
+}
+
 /** A dead level green. Putts are planned on this, so no line on the screen ever gives away what the slope will do. */
 export const LEVEL_GREEN: Ground = { height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'green', waterLevel: () => -99, trunks: [], trunksNear: () => [] };
 /** How far a clean putt of this size rolls on a level green, and the size it takes to roll that far. */

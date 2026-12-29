@@ -57,11 +57,12 @@ function Closet({ game, p, set, shop, title, tabs, first }: Props & { title: str
 }
 /** Which clubs come along: fourteen at most, as in real golf. */
 function Fourteen({ p, set }: { p: Profile; set: (p: Profile) => void }) {
-  const mine = carried(p.kit), full = mine.length >= BAG_MAX, few = mine.length <= BAG_MIN, turn = (id: ClubId) => set({ ...p, kit: { ...p.kit, carry: mine.includes(id) ? mine.filter((c) => c !== id) : [...mine, id] } });
+  const owned = useStore((s) => !!s.account?.items?.includes('club:owner-magnet')), mine = carried(p.kit), full = mine.length >= BAG_MAX, few = mine.length <= BAG_MIN, turn = (id: ClubId) => set({ ...p, kit: { ...p.kit, carry: mine.includes(id) ? mine.filter((c) => c !== id) : [...mine, id] } });
   return <>
     <p className="soft" role="status"><b className="count">{mine.length} of {BAG_MAX}</b> {full ? 'The bag is full. Take one out to make room for another.' : `Room for ${BAG_MAX - mine.length} more.`}</p>
     <ul className="fourteen">{CLUBS.map((c) => { const on = mine.includes(c.id), stay = c.id === 'PT', maker = modelOf(p.kit?.[c.kind]); return (
       <li key={c.id}><button type="button" role="switch" aria-checked={on} disabled={stay || (on ? few : full)} onClick={() => turn(c.id)}><b>{c.short}</b><span>{c.name}<small>{maker ? `${brandOf(maker.brand).name} ${maker.name}` : 'Starter set'}</small></span><em>{Math.round(far(distanceOf(c.id, p.kit)))}<small> {farUnit()}</small></em></button></li>); })}</ul>
+    {owned && <label className="switch"><input type="checkbox" checked={!!p.kit?.magnet} onChange={(e) => { const { magnet: _, ...kit } = p.kit ?? {}; set({ ...p, kit: e.target.checked ? { ...kit, magnet: true } : kit }); }} /><span>Bring The Magnet as a second putter. It finds the hole from anywhere, and does not count for coins, records or your handicap</span></label>}
     {mine.join() !== USUAL.join() && <button type="button" className="textlink" onClick={() => { const { carry: _, ...kit } = p.kit ?? {}; set({ ...p, kit }); }}>Back to the usual fourteen</button>}
   </>;
 }

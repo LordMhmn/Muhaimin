@@ -63,8 +63,10 @@ export const MODELS: Model[] = BRANDS.flatMap((b) => KINDS.flatMap(([kind, , ]) 
 })));
 const OWNER_NAMES: Record<ClubKind, [Cut, string]> = { driver: ['max', 'The No. 1 Driver'], wood: ['max', 'The No. 1 Woods'], hybrid: ['max', 'The No. 1 Hybrids'], iron: ['tour', 'The No. 1 Irons'], wedge: ['tour', 'The No. 1 Wedges'], putter: ['max', 'The No. 1 Putter'] };
 export const OWNER_MODELS: Model[] = KINDS.map(([kind]) => ({ id: `owner-${kind}`, brand: 'owner', kind, cut: OWNER_NAMES[kind][0], name: OWNER_NAMES[kind][1], stats: { ...OWNER_BRAND.base } }));
-export const OWNER_ITEMS: string[] = OWNER_MODELS.map((m) => `club:${m.id}`);
-const byId = new Map([...MODELS, ...OWNER_MODELS].map((m) => [m.id, m]));
+/** A second putter for the owner alone, to have a laugh with: whatever it hits finds the hole. On no shelf, and not one of the clubs that can be tuned. */
+export const MAGNET: Model = { id: 'owner-magnet', brand: 'owner', kind: 'putter', cut: 'max', name: 'The Magnet', stats: { ...OWNER_BRAND.base } };
+export const OWNER_ITEMS: string[] = [...OWNER_MODELS, MAGNET].map((m) => `club:${m.id}`);
+const byId = new Map([...MODELS, ...OWNER_MODELS, MAGNET].map((m) => [m.id, m]));
 export const modelOf = (id: string | undefined): Model | undefined => (id ? byId.get(id) : undefined);
 export const isOwners = (m: Model | undefined): boolean => m?.brand === 'owner';
 export const brandOf = (id: BrandId): Brand => (id === 'owner' ? OWNER_BRAND : BRANDS.find((b) => b.id === id)!);
@@ -76,13 +78,14 @@ export const setStats = (v: Record<string, Stats>): void => { changed = v; };
 export const statsOf = (m: Model): Stats => changed[m.id] ?? m.stats;
 /** Which model fills each part of the bag; what is missing comes from the house set. */
 export type Kit = Partial<Record<ClubKind, string>> & {
+  /** The owner's trick putter, carried beside the real one. */ magnet?: true;
   /** The clubs that come along, fourteen at most; the usual ones if it does not say. */ carry?: ClubId[];
   /** What the owner's changes made of these clubs on the day the round began. Only the server writes this, so a round is finished with the clubs it was started with. */ tune?: Partial<Record<ClubKind, Stats>>;
 };
 /** Only the makers. */
 export const makers = (kit: Kit): string[] => KINDS.flatMap(([k]) => kit[k] ?? []);
 export function cleanKit(v: unknown): Kit {
-  const o = (v ?? {}) as Record<string, unknown>, out: Kit = {}; for (const [k] of KINDS) { const m = typeof o[k] === 'string' ? byId.get(o[k]) : undefined; if (m?.kind === k) out[k] = m.id; }
+  const o = (v ?? {}) as Record<string, unknown>, out: Kit = {}; for (const [k] of KINDS) { const m = typeof o[k] === 'string' ? byId.get(o[k]) : undefined; if (m?.kind === k && m !== MAGNET) out[k] = m.id; } if (o.magnet === true) out.magnet = true;
   const c = cleanCarry(o.carry); if (c) out.carry = c; return out;
 }
 /** With the stats of today written down, where they are not the ones the club was made with. `was` is the bag of a round already going. */

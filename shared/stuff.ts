@@ -58,6 +58,8 @@ export const paintName = (slot: 'grip' | 'shaft', colour: string): string => (sl
 export const paintOf = (s: Stuff | undefined): Paint | undefined => { const grip = partsOf(s?.grip)?.colour, shaft = partsOf(s?.shaft)?.colour; return grip || shaft ? { grip, shaft } : undefined; };
 export const HEAD_SLOTS = { driver: 'headdriver', wood: 'headwood', hybrid: 'headhybrid', putter: 'headputter', iron: 'headiron', wedge: 'headiron' } as const satisfies Partial<Record<ClubKind, StuffSlot>>;
 export const TEE_COLOURS = ['#ffffff', '#1c1d20', '#ff5148', '#ff8a2a', '#f4d23a', '#5fbf4a', '#3a8fe0', '#ff6fae'];
+/** Cart paintwork: plain, or with a design over it in a colour that goes with the paint. */
+export const LIVERIES = [['paint', 'Plain paint'], ['stripes', 'Racing stripes'], ['pinline', 'Coach lines'], ['chequer', 'Chequered flag'], ['flames', 'Hot rod flames'], ['palms', 'Palm leaves'], ['waves', 'Rolling waves'], ['camo', 'Woodland camouflage'], ['argyle', 'Argyle']] as const;
 export const PAINTS = ['#1d4a35', '#20355e', '#a3262a', '#17181b', '#d8b98a', '#7ec3dd', '#e58a2b', '#6d1f33', '#9ed3b4', '#e79ab4', '#8b9097', '#5b4a9c'];
 export const SEATS = [['plain', 'Leather'], ['stripe', 'Racing stripe'], ['quilt', 'Diamond quilt'], ['palm', 'Palm print']] as const;
 export const SEAT_COLOURS = ['#1c1d20', '#8a5a34', '#eeeae0', '#22386a', '#1f5c46', '#a3262a'];

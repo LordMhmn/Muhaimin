@@ -102,7 +102,7 @@ export type ClientMessage =
   | ({ t: 'move' } & Place)
   /** Live backswing pose, -1..0, so others see you address and waggle. */
   | { t: 'pose'; s: number }
-  | { t: 'shot'; n: number; club: ClubId; aim: number; swing: SwingInput; /** Hit lower or higher than usual: times the club's own launch angle. Pages from before this was a number send a word. */ height?: number | string; /** The second of the room's day it was hit in, which fixes the wind. */ at: number }
+  | { t: 'shot'; n: number; club: ClubId; aim: number; swing: SwingInput; /** Hit lower or higher than usual: times the club's own launch angle. Pages from before this was a number send a word. */ height?: number | string; /** The second of the room's day it was hit in, which fixes the wind. */ at: number; /** With the trick putter, by whoever owns it. */ magnet?: true }
   /** Sit down in one of the clubhouse's seats, or get up. */
   | { t: 'rest'; chair: number | null }
   /** Get into someone's cart, or out of whichever one they are in. */

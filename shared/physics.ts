@@ -46,6 +46,7 @@ export interface Launch {
   /** degrees, 0 = straight down-range, positive = right */ azimuthDeg: number;
   /** rpm */ backspin: number;
   /** rpm, positive curves right */ sidespin: number;
+  /** Where the ball is drawn to, whatever it was hit with: a trick of the owner's own putter. */ lure?: { x: number; z: number };
 }
 
 /**
@@ -92,7 +93,9 @@ export class BallSim {
   private floor: number;
   onEvent?: (e: BallEvent) => void;
 
+  private lure?: { x: number; z: number }; private pull: { from: Vec3; vel: Vec3; at: number; takes: number; high: number } | null = null;
   constructor(launch: Launch, origin: Vec3, private ground: Ground = RANGE_GROUND, private env: Environment = CALM) {
+    this.lure = launch.lure;
     this.origin = { ...origin }; this.floor = origin.y; this.dry = { x: origin.x, z: origin.z };
     this.pos = { ...origin };
     const a = launch.azimuthDeg * DEG, e = launch.launchDeg * DEG;
@@ -114,9 +117,24 @@ export class BallSim {
   step(): void {
     if (this.done) return;
     this.t += STEP;
-    if (this.phase === 'fly') this.fly(); else this.roll();
+    if (this.lure && !this.pull && this.t > 0.75) this.drawn();
+    if (this.pull) this.follow(); else if (this.phase === 'fly') this.fly(); else this.roll();
     this.apex = Math.max(this.apex, this.pos.y - this.origin.y);
     if (!this.done && this.t > MAX_TIME) this.settle();
+  }
+
+  /** From here on it goes to the hole, in one easy curve from the way it was going: along the green, or over everything. */
+  private drawn(): void {
+    const p = this.pos, d = Math.hypot(this.lure!.x - p.x, this.lure!.z - p.z), low = this.phase === 'roll' && d < 45 && this.ground.surface(p.x, p.z) !== 'water';
+    this.pull = { from: { ...p }, vel: { ...this.vel }, at: this.t, takes: 1.3 + Math.sqrt(d) * 0.34, high: low ? 0 : Math.min(55, 2 + d * 0.17) };
+  }
+  private follow(): void {
+    const { from, vel, at, takes, high } = this.pull!, c = this.lure!, p = this.pos, was = { ...p }, s = Math.min(1, (this.t - at) / takes), q = s * s, k = q * s;
+    const dx = c.x - from.x, dz = c.z - from.z, d = Math.hypot(dx, dz) || 1, end = 1.1 * takes, a = 2 * k - 3 * q + 1, b = (k - 2 * q + s) * takes, e = 3 * q - 2 * k, f = (k - q) * end;
+    p.x = a * from.x + b * vel.x + e * c.x + f * (dx / d); p.z = a * from.z + b * vel.z + e * c.z + f * (dz / d);
+    const floor = this.ground.height(p.x, p.z) + BALL_RADIUS, base = this.ground.height(c.x, c.z) + BALL_RADIUS; p.y = high ? Math.max(floor, a * from.y + b * vel.y + e * base + 4 * high * s * (1 - s)) : floor;
+    this.vel = { x: (p.x - was.x) / STEP, y: (p.y - was.y) / STEP, z: (p.z - was.z) / STEP }; if (!high) { this.spin.x = this.vel.z / BALL_RADIUS; this.spin.z = -this.vel.x / BALL_RADIUS; }
+    if (s >= 1) { p.x = c.x; p.z = c.z; p.y = this.ground.height(c.x, c.z) - 0.05; if (high) this.carry ??= this.distance; this.phase = 'holed'; this.vel = { x: 0, y: 0, z: 0 }; this.emit('cup', 'green', 1.2); }
   }
 
   private accel(v: Vec3): Vec3 {
@@ -163,7 +181,7 @@ export class BallSim {
     if (this.ground.surface(p.x, p.z) !== 'water') return false;
     const level = this.ground.waterLevel(p.x, p.z);
     if (p.y > level) return false;
-    p.y = level;
+    p.y = level; if (this.lure) { this.vel.y = 3; this.drawn(); return true; }
     if (this.carry === null) this.carry = this.distance;
     this.phase = 'water';
     this.emit('splash', 'water', this.speed);
@@ -224,6 +242,7 @@ export class BallSim {
     if (surface !== 'water') { this.dry.x = p.x; this.dry.z = p.z; }
     if (surface === 'water') {
       if (p.y <= this.ground.waterLevel(p.x, p.z) + 0.02) {
+        if (this.lure) { this.drawn(); return; }
         this.phase = 'water';
         this.emit('splash', 'water', Math.max(1, this.speed));
         this.vel = { x: 0, y: 0, z: 0 };
@@ -284,6 +303,7 @@ export class BallSim {
   }
 
   private settle(): void {
+    if (this.lure) { this.vel = { x: 0, y: 0, z: 0 }; this.drawn(); return; }
     this.phase = 'rest';
     this.vel = { x: 0, y: 0, z: 0 };
     this.emit('rest', this.ground.surface(this.pos.x, this.pos.z), 0);

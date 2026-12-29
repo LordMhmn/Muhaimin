@@ -21,6 +21,7 @@ export class NetClient {
   status: NetStatus = 'solo';
   onStatus?: (s: NetStatus) => void;
   onMessage?: (m: ServerMessage) => void;
+  /** Milliseconds there and back. */ onPing?: (ms: number) => void;
   private ws: WebSocket | null = null;
   private profile!: Profile;
   private session: Saved | null = null;
@@ -65,7 +66,7 @@ export class NetClient {
         this.lastSeen = performance.now();
         const m = JSON.parse(e.data) as ServerMessage;
         if (m.t === 'beat') { this.raw({ t: 'beat' }); return; } // answered here, not on a timer: browsers slow timers in hidden tabs
-        if (m.t === 'pong') { this.rtt = performance.now() - m.c; return; }
+        if (m.t === 'pong') { this.rtt = performance.now() - m.c; this.onPing?.(this.rtt); return; }
         if (m.t === 'error') {
           if (m.code === 'replaced') { this.wanted = false; this.session = null; }
           fail(m.message);
@@ -118,7 +119,7 @@ export class NetClient {
       // Phones can lose the network without closing the socket; notice and recover.
       if (performance.now() - this.lastSeen > 14_000) { const w = this.ws; this.ws = null; w?.close(); clearInterval(this.beat); this.scheduleRetry(); return; }
       this.raw({ t: 'ping', c: performance.now() });
-    }, 5000);
+    }, 5000); setTimeout(() => this.raw({ t: 'ping', c: performance.now() }), 400);
   }
   private raw(m: ClientMessage): boolean { if (this.local) { this.local.say(JSON.parse(JSON.stringify(m))); return true; } if (this.ws?.readyState !== WebSocket.OPEN) return false; this.ws.send(JSON.stringify(m)); return true; }
   /** False when offline, so the caller can carry on locally. */

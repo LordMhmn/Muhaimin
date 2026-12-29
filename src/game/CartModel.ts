@@ -12,6 +12,7 @@ import { Fader } from './fade';
 import { pad, panel, strut, type Station } from './panels';
 import { CartRadio, CartTv } from './radio';
 import { here } from './here';
+import { rng } from '../../shared/math';
 import { Sculpt, rgb, shade, type RGB } from './body';
 
 /** How far the steering wheel turns at full lock, in radians, and where it is as the driver sits. */
@@ -213,6 +214,42 @@ function bodyOf(color: string): THREE.BufferGeometry {
   s.add(soft3(0.008, 0.075, 0.095, 0.004, 2), shade(c, 0.9), [-0.5605, 0.5, 0.34]).add(soft3(0.004, 0.083, 0.103, 0.002, 1), shade(c, 0.4), [-0.5605, 0.5, 0.34]);
   const g = s.geometry(); bodies.set(color, g); return g;
 }
+/**
+ * Designs over the paint. One small picture holds the cart from above and from the side; every panel is dyed from whichever it
+ * faces, and lamps and roof point at a white corner. It is still one mesh and one material, so it costs nothing to draw.
+ */
+const SHEET = { size: 512, k: 186, z0: -1.36, x0: -0.6, side: 232, white: 500 }, wraps = new Map<string, THREE.BufferGeometry>(), liveries = new Map<string, { body: THREE.BufferGeometry; mat: THREE.Material }>();
+function wrapped(colour: string): THREE.BufferGeometry {
+  const had = wraps.get(colour); if (had) return had; const g = bodyOf(colour).clone(), p = g.attributes.position, c = g.attributes.color, k = new THREE.Color(colour), uv = new Float32Array(p.count * 2), a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), { size, z0, x0, side, white } = SHEET;
+  for (let i = 0; i < p.count; i += 3) {
+    const own = Math.abs(c.getX(i) - k.r * 0.9) + Math.abs(c.getY(i) - k.g * 0.9) + Math.abs(c.getZ(i) - k.b * 0.9) < 1e-4; a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); d.fromBufferAttribute(p, i + 2).sub(a); const n = b.cross(d).normalize(), flank = Math.abs(n.x) > 0.62;
+    for (let j = i; j < i + 3; j++) {
+      if (own) c.setXYZ(j, 0.9, 0.9, 0.9); const along = (p.getZ(j) - z0) * SHEET.k, over = flank ? side + (1 - p.getY(j)) * SHEET.k : (p.getX(j) - x0) * SHEET.k;
+      uv[j * 2] = (own ? along : white) / size; uv[j * 2 + 1] = 1 - (own ? over : white) / size;
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); wraps.set(colour, g); return g;
+}
+/** The colours a design is drawn in, to go with the paint under it. */
+function inksOf(colour: string): [string, string] {
+  const k = new THREE.Color(colour), hsl = { h: 0, s: 0, l: 0 }; k.getHSL(hsl); const dark = hsl.l < 0.42; return [dark ? '#f3ecd9' : '#1c2a33', dark ? (hsl.h > 0.05 && hsl.h < 0.17 ? '#c8452f' : '#e8b04a') : '#fbf6ea'];
+}
+function livery(style: string, colour: string): { body: THREE.BufferGeometry; mat: THREE.Material } {
+  const key = style + colour, had = liveries.get(key); if (had) return had; const { size, k, z0, side } = SHEET, cv = document.createElement('canvas'); cv.width = cv.height = size; const g = cv.getContext('2d')!, [a, b] = inksOf(colour), r = rng(7), mid = 0.6 * k, W = size, top = side - 4, low = 160, Z = (z: number) => (z - z0) * k;
+  g.fillStyle = colour; g.fillRect(0, 0, W, W); const both = (f: (h: number) => void) => { g.save(); g.beginPath(); g.rect(0, 0, W, top); g.clip(); f(top); g.restore(); g.save(); g.translate(0, side); g.beginPath(); g.rect(0, 0, W, low); g.clip(); f(low); g.restore(); };
+  // Heights on the flanks, in pixels below the top of the side view: the waistline of the body is about 40, the sill about 100.
+  if (style === 'stripes') { g.fillStyle = a; for (const s of [-1, 1]) g.fillRect(0, mid + s * 17 - 11, W, 22); g.fillStyle = b; for (const s of [-1, 1]) g.fillRect(0, mid + s * 34 - 2, W, 4); g.fillStyle = a; g.fillRect(0, side + 56, W, 15); g.fillStyle = b; g.fillRect(0, side + 76, W, 4); }
+  else if (style === 'pinline') { g.strokeStyle = b; g.lineWidth = 3; for (const s of [-1, 1]) for (const q of [44, 51]) { g.beginPath(); g.moveTo(0, mid + s * q * 0.7); g.bezierCurveTo(W * 0.2, mid + s * q, W * 0.4, mid + s * (q + 10), W, mid + s * (q + 10)); g.stroke(); } for (const q of [46, 53]) { g.beginPath(); g.moveTo(0, side + q + 8); g.bezierCurveTo(W * 0.3, side + q, W * 0.6, side + q + 10, W, side + q); g.stroke(); } }
+  else if (style === 'chequer') { const s = 13; g.fillStyle = a; for (let i = 0; i * s < W; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) { g.fillRect(i * s, mid - 2 * s + j * s, s, s); if (j < 3) g.fillRect(i * s, side + 52 + j * s, s, s); } g.fillStyle = b; for (const y of [mid - 2 * s - 6, mid + 2 * s + 2, side + 44, side + 95]) g.fillRect(0, y, W, 4); }
+  else if (style === 'flames') { const lick = (y: number, h: number, c: string, n: number, long: number) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, y - h); for (let i = 0; i < n; i++) { const t = y - h + (i / n) * 2 * h, u = t + (2 * h) / n, tip = Z(-1.3) + long * (0.7 + 0.5 * r()); g.bezierCurveTo(tip * 0.45, t - 3, tip * 0.6, t + (u - t) * 0.1, tip, t + (u - t) * (0.2 + r() * 0.3)); g.bezierCurveTo(tip * 0.7, u - 2, tip * 0.4, u - (u - t) * 0.2, long * 0.24, u); } g.lineTo(0, y + h); g.fill(); }; lick(mid, 88, '#e2542b', 5, 190); lick(mid, 70, '#f0a53a', 5, 130); lick(mid, 46, '#f8dc7c', 4, 74); lick(side + 66, 46, '#e2542b', 4, 330); lick(side + 66, 34, '#f0a53a', 4, 230); lick(side + 66, 20, '#f8dc7c', 3, 130); }
+  else if (style === 'waves') both((h) => { for (let y = 8, n = 0; y < h + 20; y += 23, n++) { g.strokeStyle = n % 3 === 1 ? b : a; g.lineWidth = n % 3 === 1 ? 4 : 8; g.beginPath(); for (let x = 0; x <= W; x += 6) g.lineTo(x, y + Math.sin(x / 21 + (n % 2) * 1.2) * 7); g.stroke(); } });
+  else if (style === 'camo') { const c = new THREE.Color(colour), tone = (f: number) => `#${c.clone().multiplyScalar(f).getHexString()}`, blob = (h: number, fill: string, n: number) => { g.fillStyle = fill; for (let i = 0; i < n; i++) { const x = r() * W, y = r() * h, s = 16 + r() * 20; g.beginPath(); for (let j = 0; j <= 9; j++) { const w = (j / 9) * 6.283, q = s * (0.6 + 0.4 * Math.sin(j * 2.4 + i * 1.7)); g.lineTo(x + Math.cos(w) * q * 1.7, y + Math.sin(w) * q * 0.8); } g.fill(); } }; both((h) => { blob(h, tone(0.5), 22); blob(h, tone(1.75), 18); blob(h, tone(0.25), 9); }); }
+  else if (style === 'argyle') both((h) => { const w = 46, q = 58; for (let j = -1; j * q < h + q; j++) for (let i = -1; i * w < W + w; i++) { const x = i * w * 2 + (j % 2 ? w : 0), y = (j * q) / 1; g.fillStyle = j % 2 ? b : a; g.globalAlpha = 0.85; g.beginPath(); g.moveTo(x, y - q / 2); g.lineTo(x + w / 2, y); g.lineTo(x, y + q / 2); g.lineTo(x - w / 2, y); g.fill(); } g.globalAlpha = 0.8; g.strokeStyle = a; g.lineWidth = 1.6; for (let i = -12; i < 24; i += 2) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(i * w, 0); g.lineTo(i * w + (s * h * w) / q, h); g.stroke(); } });
+  else both((h) => { const across = 78, down = 62; for (let row = 0; row * down < h + down; row++) for (let col = -1; col * across < W + across; col++) { g.save(); g.translate(col * across + (row % 2) * across * 0.5 + r() * 8, row * down + r() * 8 - 4); g.rotate(-0.9 + r() * 0.7 + (col % 2 ? 2.6 : 0)); g.strokeStyle = g.fillStyle = (row + col) % 3 ? a : b; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(-36, 5); g.quadraticCurveTo(0, -9, 38, 3); g.stroke(); // a rib, and leaflets that shorten to the tip
+    for (let q = 0; q < 9; q++) for (const s of [-1, 1]) { const t = q / 9, x = -30 + t * 66, y = -8 * (1 - (t * 2 - 1) ** 2) + 3, long = 21 * (1 - t * 0.62) * (q ? 1 : 0.7); g.save(); g.translate(x, y); g.rotate(s * (1.05 - t * 0.35)); g.beginPath(); g.ellipse(long * 0.5, 0, long * 0.56, 2.7, 0, 0, 6.3); g.fill(); g.restore(); } g.restore(); } });
+  g.fillStyle = '#fff'; g.fillRect(484, 484, 28, 28); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  const mat = paintMat.clone(); mat.map = t; const v = { body: wrapped(colour), mat }; liveries.set(key, v); return v;
+}
 /** The plate on the nose. The game's own name in the manner of the real thing: no real maker's badge is copied. */
 /** What the plate on the front reads: the name of the place, whichever nine is being played. */
 export const cartTitle = (v: Venue): string => (v.id === 'range' ? 'DRIVING RANGE' : SITES[v.site ?? 0].name.toUpperCase());
@@ -255,7 +292,7 @@ export class CartModel extends THREE.Group {
   /** Its paint, and everything its owner has fitted. */
   recolor(color: CartColour, kit: Kit = {}, stuff: Stuff = {}): void {
     const key = JSON.stringify([color, kit, stuff]); if (key === this.look) return; this.look = key; const v = this.fader.value; this.fader.set(1);
-    this.body.geometry = bodyOf(partsOf(stuff.paint)?.colour ?? CART_PAINT[color]); this.bag.pack(stuff, kit); const seat = partsOf(stuff.seat), rim = partsOf(stuff.rim), cam = partsOf(stuff.camera), cover = partsOf(stuff.cover);
+    const paint = partsOf(stuff.paint), design = paint && paint.style !== 'paint' ? livery(paint.style, paint.colour) : null; this.body.geometry = design?.body ?? bodyOf(paint?.colour ?? CART_PAINT[color]); this.body.material = design?.mat ?? paintMat; this.bag.pack(stuff, kit); const seat = partsOf(stuff.seat), rim = partsOf(stuff.rim), cam = partsOf(stuff.camera), cover = partsOf(stuff.cover);
     this.seats.geometry = seatOf(seat?.colour ?? null); for (const w of this.wheels) (w.children[0].children[1] as THREE.Mesh).geometry = rimOf(rim?.style ?? '', rim?.colour ?? null);
     for (const o of this.extra) this.remove(o); this.extra = []; const add = (o: THREE.Mesh | null, cast = true) => { if (!o) return; o.castShadow = cast && this.shadows; o.receiveShadow = true; this.extra.push(o); this.add(o); };
     if (seat) add(printed(seat.style, seat.colour), false); if (cam) { let g = cameras.get(cam.colour); if (!g) cameras.set(cam.colour, (g = cameraOf(cam.colour))); add(new THREE.Mesh(g, softMat)); }

@@ -2,10 +2,10 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode,
 import { CARDS, ROUTES, SITES, cardOf, isEighteen, siteOn, type HoleCard, type Route } from '../../shared/course';
 import { matchScore } from '../../shared/game';
 import { indexText } from '../../shared/handicap';
-import { courseHandicap, nettToPar, nettTotal, parText, played, strokesGiven, strokesTotal, toPar } from '../../shared/round';
+import { courseHandicap, nettToPar, nettTotal, parText, played, strokesGiven, strokesTotal, toPar, type Tally } from '../../shared/round';
 import type { Game } from '../game/Game';
 import { setState, useStore } from '../store';
-import { far, inYards } from '../units';
+import { far, farUnit, inYards } from '../units';
 import { useDialog } from './Hud';
 import { Close } from './icons';
 
@@ -58,6 +58,13 @@ function Board({ close, box }: { close: () => void; box: RefObject<HTMLDivElemen
     </div>
   );
 }
+/** What there is to look back on when the last putt has dropped. */
+function Figures({ t, team }: { t: Tally; team: boolean }) {
+  const pct = (a: number, b: number) => `${Math.round((a / b) * 100)}%`, metres = (m: number, small = false) => (m ? `${small && far(m) < 10 ? far(m).toFixed(1) : Math.round(far(m))} ${farUnit()}` : 'None'), all: [string, string, string][] = [
+    ['Fairways hit', t.fairways[1] ? pct(t.fairways[0], t.fairways[1]) : 'None', t.fairways[1] ? `${t.fairways[0]} of ${t.fairways[1]}` : ''], ['Greens in regulation', pct(t.greens, t.holes), `${t.greens} of ${t.holes}`], ['Putts', String(t.putts), `${(t.putts / t.holes).toFixed(1)} a hole`], ['Putts holed', t.putts ? pct(t.made, t.putts) : 'None', t.putts ? `${t.made} of ${t.putts}` : ''],
+    ['Longest drive', metres(t.drive), ''], ['Longest putt holed', metres(t.longest, true), ''], ['Penalties', String(t.penalties), '']];
+  return <section className="tally" aria-label="Your round in figures"><h3>{team ? 'The team’s round' : 'Your round'}</h3><dl>{all.map(([k, v, more]) => <div key={k}><dt>{k}</dt><dd><b>{v}</b>{more && <small>{more}</small>}</dd></div>)}</dl></section>;
+}
 /** A paper card and a pencil: the player writes down their own scores, and the marker checks them. */
 export function Scorecard({ game, close }: { game: Game; close: () => void }) {
   const r = useStore((s) => s.round), roster = useStore((s) => s.roster), phase = useStore((s) => s.phase), wrote = useStore((s) => s.written), account = useStore((s) => s.account), name = useStore((s) => s.profile.name) || 'Golfer';
@@ -101,6 +108,7 @@ export function Scorecard({ game, close }: { game: Game; close: () => void }) {
         {at >= 0 && done[at] !== null ? <div className="pad" role="group" aria-label={`Write your score for hole ${CARDS[at].n}`}><span>Hole {CARDS[at].n}: how many did you take?</span>{pad.map((v) => <button key={v} onClick={() => write(at, v)}>{v}</button>)}{next >= 0 && <button className="textlink" onClick={() => { setState({ written: [...done] }); setAt(-1); setSays(null); game.audio.pencil(); }}>Write them in for me</button>}</div>
           : <p className="tip">{n ? 'Tap a score to change it.' : 'Finish a hole, then write your score in its box.'}</p>}
         {says && <p className="says" role="alert">{says}</p>}
+        {r.done && r.tally && r.tally.holes > 0 && <Figures t={r.tally} team={team} />}
         <footer>
           <p className="sum"><small>Gross</small><i>{full ? `${strokesTotal(r)}, ${parText(toPar(r))}` : ''}</i></p><p className="sum"><small>Nett</small><i>{full && index !== null ? `${nettTotal(r, index)}, ${parText(nettToPar(r, index))}` : ''}</i></p>{r.done && <p className="sum sign"><small>Signed</small><i>{full ? name : ''}</i></p>}
           {r.done && tour ? <button className="btn" onClick={() => { close(); game.leave(); }}>Back to the clubhouse</button> : r.done ? <button className="btn" onClick={() => { close(); game.playAgain(); }}>Play {long ? 'the eighteen' : 'the nine'} again</button>

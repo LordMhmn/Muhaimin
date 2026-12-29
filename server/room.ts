@@ -15,7 +15,7 @@ import { SEATS, SEAT_REACH, cleanSeat } from '../shared/houses';
 import { parkByTee } from '../shared/route';
 import { loadBag, CART_BOOST, CART_REACH, CART_SPEED, cartFits, cartGap, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp, toPar, type Round } from '../shared/round';
-import { CARDS, ROUTES, courseOf, isEighteen, siteOn, teeOk, type Route } from '../shared/course';
+import { CARDS, ROUTES, courseOf, isEighteen, pinOf, siteOn, teeOk, type Route } from '../shared/course';
 import { NINES, type Nine } from '../shared/handicap';
 import { STILL, weather, windAt } from '../shared/wind';
 import type { TourNow } from '../shared/tour';
@@ -28,7 +28,7 @@ import { PLAIN_RULES, PLAYERS_MAX, WATCHERS_MAX, cleanTune, type Rules } from '.
 import { LOOKS, type ClientMessage, type Look, type Outfit } from '../shared/protocol';
 import { Flight, type SavedFlight } from './flight';
 import { PICKUPS_MAX, beats, nineIsDone, nineToPar, payFor, payForWin, payNow, shotDeed, type Bests, type Daily, type Deed, type Earned, type Pay } from '../shared/rewards';
-import { ballAt, cleanLoft, evaluateSwing, fromLie, measured, sanitiseSwing, type Hand } from '../shared/swing';
+import { ballAt, cleanLoft, evaluateSwing, fromLie, lured, measured, sanitiseSwing, type Hand } from '../shared/swing';
 
 /** This runs on the server, and inside the browser for a game that needs no server. Nothing here may depend on Node. */
 export interface Socket { readonly readyState: number; readonly OPEN: number; send(text: string): void; close(code?: number, reason?: string): void }
@@ -373,12 +373,14 @@ export class Room {
   }
 
   /** The server, not the client, decides what the swing produced. */
-  shot(m: Member, n: unknown, club: unknown, aim: unknown, rawSwing: unknown, at: unknown = 0, tall: unknown = 1): void {
+  shot(m: Member, n: unknown, club: unknown, aim: unknown, rawSwing: unknown, at: unknown = 0, tall: unknown = 1, trick: unknown = false): void {
     const count = typeof n === 'number' && Number.isSafeInteger(n) ? n : -1;
     const reject = (reason: string) => send(m.socket, { t: 'rejected', n: count, reason });
     if (count <= m.lastClientShot) return reject('duplicate');
     const swing = sanitiseSwing(rawSwing);
     if (!swing || !isClubId(club) || typeof aim !== 'number' || !Number.isFinite(aim)) return reject('invalid');
+    const magnet = trick === true; if (magnet && (club !== 'PT' || !m.state.kit?.magnet || !m.state.round)) return reject('invalid');
+    if (magnet && this.tour) return reject('Not in a tournament');
     if (!m.state.bot && !carried(m.state.kit).includes(club)) return reject('That club is not in your bag');
     const spot = m.state.ball;
     if (!spot) return reject('no-ball');
@@ -392,7 +394,7 @@ export class Room {
     st.club = club;
     st.aim = wrapAim(aim);
     const grade = evaluateSwing(swing, club, st.hand, st.aim, cleanLoft(tall), st.bot ? undefined : st.kit);
-    grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club);
+    grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club); if (magnet) { grade.launch = lured(this.venue, grade.launch, spot.x, spot.z, pinOf(st.round!.hole)); (m.skipped ??= []).push(NINES[Math.floor(st.round!.hole / 9)]); } // a joke, so the nine is no record and earns nothing
     // The browser says which second it swung in, so that both feel the same wind; a second or two of delay is all it may differ by.
     const second = this.second, wind = this.windNow(st.round?.hole, num(at) ? clamp(at, second - 4, second + 2) : second);
     const result = simulateShot(grade.launch, ballAt(this.venue, spot.x, spot.z, club), st.aim, this.venue, weather(wind));
@@ -408,7 +410,7 @@ export class Room {
     if (st.round) st.ball = null;
     this.live = this.live.filter((l) => now - l.at < (l.event.result.duration / FLIGHT_PACE) * 1000);
     this.live.push({ event, at: now });
-    this.broadcast({ t: 'shot', shot: event }); this.reward(m, before, deeds); this.record(m); this.scored(m); this.flight?.settle();
+    this.broadcast({ t: 'shot', shot: event }); this.reward(m, before, magnet ? [] : deeds, magnet); this.record(m); this.scored(m); this.flight?.settle();
   }
 
   private broadcast(msg: ServerMessage, except?: Member): void {
@@ -443,7 +445,7 @@ export function dispatch(room: Room, member: Member, msg: ClientMessage): void {
     case 'emote': room.emote(member, msg.e); break;
     case 'look': room.look(member, msg.at); break;
     case 'gaze': room.gaze(member, msg.on); break;
-    case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing, msg.at, msg.height); break;
+    case 'shot': room.shot(member, msg.n, msg.club, msg.aim, msg.swing, msg.at, msg.height, msg.magnet); break;
     case 'seat': room.seat(member, msg.cart); break;
     case 'rest': room.rest(member, msg.chair); break;
     case 'drive': room.drive(member, msg); break;

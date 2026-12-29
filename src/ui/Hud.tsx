@@ -18,10 +18,11 @@ import { MusicSheet, Tube } from './Music';
 import { Scorecard } from './Scorecard';
 import { SettingsSheet } from './SettingsSheet';
 import { SwingGuide } from './SwingGuide';
-import { Ball, Book, Cart, Chair, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Leap, Goal, Left, Link, Loft, Note, People, Person, Rehearse, Right, Scope, Step, Target } from './icons';
+import { Ball, Book, Cart, Chair, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Leap, Goal, Left, Link, Loft, Note, People, Person, Rehearse, Right, Scope, Step, Target, MapIcon } from './icons';
 import { far, farText, farUnit, inYards, inchText, near, nearText, nearUnit, riseText, speedText } from '../units';
 import { EarnedCard, GoalSheet } from './Goals';
 import { TourBoard } from './Tours';
+import { CourseMap } from './CourseMap';
 import { shortOrPast } from '../game/AimGuide';
 
 const SOLO = import.meta.env.VITE_SOLO === '1';
@@ -37,6 +38,7 @@ export function Hud({ game }: { game: Game }) {
   const atStake = useStore((s) => !!s.tour?.strict && !s.tour.done && !s.tour.out && !s.round?.done);
   useEffect(() => { if (!atStake) return; const stop = (e: BeforeUnloadEvent) => { e.preventDefault(); }; addEventListener('beforeunload', stop); return () => removeEventListener('beforeunload', stop); }, [atStake]);
   const [bag, setBag] = useState(false), [settings, setSettings] = useState(false), [card, setCard] = useState(false), [music, setMusic] = useState(false);
+  const [map, setMap] = useState(false); useEffect(() => { game.onMap = () => setMap((o) => !o); return () => { game.onMap = null; }; }, [game]);
   useEffect(() => { game.onMusic = () => setMusic(true); return () => { game.onMusic = null; }; }, [game]);
   const course = useStore((s) => s.round !== null), done = useStore((s) => s.round?.done ?? false), seat = useStore((s) => s.seat), over = useStore((s) => s.phase === 'address');
   useEffect(() => { game.onCard = () => setCard((o) => !o); return () => { game.onCard = null; }; }, [game]);
@@ -53,9 +55,10 @@ export function Hud({ game }: { game: Game }) {
       <SwingGuide game={game} />
       {tour ? <TourBoard /> : (!course || online) && <Roster game={game} />}
       <div className="corner">
+        <Signal />
         {!SOLO && <button className="icon" aria-label="Goals of the day" title="Goals of the day" onClick={() => setGoals(true)}><Goal /></button>}
         <button className="icon" aria-label="Settings" onClick={() => setSettings(true)}><Gear /></button>
-        <button className="icon" aria-label="Leave the game" onClick={() => (atStake ? setQuitting(true) : game.leave())}><Exit /></button>
+        <button className="icon" aria-label="Leave the game" onClick={() => setQuitting(true)}><Exit /></button>
       </div>
       <Tools game={game} />
       {course && <Tracker open={() => setCard(true)} />}
@@ -74,8 +77,9 @@ export function Hud({ game }: { game: Game }) {
       {card && (course || spectating) && <Scorecard game={game} close={() => setCard(false)} />}
       <Tube game={game} />
       {music && <MusicSheet game={game} close={() => setMusic(false)} />}
+      {map && <CourseMap game={game} close={() => setMap(false)} />}
       {goals && <GoalSheet game={game} close={() => setGoals(false)} />}
-      {quitting && <QuitSheet game={game} close={() => setQuitting(false)} />}
+      {quitting && <QuitSheet game={game} strict={atStake} close={() => setQuitting(false)} />}
       <EarnedCard />
       {settings && <SettingsSheet game={game} close={() => setSettings(false)} />}
     </div>
@@ -152,6 +156,7 @@ function Tools({ game }: { game: Game }) {
     <>
       {phase !== 'swinging' && <div className="tools">{btn('book', 'Yardage book', 'Y', <Book />)}{btn('scope', 'Rangefinder', 'R', <Scope />)}
         <button className="tool" aria-pressed={third} aria-label={third ? 'First person view' : 'Third person view'} title="First or third person (V)" onClick={() => game.toggleView()}><Person /><span>{third ? 'Third person' : 'First person'}{!touch && <kbd>V</kbd>}</span></button>
+        {tool === 'none' && game.chart && <button className="tool" aria-label="Course map" title="Course map (O)" onClick={() => game.onMap?.()}><MapIcon /><span>Course map{!touch && <kbd>O</kbd>}</span></button>}
         {tool === 'none' && <Emotes game={game} />}
       </div>}
       {tool === 'book' && (
@@ -369,6 +374,12 @@ function WindRose() {
     </span>
   );
 }
+/** How good the line to the server is: three bars and the time there and back. */
+function Signal() {
+  const net = useStore((s) => s.net), ping = useStore((s) => s.ping), solo = useStore((s) => s.privately && s.roster.length < 2); if (net === 'solo') return null; const lost = net !== 'online', bars = lost || ping === null ? 0 : ping < 90 ? 3 : ping < 200 ? 2 : 1;
+  if (solo && ping === null && !lost) return null; const says = lost ? 'Reconnecting' : ping === null ? 'Measuring the connection' : `${bars === 3 ? 'Good' : bars === 2 ? 'Fair' : 'Slow'} connection, ${ping} milliseconds`;
+  return <div className={`signal bars-${bars} ${lost ? 'lost' : ''}`} role="img" aria-label={says} title={says}><svg viewBox="0 0 18 14" aria-hidden="true">{[0, 1, 2].map((i) => <rect key={i} x={1 + i * 6} y={9 - i * 4} width="4" height={4 + i * 4} rx="1" />)}</svg><b>{lost ? 'Lost' : ping ?? '…'}</b>{!lost && ping !== null && <small>ms</small>}</div>;
+}
 /** How far it is to the flag, the name of the hole, and the wind. */
 function HoleBanner() {
   const r = useStore((s) => s.round), pin = useStore((s) => s.pin);
@@ -436,12 +447,12 @@ function Angle({ game, close }: { game: Game; close: () => void }) {
 }
 
 function ClubCard({ game, open }: { game: Game; open: () => void }) {
-  const loft = useStore((s) => s.loft), id = useStore((s) => s.club), kit = useStore((s) => s.profile.kit), c = getClub(id), maker = modelOf(kit?.[c.kind]), bad = useStore((s) => s.badLie), loss = bad ? LIE_LOSS[bad.lie][id] : 0;
+  const magnet = useStore((s) => s.magnet), loft = useStore((s) => s.loft), id = useStore((s) => s.club), kit = useStore((s) => s.profile.kit), c = getClub(id), maker = modelOf(kit?.[c.kind]), bad = useStore((s) => s.badLie), loss = bad ? LIE_LOSS[bad.lie][id] : 0;
   return (
     <section className="club panel" aria-label="Selected club">
       <button className="icon" aria-label="Longer club" onClick={() => game.cycleClub(-1)}><Left /></button>
       <button className="club-main" onClick={open} aria-label={`${c.name}. Open bag`}>
-        <span className="club-name">{c.name}</span>{maker && <span className="club-make">{brandOf(maker.brand).name}</span>}
+        <span className="club-name">{magnet ? 'The Magnet' : c.name}</span>{maker && !magnet && <span className="club-make">{brandOf(maker.brand).name}</span>}
         <span className="club-dist">{Math.round(far(carryAt(id, loft, kit) * (1 - loss / 100)))}<small> {farUnit()} {c.kind === 'putter' ? 'roll' : 'carry'}</small></span>
         {loss > 0 && <span className="club-lie">{bad!.name}, {loss}% shorter</span>}
       </button>
@@ -451,7 +462,7 @@ function ClubCard({ game, open }: { game: Game; open: () => void }) {
 }
 
 function Bag({ game, close }: { game: Game; close: () => void }) {
-  const selected = useStore((s) => s.club), bad = useStore((s) => s.badLie), kit = useStore((s) => s.profile.kit);
+  const magnet = useStore((s) => s.magnet), selected = useStore((s) => s.club), bad = useStore((s) => s.badLie), kit = useStore((s) => s.profile.kit);
   const ref = useDialog(close, game);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
@@ -460,22 +471,31 @@ function Bag({ game, close }: { game: Game; close: () => void }) {
         <ul>
           {CLUBS.filter((c) => carried(kit).includes(c.id)).map((c) => (
             <li key={c.id}>
-              <button aria-pressed={c.id === selected} onClick={() => { game.setClub(c.id); close(); }}>
+              <button aria-pressed={c.id === selected && !magnet} onClick={() => { game.setClub(c.id); close(); }}>
                 <b>{c.short}</b>
                 <span><strong>{c.name}</strong><small>{modelOf(kit?.[c.kind])?.name ?? c.trait}</small></span>
                 <em>{Math.round(far(distanceOf(c.id, kit) * (1 - (bad ? LIE_LOSS[bad.lie][c.id] : 0) / 100)))}<small> {farUnit()}</small></em>
               </button>
             </li>
           ))}
+          {game.tricky && <li><button aria-pressed={magnet} onClick={() => { game.setClub('PT', true); close(); }}><b>M</b><span><strong>The Magnet</strong><small>Yours alone</small></span><em>In<small> every time</small></em></button></li>}
         </ul>
       </div>
     </div>
   );
 }
 
-/** Leaving a tournament in the middle costs the entry, so it is asked first. */
-function QuitSheet({ game, close }: { game: Game; close: () => void }) {
-  const ref = useDialog(close, game), more = useStore((s) => s.tour?.more ?? 0), name = useStore((s) => s.tour?.name);
+/** One click must not end a round, so leaving is always asked twice. In a tournament it costs the entry as well. */
+function QuitSheet({ game, close, strict }: { game: Game; close: () => void; strict: boolean }) {
+  const ref = useDialog(close, game), more = useStore((s) => s.tour?.more ?? 0), name = useStore((s) => s.tour?.name), over = useStore((s) => s.round?.done ?? true), alone = useStore((s) => s.privately || s.net === 'solo');
+  if (!strict) return (
+    <div className="scrim gift-scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="sheet panel gift" role="dialog" aria-label="Leave the game" ref={ref} tabIndex={-1}>
+        <h2>Leave the game?</h2><p>{over ? 'You will go back to the clubhouse.' : alone ? 'You will go back to the clubhouse, and this round ends here.' : 'You will go back to the clubhouse. The others play on without you.'}</p>
+        <div className="row"><button className="btn" onClick={() => game.leave()}>Leave</button><button className="btn primary" onClick={close}>Keep playing</button></div>
+      </div>
+    </div>
+  );
   return (
     <div className="scrim gift-scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className="sheet panel gift" role="dialog" aria-label="Leave the tournament" ref={ref} tabIndex={-1}>

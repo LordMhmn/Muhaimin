@@ -47,3 +47,4 @@ export const Shopping = () => <P d="M5 8.500h14l-1 12H6ZM8.500 11V7a3.500 3.500 
 export const Trophy = () => <P d="M8 4h8v4.500a4 4 0 0 1-8 0ZM8 5.500H5a3 3 0 0 0 3 4M16 5.500h3a3 3 0 0 1-3 4M12 12.500V17M9 20h6M10 17h4" />;
 export const Crown = () => <P d="M4 17.500 3 7.500l5 4 4-6.500 4 6.500 5-4-1 10ZM4 20.500h16" />;
 export const Turn = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 13.500c0 3-3.600 5-8 5s-8-2-8-5s3.600-5 8-5h4.500M13.500 5.500l3.200 3l-3.200 3" /></svg>;
+export const MapIcon = () => <P d="M9 4 3.500 6.500v13.500L9 17.500l6 2.500 5.500-2.500V4L15 6.500ZM9 4v13.500M15 6.500V20" />;

@@ -12,7 +12,7 @@ import { Land, STEP, areaOf, buildPools, courseMaps } from './CourseLand';
 import { Solids, WOOD, WOOD_DARK, box, cyl, islands, type Props } from './Props';
 import { LIGHT, SUN } from './Light';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
-import { turf, type TreeShadow } from './Terrain';
+import { turf, type CourseMaps, type TreeShadow } from './Terrain';
 import { inSquares } from './split';
 import { rooted } from '../still';
 import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddlePlant, palmCrown, shrub as bushShape, solid, treeMaterial } from './Vegetation';
@@ -28,7 +28,7 @@ import { bayHills, rocks, tide } from './Rocks';
 type V = [number, number, number];
 /** Metres out to sea, for the colour of the water: pale over the sand, then deep. */
 const shelf = (c: Course, x: number, d: number) => Math.max(0, Math.min(c.capeSdf(x, d), Math.max(-x - 250, d - 960, -d - 800)) + 20) * 1.6;
-export interface CourseScene extends Props { /** Follow a new tee time. */ shine(): void; update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number, light?: boolean): void; settle(cam: THREE.PerspectiveCamera): void; /** Makes the land of a hole ahead of time, up to `ms` at a go; how much of it is done, up to 1. */ stock(hole: number, ms: number): number; /** Put away the water and show only light plants, for a reflection; null puts all back. */ mirrored(cam: THREE.PerspectiveCamera | null): void }
+export interface CourseScene extends Props { /** What every patch of ground is, seen from above. */ chart: CourseMaps; /** Follow a new tee time. */ shine(): void; update(cam: THREE.PerspectiveCamera): void; drone(cam: THREE.PerspectiveCamera | null, land: number, light?: boolean): void; settle(cam: THREE.PerspectiveCamera): void; /** Makes the land of a hole ahead of time, up to `ms` at a go; how much of it is done, up to 1. */ stock(hole: number, ms: number): number; /** Put away the water and show only light plants, for a reflection; null puts all back. */ mirrored(cam: THREE.PerspectiveCamera | null): void }
 
 /** A trunk one metre high and one metre across the base; instances stretch and lean it. */
 function trunk(sides: number, rings: number, palm: boolean): THREE.BufferGeometry {
@@ -149,7 +149,7 @@ export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit
   let behind = false; const stocked = new Set<number>(); let job: { hole: number; steps: Generator<number>; f: number } | null = null;
   const spare = { low: 2, medium: 3, high: 4 }[q.level];
   return {
-    group, shine() { shine(); boats?.shine(); }, flags: [...p.flags, house.flag],
+    group, chart: maps, shine() { shine(); boats?.shine(); }, flags: [...p.flags, house.flag],
     update(cam) { if (head) tide(time.value, LIGHT.day.value); boats?.update(time.value); look(cam); land.update(cam, spare); behind = land.waiting > 0; forest.update(cam); house.update(cam); },
     drone(cam, budget, light) { if (cam) { look(cam); land.update(cam, budget); } forest.second(cam, 'drone', light ? 0.12 : 0.45); if (cam) house.update(cam); },
     mirrored(cam) { forest.second(cam, 'mirror', 0); for (const w of wet) w.visible = !cam; },

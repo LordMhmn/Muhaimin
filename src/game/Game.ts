@@ -22,7 +22,7 @@ import { box, clearance, type VenueId } from '../../shared/venue';
 import { venueOf } from '../../shared/venues';
 import { range as laser, type Reading, playsLike, playsTo } from '../../shared/yardage';
 import { BODY_RADIUS, PLACE_REACH, RUN_SPEED, canStand, floorAt, onGrid, placeProblem, standing, walk } from '../../shared/walk';
-import { CLUB_DISTANCE, distanceOf, SHAPES, SHAPE_PATH, ballAt, LEVEL_GREEN, evaluateSwing, fromLie, handSign, lieAt, loftFor, loftStep, measured, pegAt, pureSwing, puttRoll, puttSize, type PlannedShape, type Sample, type SwingGrade, type SwingInput } from '../../shared/swing';
+import { CLUB_DISTANCE, distanceOf, SHAPES, SHAPE_PATH, ballAt, LEVEL_GREEN, evaluateSwing, fromLie, lured, handSign, lieAt, loftFor, loftStep, measured, pegAt, pureSwing, puttRoll, puttSize, type PlannedShape, type Sample, type SwingGrade, type SwingInput } from '../../shared/swing';
 import { NetClient } from '../net/client';
 import { getState, type Resting, isTurned, persist, setState, toast, type Settings, type RosterEntry, type ShotCard } from '../store';
 import { carried, modelOf, type Kit as Clubs } from '../../shared/gear';
@@ -246,7 +246,7 @@ export class Game {
       if (net === 'reconnecting') { const at = this.lostAt = performance.now(); setTimeout(() => { if (this.lostAt === at && this.net.status === 'reconnecting') toast('Connection lost. Reconnecting…'); }, 3500); }
       if (net === 'solo') this.clearRemotes();
     };
-    this.net.onMessage = (m) => this.onServer(m);
+    this.net.onMessage = (m) => this.onServer(m); this.net.onPing = (ms) => setState({ ping: Math.round(ms) });
     this.adaptive.floor = s.quality === 'auto' ? 0.62 : 0.78; this.sized.observe(canvas);
     addEventListener('wheel', this.onWheel, { passive: false }); addEventListener('keydown', this.onKey); addEventListener('keyup', this.onKeyUp); addEventListener('blur', this.letGo);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setState({ fatal: 'The graphics device was reset. Reload the page to keep playing.' }); });
@@ -459,20 +459,21 @@ export class Game {
   }
 
   // ------------------------------------------------------------ player options
-  setClub(want: ClubId): void {
+  setClub(want: ClubId, magnet = false): void {
     const id = this.nearest(want);
     if (getState().phase === 'swinging') return;
     if (getState().phase === 'result') this.nextBall(true);
-    setState({ club: id, rehearsal: null });
+    setState({ club: id, magnet: magnet && id === 'PT', rehearsal: null });
     this.view.setClub(id); this.body?.setClub(id);
     this.placeBall(); this.planKey = '';
     this.net.send({ t: 'set', club: id });
   }
   /** This club, or if it was left at home the one that goes most nearly as far. */
   private nearest(id: ClubId): ClubId { const mine = carried(this.myClubs); return mine.includes(id) ? id : mine.filter((c) => c !== 'PT').reduce((a, b) => (Math.abs(CLUB_DISTANCE[b] - CLUB_DISTANCE[id]) < Math.abs(CLUB_DISTANCE[a] - CLUB_DISTANCE[id]) ? b : a)); }
+  /** The owner's trick putter is in the bag, and this is a round it may be used in. */ get tricky(): boolean { return !!this.myClubs?.magnet && !!this.round && !getState().tour; }
   cycleClub(step: number): void {
-    const mine = carried(this.myClubs), i = mine.indexOf(getState().club);
-    this.setClub(mine[(i + step + mine.length) % mine.length]);
+    const trick = this.tricky ? ['PT!'] : [], mine: string[] = [...carried(this.myClubs), ...trick], i = mine.indexOf(getState().magnet ? 'PT!' : getState().club), to = mine[(i + step + mine.length) % mine.length];
+    this.setClub(to.replace('!', '') as ClubId, to === 'PT!');
   }
   /** Back to the sensible line: down the range, or along the hole. */
   aimStraight(): void { this.setAim(getState().line); }
@@ -740,16 +741,16 @@ export class Game {
     const n = ++this.counter;
     this.lastShotAt = performance.now(); this.poseValue = 0;
     const grade = evaluateSwing(swing, club, profile.hand, aim, loft, profile.kit);
-    grade.launch = fromLie(here.venue, grade.launch, this.spot.x, this.spot.z, aim, club);
+    const magnet = getState().magnet && !!this.round && !getState().tour; grade.launch = fromLie(here.venue, grade.launch, this.spot.x, this.spot.z, aim, club); if (magnet) grade.launch = lured(here.venue, grade.launch, this.spot.x, this.spot.z, pinOf(this.round!.hole));
     this.sendMove(true); // the server must know about the ball before the shot
-    const at = this.second, wind = this.windNow(at), sent: ShotSent = { t: 'shot', n, club, aim, swing, height: loft, at }, online = this.net.send(sent);
+    const at = this.second, wind = this.windNow(at), sent: ShotSent = { t: 'shot', n, club, aim, swing, height: loft, at, ...(magnet ? { magnet } : {}) }, online = this.net.send(sent);
     const card = this.card(n, club, grade);
     const shot: MyShot = this.mine = { n, card, flight: null, launch: grade.launch, aim, official: null, round: null, settledAt: null, hitAt: this.clock, origin: this.origin, wind, sent, from: { ...this.spot } };
     this.unheard = this.net.status === 'solo' ? null : shot; setState({ watching: null });
     if (!online) setState((s) => ({ shots: s.shots + 1 }));
     this.view.anim.pose = 60; // hold the finish until the next ball
     this.view.anim.strike(grade.power, ARC[getClub(club).kind]);
-    this.impact(shot, grade, swing); setState({ loft: 1 }); // the angle was for that shot; the next starts from the club's own
+    this.impact(shot, grade, swing); setState({ loft: 1, shape: 'Straight' }); // the angle and the curve were for that shot; the next starts plain
   }
   private card(id: number, club: ClubId, g: SwingGrade): ShotCard {
     return {
@@ -1383,10 +1384,18 @@ export class Game {
       used = true;
       if (k === 'ArrowUp' || k === 'KeyQ') this.cycleClub(-1); else if (k === 'ArrowDown' || k === 'KeyE') this.cycleClub(1);
       else if (k === 'KeyY') once(() => this.setTool('book')); else if (k === 'KeyR') once(() => this.setTool('scope'));
-      else if (/^Digit[1-4]$/.test(k)) once(() => { this.emote(EMOTES[+k[5] - 1]); setState({ emoting: false }); }); else if (k === 'KeyH') once(() => { if (s.seat) toast('Get out of the cart first'); else setState({ emoting: !s.emoting }); }); else if (k === 'KeyL') once(() => this.toggleUnits()); else if (k === 'KeyT') once(() => { if (this.round || s.spectating) this.onCard?.(); else toast('The scorecard is for the course'); }); else if (k === 'KeyK' && canConcede(this.round)) once(() => this.concede()); else if (k === 'KeyV') once(() => this.toggleView()); else if (k === 'KeyM') once(() => { if (s.tunable) this.onMusic?.(); else this.noRadio(); }); else used = false;
+      else if (/^Digit[1-4]$/.test(k)) once(() => { this.emote(EMOTES[+k[5] - 1]); setState({ emoting: false }); }); else if (k === 'KeyH') once(() => { if (s.seat) toast('Get out of the cart first'); else setState({ emoting: !s.emoting }); }); else if (k === 'KeyL') once(() => this.toggleUnits()); else if (k === 'KeyT') once(() => { if (this.round || s.spectating) this.onCard?.(); else toast('The scorecard is for the course'); }); else if (k === 'KeyK' && canConcede(this.round)) once(() => this.concede()); else if (k === 'KeyO' && this.chart) once(() => this.onMap?.()); else if (k === 'KeyV') once(() => this.toggleView()); else if (k === 'KeyM') once(() => { if (s.tunable) this.onMusic?.(); else this.noRadio(); }); else used = false;
     }
     if (used) e.preventDefault();
   };
+  /** Opens the map of the course. */ onMap: (() => void) | null = null;
+  /** The course seen from above, worked out when it was built. */ get chart(): World['chart'] { return here.venue.id === 'course' ? this.out?.chart ?? null : null; }
+  /** The holes being played. */ get routeNow() { return this.round?.route ?? getState().game?.route ?? getState().route; }
+  /** Where everybody is, for the map: on foot, or wherever the cart they sit in has got to. */
+  whereabouts(): { id: string; x: number; z: number; yaw: number; you: boolean; ball: Spot | null }[] {
+    const seated = (s: string | null, own: Spot & { yaw: number }) => { const c = s === null ? null : s === 'me' || s === this.meId ? this.cart : this.remotes.get(s)?.cart.at; return c ? { x: c.x, z: c.z, yaw: c.yaw / DEG } : own; }, l = [...this.remotes.values()].map((r) => ({ id: r.state.id, you: false, ball: r.state.round && !r.state.round.done ? r.state.round.lie : null, ...seated(r.state.seat, { x: r.state.x, z: r.state.z, yaw: r.state.yaw }) }));
+    return [...l, { id: this.meId || 'me', you: true, ball: this.round && !this.round.done ? this.round.lie : null, ...seated(getState().seat, { x: this.me.x, z: this.me.z, yaw: this.rig.yaw / DEG }) }];
+  }
   /** Opens the scorecard. */ onCard: (() => void) | null = null;
   /** Scroll up for a longer club, down for a shorter one; with the book open it turns the pages. */
   private onWheel = (e: WheelEvent): void => {

@@ -44,6 +44,8 @@ const blind = (p, on) => p.evaluate((on) => { const g = window.__game, r = g.ren
 const step = async (p, name) => { const tab = p.locator(`.steps [role=tab]:has(small:text-is("${name}"))`); if (await tab.count()) await tab.click(); };
 const choose = async (p, what, text) => { await step(p, { Course: 'Course', 'Where to play': 'Course', 'Who with': 'Players' }[what] ?? 'Conditions'); await p.click(`[aria-label="${what}"] >> text=${text}`); };
 const enterCode = async (p, code) => { await step(p, 'Players'); await p.fill('.code input', code); };
+/** Out by the button, which asks once more. */
+const leaveGame = async (p) => { await p.click('[aria-label="Leave the game"]'); await p.click('[role=dialog] >> text=/^Leave$/'); };
 /** Choose who to play with, then start. */
 const begin = async (p, who, button) => { await choose(p, 'Who with', who); await p.click(`.btn.big >> text=${button}`); };
 const stats = (p) => p.evaluate(() => window.__game.stats());
@@ -548,7 +550,7 @@ const scenarios = {
     check(await q.evaluate(() => window.__game.world.sun.intensity < 1 && window.__game.audio.night), 'a friend who chose day joins the night room and finds it dark'); check(await q.evaluate(() => localStorage.getItem('palmera.hour') !== '"night"'), 'without losing their own choice'); await q.close();
     await blind(p, false); await skipIntro(p); await p.evaluate(() => { const g = window.__game; g.rig.walkPitch = -0.5; }); await sleep(1200); await p.screenshot({ path: `${OUT}/night-tee.png` });
     const lit = await p.evaluate(async () => { const g = window.__game, c = document.createElement('canvas'); c.width = 76; c.height = 46; const x = c.getContext('2d', { willReadFrequently: true }), blob = await new Promise((r) => { const f = () => { x.drawImage(g.renderer.domElement, 0, 0, 76, 46); const d = x.getImageData(20, 26, 36, 12).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i + 1]; s ? r(s / (d.length / 4)) : requestAnimationFrame(f); }; let n = 0; const old = g.frame; requestAnimationFrame(function again() { f2(); }); function f2() { requestAnimationFrame(() => { f(); if (n++ > 60) r(0); }); } }); return blob; });
-    await blind(p, true); await p.click('[aria-label="Leave the game"]'); await p.waitForSelector('.menu-bar'); await choose(p, 'Tee time', 'Day'); const dry = JSON.stringify(await look()); await choose(p, 'Weather', '"Rain and wind"'); await sleep(400); check(JSON.stringify(await look()) !== dry, 'the weather shows in the menu'); await begin(p, 'Friends', 'Create private room'); await p.waitForSelector('.room'); const wet = (await p.textContent('.room')).trim(), r = await open(b, port, { venue: 'course', ctx: { viewport: { width: 480, height: 300 } } }); await enter(r); await enterCode(r, wet); await r.click(`text=Join game ${wet}`); await r.waitForSelector('.hud', { timeout: 60000 });
+    await blind(p, true); await leaveGame(p); await p.waitForSelector('.menu-bar'); await choose(p, 'Tee time', 'Day'); const dry = JSON.stringify(await look()); await choose(p, 'Weather', '"Rain and wind"'); await sleep(400); check(JSON.stringify(await look()) !== dry, 'the weather shows in the menu'); await begin(p, 'Friends', 'Create private room'); await p.waitForSelector('.room'); const wet = (await p.textContent('.room')).trim(), r = await open(b, port, { venue: 'course', ctx: { viewport: { width: 480, height: 300 } } }); await enter(r); await enterCode(r, wet); await r.click(`text=Join game ${wet}`); await r.waitForSelector('.hud', { timeout: 60000 });
     const sky = (q) => q.evaluate(() => { const g = window.__game, w = g.windNow(); return { sky: g.day.sky, wet: w.wet, blow: w.speed.toFixed(1), rain: g.world.rain.group.visible, heard: g.audio.rain }; }), [one, two] = [await sky(p), await sky(r)]; check(one.sky === 'storm' && one.wet === 1 && one.rain && one.heard && two.sky === 'storm' && two.rain && Math.abs(one.blow - two.blow) < 0.3, `rain and wind for everybody in the room (${JSON.stringify(two)})`); await r.close(); await p.screenshot({ path: `${OUT}/storm.png` });
     check(lit > 45, `the ground at the first tee is lit at night (${lit.toFixed(0)} of 255)`); check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
@@ -704,6 +706,17 @@ const scenarios = {
     await p.reload(); await enter(p); await p.click(`text=Join game ${code}`); await p.waitForSelector('.room');
     check((await stats(p)).remotes === 0 && (await stats(p)).bay === bay, 'refreshing the page returns to the same bay with no ghost');
     server.kill();
+  },
+  async extras(browser, port) {
+    const c = await browser.newContext({ viewport: { width: 900, height: 520 }, ...(SLOW ? { deviceScaleFactor: 0.5 } : {}) }); if (SLOW) c.setDefaultTimeout(120000);
+    await c.addInitScript(() => { Element.prototype.requestPointerLock = () => Promise.reject(new Error('refused')); for (const [k, v] of Object.entries({ settings: { quality: 'low' }, venue: 'course', route: 'front', game: { who: 'alone', rules: { bots: [] } } })) localStorage.setItem(`palmera.${k}`, JSON.stringify(v)); });
+    const p = await c.newPage(); p.errors = []; p.on('pageerror', (e) => note(p.errors, e)); await p.goto(`http://localhost:${port}/`); await enter(p); await p.locator('.menu-card .btn.big').first().click(); await skipIntro(p); await blind(p, true);
+    await p.keyboard.press('o'); await p.waitForSelector('.course-map .map-who.you b'); check((await p.locator('.map-hole').count()) === 9, 'the map shows the nine being played and where you are'); await p.click('[aria-label="Look closer"]'); await p.keyboard.press('o'); await p.waitForFunction(() => !document.querySelector('.course-map'));
+    await p.click('[aria-label="Leave the game"]'); await p.waitForSelector('[role=dialog] >> text=Leave the game?'); await p.click('text=Keep playing'); check(await p.locator('.hud').count() === 1, 'leaving is asked twice');
+    check(!(await p.evaluate(() => window.__game.tricky)), 'nobody has the trick putter by themselves');
+    await p.keyboard.press('g'); await until(p, (s) => s.mode === 'ball' && s.phase === 'address', 'at the first tee'); await p.evaluate(() => window.__game.setShape('Fade')); check((await p.evaluate(() => window.__game.net.status)) === 'online', 'a game of their own');
+    await swing(p); await p.waitForFunction(() => window.__game.round.strokes > 0 || window.__game.round.hole > 0 || window.__game.mine?.official, null, { timeout: 120000 }); check(await p.evaluate(() => document.querySelector('.act.shape')?.getAttribute('aria-pressed') !== 'true'), 'the next shot is planned straight again');
+    await p.waitForFunction(() => window.__game.round.tally?.fairways[1] === 1, null, { timeout: 120000 }); check(true, 'the tee shot is in the figures'); check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
 };
 

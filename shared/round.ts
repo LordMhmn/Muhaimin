@@ -1,5 +1,5 @@
 /** Keeping score over nine holes or eighteen. The server decides; the browser runs the same code to show it without waiting. */
-import { CARDS, GIMME, pinOf, ROUTES, type Route, cardOf, edgeOf, greenSdf, fairLie, lineOfPlay, teeSpot, upTop } from './course';
+import { CARDS, GIMME, pinOf, ROUTES, type Route, cardOf, edgeOf, fairwaySdf, greenSdf, fairLie, lineOfPlay, teeSpot, upTop } from './course';
 import type { ShotResult } from './physics';
 import type { Spot } from './protocol';
 
@@ -8,18 +8,29 @@ export interface Round {
   /** Where the next shot is played from. */ lie: Spot;
   /** One place for each of the eighteen; those not on this route stay empty. */ scores: (number | null)[]; done: boolean;
   route: Route;
+  /** What there is to look back on. Rounds begun before this was kept have none. */ tally?: Tally;
   /** Scramble: has hit, and is waiting for the rest of the team. */ wait?: boolean;
 }
+/** The figures of a round, over the holes finished. `on` and `putts` are about the hole being played. */
+export interface Tally { holes: number; /** Hit, and out of how many. */ fairways: [number, number]; /** On the green with two putts left for par. */ greens: number; putts: number; /** Putts that dropped. */ made: number; /** Metres. */ drive: number; longest: number; penalties: number; on: boolean; now: number }
+const BLANK: Tally = { holes: 0, fairways: [0, 0], greens: 0, putts: 0, made: 0, drive: 0, longest: 0, penalties: 0, on: false, now: 0 };
 export type Outcome = 'play' | 'holed' | 'water' | 'out';
-export const newRound = (slot: number, route: Route = 'front'): Round => { const hole = ROUTES[route].first; return { hole, strokes: 0, lie: teeSpot(hole, slot), scores: CARDS.map(() => null), done: false, route }; };
+export const newRound = (slot: number, route: Route = 'front'): Round => { const hole = ROUTES[route].first; return { hole, strokes: 0, lie: teeSpot(hole, slot), scores: CARDS.map(() => null), done: false, route, tally: { ...BLANK, fairways: [0, 0] } }; };
 const finish = (r: Round, slot: number, score: number): Round => {
   const scores = [...r.scores]; scores[r.hole] = score;
   const done = r.hole === ROUTES[r.route].last, hole = done ? r.hole : r.hole + 1;
-  return { hole, strokes: 0, lie: done ? r.lie : teeSpot(hole, slot), scores, done, route: r.route };
+  const t = r.tally; return { hole, strokes: 0, lie: done ? r.lie : teeSpot(hole, slot), scores, done, route: r.route, ...(t ? { tally: { ...t, holes: t.holes + 1, greens: t.greens + (t.on ? 1 : 0), putts: t.putts + t.now, on: false, now: 0 } } : {}) };
 };
+const onGreen = (x: number, z: number) => greenSdf(x, -z) < 0;
+/** One more shot in the figures. */
+function noted(t: Tally, r: Round, s: ShotResult): Tally {
+  const par = CARDS[r.hole].par, putt = onGreen(r.lie.x, r.lie.z), wet = s.surface === 'water', lost = wet || (!s.holed && (edgeOf(s.rest.x, -s.rest.z) > 0 || !!upTop(r.hole, s.rest.x, s.rest.z))), there = s.holed || (!lost && onGreen(s.rest.x, s.rest.z)), first = r.strokes === 0;
+  const straight = first && par > 3 && !lost && (there || fairwaySdf(s.rest.x, -s.rest.z) < 0);
+  return { ...t, fairways: first && par > 3 ? [t.fairways[0] + (straight ? 1 : 0), t.fairways[1] + 1] : t.fairways, drive: first && par > 3 && !lost ? Math.max(t.drive, s.total) : t.drive, on: t.on || (there && r.strokes + 1 <= par - 2), now: t.now + (putt ? 1 : 0), made: t.made + (putt && s.holed ? 1 : 0), longest: putt && s.holed ? Math.max(t.longest, s.total) : t.longest, penalties: t.penalties + (lost ? 1 : 0) };
+}
 /** Counts a shot and says where the next one is from. */
-export function afterShot(r: Round, slot: number, s: ShotResult): { round: Round; outcome: Outcome } {
-  const strokes = r.strokes + 1;
+export function afterShot(was: Round, slot: number, s: ShotResult): { round: Round; outcome: Outcome } {
+  const r = was.tally ? { ...was, tally: noted(was.tally, was, s) } : was, strokes = r.strokes + 1;
   if (s.holed) return { round: finish(r, slot, strokes), outcome: 'holed' };
   // Water: one stroke, and drop where it was last over dry land, no nearer the hole.
   if (s.surface === 'water') return { round: { ...r, strokes: strokes + 1, lie: edgeOf(s.dry.x, -s.dry.z) < 0 ? fairLie(r.hole, s.dry.x, s.dry.z, true) : { ...r.lie } }, outcome: 'water' };
@@ -31,7 +42,7 @@ export function afterShot(r: Round, slot: number, s: ShotResult): { round: Round
 }
 /** On the green and inside the concede circle: close enough to pick up and count one more. */
 export const canConcede = (r: Round | null): boolean => !!r && !r.done && !r.wait && r.strokes > 0 && greenSdf(r.lie.x, -r.lie.z) < 0 && Math.hypot(pinOf(r.hole).x - r.lie.x, pinOf(r.hole).d + r.lie.z) <= GIMME;
-export const concede = (r: Round, slot: number): Round => (canConcede(r) ? finish(r, slot, r.strokes + 1) : r);
+export const concede = (r: Round, slot: number): Round => (canConcede(r) ? finish(r.tally ? { ...r, tally: { ...r.tally, now: r.tally.now + 1, made: r.tally.made + 1 } } : r, slot, r.strokes + 1) : r);
 /** Give up on the hole and write down double par, or one more than already played if that is worse. */
 export const pickUp = (r: Round, slot: number): Round => (r.done ? r : finish(r, slot, Math.max(CARDS[r.hole].par * 2, r.strokes + 1)));
 

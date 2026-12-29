@@ -65,7 +65,7 @@ export function SettingsFields({ game }: { game: Game }) {
           <dt>Driving</dt><dd>W S go and reverse, A D steer, Shift boost, Space brake. Sand, streams and lakes slow the cart but do not stop it</dd>
           <dt>Over the ball</dt><dd>Drag to swing, hold Space to look at the target and move it, X shot shape, U and J (tap or hold) raise and lower the launch angle, P practice swing, ← → fine aim, F step away, N next ball</dd>
           <dt>Any time</dt><dd>L metres or yards, mouse wheel or Q E change club, Y yardage book, R rangefinder (click to measure, scroll or Q E to zoom)</dd>
-          <dt>On the course</dt><dd>G go straight to your ball or the next tee, T scorecard, K take a putt that is given</dd>
+          <dt>On the course</dt><dd>G go straight to your ball or the next tee, T scorecard, O course map, K take a putt that is given</dd>
           <dt>Ball cam</dt><dd>B save the clip, Z close it</dd>
           <dt>Pointer</dt><dd>Tab frees it while walking, Esc hands it back to the computer</dd>
         </dl>

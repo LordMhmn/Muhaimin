@@ -40,7 +40,7 @@ export class CameraRig {
   /** Sitting in a cart: lower, and seen from further behind in third person. */ riding = false; private ride = 0; /** Sitting in a chair. */ resting = false; private sunk = 0;
   /** Where the aimed shot comes down. */
   readonly aimPoint = new THREE.Vector3(0, 0, -150);
-  private yaw = 0; private pitch = -0.12; private fov = 66; private roll = 0;
+  yaw = 0; private pitch = -0.12; private fov = 66; private roll = 0;
   private pressed = false; private introT = 0; private settle = 0; private atBall = 0;
   private target = new THREE.Vector3(); private base = new THREE.Vector3(); private pos = new THREE.Vector3();
   private scopeEye = new THREE.Vector3(); scopeYaw = 0; private scopePitch = 0;
