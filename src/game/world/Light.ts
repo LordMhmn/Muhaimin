@@ -14,8 +14,9 @@ type C3 = [number, number, number];
 export const SUN = live(new THREE.Vector3(-0.60, 0.50, 0.56).normalize());
 /** The colour the air fades to. */
 export const HAZE = new THREE.Color(0.52, 0.68, 0.80);
+export type Place = 0 | 1 | 2;
 export const LIGHT = {
-  hour: 'day' as Hour, sky: 'sunny' as Sky,
+  hour: 'day' as Hour, sky: 'sunny' as Sky, /** Which part of the world: 0 the tropics, 1 a cold ocean coast, 2 the pine country. */ place: 0 as Place,
   /** Haze looking into the sun: its colour, already scaled. */ glow: { value: live(new THREE.Vector3()) },
   /** Sparkle on water and in the air. */ glint: { value: live(new THREE.Vector3()) },
   /** How bright unlit things such as dust and spray should be, 1 by day. */ day: { value: 1 },
@@ -23,7 +24,7 @@ export const LIGHT = {
   sun: new THREE.Color(), sunPower: 5, skyLight: new THREE.Color(), groundLight: new THREE.Color(), fill: 0.55, fog: 0.00042, exposure: 0.92, env: 0.6,
   /** x: floodlights, y: the clubhouse's own lamps, z: how deep the shadows of passing clouds are, w: seconds. */ lamps: { value: live(new THREE.Vector4()) },
 };
-export interface SkyLook { zenith: C3; mid: C3; disc: C3; halo: C3; lit: C3; dark: C3; lining: C3; cirrus: C3; stars: number; moon: number; /** How much of it is under one grey layer. */ cover?: number }
+export interface SkyLook { zenith: C3; mid: C3; disc: C3; halo: C3; lit: C3; dark: C3; lining: C3; cirrus: C3; stars: number; moon: number; /** How much of it is under one grey layer. */ cover?: number; /** Heaped clouds: how small they are, and how much rarer than usual. */ puffs?: [number, number]; /** High thin cloud: how much, and how far it is combed into ripples. */ streaks?: [number, number]; /** A bank of sea fog along the horizon. */ bank?: number }
 interface Look { sun: C3; haze: C3; glow: C3; glint: C3; day: number; rays: C3; light: C3; power: number; above: C3; below: C3; fill: number; fog: number; exposure: number; env: number; floods: number; house: number; clouds: number; sky: SkyLook }
 
 const LOOKS: Record<Hour, Look> = {
@@ -47,6 +48,37 @@ const LOOKS: Record<Hour, Look> = {
     sky: { zenith: [0.0040, 0.0060, 0.022], mid: [0.0120, 0.0115, 0.034], disc: [0, 0, 0], halo: [0.030, 0.034, 0.046], lit: [0.050, 0.054, 0.078], dark: [0.0085, 0.0085, 0.018], lining: [0.05, 0.055, 0.075], cirrus: [0.03, 0.032, 0.048], stars: 1, moon: 1 },
   },
 };
+type Air = Partial<Omit<Look, 'sky'>> & { sky?: Partial<SkyLook> };
+/**
+ * The same hours in other parts of the world. Palmera has the tropics: a deep blue-green sky with towers of cloud. Cobble Cove looks
+ * south-west over a cold ocean: a pale, silvery sky combed with high thin cloud, sea fog lying along the horizon, and the sun going
+ * down over the water. Magnolia National has southern spring: a clear deep blue, a few small clouds and warm golden light.
+ */
+const AIR: Record<Place, Record<Hour, Air>> = {
+  0: {
+    day: { haze: [0.50, 0.70, 0.79], sky: { zenith: [0.036, 0.165, 0.46], mid: [0.10, 0.36, 0.67], lit: [1.38, 1.29, 1.14], puffs: [0.86, -0.02] } },
+    dawn: { sky: { puffs: [0.86, 0] } }, dusk: { sky: { puffs: [0.86, -0.02] } }, night: { sky: { puffs: [0.86, 0] } },
+  },
+  1: {
+    day: { sun: [-0.50, 0.55, 0.67], haze: [0.63, 0.72, 0.78], glow: [0.50, 0.48, 0.42], glint: [1, 0.97, 0.9], rays: [0.8, 0.74, 0.62], light: [1, 0.94, 0.83], power: 4.55, above: [0.68, 0.80, 0.96], below: [0.29, 0.32, 0.21], fill: 0.66, fog: 0.00062,
+      sky: { zenith: [0.105, 0.225, 0.42], mid: [0.25, 0.41, 0.60], halo: [0.95, 0.88, 0.72], lit: [1.24, 1.23, 1.2], dark: [0.50, 0.56, 0.64], cirrus: [1.0, 1.02, 1.05], puffs: [1.6, 0.27], streaks: [2.2, 1.7], bank: 1 } },
+    dawn: { sun: [0.80, 0.36, 0.48], haze: [0.66, 0.60, 0.63], glow: [0.70, 0.46, 0.34], light: [1, 0.77, 0.58], power: 4.2, above: [0.64, 0.70, 0.92], fog: 0.0012,
+      sky: { zenith: [0.13, 0.20, 0.36], mid: [0.40, 0.41, 0.52], halo: [0.95, 0.62, 0.46], lit: [1.12, 0.86, 0.76], dark: [0.42, 0.42, 0.52], cirrus: [1.0, 0.80, 0.78], puffs: [1.6, 0.27], streaks: [2.1, 1.7], bank: 1 } },
+    dusk: { sun: [-0.74, 0.25, 0.62], haze: [0.72, 0.42, 0.36], glow: [0.92, 0.40, 0.22], light: [1, 0.55, 0.32], above: [0.50, 0.46, 0.78],
+      sky: { zenith: [0.060, 0.115, 0.23], mid: [0.44, 0.26, 0.31], halo: [1.25, 0.46, 0.24], lit: [1.2, 0.56, 0.44], dark: [0.27, 0.20, 0.33], cirrus: [1.25, 0.50, 0.42], puffs: [1.6, 0.27], streaks: [2.4, 1.7], bank: 0.85 } },
+    night: { sun: [-0.50, 0.55, 0.67], haze: [0.024, 0.032, 0.050], above: [0.33, 0.46, 0.76], fog: 0.0007, sky: { zenith: [0.0046, 0.0084, 0.022], mid: [0.0120, 0.0165, 0.034], puffs: [1.6, 0.27], streaks: [2, 1.4], bank: 0.8 } },
+  },
+  2: {
+    day: { sun: [0.52, 0.56, 0.64], haze: [0.63, 0.73, 0.75], glow: [0.74, 0.60, 0.36], rays: [1, 0.86, 0.56], light: [1, 0.87, 0.64], power: 5.1, above: [0.62, 0.76, 1], below: [0.33, 0.35, 0.16], fill: 0.58, fog: 0.00050,
+      sky: { zenith: [0.030, 0.125, 0.45], mid: [0.13, 0.33, 0.69], halo: [1.1, 0.88, 0.52], lit: [1.36, 1.29, 1.16], dark: [0.50, 0.56, 0.66], puffs: [1.35, 0.13], streaks: [0.45, 0] } },
+    dawn: { sun: [0.84, 0.35, 0.42], haze: [0.88, 0.65, 0.54], glow: [0.95, 0.56, 0.30], light: [1, 0.73, 0.44],
+      sky: { zenith: [0.105, 0.235, 0.47], mid: [0.64, 0.46, 0.47], halo: [1.2, 0.72, 0.40], cirrus: [1.12, 0.78, 0.68], puffs: [1.35, 0.13], streaks: [0.8, 0] } },
+    dusk: { sun: [-0.80, 0.27, 0.54], haze: [0.86, 0.53, 0.31], glow: [0.95, 0.50, 0.17], light: [1, 0.60, 0.29], above: [0.56, 0.48, 0.76],
+      sky: { zenith: [0.060, 0.150, 0.33], mid: [0.60, 0.40, 0.29], halo: [1.3, 0.58, 0.20], lit: [1.34, 0.72, 0.42], cirrus: [1.12, 0.58, 0.38], puffs: [1.35, 0.13], streaks: [0.8, 0] } },
+    night: { haze: [0.024, 0.023, 0.046], above: [0.36, 0.41, 0.76], sky: { zenith: [0.0046, 0.0052, 0.022], mid: [0.0150, 0.0115, 0.034], puffs: [1.35, 0.13], streaks: [0.4, 0] } },
+  },
+};
+const placed = (l: Look, a: Air): Look => ({ ...l, ...a, sky: { ...l.sky, ...a.sky } });
 /** What the weather does to the light: how much of the sky is covered, what is left of the sun, how much thicker the air is, and how dark the cloud. */
 const VEIL: Record<Sky, { cover: number; sun: number; fog: number; fill: number; dim: number }> = {
   sunny: { cover: 0, sun: 1, fog: 1, fill: 1, dim: 1 }, cloudy: { cover: 0.82, sun: 0.4, fog: 1.35, fill: 1.5, dim: 1 }, misty: { cover: 0.94, sun: 0.26, fog: 9, fill: 1.75, dim: 1.12 },
@@ -61,8 +93,9 @@ function weathered(l: Look, sky: Sky): Look {
 }
 let look: Look = LOOKS.day;
 export const skyLook = (): SkyLook => look.sky;
-export function setLight(hour: Hour, sky: Sky = LIGHT.sky): void {
-  const l = look = weathered(LOOKS[hour], sky); LIGHT.hour = hour; LIGHT.sky = sky; SUN.set(...l.sun).normalize(); HAZE.setRGB(...l.haze);
+/** Tells one light from another, so that nothing is painted twice. */ export const lightKey = (): string => LIGHT.hour + LIGHT.sky + LIGHT.place;
+export function setLight(hour: Hour, sky: Sky = LIGHT.sky, place: Place = LIGHT.place): void {
+  const l = look = weathered(placed(LOOKS[hour], AIR[place][hour]), sky); LIGHT.place = place; LIGHT.hour = hour; LIGHT.sky = sky; SUN.set(...l.sun).normalize(); HAZE.setRGB(...l.haze);
   LIGHT.glow.value.set(...l.glow); LIGHT.glint.value.set(...l.glint); LIGHT.day.value = l.day; LIGHT.rays.value.set(...l.rays); LIGHT.sun.setRGB(...l.light); LIGHT.sunPower = l.power; LIGHT.skyLight.setRGB(...l.above); LIGHT.groundLight.setRGB(...l.below);
   LIGHT.fill = l.fill; LIGHT.fog = l.fog; LIGHT.exposure = l.exposure; LIGHT.env = l.env; LIGHT.lamps.value.set(l.floods, l.house, l.clouds, LIGHT.lamps.value.w);
 }

@@ -1,3 +1,4 @@
+import { heard } from '../src/game/sound/Ambience';
 import { describe, expect, it } from 'vitest';
 import { COURSE, bunkerSdf, greenSdf, groundHeight, pathSdf, poolAt, surfaceAt } from '../shared/course';
 import { PALMERA } from '../shared/palmera';
@@ -44,10 +45,15 @@ describe('people at work', () => {
   });
 });
 describe('sounds', () => {
-  const all: SoundName[] = ['driver', 'wood', 'iron', 'wedge', 'putter', 'dull', 'turf', 'whoosh', 'blast', 'thud', 'firm', 'sand', 'trunk', 'leaves', 'bush', 'splash', 'cup', 'clap', 'cheer', 'aww', 'grunt', 'slam', 'rake', 'hornbill', 'gibbon', 'cicada', 'frog'];
+  const all: SoundName[] = ['driver', 'wood', 'iron', 'wedge', 'putter', 'dull', 'turf', 'whoosh', 'blast', 'thud', 'firm', 'sand', 'trunk', 'leaves', 'bush', 'splash', 'cup', 'clap', 'cheer', 'aww', 'grunt', 'slam', 'rake', 'hornbill', 'gibbon', 'cicada', 'frog', 'shama', 'thrush', 'wren', 'buoy', 'relay', 'creak'];
   it('are all clean: something to hear, no clipping, no click at the end', () => {
     for (const n of all) { const d = make(n, 22050); let peak = 0, sum = 0, sq = 0; for (const x of d) { peak = Math.max(peak, Math.abs(x)); sum += x; sq += x * x; }
       expect(Number.isFinite(sq), n).toBe(true); expect(peak, n).toBeGreaterThan(0.1); expect(peak, n).toBeLessThanOrEqual(1.001); expect(Math.abs(sum / d.length), n).toBeLessThan(0.02); expect(Math.abs(d[d.length - 1]), n).toBeLessThan(0.05); }
+  });
+  it('give every course voices of its own, by day and by night', () => {
+    const here = (place: 0 | 1 | 2, night: boolean, more = {}) => heard({ water: 1e3, sea: 1e3, wind: 2, trees: 0.5, place, ...more }, night).map((v) => v.name);
+    for (const night of [false, true]) for (const p of [0, 1, 2] as const) expect(here(p, night).length).toBeGreaterThan(0); const [a, b, c] = ([0, 1, 2] as const).map((p) => here(p, false, { sea: 50, water: 5 })); for (const [x, y] of [[a, b], [b, c], [a, c]]) expect(x.some((n) => y.includes(n))).toBe(false);
+    expect(here(1, false)).not.toContain('gull'); expect(here(1, false, { sea: 60 })).toContain('buoy'); expect(here(2, true, { water: 20 })).toContain('bullfrog');
   });
   it('keep nature well in the background unless it is turned up', () => { expect(loudness(0.5)).toBeCloseTo(0.0625); expect(loudness(0)).toBe(0); expect(loudness(1)).toBeCloseTo(0.5); });
   // Compared with real recordings: a strike is a bright crack, never a boom.

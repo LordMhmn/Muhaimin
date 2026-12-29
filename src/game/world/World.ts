@@ -7,7 +7,7 @@ import type { Quality } from '../quality';
 import { buildLieGrass, buildTerrain, type TreeShadow } from './Terrain';
 import { bakeSky, type Sky } from './Sky';
 import { Floods } from './Floods';
-import { FLOOD, HAZE, LIGHT, SUN, setLight } from './Light';
+import { FLOOD, HAZE, LIGHT, SUN, lightKey, setLight, type Place } from './Light';
 import type { Hour } from '../../../shared/hours';
 import { raining, type Sky as Weather } from '../../../shared/sky';
 import { Rain } from './Rain';
@@ -53,12 +53,13 @@ export class World {
     this.scene.add(this.skyLight);
   }
 
+  /** Whose sky it is under. */ private get place(): Place { return this.venue.id === 'course' ? (this.venue.site ?? 0) as Place : 0; }
   /** Builds in steps so the loading screen can breathe between them. */
   async build(progress: (f: number, label: string) => void): Promise<void> {
     const pause = () => new Promise<void>((r) => setTimeout(r, 0));
     const { renderer, q, scene } = this;
-    progress(0.05, 'Painting the sky'); await pause();
-    if (this.kit.sky?.hour !== LIGHT.hour + LIGHT.sky) this.kit.sky = bakeSky(renderer, q.skySize, this.kit.sky);
+    progress(0.05, 'Painting the sky'); await pause(); setLight(LIGHT.hour, LIGHT.sky, this.place);
+    if (this.kit.sky?.hour !== lightKey()) this.kit.sky = bakeSky(renderer, q.skySize, this.kit.sky);
     const sky = this.kit.sky!; this.tint();
     progress(0.2, 'Mowing the fairways'); await pause();
     const aniso = Math.min(q.level === 'low' ? 4 : 12, renderer.capabilities.getMaxAnisotropy());
@@ -102,7 +103,7 @@ export class World {
   relabel(): void { this.scene.traverse((o) => { const draw = o.userData.sign as (() => THREE.Texture) | undefined; if (!draw) return; const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; m.map?.dispose(); m.map = draw(); }); }
   /** Another tee time, in the world as it stands. */
   setHour(hour: Hour, sky: Weather, /** The light changed while this world was put away. */ again = false): void {
-    if (LIGHT.hour === hour && LIGHT.sky === sky && !again) return; setLight(hour, sky); this.rain.group.visible = raining(sky); this.motes.points.visible = !raining(sky); if (this.kit.sky?.hour !== LIGHT.hour + LIGHT.sky) this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.tint(); this.course?.shine(); this.reshade?.(); this.floods.shine(); if (again) this.floods.again();
+    if (LIGHT.hour === hour && LIGHT.sky === sky && LIGHT.place === this.place && !again) return; setLight(hour, sky, this.place); this.rain.group.visible = raining(sky); this.motes.points.visible = !raining(sky); if (this.kit.sky?.hour !== lightKey()) this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.tint(); this.course?.shine(); this.reshade?.(); this.floods.shine(); if (again) this.floods.again();
     const { x, z } = this.lit; this.lit.set(1e6, 0, 0); this.light(x, z);
   }
   /** Everything this view needs, before it is shown. */

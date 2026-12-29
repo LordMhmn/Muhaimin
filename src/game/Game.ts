@@ -1133,7 +1133,7 @@ export class Game {
     }
     this.spray(model.at, dt); this.world.headlights({ x: model.at.x, z: model.at.z, yaw: model.at.yaw });
     const yaw = own ? this.cart.yaw : model.at.yaw, d = Math.atan2(Math.sin(yaw - this.cartYaw), Math.cos(yaw - this.cartYaw)); this.cartYaw = yaw; this.rig.walkYaw += d; this.bodyYaw = yaw;
-    this.audio.motor(Math.abs(model.at.v) / CART_SPEED);
+    { const on = here.venue.surface(model.at.x, model.at.z); this.audio.motor(Math.abs(model.at.v) / CART_SPEED, dt, on === 'path' ? 'path' : on === 'sand' || on === 'beach' ? 'sand' : on === 'water' ? 'water' : 'grass'); }
     const p = model.seat(!own, new THREE.Vector3()), a = seatAt(model.at, !own); this.me = standing(a.x, a.z); this.rig.feet.copy(p); this.rig.bob = 0; this.world.light(a.x, a.z);
   }
   /** Bushes bend out of the way of whoever is nearest. */

@@ -2,25 +2,26 @@ import type { ClubKind } from '../../../shared/clubs';
 import type { BallEvent } from '../../../shared/physics';
 import { RADIO_RATE, compose } from './radio';
 import Maker from './maker?worker&inline';
+import { Ambience, pink, type Around } from './Ambience';
+import { Motor, type Ground } from './Motor';
 import { make, type SoundName } from './synth';
 import crowd from '../../assets/cheer.mp3';
 
 export interface At { x: number; z: number }
 interface Play { gain?: number; at?: At | null; rate?: number; delay?: number; /** How much of the open air comes back. */ air?: number; /** Distance at which it has halved. */ carry?: number; /** Distance beyond which it cannot be heard at all: people nearby, not across the course. */ reach?: number }
-const TAKES: Partial<Record<SoundName, number>> = { blast: 3, cup: 3, wood: 3, iron: 4, driver: 3, wedge: 3, clap: 7, stepGrass: 6, stepHard: 5, stepSand: 4, stepWater: 3, thud: 4, leaves: 3, bush: 4, bulbul: 5, robin: 5, cheer: 4, aww: 3, splash: 4, sand: 4, trunk: 3, grunt: 4, slam: 3, wings: 3, rake: 3, snip: 3, putter: 3, frog: 3, sealion: 4, gull: 4, sparrow: 3, jay: 2, cardinal: 4, mockingbird: 4, goose: 3, rattle: 3, turf: 3 };
+const TAKES: Partial<Record<SoundName, number>> = { blast: 3, cup: 3, wood: 3, iron: 4, driver: 3, wedge: 3, clap: 7, stepGrass: 6, stepHard: 5, stepSand: 4, stepWater: 3, thud: 4, leaves: 3, bush: 4, bulbul: 5, robin: 5, cheer: 4, aww: 3, splash: 4, sand: 4, trunk: 3, grunt: 4, slam: 3, wings: 3, rake: 3, snip: 3, putter: 3, frog: 3, sealion: 4, gull: 4, sparrow: 3, jay: 2, cardinal: 4, mockingbird: 4, goose: 3, shama: 5, thrush: 4, wren: 2, buoy: 3, creak: 3, rattle: 3, turf: 3 };
 /** Which sounds are ready the moment play starts; the rest are made the first time they are heard, or in spare moments. */
 const FIRST: SoundName[] = ['iron', 'driver', 'wood', 'wedge', 'putter', 'whoosh', 'thud', 'firm', 'turf', 'stepGrass', 'clap'];
-const LATER: SoundName[] = ['dull', 'sand', 'blast', 'bush', 'leaves', 'trunk', 'splash', 'cup', 'stepHard', 'stepSand', 'hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'cicada', 'frog', 'gibbon', 'cheer', 'aww', 'slam', 'grunt'];
+const LATER: SoundName[] = ['dull', 'sand', 'blast', 'bush', 'leaves', 'trunk', 'splash', 'cup', 'stepHard', 'stepSand', 'hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'cicada', 'frog', 'gibbon', 'shama', 'relay', 'creak', 'cheer', 'aww', 'slam', 'grunt'];
 /** The recording of the crowd: seconds to a take, and how loud it is played. */ const TAKE = 2.8, CHEER = 0.16;
-/** What there is to hear round the player. */
-export interface Around { /** Metres to fresh water and to the sea. */ water: number; sea: number; /** Wind in m/s. */ wind: number; /** 0 in the open, 1 deep in the trees. */ trees: number; /** Which course: its birds and insects are its own. */ place?: 0 | 1 | 2 }
+export type { Around } from './Ambience';
 
 /** Slider to volume: quiet in the middle, with room to turn it up. */
 export const loudness = (v: number) => 0.5 * Math.min(1, Math.max(0, v)) ** 3;
 /** 1 beside you, fading to nothing at `reach`. */
 export const nearness = (dist: number, reach?: number) => (reach ? Math.max(0, 1 - dist / reach) ** 2 : 1);
 /** Sounds of the place rather than of the game, the people working in it included. */
-const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret', 'sealion', 'gull', 'sparrow', 'quail', 'jay', 'cricket', 'cardinal', 'mockingbird', 'bluebird', 'woodpecker', 'katydid', 'bullfrog', 'goose', 'squirrel', 'rake', 'snip']);
+const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret', 'sealion', 'gull', 'sparrow', 'quail', 'jay', 'cricket', 'cardinal', 'mockingbird', 'bluebird', 'woodpecker', 'katydid', 'bullfrog', 'goose', 'squirrel', 'shama', 'thrush', 'wren', 'buoy', 'rake', 'snip']);
 /** Club on ball, the moment the game is about. */
 const HITS = new Set<SoundName>(['driver', 'wood', 'iron', 'wedge', 'putter', 'dull', 'turf', 'blast']);
 /** How loud everything else is beside a clean hit. */
@@ -31,8 +32,7 @@ export class GameAudio {
   private made = new Map<string, AudioBuffer>(); private queue: [SoundName, number][] = [];
   private ear = { x: 0, z: 0, yaw: 0 }; private around: Around = { water: 1e3, sea: 1e3, wind: 2, trees: 0.5 };
   /** Birds, insects, breeze, water and surf go through here, so they can be turned down together. */ private nature!: GainNode; private ambience = loudness(0.5);
-  private beds: { breeze: GainNode; canopy: GainNode; stream: GainNode; surf: GainNode; rain: GainNode } | null = null;
-  private wait = { bird: 1.5, insect: 6, frog: 5, far: 40 };
+  private place: Ambience | null = null;
   muted = false;
 
   /** Browsers only allow audio after a user gesture. */
@@ -47,13 +47,7 @@ export class GameAudio {
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { const t = i / c.sampleRate; lp += ((Math.random() * 2 - 1) * Math.exp(-t * 4.2) * Math.min(1, t / 0.05) - lp) * Math.max(0.08, 0.5 - t * 0.4); d[i] = lp * 0.5; } for (const [s, g] of [[0.063 + ch * 0.009, 0.5], [0.118 - ch * 0.013, 0.34], [0.21 + ch * 0.02, 0.24]]) d[Math.floor(s * c.sampleRate)] += g; }
     const conv = c.createConvolver(); conv.normalize = false; conv.buffer = ir; this.hall = c.createGain(); this.hall.gain.value = 0.2; const dark = c.createBiquadFilter(); dark.type = 'lowpass'; dark.frequency.value = 3800; this.hall.connect(conv).connect(dark).connect(this.out);
     this.nature = c.createGain(); this.nature.gain.value = this.ambience; this.nature.connect(this.out);
-    // Beds that never stop: breeze, leaves in it, running water, surf.
-    const len = c.sampleRate * 4, noise = c.createBuffer(1, len, c.sampleRate), d = noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    const bed = (type: BiquadFilterType, hz: number, q: number, rate: number, depth: number) => {
-      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), swell = c.createGain(), lfo = c.createOscillator(), amount = c.createGain(); s.buffer = noise; s.loop = true; s.loopStart = Math.random(); f.type = type; f.frequency.value = hz; f.Q.value = q; g.gain.value = 0; swell.gain.value = 1; lfo.frequency.value = rate; amount.gain.value = depth;
-      lfo.connect(amount).connect(swell.gain); lfo.start(); s.connect(f).connect(swell).connect(g).connect(this.nature); s.start(0, Math.random() * 3); return g;
-    };
-    this.beds = { breeze: bed('lowpass', 330, 0.5, 0.11, 0.45), canopy: bed('bandpass', 3600, 0.5, 0.17, 0.6), stream: bed('bandpass', 1050, 0.6, 0.9, 0.12), surf: bed('lowpass', 520, 0.4, 0.1, 0.75), rain: bed('bandpass', 2600, 0.35, 0.07, 0.12) };
+    const noise = pink(c, 11); this.place = new Ambience(c, this.nature, noise, (name, o) => this.play(name, o)); this.engine = new Motor(c, this.out, noise, () => this.play('relay', { gain: 0.5, air: 0 }));
     for (const s of FIRST) this.buffer(s, 0); for (const s of [...FIRST, ...LATER]) for (let i = 0; i < (TAKES[s] ?? 1); i++) this.queue.push([s, i]);
     this.hire(); void this.fetchCrowd();
   }
@@ -146,19 +140,10 @@ export class GameAudio {
     let last: AudioNode = s.connect(low).connect(tone).connect(g); if (dist > 0.6 && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = Math.sin(Math.atan2(dx, -dz) - this.ear.yaw) * Math.min(0.85, dist / 5); last = last.connect(p); } last.connect(this.out); const w = c.createGain(); w.gain.value = 0.05; last.connect(w).connect(this.hall); s.start(c.currentTime + 0.12, take, TAKE - 0.05);
   }
 
-  private hum: { a: OscillatorNode; b: OscillatorNode; g: GainNode; roll: GainNode } | null = null; private jolt = 1;
-  /** Electric motor and tyres, 0 stopped to 1 flat out. */
-  /** The last speed the motor was set to, and when. */ private hummed = { v: -1, t: -1 };
-  motor(speed: number): void {
-    const c = this.ctx; if (!c) return; const t = c.currentTime;
-    if (!this.hum) {
-      if (speed < 0.02) return; const a = c.createOscillator(), b = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), mix = c.createGain(), roll = c.createGain(), tyres = c.createBufferSource(), low = c.createBiquadFilter(); a.type = 'sawtooth'; b.type = 'sine'; mix.gain.value = 0.35; f.type = 'lowpass'; f.frequency.value = 780; g.gain.value = 0; a.connect(f); b.connect(mix).connect(f); f.connect(g).connect(this.out); a.start(); b.start();
-      const n = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (0.6 + 0.4 * Math.sin((i / d.length) * Math.PI * 14) ** 2); tyres.buffer = n; tyres.loop = true; low.type = 'lowpass'; low.frequency.value = 420; roll.gain.value = 0; tyres.connect(low).connect(roll).connect(this.out); tyres.start(); this.hum = { a, b, g, roll };
-    }
-    if (speed !== this.hummed.v && (speed < 0.02 || t - this.hummed.t > 0.08)) {
-    this.hummed = { v: speed, t };
-    this.hum.a.frequency.setTargetAtTime(58 + speed * 104, t, 0.09); this.hum.b.frequency.setTargetAtTime(410 + speed * 860, t, 0.09); this.hum.g.gain.setTargetAtTime(speed < 0.02 ? 0 : 0.007 + speed * 0.012, t, 0.1); this.hum.roll.gain.setTargetAtTime(speed * 0.075, t, 0.12); }
-    if (speed > 0.35 && (this.jolt -= speed / 60) < 0) { this.jolt = 0.8 + Math.random() * 2.4; this.play('rattle', { gain: 0.25 * speed, air: 0 }); }
+  private engine: Motor | null = null; private jolt = 1;
+  /** The cart somebody rides in: how fast, 0 stopped to 1 flat out, and over what. */
+  motor(speed: number, dt = 0.016, on: Ground = 'path'): void {
+    this.engine?.run(speed, dt, on); if (speed > 0.35 && (this.jolt -= speed * dt * (on === 'path' ? 0.55 : 1.1)) < 0) { this.jolt = 1.2 + Math.random() * 2.6; this.play(Math.random() < 0.55 ? 'creak' : 'rattle', { gain: 0.2 * speed, air: 0 }); }
   }
   /** Two soft notes for a good result, one for any other. */
   coins(): void { this.play('coin', { gain: 0.5, air: 0.1 }); }
@@ -167,27 +152,7 @@ export class GameAudio {
   }
   /** The course around the player. */
   update(dt: number): void {
-    const c = this.ctx; if (!c || !this.beds) return;
-    const next = this.maker ? undefined : this.queue.shift(); if (next) this.buffer(...next);
-    const { water, sea, wind, trees, place } = this.around, t = c.currentTime, set = (g: GainNode, v: number) => g.gain.setTargetAtTime(v, t, 0.8);
-    set(this.beds.breeze, 0.03 + Math.min(0.12, wind * 0.011)); set(this.beds.canopy, (0.002 + Math.min(0.016, wind * 0.0016)) * (0.4 + trees)); set(this.beds.stream, 0.055 / (1 + (Math.max(0, water) / 7) ** 2)); set(this.beds.surf, (place === 1 ? 0.13 : 0.1) / (1 + (Math.max(0, sea) / 120) ** 2));
-    set(this.beds.rain, this.rain ? 0.034 : 0);
-    if (this.muted) return;
-    const spot = (near: number, far: number): At => { const a = Math.random() * 6.28, d = near + Math.random() * (far - near); return { x: this.ear.x + Math.cos(a) * d, z: this.ear.z + Math.sin(a) * d }; }, w = this.wait;
-    if (place === 2) {
-      if (!this.night && !this.rain && (w.bird -= dt) < 0) { w.bird = 3.5 + Math.random() * 8; const k = Math.random(); this.play(k < 0.42 ? 'cardinal' : k < 0.72 ? 'mockingbird' : k < 0.88 ? 'bluebird' : 'woodpecker', { at: spot(20, 75), gain: 0.5, carry: 26, air: 1 }); }
-      if (this.night && !this.rain && (w.insect -= dt) < 0) { w.insect = 2.5 + Math.random() * 4; this.play('katydid', { at: spot(10, 45), gain: 0.3, carry: 20, air: 0.3 }); }
-      if ((w.frog -= dt) < 0) { w.frog = 5 + Math.random() * 10; if (water < (this.night ? 90 : 30)) this.play('bullfrog', { at: spot(8, 26), gain: 0.5, carry: 16 }); }
-      return;
-    }
-    if (place === 1) {
-      if (!this.night && !this.rain && (w.bird -= dt) < 0) { w.bird = 5 + Math.random() * 10; const k = Math.random(); this.play(k < 0.5 ? 'sparrow' : k < 0.76 ? 'quail' : 'jay', { at: spot(20, 70), gain: 0.5, carry: 24, air: 1 }); }
-      if (this.night && !this.rain && (w.insect -= dt) < 0) { w.insect = 3 + Math.random() * 5; this.play('cricket', { at: spot(8, 40), gain: 0.4, carry: 18, air: 0.3 }); }
-      return;
-    }
-    if (!this.night && !this.rain && (w.bird -= dt) < 0) { w.bird = 3 + Math.random() * 7; const k = Math.random(); this.play(k < 0.42 ? 'bulbul' : k < 0.68 ? 'robin' : k < 0.86 ? 'dove' : 'barbet', { at: spot(18, 70), gain: 0.55, carry: 26, air: 1 }); }
-    if (!this.rain && (w.insect -= dt) < 0) { w.insect = this.night ? 5 + Math.random() * 7 : 11 + Math.random() * 16; this.play('cicada', { at: spot(20, 60), gain: 0.35 + trees * 0.4, carry: 26, air: 0.4 }); }
-    if ((w.frog -= dt) < 0) { w.frog = 4 + Math.random() * 9; if (water < (this.night ? 80 : 45)) this.play('frog', { at: spot(8, 25), gain: 0.5, carry: 14 }); }
-    if (!this.night && !this.rain && (w.far -= dt) < 0) { w.far = 80 + Math.random() * 100; this.play('gibbon', { at: spot(190, 260), gain: 1, carry: 90, air: 1.4 }); }
+    if (!this.ctx || !this.place) return; const next = this.maker ? undefined : this.queue.shift(); if (next) this.buffer(...next);
+    this.place.ear = this.ear; this.place.update(dt, this.around, this.night, this.rain, this.muted);
   }
 }

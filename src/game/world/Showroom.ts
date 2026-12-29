@@ -9,7 +9,7 @@ import type { Hour } from '../../../shared/hours';
 import type { Sky as Weather } from '../../../shared/sky';
 import { RANGE, type Venue } from '../../../shared/venue';
 import type { Quality } from '../quality';
-import { FLOOD, LIGHT, SUN, setLight } from './Light';
+import { FLOOD, LIGHT, SUN, lightKey, setLight } from './Light';
 import { fitting, lobby, shop } from './ClubRooms';
 import { outlook, porch } from './Outlook';
 import { bakeSky } from './Sky';
@@ -35,7 +35,7 @@ export class Showroom extends World {
 
   override async build(progress: (f: number, label: string) => void): Promise<void> {
     progress(0.2, 'Painting the sky'); await new Promise((r) => setTimeout(r, 0));
-    if (this.kit.sky?.hour !== LIGHT.hour + LIGHT.sky) this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky);
+    if (this.kit.sky?.hour !== lightKey()) this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky);
     this.kit.grass ??= grassTexture(this.q.level === 'low' ? 512 : 1024, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
     progress(0.6, 'Opening the club'); await new Promise((r) => setTimeout(r, 0)); this.open(); progress(0.95, 'Almost there');
   }
@@ -68,10 +68,10 @@ export class Showroom extends World {
     if (!this.indoors) { const p = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment(); this.indoors = p.fromScene(room, 0.04).texture; p.dispose(); room.dispose(); }
     this.scene.environment = this.indoors; this.scene.environmentIntensity = 0.62; if (this.room !== 'lobby') { this.scene.background = null; fog.density = 0; } this.sun.color.setRGB(...DAWN); this.sun.intensity = 2.5; this.skyLight.color.set(0xf3f1ff); this.skyLight.groundColor.set(0x8a6b4c); this.skyLight.intensity = 0.85; this.renderer.toneMappingExposure = 0.95;
   }
-  override setHour(hour: Hour, sky: Weather): void { if (LIGHT.hour === hour && LIGHT.sky === sky) return; setLight(hour, sky); this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.dress(); this.lit.set(1e6, 0, 0); this.light(0, 0); }
+  override setHour(hour: Hour, sky: Weather): void { if (LIGHT.hour === hour && LIGHT.sky === sky) return; setLight(hour, sky, 0); this.kit.sky = bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.dress(); this.lit.set(1e6, 0, 0); this.light(0, 0); }
   override light(x: number, z: number): void { const lamp = this.room !== 'porch' || LIGHT.hour === 'night' ? LAMP : SUN; this.sun.target.position.set(0, 0, -1); this.sun.position.copy(lamp).multiplyScalar(42).add(this.sun.target.position); this.sun.target.updateMatrixWorld(); void x; void z; }
   override update(t: number): void { this.time.value = t; LIGHT.lamps.value.w = t; }
   override focus(): void { /* no turf to cut */ } override cutGrass(): void { /* nor here */ } override settle(): void { /* all in view */ } override reflect(): void { /* no lakes */ } override relabel(): void { /* no signs */ }
   /** Back from a course: the lights and the air are the room's again. */
-  back(): void { this.kit.sky = this.kit.sky?.hour === LIGHT.hour + LIGHT.sky ? this.kit.sky : bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.dress(); this.light(0, 0); }
+  back(): void { setLight(LIGHT.hour, LIGHT.sky, 0); this.kit.sky = this.kit.sky?.hour === lightKey() ? this.kit.sky : bakeSky(this.renderer, this.q.skySize, this.kit.sky); this.dress(); this.light(0, 0); }
 }
