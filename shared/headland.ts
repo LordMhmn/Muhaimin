@@ -160,21 +160,22 @@ const grow: Plan['grow'] = ({ HOLES, POOLS, TREES, BUSHES, bushCells, links, onH
   const r = rng(77031), taken = new Cells<Tree>(12), bays = [0, 9].flatMap((h) => Array.from({ length: 10 }, (_, i) => onHole(h, -20 + i * 3.2, 11 * PARK[h])));
   /** `out` lets a tree that matters stand in the fairway. */
   const plant = (x: number, d: number, k: Kind, size = 1, close = 1, out = false): boolean => {
-    const crown = (k === 'cypress' ? 3.6 + r() * 1.9 : k === 'pine' ? 2.9 + r() * 1.3 : 3.1 + r() * 1.2) * size, reach = crown * 0.5, sea = shoreAt(x, d);
+    // Stands are of an age, tall old woods in one place and young ones in another, with a few giants over both.
+    const old = Math.max(0, Math.min(1, 0.5 + noise2(x * 0.015 + 6, d * 0.015) * 0.85)), giant = size > 0.75 && r() < 0.07, crown = ((k === 'cypress' ? 3.2 + r() * 1.7 : k === 'pine' ? 2.5 + r() * 1.2 : 2.9 + r() * 1.2) + old * 0.9 + (giant ? 0.8 : 0)) * size, reach = crown * 0.5, sea = shoreAt(x, d);
     if (bays.some((b) => Math.abs(x - b.x) < 3 && Math.abs(d - b.d) < 3.5) || sea < 15) return false;
     if (greenSdf(x, d) < 4.5 + reach || teeSdf(x, d) < 4.5 + reach * 0.4 || bunkerSdf(x, d) < 2.2 || pathSdf(x, d) < 2.2 || (!out && fairwaySdf(x, d) < 3.2 + reach * 0.5)) return false;
     const w = poolAt(x, d); if ((w && w.sdf < 1.5) || groundHeight(x, -d) < SEA + 3) return false;
     if (taken.at(x, d).some((p) => (p.x - x) ** 2 + (p.z + d) ** 2 < ((crown + p.crown!) * 0.7 * close) ** 2)) return false;
     // Nearer the sea they are lower, wider and lean further.
     const bare = 1 - smoothstep(30, 150, sea), l = (k === 'pine' ? 0.5 : 0.8) + bare * (k === 'cypress' ? 2.2 : 1.1) + r() * 0.5;
-    const t: Tree = { x, z: -d, y: groundHeight(x, -d), height: (k === 'cypress' ? 7 + r() * 3.5 : k === 'pine' ? 12 + r() * 7 : 5.5 + r() * 2.5) * (0.4 + 0.6 * size) * (1 - 0.3 * bare), leanX: LEE[0] * l, leanZ: LEE[1] * l, spin: k === 'cypress' ? Math.atan2(-LEE[1], LEE[0]) + (r() - 0.5) * 0.7 : r() * 6.28, near: false, crown, r: 0.16 + crown * 0.04, form: k === 'cypress' ? 0 : k === 'pine' ? 1 : 2 };
+    const t: Tree = { x, z: -d, y: groundHeight(x, -d), height: ((k === 'cypress' ? 5 + old * 4.5 + r() * 4 : k === 'pine' ? 8.5 + old * 10 + r() * 6 : 4.4 + old * 1.8 + r() * 2.6) + (giant ? 5 : 0)) * (0.25 + 0.75 * size) * (1 - 0.3 * bare), leanX: LEE[0] * l, leanZ: LEE[1] * l, spin: k === 'cypress' ? Math.atan2(-LEE[1], LEE[0]) + (r() - 0.5) * 0.7 : r() * 6.28, near: false, crown, r: 0.1 + crown * 0.034 + (k === 'pine' ? old * 0.07 : 0.03) + (giant ? 0.08 : 0), form: k === 'cypress' ? 0 : k === 'pine' ? 1 : 2 };
     TREES.push(t); taken.add(t, x, d, 9); return true;
   };
   const shrub = (x: number, d: number, kind: Bush['kind'], s: number, gap = 0) => {
     const sea = shoreAt(x, d); if (sea < (kind === 2 ? 5 : 8) || bays.some((b) => Math.hypot(b.x - x, b.d - d) < 2.2 + s) || greenSdf(x, d) < 4 || teeSdf(x, d) < 2.4 || bunkerSdf(x, d) < 1.4 || pathSdf(x, d) < 1.1 + s * 0.6 || fairwaySdf(x, d) < 3.2) return;
     const w = poolAt(x, d); if ((w && w.sdf < 0.8) || edgeOf(x, d) > 14 || groundHeight(x, -d) < SEA + 2.4) return;
     if (gap && bushCells.at(x, d).some((b) => (b.x - x) ** 2 + (b.z + d) ** 2 < (gap * (b.s + s)) ** 2)) return;
-    const b: Bush = { x, z: -d, y: groundHeight(x, -d) - 0.03, s, h: s * [0.8, 1.25, 0.3, 0.95, 0.85, 1.1][kind] * (0.9 + r() * 0.25), kind, turn: r() * 6.28, tint: r() }; BUSHES.push(b); bushCells.add(b, x, d, s + 0.3);
+    const b: Bush = { x, z: -d, y: groundHeight(x, -d) - 0.03, s, h: s * [0.8, 1.25, 0.3, 0.78, 0.85, 1.1][kind] * (0.9 + r() * 0.25), kind, turn: r() * 6.28, tint: r() }; BUSHES.push(b); bushCells.add(b, x, d, s + 0.3);
   };
   const bed = (x: number, d: number, kind: Bush['kind'], n: number, wide: number, s: number) => { for (let i = 0; i < n; i++) { const a = i * 2.4 + r() * 0.6, o = wide * Math.sqrt((i + 0.3) / n); shrub(x + Math.cos(a) * o, d + Math.sin(a) * o, kind, s * (1.12 - 0.35 * (o / wide)) * (0.9 + r() * 0.25), 0.42); } };
   const SHRUBS: Bush['kind'][] = [0, 0, 1, 3, 3, 4, 5];
@@ -188,6 +189,9 @@ const grow: Plan['grow'] = ({ HOLES, POOLS, TREES, BUSHES, bushCells, links, onH
       if (thick) for (let a = -18 + r() * 8; a < L + 14;) {
         const long = 16 + r() * 22, main: Kind = r() < 0.46 ? 'cypress' : r() < 0.72 ? 'pine' : 'oak', other: Kind = main === 'pine' ? 'cypress' : 'pine', edge = half + 7 + r() * 5;
         for (let k = 0, n = long * 0.3 * thick; k < n; k++) { const p = onHole(i, a + r() * long, side * (edge + Math.pow(r(), 0.8) * 16)); plant(p.x, p.d, r() < 0.8 ? main : other, 0.8 + r() * 0.4); }
+        // Young ones come up in front, and scrub taller than a golfer behind.
+        for (let k = 0; k < 1 + long / 12; k++) { const p = onHole(i, a + r() * long, side * (edge - 2 + r() * 7)); plant(p.x, p.d, main, 0.34 + r() * 0.26, 0.8); }
+        for (let k = 0; k < long / 14; k++) { const p = onHole(i, a + r() * long, side * (edge + 8 + r() * 12)); bed(p.x, p.d, r() < 0.7 ? 0 : 1, 3, 1.9, 1.15 + r() * 0.6); }
         for (let k = 0; k < 1 + long / 18; k++) { const p = onHole(i, a + r() * long, side * (edge + r() * 5)); bed(p.x, p.d, SHRUBS[Math.floor(r() * 7)], 4 + Math.floor(r() * 5), 1.8 + r() * 1.4, 0.55 + r() * 0.35); }
         a += long + (8 + r() * 14) / thick;
       }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export interface Plant { x: number; y: number; z: number; sx: number; sy: number; sz: number; turn: number; tint: [number, number, number]; /** Lean of a trunk, metres at its top. */ lean?: [number, number] }
+export interface Plant { x: number; y: number; z: number; sx: number; sy: number; sz: number; turn: number; tint: [number, number, number]; /** Lean, metres at the top of a trunk one unit high; a crown leans on with its trunk. */ lean?: [number, number] }
 export interface PlantKind { near: THREE.BufferGeometry; far: THREE.BufferGeometry; material: THREE.Material; plants: Plant[]; /** Metres within which the detailed shape is used, and beyond which none is drawn. */ detail: number; reach: number; shades?: boolean; /** The lightest shape of all, for beyond so many metres. */ last?: { shape: THREE.BufferGeometry; beyond: number } }
 interface Patch { x: number; y: number; z: number; r: number; from: number; count: number }
 interface Layer { kind: PlantKind; matrices: Float32Array; colors: Float32Array; patches: Patch[] }
@@ -30,8 +30,7 @@ export class Scatter {
       for (const list of cells.values()) {
         const from = i; box.makeEmpty(); let big = 0;
         for (const p of list) {
-          if (p.lean) o.matrix.set(p.sx, p.lean[0], 0, p.x, 0, p.sy, 0, p.y, 0, p.lean[1], p.sz, p.z, 0, 0, 0, 1);
-          else { o.position.set(p.x, p.y, p.z); o.rotation.y = p.turn; o.scale.set(p.sx, p.sy, p.sz); o.updateMatrix(); }
+          o.position.set(p.x, p.y, p.z); o.rotation.y = p.turn; o.scale.set(p.sx, p.sy, p.sz); o.updateMatrix(); if (p.lean) { o.matrix.elements[4] += p.lean[0]; o.matrix.elements[6] += p.lean[1]; }
           matrices.set(o.matrix.elements, i * 16); colors.set(p.tint, i * 3); i++;
           box.expandByPoint(c.set(p.x, p.y, p.z)); big = Math.max(big, p.sx * 4, p.sy);
         }

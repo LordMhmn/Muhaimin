@@ -494,8 +494,8 @@ const BUSHES: Bush[] = [];
 const bushCells = new Cells<Bush>(6);
 plan.grow({ HOLES, POOLS, TREES, BUSHES, bushCells, links, greens, onHole, headingAt, groundHeight, greenSdf, teeSdf, bunkerSdf, pathSdf, fairwaySdf, poolAt, edgeOf, shoreAt });
 /** The view from every tee stays open: a tree of one hole, or of the one beside it, may not stand between a tee and where its drive is meant to go. */
+const lanes = HOLES.map((_, i) => { const t = teeSpot(i, 2), a = lineOfPlay(i, t.x, t.z) * DEG; return { x: t.x, z: t.z, s: Math.sin(a), c: -Math.cos(a), far: Math.min(212, Math.hypot(PINS[i].x - t.x, PINS[i].d + t.z)) }; });
 {
-  const lanes = HOLES.map((_, i) => { const t = teeSpot(i, 2), a = lineOfPlay(i, t.x, t.z) * DEG; return { x: t.x, z: t.z, s: Math.sin(a), c: -Math.cos(a), far: Math.min(212, Math.hypot(PINS[i].x - t.x, PINS[i].d + t.z)) }; });
   const inView = (t: Tree) => { const r = t.crown ?? 2, x = t.x + t.leanX, z = t.z + t.leanZ; return lanes.some((l) => { const u = x - l.x, v = z - l.z, along = u * l.s + v * l.c, side = Math.abs(v * l.s - u * l.c); return along > -2 && along < l.far && side - r < Math.min(14, 5.5 + along * 0.055); }); };
   // Nor may one stand in the middle of a hole on the way to the green, apart from those of its own that are meant to.
   const spine = HOLES.map((h, i) => { const pts: Spot2[] = []; for (let a = 60; a < h.length - 8; a += 5) pts.push(onHole(i, a, 0)); return pts; }), inTheWay = (t: Tree) => spine.some((pts) => pts.some((p) => Math.hypot(t.x + t.leanX - p.x, t.z + t.leanZ + p.d) < (t.crown ?? 2) + 4));
@@ -511,7 +511,6 @@ const inBush = (b: Bush, x: number, z: number) => Math.hypot(b.x - x, b.z - z) <
 
 // ---------------------------------------------------------------- solid things
 const solid = (s: Solid) => near.solid.add(s, s.x, s.z, s.hx + s.hz + s.r + 2.6);
-for (const t of TREES) solid(post(t.x, t.z, (t.r ?? 0.2) + 0.04, 99));
 for (const p of PINS) solid(post(p.x, -p.d, 0.02, 3));
 /** Sign beside each blue tee, clear of the swing. */
 const SIGNS: Stand[] = HOLES.map((h, i) => { // beside the tee, on whichever side is not over the edge
@@ -526,7 +525,7 @@ for (const s of SIGNS) solid(box(s.x, s.z, 0.75, 0.12, 9, -s.yaw * DEG));
 const BOARDS: Stand[] = (plan.boards ?? []).flatMap((i) => {
   const g = greens[i]; let best: Stand | null = null, v = Infinity;
   for (let r = 24; r < 48; r += 2) for (let k = 0; k < 24; k++) {
-    const x = g.x + Math.cos(k * 0.262) * r, d = g.d + Math.sin(k * 0.262) * r, away = Math.cos(Math.atan2(x - g.x, d - g.d) - g.hd), score = r - away * 12; if (score > v || away < -0.35) continue;
+    const x = g.x + Math.cos(k * 0.262) * r, d = g.d + Math.sin(k * 0.262) * r, away = Math.cos(Math.atan2(x - g.x, d - g.d) - g.hd), score = r - away * 12; if (score > v || away < -0.35 || lanes.some((l) => { const u = x - l.x, w = -d - l.z, along = u * l.s + w * l.c; return along > 0 && along < 150 && Math.abs(w * l.s - u * l.c) < 9 + along * 0.1; })) continue;
     const yaw = Math.atan2(x - g.x, d - g.d), ends = [-3.6, 0, 3.6].map((u) => ({ x: x + Math.cos(yaw) * u, d: d - Math.sin(yaw) * u })), hs = ends.map((e) => groundHeight(e.x, -e.d));
     if (Math.max(...hs) - Math.min(...hs) > 0.7 || ends.some((e) => fairwaySdf(e.x, e.d) < 3 || greenSdf(e.x, e.d) < 10 || teeSdf(e.x, e.d) < 8 || pathSdf(e.x, e.d) < 3 || bunkerSdf(e.x, e.d) < 2 || (poolAt(e.x, e.d)?.sdf ?? 9) < 2 || TREES.some((t) => Math.hypot(t.x - e.x, t.z + e.d) < 2.6) || BUSHES.some((b) => Math.hypot(b.x - e.x, b.z + e.d) < 1.6))) continue;
     v = score; best = { x, z: -d, yaw: yaw / DEG };
@@ -565,6 +564,18 @@ if (plan.site === 2) HOLES.forEach((h, i) => { // whatever the pines left in the
   for (let a = 0; a <= h.length; a += 8) { const p = onHole(i, a, 0); if (litAt(FLOODS, p.x, -p.d) > 0.11) continue; let best: { x: number; d: number } | null = null, m = 40;
     for (let r = 9; r < 40 && !best; r += 1) for (let k = 0; k < 32; k++) { const x = p.x + Math.cos(k * 0.196) * r, d = p.d + Math.sin(k * 0.196) * r, w = poolAt(x, d); if (r < m && fairwaySdf(x, d) > 1 && greenSdf(x, d) > 4 && teeSdf(x, d) > 2.6 && bunkerSdf(x, d) > 1 && pathSdf(x, d) > 1 && (!w || w.sdf > 1.4) && !TREES.some((t) => Math.hypot(t.x - x, t.z + d) < 1.4)) { m = r; best = { x, d }; } }
     if (!best) { const near = [...FLOODS].sort((a, b) => Math.hypot(a.x - p.x, a.z + p.d) - Math.hypot(b.x - p.x, b.z + p.d)); for (const f of near.slice(0, 2)) f.far = 1.5; } else FLOODS.push({ x: best.x, z: -best.d, y: groundHeight(best.x, -best.d), h: 15, yaw: Math.atan2(p.x - best.x, p.d - best.d) / DEG }); } });
+if (plan.site) {
+  // The first course sets the standard: every tee and the whole of every green well lit, and no lamp inside a tree.
+  HOLES.forEach((_, i) => { const t = teeSpot(i, 1), pin = PINS[i], spots = [{ x: t.x, d: -t.z }, ...Array.from({ length: 9 }, (_, k) => { const o = k ? 7 : 0; return { x: pin.x + Math.cos(k * 0.785) * o, d: pin.d + Math.sin(k * 0.785) * o }; }).filter((p) => greenSdf(p.x, p.d) < 1)];
+    for (const p of spots) { if (litAt(FLOODS, p.x, -p.d) > 0.6) continue; let best: { x: number; d: number } | null = null;
+      for (let r = 10; r < 34 && !best; r += 1.5) for (let k = 0; k < 24 && !best; k++) { const x = p.x + Math.cos(k * 0.2618 + i) * r, d = p.d + Math.sin(k * 0.2618 + i) * r, w = poolAt(x, d); if (fairwaySdf(x, d) > 1.6 && greenSdf(x, d) > 4 && teeSdf(x, d) > 2.6 && bunkerSdf(x, d) > 1.2 && pathSdf(x, d) > 1 && shoreAt(x, d) > 4 && (!w || w.sdf > 1.4) && !house?.inView(x, -d) && !SIGNS.some((q) => Math.hypot(q.x - x, q.z + d) < 3) && !FLOODS.some((f) => Math.hypot(f.x - x, f.z + d) < 6)) best = { x, d }; }
+      if (best) FLOODS.push({ x: best.x, z: -best.d, y: groundHeight(best.x, -best.d), h: 15, yaw: Math.atan2(p.x - best.x, p.d - best.d) / DEG });
+      // Water or sand all round it: the masts that are there get stronger lamps.
+      if (litAt(FLOODS, p.x, -p.d) < 0.5) for (const f of [...FLOODS].sort((a, b) => Math.hypot(a.x - p.x, a.z + p.d) - Math.hypot(b.x - p.x, b.z + p.d)).slice(0, 2)) f.far = Math.max(f.far ?? 1, 1.35); } });
+  const hides = (t: Tree) => FLOODS.some((f) => { const r = t.crown ?? 2, top = f.y + f.h - t.y - t.height; return Math.hypot(t.x - f.x, t.z - f.z) < 1.4 || (Math.hypot(t.x + t.leanX - f.x, t.z + t.leanZ - f.z) < r + 0.8 && top > -r * 1.1 && top < r * 1.9); });
+  let n = 0; for (const t of TREES) if (!hides(t)) TREES[n++] = t; TREES.length = n; near.trunk.clear(); for (const t of TREES) near.trunk.add(t, t.x + t.leanX / 2, t.z + t.leanZ / 2, (t.crown ?? 1) + Math.hypot(t.leanX, t.leanZ) / 2 + 0.6);
+}
+for (const t of TREES) solid(post(t.x, t.z, (t.r ?? 0.2) + 0.04, 99));
 for (const f of FLOODS) solid(post(f.x, f.z, MAST_RADIUS, 99));
 
 // ---------------------------------------------------------------- playing it

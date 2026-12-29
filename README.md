@@ -46,7 +46,7 @@ You are either **walking** or **standing over a ball**. Each has its own control
 | Any time | Computer | Phone |
 |---|---|---|
 | Change club | Mouse wheel, `Q` longer, `E` shorter, or click the club card for the whole bag | Tap the club card (over the ball) |
-| Yardage book | `Y`; click a map to measure a shot, "Aim here" to play it; turn pages with the wheel, `Q` `E` or a click off the maps | The notebook button; tap a map to measure, off it to turn |
+| Yardage book | `Y`; click a map to measure a shot, "Aim here" to play it; turn pages with the wheel, `Q` `E` or a click off the maps ; look closer with `+` `-` | The notebook button; tap a map to measure, off it to turn, pinch or `+` `-` to look closer |
 | Rangefinder | `R`; click to measure what is in the ring, scroll to zoom | The crosshair button; tap anything to measure it, pinch to zoom |
 | Scorecard (on the course) | `T`, or click your score at the top left | Tap your score at the top left |
 | Take a short putt as given | `K` | "Putt given" |
@@ -111,7 +111,7 @@ Its pines, dogwoods, magnolias, oaks, azaleas, camellias and grasses (`PinePlant
 | Match play | Two sides. The lower score wins the hole; most holes wins |
 | Scramble | One team. Everyone hits, then everyone plays from the best ball |
 
-*Ready golf* lets anyone hit when ready. *In turn* starts with whoever won the last hole, then whoever is farthest from the flag. Someone who has not hit after 75 seconds loses the turn, so nobody can hold up the group. Matches and scrambles count scratch, without handicap strokes.
+*Ready golf* lets anyone hit when ready. *In turn* starts with whoever won the last hole, then whoever is farthest from the flag. Someone who has not hit after 75 seconds loses the turn, so nobody can hold up the group. Matches and scrambles count scratch, without handicap strokes. Computer golfers follow it too: the next one tees off as soon as the last is out of the way, without waiting for the ball to land.
 
 **Computer golfers** fill places in the group. Each has a random name, look and handicap from 0 to 36, and plays through the same swing and physics as people: over nine holes about 2 over par at handicap 5, 10 over at 18 and 17 over at 27.
 
@@ -181,7 +181,7 @@ Rooms live in memory, on a single instance. **An update does not end the games b
 
 **Phones are played horizontally.** Hold the phone upright and the range is drawn sideways, so it works even with rotation lock on. Android also goes full screen where the browser allows it.
 
-**Yardage book:** distances to every flag from your ball (or from where you stand), front and back of each green, which way it slopes, and what the shot plays like after the drop. The last page pencils in your average for each club from your good full swings, saved on your device.
+**Yardage book:** distances to every flag from your ball (or from where you stand), front and back of each green, which way it slopes, and what the shot plays like after the drop. The last page pencils in your average for each club from your good full swings, saved on your device. Its maps are worked out a little at a time (`charts.ts`): the first page while the course loads, the other holes in spare moments between shots, so opening or turning it never stops the game.
 
 **Rangefinder:** starts at 6x and zooms in and out. It measures what you click, a flag or anything else, and leaves a marker there until the next one.
 
@@ -200,6 +200,8 @@ The first window asks whether to sign in or play as a guest. **Guests** choose a
 **Tee time** is dawn, day, dusk or night, chosen in the menu. It belongs to the room: friends who join get the room's light, public games match people with the same tee time, and it does not change during a round. Floodlights stand at the tees, greens and along the fairways (`FLOODS` in `shared/course.ts`, `RANGE_FLOODS` in `shared/venue.ts`), are solid to walkers and carts, and light the ground through one baked map per venue (`src/game/world/Floods.ts`), so the number of lamps does not slow the picture.
 
 **The clubhouse** (`shared/clubhouse.ts` for the shape you walk on, `src/game/world/Clubhouse.ts` for the look) is a single storey under one broad clay-tile roof, with a veranda and a patio that face the first tee. Its chairs, sofas and benches can be sat on (C, or the button), one golfer to a seat; the server keeps who sits where. The doors are closed for now. Balls fly through buildings and masts.
+
+**Rules for every course** (`shared/layout.ts`, checked in `tests/flow.test.ts`): no tree, tall bush or scoreboard stands between a tee and its drive or on the line of a hole; carts wait beside or behind the tee; every tee and green is lit after dark to the standard of the first course, and no lamp is inside a tree. The woods of the two newer courses grow in stands of an age, from seedlings to giants of thirty metres, each main kind of tree in more than one shape. They cost a phone no more triangles than the plainer trees they replaced: `broadleaf` spends them on leaves instead of on the hidden middle of a crown.
 
 The clubhouses of the other two courses follow the same rules. `shared/houses.ts` holds one table for each (rooms, floors, steps, rails, furniture) and makes the walls, the levels, the seats and the levelled lawn from it; `CoveHouse.ts` and `PineHouse.ts` draw them with `HouseKit.ts`, sharing no furniture or materials with each other or with Palmera's. Trees and bushes in the way of a house are taken out after the course is planted, so the rest of the course does not move. Seats are numbered across all three (`SEATS`), Palmera's first: add new ones at the end.
 

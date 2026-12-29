@@ -96,12 +96,14 @@ const BANKS: [number, number, number, number, number, number][] = [
 
 const grow: Plan['grow'] = ({ HOLES, POOLS, TREES, BUSHES, bushCells, onHole, groundHeight, greenSdf, teeSdf, bunkerSdf, pathSdf, fairwaySdf, poolAt, edgeOf }) => {
   open(); const r = rng(61934), taken = new Cells<Tree>(12), bays = [0, 9].flatMap((h) => Array.from({ length: 10 }, (_, i) => onHole(h, -20 + i * 3.2, 11 * PARK[h])));
+  /** Pines come in stands of an age: here a wood of tall old ones, there one half grown, with a few giants standing over either and seedlings along the edges. */
+  const age = (x: number, d: number) => Math.max(0, Math.min(1, 0.52 + noise2(x * 0.016 + 2, d * 0.016 + 11) * 0.85));
   const plant = (x: number, d: number, k: Kind, size = 1, close = 1): boolean => {
-    const [w, wv, h, hv, t] = SIZE[k], crown = (w + r() * wv) * size, reach = k === 2 ? crown * 0.9 : k === 1 ? crown * 0.8 : k === 3 ? 2.6 : 1.4;
+    const [w, wv, h, hv, t] = SIZE[k], young = k === 0 && size < 0.7, old = age(x, d), giant = k === 0 && !young && r() < 0.07, crown = k ? (w + r() * wv) * size : young ? 1.5 + r() * 1.1 : 3.1 + old * 1.5 + r() * 1.1 + (giant ? 0.7 : 0), reach = k === 2 ? crown * 0.9 : k === 1 ? crown * 0.8 : k === 3 ? 2.6 : 1.4;
     if (bays.some((b) => Math.abs(x - b.x) < 3 && Math.abs(d - b.d) < 3.5) || greenSdf(x, d) < 5 + reach || teeSdf(x, d) < 3.4 + reach || bunkerSdf(x, d) < 2 + reach * 0.6 || pathSdf(x, d) < 1.2 + reach || fairwaySdf(x, d) < 2.4 + reach) return false;
     const p = poolAt(x, d); if (p && p.sdf < 1.6) return false;
     if (taken.at(x, d).some((o) => (o.x - x) ** 2 + (o.z + d) ** 2 < (((k === 0 && o.form === 0 ? 0.6 : 0.8) * (crown + o.crown!)) * close) ** 2)) return false;
-    const lean = k === 0 ? 1.1 : 0.4, o: Tree = { x, z: -d, y: groundHeight(x, -d), height: (h + r() * hv) * (0.6 + 0.4 * size), leanX: (r() - 0.5) * lean, leanZ: (r() - 0.5) * lean, spin: r() * 6.28, near: false, crown, r: t * (0.8 + r() * 0.4) * (k ? size : 1), form: k };
+    const lean = k === 0 ? 1.1 : 0.4, o: Tree = { x, z: -d, y: groundHeight(x, -d), height: k ? (h + r() * hv) * (0.6 + 0.4 * size) : young ? 2.8 + r() * 5 : 11.5 + old * 13 + (r() - 0.5) * 7 + (giant ? 7 : 0), leanX: (r() - 0.5) * lean, leanZ: (r() - 0.5) * lean, spin: r() * 6.28, near: false, crown, r: t * (0.85 + r() * 0.3) * (k ? size : young ? 0.42 : 0.62 + old * 0.5 + (giant ? 0.3 : 0)), form: k };
     TREES.push(o); taken.add(o, x, d, 9); return true;
   };
   const shrub = (x: number, d: number, kind: Bush['kind'], s: number, gap = 0) => {
@@ -119,7 +121,9 @@ const grow: Plan['grow'] = ({ HOLES, POOLS, TREES, BUSHES, bushCells, onHole, gr
   for (let k = 0; k < ALONE.length; k += 2) { const x = ALONE[k], d = ALONE[k + 1], q = r(); if (edgeOf(x, d) > 16) continue; plant(x, d, q < 0.76 ? 0 : q < 0.9 ? 2 : 1, 1.05, 0.7); }
   for (const [l, ...holes] of WOODS) { const s = shape(l, 2, holes); for (let x = s.x0; x < s.x1; x += 5.4) for (let d = s.d0; d < s.d1; d += 5.4) {
     const u = x + (r() - 0.5) * 4.6, v = d + (r() - 0.5) * 4.6, w = woodAt(u, v), e = edgeOf(u, v); if (w > -0.8 || e > 12) continue; const front = w > -7, q = r();
-    if (front && q < 0.1) plant(u, v, 1, 0.9 + r() * 0.3, 0.8); else if (front && q < 0.135) plant(u, v, 2, 0.85 + r() * 0.3); else if (q < (front ? 0.8 : 0.52)) plant(u, v, 0, 0.88 + r() * 0.3, 0.9);
+    // Glades: nothing, or only seedlings, where the light gets in.
+    if (!front && noise2(u * 0.045 + 20, v * 0.045) < -0.4) { if (r() < 0.3) plant(u, v, 0, 0.5, 0.8); continue; }
+    if (front && q > 0.86) plant(u, v, 0, 0.5, 0.8); else if (!front && q > 0.93) plant(u, v, 3, 0.5 + r() * 0.22); else if (front && q < 0.1) plant(u, v, 1, 0.9 + r() * 0.3, 0.8); else if (front && q < 0.135) plant(u, v, 2, 0.85 + r() * 0.3); else if (q < (front ? 0.8 : 0.52)) plant(u, v, 0, 0.88 + r() * 0.3, 0.9);
   } }
   // Under them: a few azaleas nearly everywhere, camellias, wiregrass in the straw.
   HOLES.forEach((h, i) => { const L = h.length, half = h.fairway ? 20 : 13; for (const side of [-1, 1]) for (let a = -16; a < L + 26; a += 3.4) { const o = half + r() * 34, p = onHole(i, a + r() * 6, side * o), w = woodAt(p.x, p.d), t = noise2(p.x * 0.05 + 9, p.d * 0.05); if (w > 0.5) continue; if (t > 0.12 && w > -9) bed(p.x, p.d, noise2(p.x * 0.03, p.d * 0.03) > 0 ? 0 : r() < 0.5 ? 1 : 2, 5, 2.4, 0.75 + r() * 0.3); else if (t < -0.2) bed(p.x, p.d, 3, 3, 1.6, 0.75 + r() * 0.3); else bed(p.x, p.d, 4, 4, 1.8, 0.35 + r() * 0.2); }

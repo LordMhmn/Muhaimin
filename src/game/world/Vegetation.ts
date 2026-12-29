@@ -186,7 +186,7 @@ export type Cell = [number, number, number, number];
  * A broadleaf crown: limbs reaching out from the trunk to separate clouds of foliage with gaps of sky between them.
  * Unit radius; the trunk comes up through the origin and ends near y = 0.5.
  */
-export function broadleaf(seed: number, form: TreeForm, cards: number, size: number, base: V, tipC: V, coarse = false, own?: { clouds: Cloud[]; cell: Cell; bark: V; thick: number }): THREE.BufferGeometry {
+export function broadleaf(seed: number, form: TreeForm, cards: number, size: number, base: V, tipC: V, coarse = false, own?: { clouds: Cloud[]; cell: Cell; bark: V; thick: number; /** How far below the crown its limbs fork off the trunk. */ fork?: number; /** For far off: no limbs. */ bare?: boolean }): THREE.BufferGeometry {
   const r = rng(seed), clouds: { c: V; w: number; h: number }[] = [], add = (x: number, y: number, z: number, w: number, h: number) => clouds.push({ c: [x, y, z], w, h });
   const round = (n: number, d: number, y: number, w: number, h: number, wob = 0.12) => { const o = r() * 6.28; for (let i = 0; i < n; i++) { const a = o + (i / n) * 6.28 + (r() - 0.5) * 0.5, k = d * (0.86 + r() * 0.28); add(Math.cos(a) * k, y + (r() - 0.5) * wob * 2, Math.sin(a) * k, w * (0.85 + r() * 0.3), h * (0.85 + r() * 0.3)); } };
   if (own) for (const c of own.clouds) add(...c);
@@ -199,9 +199,9 @@ export function broadleaf(seed: number, form: TreeForm, cards: number, size: num
   let area = 0; for (const k of clouds) area += k.w * (k.w + k.h * 1.5);
   for (const { c, w, h } of clouds) {
     // The dark inside of the cloud, well within the leaves.
-    const core = new THREE.IcosahedronGeometry(1, 0), p = core.attributes.position, inside = mul(base, 0.4 * light(c[1]) + 0.1);
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); vert([c[0] + x * w * 0.5, c[1] + (y * 0.36 + 0.12) * h, c[2] + z * w * 0.5], norm(x * 0.6, y * 0.6 + 0.5, z * 0.6), inside, -1, -1); }
-    const hue = 0.2 + r() * 0.6, n = Math.max(4, Math.round((cards * w * (w + h * 1.5)) / area));
+    const core = own ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 0), p = core.attributes.position, inside = mul(base, 0.4 * light(c[1]) + 0.1), fat = own ? 0.6 : 0.5;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); vert([c[0] + x * w * fat, c[1] + (y * 0.36 + 0.12) * h, c[2] + z * w * fat], norm(x * 0.6, y * 0.6 + 0.5, z * 0.6), inside, -1, -1); }
+    const hue = 0.2 + r() * 0.6, n = Math.max(own?.bare ? 3 : 4, Math.round((cards * w * (w + h * 1.5)) / area));
     for (let i = 0; i < n; i++) {
       // Spread evenly, most of them on top and round the rim.
       const y = 1 - ((i + 0.5) / n) * 1.78, a = i * 2.39996 + seed, s = Math.sqrt(Math.max(0, 1 - y * y)), o: V = [Math.cos(a) * s, y, Math.sin(a) * s], out = 0.74 + r() * 0.32;
@@ -213,16 +213,17 @@ export function broadleaf(seed: number, form: TreeForm, cards: number, size: num
       const q = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
       for (const [j, u, v] of [[0, 0, 0], [1, 1, 0], [2, 1, 1], [0, 0, 0], [2, 1, 1], [3, 0, 1]]) if (own) vert(q[j], nn, green, own.cell[0] + (0.012 + u * 0.976) * own.cell[2], own.cell[1] + (0.012 + v * 0.976) * own.cell[3]); else vert(q[j], nn, green, u * 0.5, v * 0.5);
     }
+    if (own?.bare) continue;
     // A limb out to each cloud, forking off the trunk below it.
-    const from: V = [0, Math.max(-0.25, Math.min(0.42, c[1] - 0.5 * Math.hypot(c[0], c[2]) - 0.12)), 0], bend: V = [c[0] * 0.55, from[1] + (c[1] - from[1]) * 0.35, c[2] * 0.55], sides = coarse ? 3 : 5, steps = coarse ? 1 : 3;
+    const deep = own?.fork ?? 0.25, from: V = [0, Math.max(-deep, Math.min(0.42, c[1] - (0.25 + deep) * Math.hypot(c[0], c[2]) - 0.12)), 0], bend: V = [c[0] * 0.55, from[1] + (c[1] - from[1]) * 0.35, c[2] * 0.55], sides = coarse ? 3 : own && deep < 0.5 ? 4 : 5, steps = coarse ? 1 : own ? (deep > 0.5 ? 4 : 2) : 3;
     const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(...from), new THREE.Vector3(...bend), new THREE.Vector3(c[0], c[1] - h * 0.2, c[2])), limb = new THREE.TubeGeometry(curve, steps, 1, sides).toNonIndexed(), lp = limb.attributes.position, ln = limb.attributes.normal, lu = limb.attributes.uv;
-    for (let i = 0; i < lp.count; i++) { const t = lu.getX(i), q = curve.getPoint(t), rad = (own?.thick ?? 0.052) * (1 - t * 0.68), nx = ln.getX(i), ny = ln.getY(i), nz = ln.getZ(i); vert([q.x + nx * rad, q.y + ny * rad, q.z + nz * rad], [nx, ny, nz], mul(own?.bark ?? [0.2, 0.155, 0.11], 0.75 + 0.3 * ny), -1, -1); }
+    for (let i = 0; i < lp.count; i++) { const t = lu.getX(i), q = curve.getPoint(t), rad = (own?.thick ?? 0.052) * (own ? 1.25 * (1 - t) ** 0.8 + 0.18 : 1 - t * 0.68), nx = ln.getX(i), ny = ln.getY(i), nz = ln.getZ(i); vert([q.x + nx * rad, q.y + ny * rad, q.z + nz * rad], [nx, ny, nz], mul(own?.bark ?? [0.2, 0.155, 0.11], 0.75 + 0.3 * ny), -1, -1); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return g;
 }
 export type ShrubForm = 'dome' | 'flower' | 'fern' | 'grass';
 /** A bush: leafy domes on many stems, the same in blossom, an arching fern, or a clump of long blades. Unit radius, standing on the ground. */
-export function shrub(seed: number, form: ShrubForm, cards: number, size: number, base: V, tipC: V, flower?: V, own?: { leaf: Cell; bloom?: Cell; share?: number }): THREE.BufferGeometry {
+export function shrub(seed: number, form: ShrubForm, cards: number, size: number, base: V, tipC: V, flower?: V, own?: { leaf: Cell; bloom?: Cell; share?: number; /** So full of flowers that they take the place of the leaves. */ full?: boolean; /** Grass that stands in a drift this wide and bows one way, rather than fanning out of one root. */ drift?: number }): THREE.BufferGeometry {
   const r = rng(seed), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [];
   const quad = (q: V[], n: V, low: V, high: V, cx: number, cy: number, v0 = 0, v1 = 1) => { for (const [j, u, v] of [[0, 0, 0], [1, 1, 0], [2, 1, 1], [0, 0, 0], [2, 1, 1], [3, 0, 1]]) { pos.push(...q[j]); nor.push(...n); col.push(...(v ? high : low)); if (own) { const c = cy === 1 && cx === 0 ? own.bloom! : own.leaf; uv.push(c[0] + (0.012 + u * 0.976) * c[2], c[1] + (0.012 + (v0 + (v1 - v0) * v) * 0.976) * c[3]); } else uv.push((cx + 0.012 + u * 0.976) / 2, (cy + 0.012 + (v0 + (v1 - v0) * v) * 0.976) / 2); } };
   /** A spray close to the eye curls back at its corners, so that none is ever seen as a line from its edge. */
@@ -231,10 +232,11 @@ export function shrub(seed: number, form: ShrubForm, cards: number, size: number
     const fern = form === 'fern', n = cards, parts = fern && size < 1.2 ? 4 : 2;
     for (let i = 0; i < n; i++) {
       const inner = i / n, a = i * 2.39996 + r() * 0.5, ca = Math.cos(a), sa = Math.sin(a), long = (fern ? 1.32 : 1.4) * (0.8 + r() * 0.3), rise = fern ? 0.85 + inner * 0.95 : 1.05 + inner * 0.35, half = (fern ? 0.2 : 0.42) * size, bright = 0.72 + r() * 0.42;
-      const at = (t: number): V => { const out = long * (fern ? (0.95 - inner * 0.42) * t ** (1 + inner * 0.7) : 0.5 * t), up = fern ? rise * long * (1.25 * t - (0.95 - inner * 0.42) * t * t) : rise * long * t * (0.86 - 0.16 * t); return [ca * out, up + 0.02, sa * out]; };
+      const wide = own?.drift ?? 0, o = Math.sqrt((i + 0.4) / n) * wide, bx = Math.cos(i * 2.39996) * o, bz = Math.sin(i * 2.39996) * o, turn = i * 1.9 + r(), fa = Math.cos(turn), fz = Math.sin(turn), tall = 0.72 + r() * 0.36 - 0.3 * (o / (wide || 1)) ** 2;
+      const at = (t: number): V => { if (wide) return [bx + 0.3 * t * t, tall * (t - 0.06 * t * t), bz - 0.17 * t * t]; const out = long * (fern ? (0.95 - inner * 0.42) * t ** (1 + inner * 0.7) : 0.5 * t), up = fern ? rise * long * (1.25 * t - (0.95 - inner * 0.42) * t * t) : rise * long * t * (0.86 - 0.16 * t); return [ca * out, up + 0.02, sa * out]; };
       for (let k = 0; k < parts; k++) {
-        const t0 = k / parts, t1 = (k + 1) / parts, p = at(t0), q = at(t1), w = half * (fern ? 1 - t0 * 0.35 : 1), e = half * (fern ? 1 - t1 * 0.35 : 1), lit = (t: number) => (0.42 + 0.72 * t) * bright, nn = norm(ca * 0.4, 0.95, sa * 0.4), tint = mix(base, tipC, r() * 0.8 + 0.1);
-        quad([[p[0] + sa * w, p[1], p[2] - ca * w], [p[0] - sa * w, p[1], p[2] + ca * w], [q[0] - sa * e, q[1], q[2] + ca * e], [q[0] + sa * e, q[1], q[2] - ca * e]], nn, mul(tint, lit(t0) * 1.25), mul(tint, lit(t1) * 1.25), 1, fern ? 0 : 1, t0, t1);
+        const t0 = k / parts, t1 = (k + 1) / parts, p = at(t0), q = at(t1), w = half * (fern ? 1 - t0 * 0.35 : 1), e = half * (fern ? 1 - t1 * 0.35 : 1), lit = (t: number) => (0.42 + 0.72 * t) * bright, nn = wide ? norm(bx * 0.4, 0.95, bz * 0.4) : norm(ca * 0.4, 0.95, sa * 0.4), tint = mix(base, tipC, r() * 0.8 + 0.1), cw = wide ? fz : ca, sw = wide ? fa : sa;
+        quad([[p[0] + sw * w, p[1], p[2] - cw * w], [p[0] - sw * w, p[1], p[2] + cw * w], [q[0] - sw * e, q[1], q[2] + cw * e], [q[0] + sw * e, q[1], q[2] - cw * e]], nn, mul(tint, lit(t0) * 1.25), mul(tint, lit(t1) * 1.25), 1, fern ? 0 : 1, t0, t1);
       }
     }
   } else {
@@ -242,7 +244,7 @@ export function shrub(seed: number, form: ShrubForm, cards: number, size: number
     const domes = [{ x: 0, z: 0, w: 0.6, h: 0.98 }], m = cards < 40 ? 3 : 5, o = r() * 6; for (let i = 0; i < m; i++) { const a = o + (i / m) * 6.28 + (r() - 0.5) * 0.7, d = 0.46 + r() * 0.16; domes.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, w: 0.4 + r() * 0.16, h: 0.46 + r() * 0.34 }); }
     let area = 0; for (const d of domes) area += d.w * (d.w + d.h);
     for (const d of domes) {
-      const core = new THREE.IcosahedronGeometry(1, 0), p = core.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); pos.push(d.x + x * d.w * 0.5, Math.max(0, d.h * (0.34 + y * 0.34)), d.z + z * d.w * 0.5); nor.push(...norm(x * 0.6, y * 0.5 + 0.6, z * 0.6)); col.push(...mul(base, 0.34)); uv.push(-1, -1); }
+      const core = own ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 0), p = core.attributes.position, fat = own ? 0.62 : 0.5; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); pos.push(d.x + x * d.w * fat, Math.max(0, d.h * (0.34 + y * 0.34)), d.z + z * d.w * fat); nor.push(...norm(x * 0.6, y * 0.5 + 0.6, z * 0.6)); col.push(...mul(base, 0.34)); uv.push(-1, -1); }
       const n = Math.max(4, Math.round((cards * d.w * (d.w + d.h)) / area)), hue = r() * 0.5;
       for (let i = 0; i < n; i++) {
         const y = 1 - ((i + 0.5) / n) * 1.12, a = i * 2.39996 + d.x * 9, s = Math.sqrt(Math.max(0, 1 - y * y)), k0: V = [Math.cos(a) * s, y, Math.sin(a) * s], out = 0.84 + r() * 0.2;
@@ -250,10 +252,10 @@ export function shrub(seed: number, form: ShrubForm, cards: number, size: number
         const f = norm(k0[0] + (r() - 0.5) * 0.9, k0[1] * 0.8 + 0.4 + (r() - 0.5) * 0.5, k0[2] + (r() - 0.5) * 0.9), t0 = norm(f[1] + 0.01, -f[0], 0.02), t1: V = [f[1] * t0[2] - f[2] * t0[1], f[2] * t0[0] - f[0] * t0[2], f[0] * t0[1] - f[1] * t0[0]], spin = r() * 6.28, cs = Math.cos(spin), sn = Math.sin(spin);
         const put = (h: number, lift: number) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [0, 1, 2].map((q) => c[q] + f[q] * (lift - h * 0.2) + (t0[q] * cs + t1[q] * sn) * h * u + (t1[q] * cs - t0[q] * sn) * h * v) as V);
         const h = size * (0.8 + r() * 0.45) * 0.5, lit = (0.45 + 0.72 * Math.min(1, c[1] / 1.0)) * (0.86 + r() * 0.3) * 1.3, tint = mul(mix(base, tipC, Math.min(1, hue + r() * 0.5 + Math.max(0, y) * 0.2)), lit), nn = norm(k0[0] * 0.8, k0[1] * 0.6 + 0.6, k0[2] * 0.8);
-        if (cards <= 60 || own) quad(put(h, 0), nn, tint, tint, 0, 0); else curl(put(h, -h * 0.34), [0, 1, 2].map((q) => c[q] + f[q] * h * 0.1) as V, nn, tint, 0); if (bloom) { const petal = mul(flower!, 0.85 + r() * 0.4); if (cards <= 60 || own) quad(put(h * 0.62, size * 0.13), nn, petal, petal, 0, 1); else curl(put(h * 0.62, size * 0.13 - h * 0.2), [0, 1, 2].map((q) => c[q] + f[q] * size * 0.15) as V, nn, petal, 1); }
+        if (own?.full && bloom) { const petal = mul(flower!, (0.62 + 0.55 * Math.min(1, c[1])) * (0.86 + r() * 0.44)); quad(put(h * 0.92, 0), nn, petal, petal, 0, 1); continue; } if (cards <= 60 || own) quad(put(h, 0), nn, tint, tint, 0, 0); else curl(put(h, -h * 0.34), [0, 1, 2].map((q) => c[q] + f[q] * h * 0.1) as V, nn, tint, 0); if (bloom) { const petal = mul(flower!, 0.85 + r() * 0.4); if (cards <= 60 || own) quad(put(h * 0.62, size * 0.13), nn, petal, petal, 0, 1); else curl(put(h * 0.62, size * 0.13 - h * 0.2), [0, 1, 2].map((q) => c[q] + f[q] * size * 0.15) as V, nn, petal, 1); }
       }
     }
-    const stems = cards < 40 ? 0 : 6; for (let i = 0; i < stems; i++) { const a = i * 1.05 + r(), g = new THREE.CylinderGeometry(0.011, 0.019, 0.5, 4, 1, true).toNonIndexed(); g.translate(0, 0.25, 0).rotateZ(0.35 + r() * 0.3).rotateY(a); const p = g.attributes.position, q = g.attributes.normal; for (let k = 0; k < p.count; k++) { pos.push(p.getX(k), p.getY(k), p.getZ(k)); nor.push(q.getX(k), q.getY(k), q.getZ(k)); col.push(0.12, 0.09, 0.055); uv.push(-1, -1); } }
+    const stems = cards < 40 ? 0 : own ? 3 : 6; for (let i = 0; i < stems; i++) { const a = i * 1.05 + r(), g = new THREE.CylinderGeometry(0.011, 0.019, 0.5, 4, 1, true).toNonIndexed(); g.translate(0, 0.25, 0).rotateZ(0.35 + r() * 0.3).rotateY(a); const p = g.attributes.position, q = g.attributes.normal; for (let k = 0; k < p.count; k++) { pos.push(p.getX(k), p.getY(k), p.getZ(k)); nor.push(q.getX(k), q.getY(k), q.getZ(k)); col.push(0.12, 0.09, 0.055); uv.push(-1, -1); } }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return g;
 }

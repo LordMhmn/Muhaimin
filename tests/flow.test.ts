@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CARDS, courseOf, lineOfPlay, onHole, pinOf, siteOf, teeSpot } from '../shared/course';
 import { PLAYERS_MAX, cleanRules } from '../shared/game';
 import type { CartPose } from '../shared/cart';
+import { litAt } from '../shared/hours';
 import { DEG } from '../shared/math';
 import type { Profile } from '../shared/protocol';
 import { parkByTee } from '../shared/route';
@@ -24,6 +25,15 @@ describe('from every tee', () => {
     const c = courseOf(siteOf(h)), v = c.COURSE, others: CartPose[] = []; for (let i = 0; i < 4; i++) { const t = teeSpot(h, i), a = lineOfPlay(h, t.x, t.z) * DEG, p = parkByTee(v, c.PATHS, t, a, others)!; expect(p, `hole ${h + 1}`).not.toBeNull(); others.push(p);
       expect((p.x - t.x) * Math.sin(a) - (p.z - t.z) * Math.cos(a), `hole ${h + 1}`).toBeLessThan(1.5); expect(c.teeSdf(p.x, -p.z), `hole ${h + 1}`).toBeGreaterThan(1.2); expect(Math.hypot(p.x - t.x, p.z - t.z)).toBeGreaterThan(5); }
   } });
+});
+describe('what has been taken away', () => { it('leaves no trunk behind that cannot be seen', () => { for (const s of [0, 1, 2] as const) { const c = courseOf(s); let n = 0; for (const t of c.TREES) if (c.COURSE.solidsNear(t.x, t.z).some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 0.01)) n++; expect(n).toBe(c.TREES.length); for (const f of c.FLOODS) for (const o of c.COURSE.solidsNear(f.x, f.z)) if (o.r && o.r > 0.17 && o.r < 1.2 && Math.hypot(o.x - f.x, o.z - f.z) < 6) expect(c.TREES.some((t) => Math.hypot(t.x - o.x, t.z - o.z) < 0.01) || c.FLOODS.some((g) => Math.hypot(g.x - o.x, g.z - o.z) < 0.01), `course ${s}`).toBe(true); } }); });
+describe('after dark', () => {
+  it('every tee and green of every course is as well lit as at Palmera, and no lamp is inside a tree', () => { for (const h of CARDS.map((_, i) => i)) {
+    const c = courseOf(siteOf(h)), t = teeSpot(h, 1), p = pinOf(h); expect(litAt(c.FLOODS, t.x, t.z), `tee ${h + 1}`).toBeGreaterThan(0.45); for (let k = 0; k < 8; k++) expect(litAt(c.FLOODS, p.x + Math.cos(k * 0.785) * 5, -p.d + Math.sin(k * 0.785) * 5), `green ${h + 1}`).toBeGreaterThan(0.4);
+  } for (const s of [1, 2] as const) { const c = courseOf(s); for (const f of c.FLOODS) for (const t of c.TREES.filter((o) => Math.hypot(o.x - f.x, o.z - f.z) < 9)) { const r = t.crown ?? 2, up = f.y + f.h - t.y - t.height; expect(Math.hypot(t.x + t.leanX - f.x, t.z + t.leanZ - f.z) < r && Math.abs(up) < r).toBe(false); } } });
+});
+describe('the woods of the newer courses', () => {
+  it('are of every height, from seedlings to giants, with no two stands alike', () => { for (const s of [1, 2] as const) { const h = courseOf(s).TREES.map((t) => t.height).sort((a, b) => a - b), at = (k: number) => h[Math.floor(k * (h.length - 1))]; expect(at(0.9) / at(0.1)).toBeGreaterThan(3); expect(at(1)).toBeGreaterThan(25); } });
 });
 describe('Ready golf', () => {
   const profile: Profile = { name: 'Wes', hand: 'right', cartColour: 'white', outfit: randomGuest() }, sock = () => ({ readyState: 1, OPEN: 1, close: () => undefined, send: () => undefined });
