@@ -9,6 +9,7 @@
  *
  * How a hole is written down is explained in `layout.ts`.
  */
+import { PINES } from './houses';
 import { makeCourse, type Course, type HoleSpec, type Plan, type Tree } from './layout';
 import { LAND } from './magnolia-land';
 import { LANES } from './magnolia-lanes';
@@ -131,5 +132,5 @@ const PARK: Record<number, number> = { 0: 1, 9: -1 };
 let made: Course | null = null;
 /** The course, laid out the first time anybody goes there. */
 export const magnolia = (): Course => (made ??= makeCourse({
-  site: 2, boards: [1, 5, 8, 10, 12, 14, 15, 17], holes: HOLES, box: [-4570, -3064, -778, 874], loops: [{ from: 0, to: 17, ease: 8 }], walk: 58, park: (h) => PARK[h] ?? 1, shore: () => ({ coast: [], cape: [] }), land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: SANDS, fairways: FAIRWAYS }, waters: WATERS, floor: straw, arch: 0.62, flag: '#f3c61c', grow, house: null,
+  site: 2, boards: [1, 5, 8, 10, 12, 14, 15, 17], holes: HOLES, box: [-4570, -3064, -778, 874], loops: [{ from: 0, to: 17, ease: 8 }], walk: 58, park: (h) => PARK[h] ?? 1, shore: () => ({ coast: [], cape: [] }), land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: SANDS, fairways: FAIRWAYS }, waters: WATERS, floor: straw, arch: 0.62, flag: '#f3c61c', grow, house: PINES,
 }));

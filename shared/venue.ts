@@ -60,6 +60,7 @@ export class Cells<T> {
       const k = this.key(i, j), l = this.map.get(k); if (l) l.push(item); else this.map.set(k, [item]);
     }
   }
+  clear(): void { this.map.clear(); }
   at(x: number, z: number): T[] { return this.map.get(this.key(Math.floor(x / this.size), Math.floor(z / this.size))) ?? NONE as T[]; }
 }
 const NONE: unknown[] = [];

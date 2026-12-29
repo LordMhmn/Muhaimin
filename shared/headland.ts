@@ -10,6 +10,7 @@
  */
 import { LAND } from './headland-land';
 import { LANES } from './headland-lanes';
+import { COVE } from './houses';
 import { FAIRWAYS, GREENS, SANDS } from './headland-shapes';
 import { SEA, makeCourse, type Course, type HoleSpec, type Plan, type Tree } from './layout';
 import { DEG, noise2, rng, smoothstep } from './math';
@@ -211,5 +212,5 @@ const PARK: Record<number, number> = { 0: 1, 9: -1 };
 let made: Course | null = null;
 /** The course, laid out the first time anybody goes there. */
 export const headland = (): Course => (made ??= makeCourse({
-  site: 1, holes: HOLES, box: [2780, 5120, -1100, 860], loops: [{ from: 0, to: 17, ease: 8 }], pathSide: 26, keepOff: 9, park: (h) => PARK[h] ?? 1, shore, land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: SANDS, fairways: FAIRWAYS }, grow, house: null,
+  site: 1, holes: HOLES, box: [2780, 5120, -1100, 860], loops: [{ from: 0, to: 17, ease: 8 }], pathSide: 26, keepOff: 9, park: (h) => PARK[h] ?? 1, shore, land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: SANDS, fairways: FAIRWAYS }, grow, house: COVE,
 }));

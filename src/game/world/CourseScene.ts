@@ -7,6 +7,8 @@ import { SEA_LEVEL } from '../../../shared/range';
 import type { Quality } from '../quality';
 import { buildBoats } from './Boats';
 import { buildClubhouse, housePlants } from './Clubhouse';
+import { buildCove } from './CoveHouse';
+import { buildPines } from './PineHouse';
 import { Land, areaOf, buildPools, courseMaps } from './CourseLand';
 import { Solids, WOOD, WOOD_DARK, box, cyl, islands, type Props } from './Props';
 import { LIGHT, SUN } from './Light';
@@ -150,17 +152,17 @@ export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit
   progress(0.68, head ? 'Bending the cypresses' : pines ? 'Waking the azaleas' : 'Growing the rainforest'); await pause();
   const forest = head ? headPlants(course, AREA, q, time) : pines ? pinePlants(course, AREA, q, time) : plants(course, q, time); group.add(forest.group);
   progress(0.8, 'Letting the sun through'); await pause();
-  const house = head || pines ? null : buildClubhouse(q.level); if (house) group.add(house.group);
+  const house = head ? buildCove(q.level, course) : pines ? buildPines(q.level, course) : buildClubhouse(q.level); group.add(house.group);
   const holes = cups(course), pits = inSquares(holes, 60); group.add(pits);
-  const shine = () => { (holes.material as THREE.MeshBasicMaterial).color.setScalar(0.25 + 0.75 * LIGHT.day.value); house?.shine(); const all = forest.everything(); if (house) all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 3, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
+  const shine = () => { (holes.material as THREE.MeshBasicMaterial).color.setScalar(0.25 + 0.75 * LIGHT.day.value); house.shine(); const all = forest.everything(); all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 3, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
   progress(0.88, head ? 'Letting the tide in' : pines ? 'Filling the ponds' : 'Filling the lakes'); await pause();
   const low = q.level === 'low', p = props(course), wet = [inSquares(buildPools(course, kit.noise, kit.sky.cube, time), 120), ...(pines ? [] : [head ? buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(0, course.capeSdf(x, -z)) / 260, { x: 3900, z: 260, rings: low ? 70 : 110, seg: low ? 160 : 260, deep: new THREE.Color(0.006, 0.07, 0.15), shallow: new THREE.Color(0.045, 0.27, 0.28) }) : buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(course, x, -z) / 420)])]; group.add(p.group, ...wet);
   const boats = head || pines ? null : buildBoats(q.level); if (boats) { group.add(boats.group); boats.update(0); } else if (head) group.add(rooted(rocks(course, q.level)), rooted(bayHills())); for (const o of [land.group, forest.group, pits, p.group, ...wet]) rooted(o);
   const spare = { low: 2, medium: 3, high: 4 }[q.level];
   return {
-    group, shine() { shine(); boats?.shine(); }, flags: house ? [...p.flags, house.flag] : p.flags,
-    update(cam) { if (head) tide(time.value, LIGHT.day.value); boats?.update(time.value); look(cam); land.update(cam, spare); forest.update(cam); house?.update(cam); },
-    drone(cam, budget, light) { if (cam) { look(cam); land.update(cam, budget); } forest.second(cam, 'drone', light ? 0.12 : 0.45); if (cam) house?.update(cam); },
+    group, shine() { shine(); boats?.shine(); }, flags: [...p.flags, house.flag],
+    update(cam) { if (head) tide(time.value, LIGHT.day.value); boats?.update(time.value); look(cam); land.update(cam, spare); forest.update(cam); house.update(cam); },
+    drone(cam, budget, light) { if (cam) { look(cam); land.update(cam, budget); } forest.second(cam, 'drone', light ? 0.12 : 0.45); if (cam) house.update(cam); },
     mirrored(cam) { forest.second(cam, 'mirror', 0); for (const w of wet) w.visible = !cam; },
     settle(cam) { for (let i = 0; i < 12; i++) { land.update(cam, 400); if (!land.waiting) break; } forest.update(cam, true); },
   };

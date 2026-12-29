@@ -1,7 +1,8 @@
 import { far, inYards, riseText } from '../units';
 import { CLUBS, getClub, type ClubId } from '../../shared/clubs';
 import { clamp } from '../../shared/math';
-import { CARDS, CLUBHOUSE, SEA, SITES, cardOf, courseOf, onHole, pinOf, placeOn, type Route, type SiteId } from '../../shared/course';
+import { houseAt } from '../../shared/houses';
+import { CARDS, SEA, SITES, cardOf, courseOf, onHole, pinOf, placeOn, type Route, type SiteId } from '../../shared/course';
 import type { Course } from '../../shared/layout';
 import { RANGE, type VenueId } from '../../shared/venue';
 import { BUNKERS, PALMS, POND, TARGETS, bunkerSdf, fairwayHalfWidth, greenSdf, groundNormal, type Ellipse } from '../../shared/range';
@@ -250,7 +251,7 @@ function nine(g: G, data: BookData, which: Route): void {
   let x0 = 1e9, x1 = -1e9, d0 = 1e9, d1 = -1e9; for (const s of STRIPS) if (mine(s.hole)) for (let i = 0; i < s.x.length; i++) { x0 = Math.min(x0, s.x[i]); x1 = Math.max(x1, s.x[i]); d0 = Math.min(d0, s.d[i]); d1 = Math.max(d1, s.d[i]); }
   const W = 560, H = 1040, k = Math.min(W / (x1 - x0 + 70), H / (d1 - d0 + 70)), w = Math.round((x1 - x0 + 70) * k), h = Math.round((d1 - d0 + 70) * k), ox = 44, oy = 90, to = (x: number, d: number): [number, number] => [ox + (x - x0 + 35) * k, oy + h - (d - d0 + 35) * k];
   g.drawImage(chart(which, data.site, w, h, (px, py) => [x0 - 35 + px / k, d0 - 35 + (h - py) / k]), ox, oy); g.strokeStyle = 'rgba(35,35,29,.7)'; g.lineWidth = 2; g.strokeRect(ox, oy, w, h);
-  if (!data.site) { const [cx, cy] = to(CLUBHOUSE.x, CLUBHOUSE.d); g.fillStyle = RED; g.fillRect(cx - 9, cy - 5, 18, 10); text(g, 'Clubhouse', cx + 14, cy + 8, SANS(20, 600), INK); }
+  { const own = houseAt(data.site), [cx, cy] = to(own.x, -own.z); if (cx > ox + 12 && cx < ox + w - 12 && cy > oy + 12 && cy < oy + h - 12) { const left = cx > ox + w - 130; g.fillStyle = RED; g.fillRect(cx - 9, cy - 5, 18, 10); text(g, 'Clubhouse', cx + (left ? -14 : 14), cy + 8, SANS(20, 600), INK, left ? 'right' : 'left'); } }
   card.holes.forEach((c) => { const i = first + c.n - 1, p = onHole(i, c.length * 0.48, 0), [a, b] = to(p.x, p.d), [fx, fy] = to(pinOf(i).x, pinOf(i).d); g.fillStyle = PAPER; g.beginPath(); g.arc(a, b, 17, 0, 7); g.fill(); g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); text(g, String(c.n), a, b + 9, SANS(26, 700), INK, 'center'); flag(g, fx, fy, 0.5); });
   const pin = on(data.hole) ? { x: pinOf(data.hole!).x, z: -pinOf(data.hole!).d } : null;
   maps.push({ x: ox, y: oy, w, h, k, at: (px, py) => ({ x: x0 - 35 + (px - ox) / k, z: -(d0 - 35 + (oy + h - py) / k) }), from: data.from, tee: false, pin }); drawMark(g, data, to, data.from, pin);

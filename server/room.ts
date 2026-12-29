@@ -11,7 +11,7 @@ import { EMOTES, EMOTE_GAP_MS, type Emote,
   wrapAim, type Place, type PlayerState, type Profile, type ServerMessage, type ShotEvent,
 } from '../shared/protocol';
 import { BAY_COUNT } from '../shared/range';
-import { SEATS, SEAT_REACH, cleanSeat } from '../shared/clubhouse';
+import { SEATS, SEAT_REACH, cleanSeat } from '../shared/houses';
 import { loadBag, CART_BOOST, CART_REACH, CART_SPEED, cartFits, cartGap, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp, toPar, type Round } from '../shared/round';
 import { CARDS, ROUTES, isEighteen, teeOk, type Route } from '../shared/course';

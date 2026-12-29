@@ -1,3 +1,4 @@
+import { pinePlants as byTheHouse } from './PineHouse';
 import * as THREE from 'three';
 import type { Course } from '../../../shared/layout';
 import { woodAt } from '../../../shared/magnolia';
@@ -76,6 +77,7 @@ export function pinePlants({ TREES, BUSHES, edgeOf, groundHeight, poolAt }: Cour
     lists[1 + f].push({ x: t.x + t.leanX, y: t.y + t.height, z: t.z + t.leanZ, sx: s, sy: s * TALL[f], sz: s, turn: t.spin, tint: f === 1 ? blossom(r()) : tint(r()) });
   }
   for (const b of BUSHES) lists[5 + b.kind].push({ x: b.x, y: b.y, z: b.z, sx: b.s, sy: b.h, sz: b.s, turn: b.turn, tint: tint(b.tint) });
+  for (const { kind, plant } of byTheHouse()) lists[5 + kind].push(plant);
   // The pine woods going on behind the ones that can be reached.
   const want = 4200 * q.canopy;
   for (let i = 0, n = 0; n < want && i < want * 8; i++) {

@@ -1,3 +1,4 @@
+import { covePlants } from './CoveHouse';
 import * as THREE from 'three';
 import type { Course } from '../../../shared/layout';
 import { SEA } from '../../../shared/layout';
@@ -74,6 +75,7 @@ export function headPlants({ TREES, BUSHES, edgeOf, groundHeight, capeSdf, shore
     lists[1 + f].push({ x: t.x + t.leanX, y: t.y + t.height, z: t.z + t.leanZ, sx: s, sy: s * [1, 1.12, 0.95][f], sz: s, turn: t.spin, tint: tint(r()) });
   }
   for (const b of BUSHES) lists[4 + b.kind].push({ x: b.x, y: b.y, z: b.z, sx: b.s, sy: b.h, sz: b.s, turn: b.turn, tint: tint(b.tint) });
+  for (const { kind, plant } of covePlants()) lists[4 + kind].push(plant);
   // Woods on the hills behind, in stands with golden meadow between them, and none on the open cliffs.
   const want = 3400 * q.canopy;
   for (let i = 0, n = 0; n < want && i < want * 9; i++) {

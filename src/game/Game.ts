@@ -60,7 +60,7 @@ import { BagModel } from './BagModel';
 import { ClubModel } from './ClubModel';
 import { headcover, ironTrio, putterSleeve } from './covers';
 import { ontoQuad } from './onto';
-import { HOUSE, SEATS, SEAT_REACH } from '../../shared/clubhouse';
+import { SEATS, SEAT_REACH, houseAt } from '../../shared/houses';
 import { CartModel, cartTitle } from './CartModel';
 import { Marker, metresText } from './Marker';
 import { farText, gapText, nearText } from '../units';
@@ -1219,7 +1219,7 @@ export class Game {
       if (d < 2 && this.me.lift < 0.9) { const b = clearance(box(o.at.x, o.at.z, 0.58, 1.15, 1, -o.at.yaw), this.me.x, this.me.z), push = BODY_RADIUS - b.gap, x = this.me.x + b.nx * push, z = this.me.z + b.nz * push; if (push > 0 && canStand(here.venue, x, z)) { this.me.x = x; this.me.z = z; } }
     }
     if (near?.id !== s.cartNear?.id) setState({ cartNear: near });
-    const chair = near || here.venue.id !== 'course' || Math.hypot(this.me.x - HOUSE.x, this.me.z - HOUSE.z) > 18 ? null : this.seatNear(); if (chair !== s.chairNear) setState({ chairNear: chair });
+    const chair = near || here.venue.id !== 'course' || Math.hypot(this.me.x - houseAt(here.venue.site ?? 0).x, this.me.z - houseAt(here.venue.site ?? 0).z) > 18 ? null : this.seatNear(); if (chair !== s.chairNear) setState({ chairNear: chair });
     const m = this.me, speed = Math.hypot(m.vx, m.vz), step = this.gait.stride, floor = floorAt(here.venue, m.x, m.z);
     // The body turns the way it walks; standing still it faces where the eyes do.
     if (!this.body?.doing) this.bodyYaw = spinTo(this.bodyYaw, speed > 0.4 ? Math.atan2(m.vx, -m.vz) : a, 1 - Math.exp(-dt * (speed > 0.4 ? 11 : 6)));

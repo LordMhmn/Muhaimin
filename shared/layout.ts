@@ -63,7 +63,7 @@ export interface Garden {
   greenSdf(x: number, d: number): number; teeSdf(x: number, d: number): number; bunkerSdf(x: number, d: number): number; pathSdf(x: number, d: number): number; fairwaySdf(x: number, d: number): number; edgeOf(x: number, d: number): number; shoreAt(x: number, d: number): number;
 }
 /** The clubhouse as the ground knows it. */
-export interface House { x: number; d: number; level: number; ground: number; solids: Solid[]; levelled(x: number, z: number): number; inView(x: number, z: number): boolean; floor(x: number, z: number): number | null }
+export interface House { x: number; d: number; level: number; ground: number; solids: Solid[]; levelled(x: number, z: number): number; inView(x: number, z: number): boolean; floor(x: number, z: number): number | null; /** Whether something `r` wide here is in its way. */ clears?(x: number, z: number, r: number): boolean }
 export interface Plan {
   /** Which of the courses this is. */ site: 0 | 1 | 2;
   holes: HoleSpec[]; /** The part of the world the holes cover: x0, x1, d0, d1. */ box: [number, number, number, number];
@@ -493,6 +493,8 @@ const TREES: Tree[] = [];
 const BUSHES: Bush[] = [];
 const bushCells = new Cells<Bush>(6);
 plan.grow({ HOLES, POOLS, TREES, BUSHES, bushCells, links, greens, onHole, headingAt, groundHeight, greenSdf, teeSdf, bunkerSdf, pathSdf, fairwaySdf, poolAt, edgeOf, shoreAt });
+// Room for a house built later: what stood there goes, and everything else stays as it was.
+if (house?.clears) { const keep = <T>(l: T[], ok: (o: T) => boolean) => { let n = 0; for (const o of l) if (ok(o)) l[n++] = o; l.length = n; }; keep(TREES, (t) => !house.clears!(t.x, t.z, t.crown ?? 2)); keep(BUSHES, (b) => house.levelled(b.x, b.z) < 0.9); bushCells.clear(); for (const b of BUSHES) bushCells.add(b, b.x, -b.z, b.s + 0.3); }
 for (const t of TREES) near.trunk.add(t, t.x + t.leanX / 2, t.z + t.leanZ / 2, (t.crown ?? 1) + Math.hypot(t.leanX, t.leanZ) / 2 + 0.6);
 const inBush = (b: Bush, x: number, z: number) => Math.hypot(b.x - x, b.z - z) < b.s * 0.85;
 
@@ -529,9 +531,10 @@ for (const s of house?.solids ?? []) solid(s);
  */
 const FLOODS: Flood[] = [];
 {
+  /** Where the carts of the first tees wait, and the way ahead of them. */ const drives = plan.site ? [0, 9].flatMap((h) => Array.from({ length: 50 }, (_, k) => { const p = onHole(h, -20 + (k % 10) * 3.2, 11 * plan.park(h)), a = (HOLES[h].heading - 42 * plan.park(h)) * DEG, o = Math.floor(k / 10) * 2.5; return { x: p.x + Math.sin(a) * o, d: p.d + Math.cos(a) * o }; })) : [];
   const free = (x: number, d: number) => {
     const w = poolAt(x, d);
-    return fairwaySdf(x, d) > 1.6 && greenSdf(x, d) > 4.5 && teeSdf(x, d) > 2.6 && bunkerSdf(x, d) > 1.4 && pathSdf(x, d) > 1 && (!w || w.sdf > 1.4) && edgeOf(x, d) < 6 && shoreAt(x, d) > 4 && !house?.inView(x, -d) && (house?.levelled(x, -d) ?? 0) < 0.5
+    return fairwaySdf(x, d) > 1.6 && greenSdf(x, d) > 4.5 && teeSdf(x, d) > 2.6 && bunkerSdf(x, d) > 1.4 && pathSdf(x, d) > 1 && (!w || w.sdf > 1.4) && edgeOf(x, d) < 6 && shoreAt(x, d) > 4 && !house?.inView(x, -d) && (house?.levelled(x, -d) ?? 0) < 0.5 && !drives.some((p) => Math.hypot(p.x - x, p.d - d) < 2)
       && !TREES.some((t) => Math.abs(t.x - x) < 2.2 && Math.abs(t.z + d) < 2.2) && !SIGNS.some((s) => Math.hypot(s.x - x, s.z + d) < 3) && !BOARDS.some((s) => Math.hypot(s.x - x, s.z + d) < 8) && !FLOODS.some((f) => Math.hypot(f.x - x, f.z + d) < 19);
   };
   HOLES.forEach((h, i) => {
