@@ -14,9 +14,11 @@ import { useDialog } from './Hud';
 import { GolferList } from './Golfers';
 import { GolferFacts, openProfile } from './Profile';
 import { SettingsFields } from './SettingsSheet';
-import { Close, Coin } from './icons';
+import { useSnug } from './snug';
+import { Head } from './Head';
+import { Book, Close, Coin, Crown, Eye, Flag, Gear, Goal, People, Person as One, Plus, Star } from './icons';
 
-const TABS = [['history', 'Profile'], ['goals', 'Goals'], ['friends', 'Friends'], ['golfers', 'Computer golfers'], ['party', 'Party'], ['live', 'Live now'], ['settings', 'Settings'], ['account', 'Account']] as const;
+const TABS = [['history', 'Profile', One], ['goals', 'Goals', Goal], ['friends', 'Friends', People], ['party', 'Party', Flag], ['live', 'Live now', Eye], ['golfers', 'Computer golfers', Star], ['settings', 'Settings', Gear], ['account', 'Account', Book]] as const;
 type Tab = (typeof TABS)[number][0];
 interface Doing { busy: boolean; error: string | null; said: string | null; run: (path: string, body: unknown, after?: (r: { said?: string | null }) => void) => void; clear: () => void }
 function useAsk(): Doing {
@@ -26,20 +28,20 @@ function useAsk(): Doing {
 const Note = ({ d }: { d: Doing }) => <>{d.error && <p className="error" role="alert">{d.error}</p>}{d.said && <p className="said" role="status">{d.said}</p>}</>;
 
 /** Everything that belongs to a player rather than to a game. */
-export function Clubhouse({ game, close, join, bring, way = 'in' }: { game: Game; close: () => void; /** Sets up a game with this computer golfer. */ bring: (seed: number) => void; join: (code: string, watch?: boolean) => void; way?: Way | 'goals' }) {
-  const me = useStore((s) => s.account), [tab, setTab] = useState<Tab>(way === 'goals' ? 'goals' : me?.emailWaiting ? 'account' : 'history'), ref = useDialog(close, game);
+export function Clubhouse({ game, close, join, bring, host, way = 'in' }: { game: Game; close: () => void; /** Sets up a private game for the party. */ host: () => void; /** Sets up a game with this computer golfer. */ bring: (seed: number) => void; join: (code: string, watch?: boolean) => void; way?: Way | 'goals' | 'party' | 'settings' }) {
+  const me = useStore((s) => s.account), outfit = useStore((s) => s.profile.outfit), [tab, setTab] = useState<Tab>(way === 'goals' || way === 'party' || way === 'settings' ? way : me?.emailWaiting ? 'account' : 'history'), ref = useDialog(close, game);
   const tabs = useRef<HTMLElement>(null); useEffect(() => { const row = tabs.current, on = row?.querySelector<HTMLElement>('[aria-selected=true]'); if (row && on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2; }, [tab, !!me]);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="house panel" role="dialog" aria-label={me ? 'Clubhouse' : 'Sign in'} ref={ref} tabIndex={-1}>
-        <header><h2>{me ? me.name : 'Sign in'}</h2>{me && <p>{me.index === null ? 'No handicap yet' : <>Handicap <b>{indexText(me.index)}</b></>}</p>}{me && <p className="purse"><Coin />{coinText(me.coins)}</p>}<button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
+      <div className={`house panel ${me ? 'clubhouse' : ''}`} role="dialog" aria-label={me ? 'Clubhouse' : 'Sign in'} ref={ref} tabIndex={-1}>
+        <header>{me && <Head game={game} outfit={outfit} size={56} />}<div className="named"><h2>{me ? me.name : 'Sign in'}</h2>{me && <p>@{me.username} · {me.index === null ? 'No handicap yet' : <>Handicap <b>{indexText(me.index)}</b></>}</p>}</div>{me && <p className="purse"><Coin />{coinText(me.coins)}</p>}<button className="icon" aria-label="Close" onClick={close}><Close /></button></header>
         {me ? <>
-          <nav role="tablist" aria-label="Clubhouse" ref={tabs}>{TABS.map(([id, name]) => { const n = id === 'friends' ? me.asking.length : id === 'party' ? me.invites.length : 0; return <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{name}{n > 0 && <i>{n}</i>}</button>; })}</nav>
+          <nav role="tablist" aria-label="Clubhouse" ref={tabs}>{TABS.map(([id, name, Icon]) => { const n = id === 'friends' ? me.asking.length : id === 'party' ? me.invites.length : 0; return <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}><Icon />{name}{n > 0 && <i>{n}</i>}</button>; })}</nav>
           <div className="house-body" role="tabpanel">
-            {tab === 'goals' && <Goals me={me} />}{tab === 'history' && <History me={me} />}{tab === 'friends' && <Friends me={me} join={join} />}{tab === 'golfers' && <GolferList pick={{ word: 'Play with', go: bring, in: [], room: true }} />}{tab === 'party' && <Party me={me} join={join} />}
+            {tab === 'goals' && <Goals me={me} />}{tab === 'history' && <History game={game} me={me} />}{tab === 'friends' && <Friends game={game} me={me} join={join} />}{tab === 'golfers' && <GolferList pick={{ word: 'Play with', go: bring, in: [], room: true }} />}{tab === 'party' && <Party game={game} me={me} join={join} host={host} />}
             {tab === 'live' && <Live games={me.live} join={join} />}{tab === 'settings' && <SettingsFields game={game} />}{tab === 'account' && <Account me={me} close={close} />}
           </div>
-        </> : <div className="house-body"><SignIn game={game} first={way === 'goals' ? 'in' : way} done={close} toAccount={() => setTab('account')} /></div>}
+        </> : <div className="house-body"><SignIn game={game} first={way === 'goals' || way === 'party' || way === 'settings' ? 'in' : way} done={close} toAccount={() => setTab('account')} /></div>}
       </div>
     </div>
   );
@@ -81,11 +83,11 @@ function Goals({ me }: { me: Me }) {
   </>;
 }
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-function History({ me }: { me: Me }) {
+function History({ game, me }: { game: Game; me: Me }) {
   const left = NINES_NEEDED - me.nines, [g, setG] = useState<GolferCard | null>(null);
   useEffect(() => { let on = true; ask('profile', { username: me.username }).then((r) => on && setG(r.golfer ?? null), () => undefined); return () => { on = false; }; }, [me.stats.rounds, me.stats.shots]);
   return <>
-    {g && <GolferFacts g={{ ...g, last: [] }} />}
+    {g && <GolferFacts game={game} g={{ ...g, last: [] }} />}
     {left > 0 && <p className="soft">A handicap needs three rounds of 18 or six of nine. {left} more {left === 1 ? 'nine' : 'nines'} to go.</p>}
     {me.rounds.length > 0 && <h3>Past rounds</h3>}{me.rounds.length ? <div className="scroller"><table className="past"><thead><tr><th scope="col">Date</th><th scope="col">Nine</th>{Array.from({ length: 9 }, (_, i) => <th scope="col" key={i}>{i + 1}<small>{i + 10}</small></th>)}<th scope="col">Total</th><th scope="col">With</th></tr></thead>
       <tbody>{me.rounds.map((r) => { const t = r.scores.reduce((a, b) => a + b, 0), nine = ROUTES[r.nine ?? 'front']; return <tr key={r.id}><th scope="row">{day(r.at)}</th><td className="with">{nine.name.replace(' Nine', '')}</td>{r.scores.map((s, i) => <td key={i} className={s < CARDS[nine.first + i].par ? 'under' : ''}>{s}</td>)}<td><b>{t}</b> {parText(t - cardOf(r.nine ?? 'front').par)}</td><td className="with">{r.with.join(', ') || 'Alone'}</td></tr>; })}</tbody></table></div>
@@ -95,29 +97,41 @@ function History({ me }: { me: Me }) {
 
 const venue = (v: string, r: Route) => (v === 'course' ? ROUTES[r].name : 'Driving range');
 const whereText = (w: Whereabouts) => { const p = w.playing; return !p ? (w.online ? 'Online' : 'Offline') : `${venue(p.venue, p.route)}${p.hole ? `, hole ${p.hole}` : ''}${p.kind === 'alone' ? ', alone' : p.kind === 'private' ? ', private game' : ''}`; };
-const Person = ({ f, children }: { f: Friend; children?: ReactNode }) => <li className={f.online ? 'on' : ''}><span><b><button className="name-link" onClick={() => openProfile({ username: f.username })}>{f.name}</button></b><small>@{f.username} · {whereText(f)}</small></span><em>{f.index === null ? '' : indexText(f.index)}</em>{children}</li>;
+const Person = ({ game, f, children }: { game: Game; f: Friend; children?: ReactNode }) => <li className={f.online ? 'on' : ''}><Head game={game} outfit={f.outfit} size={44} online={f.online} /><span><b><button className="name-link" onClick={() => openProfile({ username: f.username })}>{f.name}</button></b><small>@{f.username} · {whereText(f)}</small></span><em>{f.index === null ? '' : indexText(f.index)}</em>{children}</li>;
 
-function Friends({ me, join }: { me: Me; join: (c: string) => void }) {
+function Friends({ game, me, join }: { game: Game; me: Me; join: (c: string) => void }) {
   const [who, setWho] = useState(''), [sure, setSure] = useState<string | null>(null), d = useAsk(), go = (what: string, username: string, after?: () => void) => d.run('friends', { do: what, username }, after);
   return <>
     <form className="ask" onSubmit={(e) => { e.preventDefault(); go('ask', who, () => setWho('')); }}><label className="field"><span>Add a friend by username</span><input value={who} maxLength={21} autoCapitalize="none" autoComplete="off" spellCheck={false} onChange={(e) => setWho(e.target.value)} /></label><button className="btn primary" disabled={d.busy || !who.trim()}>Ask</button></form><Note d={d} />
     <ul className="people">
       {me.asking.map((a) => <li key={a.username} className="on"><span><b>{a.name}</b><small>@{a.username} wants to be friends</small></span><button className="btn primary" onClick={() => go('accept', a.username)}>Accept</button><button className="btn" onClick={() => go('decline', a.username)}>Decline</button></li>)}
-      {me.friends.map((f) => <Person key={f.username} f={f}>{f.playing?.room && <button className="btn primary" onClick={() => join(f.playing!.room!)}>Join</button>}{sure === f.username ? <button className="btn danger" onClick={() => { setSure(null); go('remove', f.username); }}>Remove {f.name}?</button> : <button className="btn" onClick={() => setSure(f.username)}>Remove</button>}</Person>)}
+      {me.friends.map((f) => <Person key={f.username} game={game} f={f}>{f.playing?.room && <button className="btn primary" onClick={() => join(f.playing!.room!)}>Join</button>}{sure === f.username ? <button className="btn danger" onClick={() => { setSure(null); go('remove', f.username); }}>Remove {f.name}?</button> : <button className="btn" onClick={() => setSure(f.username)}>Remove</button>}</Person>)}
       {me.asked.map((a) => <li key={a.username}><span><b>{a.name}</b><small>@{a.username} · Not answered yet</small></span><button className="btn" onClick={() => go('cancel', a.username)}>Take back</button></li>)}
     </ul>{!me.friends.length && !me.asking.length && <p className="soft">Your username is <b>{me.username}</b>. Give it to people you play with.</p>}
   </>;
 }
-function Party({ me, join }: { me: Me; join: (c: string) => void }) {
-  const d = useAsk(), p = me.party, go = (what: string, more: object = {}) => d.run('party', { do: what, ...more }), free = me.friends.filter((f) => !p?.members.some((m) => m.username === f.username));
+/** Places shown even while they are empty: as many as play a round together. */
+const TABLE = PLAYERS_MAX;
+function Party({ game, me, join, host }: { game: Game; me: Me; join: (c: string) => void; host: () => void }) {
+  const d = useAsk(), mine = useStore((s) => s.profile.outfit), p = me.party, go = (what: string, more: object = {}) => d.run('party', { do: what, ...more }), free = me.friends.filter((f) => !p?.members.some((m) => m.username === f.username)), here = p?.members ?? [], spare = Math.max(0, TABLE - here.length - (p?.invited.length ?? 0));
+  const seat = (f: { username: string; name: string; index: number | null; outfit?: Friend['outfit'] } & Partial<Friend>, you: boolean) => { const room = !you && f.playing?.room; return <li key={f.username} className="seat"><Head game={game} outfit={you ? mine : f.outfit} size={76} online={you || f.online} /><b><button className="name-link" onClick={() => openProfile({ username: f.username })}>{f.name}</button>{p?.leader === f.username && <span title="Started the party"><Crown /></span>}</b><small>{you ? 'You' : whereText(f as Friend)}</small>{room && <button className="btn primary" onClick={() => join(room)}>Join</button>}</li>; };
   return <>
     {me.invites.map((i) => <div className="invite" key={i.id}><span><b>{i.from}</b> invited you to a party</span><button className="btn primary" onClick={() => go('join', { id: i.id })}>Join</button><button className="btn" onClick={() => go('refuse', { id: i.id })}>No thanks</button></div>)}<Note d={d} />
-    {p ? <><h3>Your party <button className="btn" onClick={() => go('leave')}>Leave party</button></h3>
-      <ul className="people">{p.members.map((f) => <Person key={f.username} f={f}>{f.username !== me.username && f.playing?.room && <button className="btn primary" onClick={() => join(f.playing!.room!)}>Join</button>}</Person>)}</ul>
-      {p.invited.length > 0 && <p className="soft">Waiting for {p.invited.join(', ')}</p>}<p className="soft">Someone starts a game, private or public, and everyone in the party can join it from here.</p></>
-      : <p className="soft">A party keeps friends together: whichever game one of you starts, the rest can join it from here, private games included.</p>}
-    <h3>Invite friends</h3>{free.length ? <ul className="people">{free.map((f) => <Person key={f.username} f={f}><button className="btn" disabled={d.busy || p?.invited.includes(f.name)} onClick={() => go('invite', { username: f.username })}>{p?.invited.includes(f.name) ? 'Invited' : 'Invite'}</button></Person>)}</ul> : <p className="soft">{me.friends.length ? 'Everyone is here already.' : 'Add friends first, on the Friends tab.'}</p>}
+    <h3>Your party{p && <button className="btn" onClick={() => go('leave')}>Leave party</button>}</h3>
+    <ul className="seats">{p ? here.map((f) => seat(f, f.username === me.username)) : seat({ username: me.username, name: me.name, index: me.index }, true)}
+      {p?.invited.map((name) => <li key={`i-${name}`} className="seat waiting"><Head game={game} outfit={me.friends.find((f) => f.name === name)?.outfit} size={76} /><b>{name}</b><small>Invited</small></li>)}
+      {Array.from({ length: spare }, (_, i) => <li key={i} className="seat empty"><span className="head" style={{ '--d': '76px' } as React.CSSProperties}><span><Plus /></span></span><small>Open place</small></li>)}</ul>
+    <div className="party-go"><p className="soft">Whichever game one of you starts, the rest can join it from here, private games included. Four play a round together, and a party holds up to ten.</p><button className="btn primary" onClick={host}>Set up our game</button></div>
+    <h3>Invite friends</h3>{free.length ? <ul className="people">{free.map((f) => <Person key={f.username} game={game} f={f}><button className="btn" disabled={d.busy || p?.invited.includes(f.name)} onClick={() => go('invite', { username: f.username })}>{p?.invited.includes(f.name) ? 'Invited' : 'Invite'}</button></Person>)}</ul> : <p className="soft">{me.friends.length ? 'Everyone is here already.' : 'Add friends first, on the Friends tab.'}</p>}
   </>;
+}
+/** On the main menu: who is in the party, at a glance. */
+export function PartyDock({ game, open }: { game: Game; open: () => void }) {
+  const me = useStore((s) => s.account), mine = useStore((s) => s.profile.outfit), snug = useSnug(); if (!me) return null;
+  const all = me.party?.members ?? [], others = all.filter((f) => f.username !== me.username), n = 1 + others.length, on = me.friends.filter((f) => f.online).length, asked = me.invites.length;
+  const heads = <span className="dock-heads"><Head game={game} outfit={mine} size={snug ? 30 : 44} />{others.slice(0, snug ? 2 : 4).map((f) => <Head key={f.username} game={game} outfit={f.outfit} size={snug ? 30 : 44} online={f.online} />)}{!snug && Array.from({ length: Math.max(0, TABLE - n) }, (_, i) => <span key={i} className="head open" style={{ '--d': '44px' } as React.CSSProperties}><span><Plus /></span></span>)}</span>;
+  const says = asked ? `${me.invites[0].from} invited you` : n > 1 ? `${n} in your party` : on ? `${on} ${on === 1 ? 'friend' : 'friends'} online` : 'Invite friends to play together';
+  return <button type="button" className={`party-dock ${asked ? 'asked' : ''}`} aria-label={`Party: ${says}`} onClick={open}>{!snug && <span className="dock-title">Party</span>}{heads}{snug ? <span>Party</span> : <small>{says}</small>}{asked > 0 && <i>{asked}</i>}</button>;
 }
 function Live({ games, join }: { games: LiveGame[]; join: (c: string, watch?: boolean) => void }) {
   return games.length ? <ul className="people games">{games.map((g, i) => <li key={g.room ?? i} className="on"><span><b>{venue(g.venue, g.route)}</b><small>{g.players.map((p, j) => <Fragment key={j}>{j > 0 && ', '}{p.card ? <button className="name-link" onClick={() => openProfile({ card: p.card! })}>{p.name}</button> : p.name} ({p.status})</Fragment>)}</small></span><em>{g.players.filter((p) => p.status !== 'Watching').length}/{g.venue === 'course' ? PLAYERS_MAX : 10}</em>{g.room ? <>{g.venue === 'course' && <button className="btn" onClick={() => join(g.room!, true)}>Watch</button>}{!g.full && <button className="btn primary" onClick={() => join(g.room!)}>Join</button>}</> : <span className="soft">{g.full ? 'Full' : 'Private'}</span>}</li>)}</ul>

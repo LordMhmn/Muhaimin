@@ -67,7 +67,7 @@ export interface UiState {
   phase: 'address' | 'swinging' | 'flight' | 'result';
   shots: number; best: number;
   current: ShotCard | null; history: ShotCard[];
-  roster: RosterEntry[]; watching: string | null; profileOf: ProfileOf | null;
+  roster: RosterEntry[]; watching: string | null; profileOf: ProfileOf | null; /** Changed in the middle of a round: carried from the next. */ nextProfile: Profile | null;
   /** What the golfer is holding instead of concentrating on the swing. */
   tool: 'none' | 'book' | 'scope';
   /** The spot marked in the yardage book, and what it takes to hit it there. `mine` when it is measured from the player's own ball or feet. */
@@ -96,7 +96,7 @@ let state: UiState = {
   notes: [], account: null, lasting: true, mail: false, written: CARDS.map(() => null),
   net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
   skyWanted: 'sunny', sky: 'sunny',
-  club: '7I', aim: 0, line: 0, mode: 'walk', chairNear: null, resting: false, aiming: false, shape: 'Straight', loft: 1, magnet: false, ping: null, spectating: false, tour: null, earned: null, profileOf: null, golfers: read('palmera.golfers', { saved: [] as number[], met: [] as number[] }), daily: null, coins: 0, balance: 0, venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
+  club: '7I', aim: 0, line: 0, mode: 'walk', chairNear: null, resting: false, aiming: false, shape: 'Straight', loft: 1, magnet: false, ping: null, spectating: false, tour: null, earned: null, profileOf: null, nextProfile: null, golfers: read('palmera.golfers', { saved: [] as number[], met: [] as number[] }), daily: null, coins: 0, balance: 0, venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
 };
 try { state.route = cleanRoute(JSON.parse(localStorage.getItem('palmera.route') ?? '"front"')); } catch { /* private mode */ }
 try { state.skyWanted = cleanSky(JSON.parse(localStorage.getItem('palmera.sky') ?? '"sunny"')); state.sky = state.skyWanted === 'any' ? 'sunny' : state.skyWanted; } catch { /* private mode */ }

@@ -18,10 +18,11 @@ import { MusicSheet, Tube } from './Music';
 import { Scorecard } from './Scorecard';
 import { SettingsSheet } from './SettingsSheet';
 import { SwingGuide } from './SwingGuide';
-import { Ball, Book, Cart, Chair, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Leap, Goal, Left, Link, Loft, Note, People, Person, Rehearse, Right, Scope, Step, Target, MapIcon } from './icons';
+import { Ball, Bars, Book, Card, Cart, Chair, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Leap, Goal, Left, Link, Loft, Note, People, Person, Rehearse, Right, Scope, Step, Target, MapIcon } from './icons';
 import { far, farText, farUnit, inYards, inchText, near, nearText, nearUnit, riseText, speedText } from '../units';
 import { EarnedCard, GoalSheet } from './Goals';
 import { TourBoard } from './Tours';
+import { useSnug } from './snug';
 import { CourseMap } from './CourseMap';
 import { shortOrPast } from '../game/AimGuide';
 
@@ -46,7 +47,7 @@ export function Hud({ game }: { game: Game }) {
   useEffect(() => { if (done && over) setCard(true); }, [done, over]);
   useEffect(() => { game.carding = card && (course || spectating); return () => { game.carding = false; }; }, [game, card, course, spectating]);
   const phase = useStore((s) => s.phase), tool = useStore((s) => s.tool), practice = useStore((s) => s.practice);
-  const mode = useStore((s) => s.mode), aiming = useStore((s) => s.aiming), [touch] = useState(() => matchMedia('(pointer: coarse)').matches);
+  const snug = useSnug(), mode = useStore((s) => s.mode), aiming = useStore((s) => s.aiming), [touch] = useState(() => matchMedia('(pointer: coarse)').matches);
   return (
     <div className={`hud mode-${mode} ${aiming ? 'aiming' : ''} ${touch ? 'touch' : ''} phase-${phase} tool-${tool} ${course ? 'on-course' : ''} ${seat ? 'riding' : ''} ${practice ? 'practising' : ''}`}
       // After a click or tap the page keeps the keyboard, so Space never presses the last button again.
@@ -56,9 +57,11 @@ export function Hud({ game }: { game: Game }) {
       {tour ? <TourBoard /> : (!course || online) && <Roster game={game} />}
       <div className="corner">
         <Signal />
-        {!SOLO && <button className="icon" aria-label="Goals of the day" title="Goals of the day" onClick={() => setGoals(true)}><Goal /></button>}
-        <button className="icon" aria-label="Settings" onClick={() => setSettings(true)}><Gear /></button>
-        <button className="icon" aria-label="Leave the game" onClick={() => setQuitting(true)}><Exit /></button>
+        {snug ? <More game={game} card={course || spectating ? () => setCard(true) : null} goals={() => setGoals(true)} settings={() => setSettings(true)} leave={() => setQuitting(true)} /> : <div className="plate">
+          {!SOLO && <button className="icon" aria-label="Goals of the day" title="Goals of the day" onClick={() => setGoals(true)}><Goal /></button>}
+          <button className="icon" aria-label="Settings" title="Settings" onClick={() => setSettings(true)}><Gear /></button>
+          <button className="icon" aria-label="Leave the game" title="Leave the game" onClick={() => setQuitting(true)}><Exit /></button>
+        </div>}
       </div>
       <Tools game={game} />
       {course && <Tracker open={() => setCard(true)} />}
@@ -86,6 +89,14 @@ export function Hud({ game }: { game: Game }) {
   );
 }
 
+/** Everything that is not needed for the next shot, behind one button where the screen is small. */
+function More({ game, card, goals, settings, leave }: { game: Game; card: (() => void) | null; goals: () => void; settings: () => void; leave: () => void }) {
+  const [open, setOpen] = useState(false), third = useStore((s) => s.settings.third), box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!open) return; const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }, key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); }; addEventListener('pointerdown', away, true); addEventListener('keydown', key); return () => { removeEventListener('pointerdown', away, true); removeEventListener('keydown', key); }; }, [open]);
+  const row = (name: string, Icon: () => React.ReactNode, go: () => void, says = name) => <button aria-label={name} onClick={() => { setOpen(false); go(); }}><Icon /><span>{says}</span></button>;
+  return <div className="more" ref={box}><button className="icon plate" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <Close /> : <Bars />}</button>
+    {open && <div className="more-list panel">{card && row('Scorecard', Card, card)}{game.chart && row('Course map', MapIcon, () => game.onMap?.())}{row(third ? 'First person view' : 'Third person view', Person, () => game.toggleView())}{!SOLO && row('Goals of the day', Goal, goals)}{row('Settings', Gear, settings)}{row('Leave the game', Exit, leave, 'Leave')}</div>}</div>;
+}
 /** Here to watch: catch up with the golfers, or take a place if one is free. */
 function Gallery({ game, touch, card }: { game: Game; touch: boolean; card: () => void }) {
   const free = useStore((s) => s.roster.filter((p) => p.round).length < PLAYERS_MAX), seat = useStore((s) => s.seat), ahead = useStore((s) => s.roster.some((p) => p.round && !p.round.done));
@@ -148,15 +159,15 @@ function Emotes({ game }: { game: Game }) {
   );
 }
 function Tools({ game }: { game: Game }) {
-  const tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), third = useStore((s) => s.settings.third), [touch] = useState(() => matchMedia('(pointer: coarse)').matches);
+  const snug = useSnug(), tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), third = useStore((s) => s.settings.third), [touch] = useState(() => matchMedia('(pointer: coarse)').matches);
   const btn = (id: 'book' | 'scope', label: string, key: string, icon: React.ReactNode) => (
     <button className="tool" aria-pressed={tool === id} aria-label={label} title={`${label} (${key})`} onClick={() => game.setTool(id)}>{tool === id ? <Close /> : icon}<span>{tool === id ? 'Put away' : label}{!touch && <kbd>{key}</kbd>}</span></button>
   );
   return (
     <>
       {phase !== 'swinging' && <div className="tools">{btn('book', 'Yardage book', 'Y', <Book />)}{btn('scope', 'Rangefinder', 'R', <Scope />)}
-        <button className="tool" aria-pressed={third} aria-label={third ? 'First person view' : 'Third person view'} title="First or third person (V)" onClick={() => game.toggleView()}><Person /><span>{third ? 'Third person' : 'First person'}{!touch && <kbd>V</kbd>}</span></button>
-        {tool === 'none' && game.chart && <button className="tool" aria-label="Course map" title="Course map (O)" onClick={() => game.onMap?.()}><MapIcon /><span>Course map{!touch && <kbd>O</kbd>}</span></button>}
+        {!snug && <button className="tool" aria-pressed={third} aria-label={third ? 'First person view' : 'Third person view'} title="First or third person (V)" onClick={() => game.toggleView()}><Person /><span>{third ? 'Third person' : 'First person'}{!touch && <kbd>V</kbd>}</span></button>}
+        {!snug && tool === 'none' && game.chart && <button className="tool" aria-label="Course map" title="Course map (O)" onClick={() => game.onMap?.()}><MapIcon /><span>Course map{!touch && <kbd>O</kbd>}</span></button>}
         {tool === 'none' && <Emotes game={game} />}
       </div>}
       {tool === 'book' && (

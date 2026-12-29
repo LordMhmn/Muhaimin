@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { detectQuality } from '../game/quality';
 import type { Game } from '../game/Game';
 import { useStore, type Settings } from '../store';
@@ -17,7 +18,7 @@ export function SettingsSheet({ game, close }: { game: Game; close: () => void }
 }
 
 export function SettingsFields({ game }: { game: Game }) {
-  const s = useStore((x) => x.settings), hand = useStore((x) => x.profile.hand);
+  const [keyboard] = useState(() => matchMedia('(any-pointer: fine)').matches), s = useStore((x) => x.settings), hand = useStore((x) => x.profile.hand);
   const set = (p: Partial<Settings>) => game.applySettings({ ...s, ...p });
   const slider = (key: 'height' | 'mouse' | 'ambience' | 'music', label: string, lo: string, hi: string, min = -1, max = 1) => (
     <label className="field"><span>{label}</span>
@@ -26,7 +27,8 @@ export function SettingsFields({ game }: { game: Game }) {
     </label>
   );
   return (
-    <>
+    <div className="settings">
+      <section><h3>Playing</h3>
         <div className="field"><span>You swing</span>
           <div className="seg" role="radiogroup">
             {(['right', 'left'] as const).map((h) => <button key={h} role="radio" aria-checked={hand === h} onClick={() => game.setHand(h)}>{h === 'right' ? 'Right-handed' : 'Left-handed'}</button>)}
@@ -38,6 +40,7 @@ export function SettingsFields({ game }: { game: Game }) {
           </div>
           <small>With yards, putts and heights are in feet.</small>
         </div>
+      </section><section><h3>View</h3>
         {slider('height', 'Eye height', 'Lower', 'Taller')}
         {slider('mouse', 'Mouse and pointer speed', 'Slower', 'Faster', 0.3, 2.5)}
         <div className="field"><span>View while walking</span>
@@ -49,16 +52,19 @@ export function SettingsFields({ game }: { game: Game }) {
         <label className="switch"><input type="checkbox" checked={s.ballCam} onChange={(e) => set({ ballCam: e.target.checked })} /><span>Zoom in while watching the ball</span></label>
         <label className="switch"><input type="checkbox" checked={s.clip} onChange={(e) => set({ clip: e.target.checked })} /><span>Ball cam window on every shot</span></label>
         <label className="switch"><input type="checkbox" checked={s.crowd} onChange={(e) => set({ crowd: e.target.checked })} /><span>Spectators in tournaments</span></label>
+      </section><section><h3>Sound</h3>
         <label className="switch"><input type="checkbox" checked={s.sound} onChange={(e) => set({ sound: e.target.checked })} /><span>Sound</span></label>
         {s.sound && slider('ambience', 'Background sounds', 'Off', 'Loud', 0, 1)}
         {s.sound && slider('music', 'Cart music', 'Off', 'Loud', 0, 1)}
-        <div className="field"><span>Graphics</span>
+      </section><section><h3>Graphics</h3>
+        <div className="field"><span>Quality</span>
           <div className="seg" role="radiogroup">
             {(['auto', 'low', 'medium', 'high'] as const).map((q) => <button key={q} role="radio" aria-checked={s.quality === q} onClick={() => set({ quality: q })}>{q === 'auto' ? `Auto: ${detectQuality()}` : q[0].toUpperCase() + q.slice(1)}</button>)}
           </div>
           <small>{{ low: 'Lightest scenery and a softer picture. The coolest and smoothest.', medium: 'Shade, sunbeams and fuller planting.', high: 'Sharpest picture, thickest planting, reflections in the lakes. Needs a strong device.' }[s.quality === 'auto' ? detectQuality() : s.quality]} Changes at once, after a few seconds of loading.</small>
         </div>
-        <dl className="keys">
+      </section>
+      {keyboard && <section className="wide"><h3>Keys</h3><dl className="keys">
           <dt>Walking</dt><dd>Mouse look, W A S D move, Shift run, Space jump, F put a ball down or play your shot, C get in or out of a cart or sit in a chair, V first or third person</dd>
           <dt>Emotes</dt><dd>H opens them. 1 clap, 2 cheer, 3 sad, 4 crash out</dd>
           <dt>Infotainment</dt><dd>M chooses what the cart’s radio and TV play, in the cart or beside your own. The shop fits either to yours. Drag the video window by its top bar to move it</dd>
@@ -68,7 +74,7 @@ export function SettingsFields({ game }: { game: Game }) {
           <dt>On the course</dt><dd>G go straight to your ball or the next tee, T scorecard, O course map, K take a putt that is given</dd>
           <dt>Ball cam</dt><dd>B save the clip, Z close it</dd>
           <dt>Pointer</dt><dd>Tab frees it while walking, Esc hands it back to the computer</dd>
-        </dl>
-    </>
+        </dl></section>}
+    </div>
   );
 }

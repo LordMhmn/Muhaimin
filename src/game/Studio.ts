@@ -19,7 +19,7 @@ import { buildShoe } from './shoes';
 import { printed } from './print';
 import { restBones, tailor } from './tailor';
 
-const W = 300, H = 220, BACK = '#44695e';
+const W = 300, H = 220, BACK = '#c3d0ba';
 type View = { at: [number, number, number]; from: [number, number, number]; up?: [number, number, number]; fov?: number };
 const SAMPLE: Record<string, ClubId> = { driver: 'DR', wood: '3W', hybrid: '4H', iron: '7I', wedge: 'SW', putter: 'PT' };
 

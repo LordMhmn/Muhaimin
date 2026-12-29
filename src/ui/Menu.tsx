@@ -12,7 +12,9 @@ import { ask, keep, lookOf } from '../net/account';
 import { starter } from '../outfits';
 import { getState, persist, setState, useStore } from '../store';
 import { GolferSheet, Keep } from './Golfers';
-import { Clubhouse } from './Clubhouse';
+import { Clubhouse, PartyDock } from './Clubhouse';
+import { CourseCards } from './CourseCards';
+import { Head } from './Head';
 import { Garage, Locker, MyBag } from './Locker';
 import { SOLO, itemText, type Place } from './Goods';
 import { openProfile } from './Profile';
@@ -42,10 +44,12 @@ const lastGame = (): { who: Who; rules: Rules } => { try { const v = JSON.parse(
 export function Menu({ game }: { game: Game }) {
   const snug = useSnug(), saved = useStore((s) => s.profile), me = useStore((s) => s.account);
   const invited = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 4);
-  const [p, set] = useState<Profile>(saved), [view, setView] = useState<View>(fromTour ? 'tour' : asGuest || SOLO ? 'lobby' : 'door'), [shelf, setShelf] = useState<Place>('driver'), [house, setHouse] = useState<'in' | 'new' | 'club' | 'goals' | null>(null), [asked, setAsked] = useState<number | null>(null);
+  const [p, set] = useState<Profile>(saved), [view, setView] = useState<View>(fromTour ? 'tour' : asGuest || SOLO ? 'lobby' : 'door'), [shelf, setShelf] = useState<Place>('driver'), [house, setHouse] = useState<'in' | 'new' | 'club' | 'goals' | 'party' | 'settings' | null>(null), [hosted, setHosted] = useState(0), [asked, setAsked] = useState<number | null>(null);
   // The golfer standing on the tee tries everything on straight away.
   const setP = (n: Profile) => { set(n); game.preview(n); if (me || SOLO) { setState({ profile: n }); persist('palmera.profile', n); } keep({ look: lookOf(n) }); };
-  useEffect(() => { fromTour = false; }, []);
+  useEffect(() => { fromTour = false; const n = getState().nextProfile; if (n) { setState({ nextProfile: null }); setP(n); } }, []);
+  // A game for the party: friends only, with everything else as it was last time.
+  const host = () => { const last = lastGame(); persist('palmera.game', { ...last, who: 'private' }); if (getState().venue !== 'course') setState({ venue: 'course' }); setHouse(null); setView('lobby'); setHosted((n) => n + 1); };
   useEffect(() => { set(saved); }, [saved]); // signing in brings the account's own clothes and name
   useEffect(() => { if (!me && !SOLO) { const n = guest(p); set(n); game.preview(n); if (!asGuest) setView('door'); } else if (me) setView((v) => (v === 'door' ? 'lobby' : v)); }, [!me]);
   const play = (mode: JoinMode | 'solo', code: string, rules?: Rules, watch = false) => { const n = { ...p, name: p.name.trim() || 'Golfer' }; persist('palmera.profile', n); void game.play(mode, n, getState().venue, code, rules, watch); };
@@ -62,10 +66,10 @@ export function Menu({ game }: { game: Game }) {
       {turns && at !== 'lobby' && <div className="turner"><button type="button" aria-label="Turn left" onClick={() => game.turnShow(false, -0.5)}><Turn /></button>{!turned && <span>Drag to turn</span>}<button type="button" aria-label="Turn right" onClick={() => game.turnShow(false, 0.5)}><Turn /></button></div>}
       {at !== 'door' && <header className="menu-bar"><span className="club-mark">Concede</span>
         <nav aria-label="Menu">{TABS.filter(([k]) => (k === 'owner' ? me?.owner : k === 'tour' ? !SOLO : member || k === 'lobby' || k === 'shop')).map(([k, name, Icon]) => <button type="button" key={k} aria-current={at === k ? 'page' : undefined} onClick={() => { if (k === 'shop') setShelf('driver'); setView(k); }}><Icon /><span>{name}</span></button>)}</nav>
-        <div className="bar-end">{me ? <><button type="button" className="bar-coins" aria-label={`${coinText(me.coins)} coins. Goals of the day`} title="Goals of the day" onClick={() => setHouse('goals')}><Coin /><span>{coinText(me.coins)}</span></button><button type="button" className="bar-me" aria-label={`Clubhouse: ${me.name}${calls ? `, ${calls} waiting for you` : ''}`} title="Your profile, friends and settings" onClick={() => setHouse('club')}><Person /><span>{me.name}</span>{calls > 0 && <i>{calls}</i>}</button></> : !SOLO && <button type="button" className="bar-me" onClick={() => { asGuest = false; setView('door'); }}><Person /><span>Sign in</span></button>}</div></header>}
+        <div className="bar-end">{me ? <><button type="button" className="bar-coins" aria-label={`${coinText(me.coins)} coins. Goals of the day`} title="Goals of the day" onClick={() => setHouse('goals')}><Coin /><span>{coinText(me.coins)}</span></button><button type="button" className="bar-me" aria-label={`Clubhouse: ${me.name}${calls ? `, ${calls} waiting for you` : ''}`} title="Your profile, friends and settings" onClick={() => setHouse('club')}><Head game={game} outfit={p.outfit} size={34} /><span>{me.name}</span>{calls > 0 && <i>{calls}</i>}</button></> : !SOLO && <button type="button" className="bar-me" onClick={() => { asGuest = false; setView('door'); }}><Person /><span>Sign in</span></button>}</div></header>}
       {at === 'door' && <Door invited={invited} guest={() => { asGuest = true; setP(guest(p)); setView('lobby'); }} sign={(w) => setHouse(w)} />}
-      {at === 'lobby' && <Lobby game={game} asked={asked} took={() => setAsked(null)} p={p} name={(name) => set({ ...p, name })} figure={member ? null : (f) => setP(guest(p, f))} invited={invited} play={play} setHour={(h) => game.setHour(h)} />}
-      {at === 'lobby' && !SOLO && <GoalBoard sign={() => setHouse('in')} />}
+      {at === 'lobby' && <Lobby key={hosted} game={game} asked={asked} took={() => setAsked(null)} p={p} name={(name) => set({ ...p, name })} figure={member ? null : (f) => setP(guest(p, f))} invited={invited} play={play} setHour={(h) => game.setHour(h)} />}
+      {at === 'lobby' && !SOLO && <div className="beside"><PartyDock game={game} open={() => setHouse('party')} /><GoalBoard sign={() => setHouse('in')} /></div>}
       {at === 'tour' && <Tours game={game} sign={() => setHouse('in')} off={() => { fromTour = true; }} />}
       {at === 'golfer' && <Locker game={game} p={p} set={setP} shop={shop} />}
       {at === 'bag' && <MyBag game={game} p={p} set={setP} shop={shop} />}
@@ -73,7 +77,7 @@ export function Menu({ game }: { game: Game }) {
       {at === 'shop' && <Shop game={game} p={p} set={setP} first={shelf} sign={() => setHouse('in')} />}
       {at === 'owner' && <Owner />}
       {!!me?.gifts?.length && !house && <Gifts gifts={me.gifts} />}
-      {house && <Clubhouse game={game} way={house === 'club' ? 'in' : house} close={() => setHouse(null)} bring={(seed) => { setHouse(null); setView('lobby'); setAsked(seed); }} join={(c, watch) => { setHouse(null); play('code', c, undefined, watch); }} />}
+      {house && <Clubhouse game={game} host={host} way={house === 'club' ? 'in' : house} close={() => setHouse(null)} bring={(seed) => { setHouse(null); setView('lobby'); setAsked(seed); }} join={(c, watch) => { setHouse(null); play('code', c, undefined, watch); }} />}
     </div>
   );
 }
@@ -117,7 +121,7 @@ function Lobby({ game, asked, took, p, name, figure, invited, play, setHour }: L
         <label className="field"><span>Your name</span><input value={p.name} maxLength={16} placeholder="Golfer" autoComplete="nickname" onChange={(e) => name(e.target.value)} /></label>
         {figure && <Seg label="Golfer" value={p.outfit.figure} options={[['male', 'Male'], ['female', 'Female']]} pick={figure} />}
       </div>}</>;
-  const place = <><div className="noted which-course"><Seg label="Course" value={String(site)} options={SITES.map((s, i) => [String(i), s.name])} pick={(k) => setState({ venue: 'course', route: swap(route, Number(k) as SiteId) })} /><small className="soft">{SITES[site].about}</small></div>
+  const place = <><div className="noted which-course"><CourseCards site={site} route={course ? route : undefined} pick={(k) => setState({ venue: 'course', route: swap(route, k) })} /><small className="soft">{SITES[site].about}</small></div>
       <div className="field places" role="radiogroup" aria-label="Where to play">
         {placesOf(site).map(([v, title, sub]) => (
           <button type="button" key={v} role="radio" aria-checked={v === 'range' ? !course : course && route === v} aria-label={title} onClick={() => setState(v === 'range' ? { venue: 'range' } : { venue: 'course', route: v })}><b>{title}</b><small>{sub}</small></button>

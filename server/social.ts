@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Office, Friend, LiveGame, Me, PartyView, Whereabouts } from '../shared/account';
 import { CARDS } from '../shared/course';
 import { figuresOf, lastOf, type GolferCard } from '../shared/golfer';
+import { plainKit } from '../shared/copybag';
 import { today } from '../shared/rewards';
 import { Refusal, type Account, type Accounts } from './accounts';
 import type { Room } from './room';
@@ -24,7 +25,7 @@ export class Social {
     const { room, member } = at, open = !(room.full && room.packed) && (room.isPublic || this.together(id, viewer));
     return { online, playing: { venue: room.place, route: room.route, kind: room.isPublic ? 'public' : room.alone ? 'alone' : 'private', room: open ? room.code : null, hole: member.state.round && !member.state.round.done ? CARDS[member.state.round.hole].n : null, players: room.people.length } };
   }
-  private person(id: string, viewer: string): Friend[] { const a = this.accounts.byId.get(id); return a ? [{ username: a.username, name: a.name, index: a.index, ...this.where(id, viewer) }] : []; }
+  private person(id: string, viewer: string): Friend[] { const a = this.accounts.byId.get(id); return a ? [{ username: a.username, name: a.name, index: a.index, outfit: a.look?.outfit ?? null, ...this.where(id, viewer) }] : []; }
 
   create(a: Account): Party { const had = this.partyOf(a.id); if (had) return had; const p: Party = { id: randomUUID().slice(0, 8), leader: a.id, members: [a.id], invited: [] }; this.parties.set(p.id, p); return p; }
   invite(a: Account, username: unknown): string {
@@ -57,7 +58,7 @@ export class Social {
   /** What anybody may see of a member: their golf, never their address, and their username only between friends. */
   card(a: Account | null, b: Account): GolferCard {
     const friend = !!a && a.friends.includes(b.id), you = a?.id === b.id, at = this.where(b.id, a?.id ?? ''), look = b.look;
-    return { name: b.name, computer: false, username: you || friend || this.accounts.isOwner(a) ? b.username : null, since: b.since, index: b.index, last: lastOf(b.rounds), outfit: look?.outfit ?? null, kit: look?.kit ?? {}, online: you || at.online, tie: !a ? null : you ? 'you' : friend ? 'friend' : b.asking.includes(a.id) ? 'asked' : a.asking.includes(b.id) ? 'asking' : 'none',
+    return { name: b.name, computer: false, username: you || friend || this.accounts.isOwner(a) ? b.username : null, since: b.since, index: b.index, last: lastOf(b.rounds), outfit: look?.outfit ?? null, kit: plainKit(look?.kit), stuff: look?.stuff ?? {}, online: you || at.online, tie: !a ? null : you ? 'you' : friend ? 'friend' : b.asking.includes(a.id) ? 'asked' : a.asking.includes(b.id) ? 'asking' : 'none',
       figures: figuresOf(b.rounds, { nines: b.stats.rounds, bests: this.accounts.bests(b), longest: b.stats.longest, shots: b.stats.shots }) };
   }
   /** Tells everybody who is playing something. */

@@ -48,3 +48,5 @@ export const Trophy = () => <P d="M8 4h8v4.500a4 4 0 0 1-8 0ZM8 5.500H5a3 3 0 0 
 export const Crown = () => <P d="M4 17.500 3 7.500l5 4 4-6.500 4 6.500 5-4-1 10ZM4 20.500h16" />;
 export const Turn = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 13.500c0 3-3.600 5-8 5s-8-2-8-5s3.600-5 8-5h4.500M13.500 5.500l3.200 3l-3.200 3" /></svg>;
 export const MapIcon = () => <P d="M9 4 3.500 6.500v13.500L9 17.500l6 2.500 5.500-2.500V4L15 6.500ZM9 4v13.500M15 6.500V20" />;
+export const Bars = () => <P d="M4.500 7h15M4.500 12h15M4.500 17h15" />;
+export const Card = () => <P d="M4 5h16v14H4ZM4 10h16M9.300 5v14M14.700 5v14" />;

@@ -6,3 +6,4 @@ dist-solo
 test-results
 .env
 data
+.tmp
