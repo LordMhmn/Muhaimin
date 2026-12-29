@@ -18,7 +18,10 @@ describe('wardrobe', () => {
     for (const figure of ['male', 'female'] as const) for (const [top] of TOPS) for (const [bottom] of BOTTOMS) {
       if (top.includes('-') && bottom !== 'trousers' || bottom.includes('-') && top !== 'polo') continue;
       const { upper, lower } = tailor({ ...randomGuest(), figure, top, bottom }, BUILDS[figure]), what = `${figure} ${top} ${bottom}`; expect(sound(upper) && sound(lower), what).toBe(true);
-      const loose = !['polo', 'longpolo'].includes(garment(top).cut) && !isSkirt(bottom), over = reach(loose ? upper : lower, loose ? 0.03 : 0.1, loose ? 0.1 : 0.122), inner = reach(loose ? lower : upper, loose ? 0.03 : 0.1, loose ? 0.1 : 0.122); for (let i = 0; i < 3; i++) expect(over[i], what).toBeGreaterThan(inner[i]);
+      const loose = !['polo', 'longpolo'].includes(garment(top).cut) && !isSkirt(bottom), waist = figure === 'male' ? 0.072 : 0.082, lo = loose ? 0.02 : waist - 0.029, hi = waist - 0.005, over = reach(loose ? upper : lower, lo, hi), inner = reach(loose ? lower : upper, lo, hi); expect(Math.min(...inner), what).toBeGreaterThan(0.05);
+      // Trousers and skirts sit on the hips, not up at the ribs.
+      { lower.computeBoundingBox(); const b = BUILDS[figure], tall = b.stand + b.chest * 1.445 + 0.045 + 0.15; expect((b.stand + lower.boundingBox!.max.y) / tall, what).toBeLessThan(0.592); expect(lower.boundingBox!.max.y, what).toBeGreaterThan(waist - 0.01); }
+      for (let i = 0; i < 3; i++) expect(over[i], what).toBeGreaterThan(inner[i]);
       const w = upper.attributes.skinWeight; for (let i = 0; i < w.count; i += 7) expect(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i)).toBeCloseTo(1, 4); upper.dispose(); lower.dispose();
     }
   }, 30_000);
