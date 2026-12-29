@@ -94,6 +94,8 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit, gloves: [Glove | nul
   const trunk = (p: V): Pull => { const t = smoothstep(0.07, 0.29, p[1]); return [[BONES.torso, t], ...legs(p[1], p[2], null, 0).map(([k, w]) => [k, w * (1 - t)] as [number, number])]; };
   const lowPull = (p: V, own: number, split: number): Pull => { const t = smoothstep(0.07, 0.29, p[1]); return [[BONES.torso, t], ...legs(p[1], p[2], own, split).map(([k, w]) => [k, w * (1 - t)] as [number, number])]; };
 
+  /** The top of the belt, above the hips. Trousers sit on the hips, at 57% of a man's height and 59% of a woman's; any higher and the legs look too long for the body. */
+  const waist = her ? 0.082 : 0.072;
   // ---------------------------------------------------------------- legs
   const pelvis = new Bolt(), leg = new Bolt(), seat = her
     ? [[0.125, 0.0925, 0.1105, 0], [0.09, 0.0955, 0.118, 0], [0.04, 0.1015, 0.134, -0.002], [-0.01, 0.106, 0.146, -0.005], [-0.06, 0.106, 0.151, -0.006], [-0.12, 0.098, 0.15, -0.004], [-0.2, 0.09, 0.148, 0]]
@@ -110,37 +112,37 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit, gloves: [Glove | nul
   };
   /** Trousers from the waist: one shape round both hips that parts into two legs, `grow` metres looser than drawn. */
   const pants = (rows: number[][], from: number, colour: RGB, grow = 0, hem?: RGB) => {
-    const r = table(rows), end = rows[rows.length - 1][0] - HIP_DROP, n = 28, ys = [...span(from, -0.06, 9), ...span(-0.075, -0.2, 9), ...span(-0.22, end, Math.max(3, Math.round((-0.2 - end) / 0.026)))].filter((y, i, a) => y >= end - 1e-6 && (!i || y < a[i - 1] - 1e-6));
+    const r = table(rows), end = rows[rows.length - 1][0] - HIP_DROP, n = 28, ys = [...span(from, -0.09, 9), ...span(-0.1, -0.21, 9), ...span(-0.228, end, Math.max(3, Math.round((-0.21 - end) / 0.026)))].filter((y, i, a) => y >= end - 1e-6 && (!i || y < a[i - 1] - 1e-6));
     if (hem) ys.splice(ys.length - 1, 0, end + 0.018);
     for (const i of [0, 1]) {
-      const k = i ? 1 : -1, split = (y: number) => 1 - smoothstep(-0.185, -0.055, y), ring = (y: number, less = 0): V[] => Array.from({ length: n }, (_, j) => {
+      const k = i ? 1 : -1, split = (y: number) => 1 - smoothstep(-0.205, -0.092, y), ring = (y: number, less = 0): V[] => Array.from({ length: n }, (_, j) => {
         const a = (j / n) * TAU, m = split(y), co = Math.cos(a), si = Math.sin(a), hx = round(y, 3) + (round(y) + grow - less) * co, hz = Math.max(0, si) * (round(y, 2) + grow - less), d = y + HIP_DROP, lx = r(d, 3) + (r(d) + grow - less) * co, lz = b.hip + (r(d, 2) + grow - less) * si;
         return [lerp(hx, lx, m), y, k * Math.max(m > 0.98 ? 0.0012 : 0, lerp(hz, lz, m))];
       });
       pelvis.print = leg.print = cut === 'skirt' ? pelvis.print : { on: colour, mid: (p) => p[0] - r(p[1] + HIP_DROP, 3), at: ([x, y, z], front) => { const m = split(y), leg = Math.atan2(z - k * b.hip, Math.abs(x - r(y + HIP_DROP, 3))) * 0.078, whole = Math.atan2(z / round(y, 2), Math.abs(x - round(y, 3)) / round(y)) * 0.14 - k * LEG_APART; return paperOf(i ? 'trail' : 'lead', front, lerp(whole, leg, m), y); } };
       const put = (to: Bolt, list: number[], col: RGB | ((p: V, row: number) => RGB)) => to.sheet(list.map((y) => ring(y)), col, (p) => lowPull(p, i, split(p[1])), { flip: k < 0 });
-      const cutAt = ys.findIndex((y) => y < -0.1), dye = hem ? (p: V) => (p[1] < end + 0.0178 ? hem : colour) : colour; put(pelvis, ys.slice(0, cutAt + 1), dye); put(leg, ys.slice(cutAt), dye);
+      const cutAt = ys.findIndex((y) => y < -0.115), dye = hem ? (p: V) => (p[1] < end + 0.0178 ? hem : colour) : colour; put(pelvis, ys.slice(0, cutAt + 1), dye); put(leg, ys.slice(cutAt), dye);
       // The hem turns in and closes on the leg, so nothing shows up inside it.
       leg.sheet([ring(end), ring(end, 0.003), ring(end + 0.012, 0.007), ring(end + 0.05, cut === 'skinny' || cut === 'joggers' ? 0.01 : 0.03)].map((q) => q), shade(colour, 0.6), (p) => lowPull(p, i, split(p[1])), { flip: k < 0 });
     }
   };
   if (cut === 'skirt') {
-    const waist = table([[0.128, 0, 0], [-0.235, 0, 0]]); pelvis.print = { on: trousers, mid: (p) => p[0] - waist(p[1]), at: ([x, y, z], front) => paperOf('skirt', front, Math.atan2(z / 1.25, Math.abs(x)) * 0.165, y) };
-    pants(shape.skirt, 0.09, shade(trousers, 0.85), -0.005);
+    pelvis.print = { on: trousers, mid: (p) => p[0], at: ([x, y, z], front) => paperOf('skirt', front, Math.atan2(z / 1.25, Math.abs(x)) * 0.165, y) };
+    pants(shape.skirt, waist - 0.03, shade(trousers, 0.85), -0.005);
     // Knife pleats, hung from the waist and lying on the thighs.
-    const n = 20, per = 4, ys = span(0.128, -0.235, 15), rx = table(her ? [[0.128, 0.0965, 0.1145], [0.09, 0.0995, 0.122], [0.03, 0.111, 0.146], [-0.05, 0.127, 0.17], [-0.14, 0.144, 0.19], [-0.235, 0.16, 0.207]] : [[0.128, 0.1195, 0.1505], [0.09, 0.122, 0.155], [0.03, 0.13, 0.17], [-0.05, 0.142, 0.19], [-0.14, 0.157, 0.207], [-0.235, 0.172, 0.222]]);
+    const n = 20, per = 4, ys = span(waist + 0.001, -0.235, 15), rx = table(her ? [[0.128, 0.0965, 0.1145], [0.09, 0.0995, 0.122], [0.03, 0.111, 0.146], [-0.05, 0.127, 0.17], [-0.14, 0.144, 0.19], [-0.235, 0.16, 0.207]] : [[0.128, 0.1195, 0.1505], [0.09, 0.122, 0.155], [0.03, 0.13, 0.17], [-0.05, 0.142, 0.19], [-0.14, 0.157, 0.207], [-0.235, 0.172, 0.222]]);
     // Seated, the front lies along the thighs and the back is tucked under them.
     pelvis.seated = ([x, y, z]) => { const t = 1 - smoothstep(-0.13, 0.07, y), wx = rx(y), wz = rx(y, 2), a = Math.atan2(z / wz, x / wx), r = Math.hypot(x / wx, z / wz); return [lerp(x, Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.7 * (her ? 0.0815 : 0.092) * r, t), y, lerp(z, Math.sin(a) * (b.hip + 0.079) * r, t)]; };
     pelvis.striding = ([x, y]) => x * (1 - 0.34 * smoothstep(-0.02, -0.235, y));
-    pelvis.sheet(ys.map((y) => Array.from({ length: n * per }, (_, j): V => { const u = (j % per) / per, open = smoothstep(0.1, -0.2, y), a = ((j - (u > 0.7 ? 0.62 : 0)) / (n * per)) * TAU, r = 1 + open * (u > 0.7 ? -0.05 : 0.03 * u); return [Math.cos(a) * rx(y) * r, y, Math.sin(a) * rx(y, 2) * r]; })), (p) => (p[1] > 0.1 ? shade(trousers, 0.82) : trousers), trunk, { both: true }); pelvis.seated = pelvis.striding = null;
+    pelvis.sheet(ys.map((y) => Array.from({ length: n * per }, (_, j): V => { const u = (j % per) / per, open = smoothstep(0.1, -0.2, y), a = ((j - (u > 0.7 ? 0.62 : 0)) / (n * per)) * TAU, r = 1 + open * (u > 0.7 ? -0.05 : 0.03 * u); return [Math.cos(a) * rx(y) * r, y, Math.sin(a) * rx(y, 2) * r]; })), (p) => (p[1] > waist - 0.026 ? shade(trousers, 0.82) : trousers), trunk, { both: true }); pelvis.seated = pelvis.striding = null;
   } else {
-    pants(shape[cut], 0.122, trousers, 0, cut === 'shorts' ? lowSecond ?? shade(trousers, 0.84) : cut === 'joggers' ? lowSecond ?? shade(trousers, 0.7) : undefined);
+    pants(shape[cut], waist - 0.005, trousers, 0, cut === 'shorts' ? lowSecond ?? shade(trousers, 0.84) : cut === 'joggers' ? lowSecond ?? shade(trousers, 0.7) : undefined);
     if (tucked) {
       // A slim belt that covers the top of the trousers and the tail of the shirt, with a small flat buckle that follows its curve.
-      const leather: RGB = kit ? [0.12, 0.06, 0.025] : BLACK, metal: RGB = [0.4, 0.4, 0.41], half = her ? 0.0125 : 0.015, top = 0.127, low = top - half * 2, mid = top - half, thick = 0.0028;
-      const ring = (y: number, g: number): V[] => Array.from({ length: 44 }, (_, j) => { const a = (j / 44) * TAU; return [Math.cos(a) * (round(y) + g), y, Math.sin(a) * (round(y, 2) + g)]; }), at = (y: number, z: number, g: number): V => { const w = round(y, 2) + g; return [(round(y) + g) * Math.sqrt(Math.max(0, 1 - (z / w) ** 2)), y, z]; };
+      const leather: RGB = kit ? [0.12, 0.06, 0.025] : BLACK, metal: RGB = [0.4, 0.4, 0.41], half = her ? 0.0125 : 0.015, top = waist, low = top - half * 2, mid = top - half, thick = 0.0028;
+      const ring = (y: number, g: number): V[] => Array.from({ length: 44 }, (_, j) => { const a = (j / 44) * TAU; return [round(y, 3) + Math.cos(a) * (round(y) + g), y, Math.sin(a) * (round(y, 2) + g)]; }), at = (y: number, z: number, g: number): V => { const w = round(y, 2) + g; return [round(y, 3) + (round(y) + g) * Math.sqrt(Math.max(0, 1 - (z / w) ** 2)), y, z]; };
       pelvis.sheet([ring(top, -0.012), ring(top, 0.0006), ring(top - 0.002, thick), ring(low + 0.002, thick), ring(low, 0.0004)], leather, trunk);
-      for (const a of [0.62, -0.62, 2.25, -2.25, Math.PI]) { const x = Math.cos(a) * (round(mid) + thick), z = Math.sin(a) * (round(mid, 2) + thick), m = new THREE.Matrix4().makeRotationY(-Math.atan2(Math.sin(a) / round(mid, 2), Math.cos(a) / round(mid))).setPosition(x, mid, z); pelvis.solid(new THREE.BoxGeometry(0.0036, half * 2 + 0.006, 0.008), shade(trousers, 0.92), trunk, m); }
+      for (const a of [0.62, -0.62, 2.25, -2.25, Math.PI]) { const x = round(mid, 3) + Math.cos(a) * (round(mid) + thick), z = Math.sin(a) * (round(mid, 2) + thick), m = new THREE.Matrix4().makeRotationY(-Math.atan2(Math.sin(a) / round(mid, 2), Math.cos(a) / round(mid))).setPosition(x, mid, z); pelvis.solid(new THREE.BoxGeometry(0.0036, half * 2 + 0.006, 0.008), shade(trousers, 0.92), trunk, m); }
       const wire = (pts: [number, number][], r: number, closed: boolean, out: number, col: RGB, n: number) => pelvis.solid(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([y, z]) => new THREE.Vector3(...at(mid + y, z, thick + out))), closed), n, r, 5, closed), col, trunk);
       const h = half - 0.0012, w = her ? 0.0125 : 0.015, c = 0.003;
       const quarter = (y: number, z: number): [number, number][] => [0.15, 0.5, 0.85].map((t) => { const a = (t * Math.PI) / 2; return [y * (h - c + c * Math.cos(y * z > 0 ? a : Math.PI / 2 - a)), z * (w - c + c * Math.sin(y * z > 0 ? a : Math.PI / 2 - a))]; });
@@ -163,23 +165,23 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit, gloves: [Glove | nul
     ? [[0.092, 0.0885, 0.1075], [0.135, 0.0885, 0.1075], [0.19, 0.089, 0.1115, 0.002], [0.27, 0.105, 0.1275, 0.012], [0.32, 0.107, 0.1345, 0.012], [c - 0.045, 0.096, 0.1405, 0.004], [c - 0.005, 0.083, 0.139, -0.002], [c + 0.024, 0.073, 0.121, -0.005], [c + 0.046, 0.0635, 0.09, -0.006], [c + 0.064, 0.056, 0.0655, -0.005], [c + 0.08, 0.05, 0.053, -0.004]]
     : [[0.092, 0.1115, 0.1435], [0.135, 0.1135, 0.1455], [0.19, 0.1155, 0.1485, 0.002], [0.28, 0.1215, 0.1605, 0.007], [0.35, 0.123, 0.17, 0.008], [c - 0.045, 0.113, 0.1745, 0.004], [c - 0.005, 0.0985, 0.1725, -0.001], [c + 0.026, 0.0865, 0.15, -0.005], [c + 0.05, 0.0745, 0.109, -0.006], [c + 0.069, 0.0655, 0.0775, -0.006], [c + 0.086, 0.058, 0.063, -0.004]];
   if (knit) for (const r of body) if (r[0] < c) { r[1] += 0.004; r[2] += 0.004; }
-  const hem = tucked ? 0.095 : 0.022; if (!tucked) { body.splice(0, 2, [hem, round(hem) + 0.0085, round(hem, 2) + 0.0085], [0.075, round(0.075) + 0.009, round(0.075, 2) + 0.009], [0.13, round(0.12) + 0.0065, round(0.12, 2) + 0.007]); }
+  const hem = tucked ? waist - 0.03 : 0.006; if (tucked) body.splice(0, 1, ...([[waist - 0.032, -0.006], [waist - 0.006, -0.0045], [waist + 0.012, 0.0005]] as const).map(([y, g]): Ring => [y, round(y) + g, round(y, 2) + g, round(y, 3)])); if (!tucked) { body.splice(0, 2, [hem, round(hem) + 0.0085, round(hem, 2) + 0.0085, round(hem, 3)], [0.07, round(0.07) + 0.009, round(0.07, 2) + 0.009], [0.13, round(0.12) + 0.0065, round(0.12, 2) + 0.007]); }
   const trunkAt = table(body.map((r) => [r[0], r[1], r[2], r[3] ?? 0]));
   /** The cloth's surface at a height and a distance from the buttons. */
   const on = (y: number, z: number, out = 0): V => { const x = trunkAt(y) + out, w = trunkAt(y, 2) + out; return [trunkAt(y, 3) + x * Math.sqrt(Math.max(0, 1 - (z / w) ** 2)), y, z]; };
-  const vee = c - (her ? 0.052 : 0.06), slope = 0.4, neck = c + (her ? 0.076 : 0.084), open = c + (her ? 0.055 : 0.06), rib = tucked ? 0.13 : hem + 0.045;
+  const vee = c - (her ? 0.052 : 0.06), slope = 0.4, neck = c + (her ? 0.076 : 0.084), open = c + (her ? 0.055 : 0.06), rib = tucked ? waist + 0.02 : hem + 0.045;
   const sides = 44;
   // Where one colour stops and another starts, as heights and as distances from the buttons at a height.
-  const stripes = knit ? [rib, ...(top === 'vest' && !garment(o.top).print ? [0.165, 0.18, 0.2, 0.215] : [])] : kit?.bright ? [0.165, 0.2, 0.265, 0.3, open] : kit?.over === 'apron' ? [0.155, c - 0.045] : kit?.over === 'waistcoat' ? [open] : [];
+  const stripes = knit ? [rib, ...(top === 'vest' && !garment(o.top).print ? [0.165, 0.18, 0.2, 0.215] : [])] : kit?.bright ? [0.165, 0.2, 0.265, 0.3, open] : kit?.over === 'apron' ? [(waist + 0.028), c - 0.045] : kit?.over === 'waistcoat' ? [open] : [];
   const veed = knit || !!kit?.bright || kit?.over === 'waistcoat', bands = her ? [0.052, 0.077] : [0.064, 0.094], q = sides / 4;
   /** Corners held to a colour's edge at a height: which corner, and how far from the buttons. */
-  const pins = (y: number): [number, number][] => [...(veed && y > vee && y < neck ? [[3, Math.max(0.004, (y - vee) * slope)] as [number, number]] : []), ...(kit?.bright && y >= 0.3 && y <= open ? [[5, bands[0]], [7, bands[1]]] as [number, number][] : []), ...(kit?.over === 'apron' && y >= 0.155 && y <= c - 0.045 ? [[5, 0.082] as [number, number]] : [])];
+  const pins = (y: number): [number, number][] => [...(veed && y > vee && y < neck ? [[3, Math.max(0.004, (y - vee) * slope)] as [number, number]] : []), ...(kit?.bright && y >= 0.3 && y <= open ? [[5, bands[0]], [7, bands[1]]] as [number, number][] : []), ...(kit?.over === 'apron' && y >= (waist + 0.028) && y <= c - 0.045 ? [[5, 0.082] as [number, number]] : [])];
   const dye = ([x, y, z]: V): RGB => {
     const a = Math.abs(z), v = x > 0 && a < (y - vee) * slope;
     if (knit) return v ? under : y < rib ? second ?? shade(shirt, 0.82) : o.top === 'vest' && ((y > 0.165 && y < 0.18) || (y > 0.2 && y < 0.215)) ? second ?? under : shirt;
     if (kit?.bright) return v || y > open ? shirt : (y > 0.165 && y < 0.2) || (y > 0.265 && y < 0.3) || (y > 0.3 && a > bands[0] && a < bands[1]) ? SILVER : LIME;
     if (kit?.over === 'waistcoat') return v || y > open ? shirt : CLUB;
-    if (kit?.over === 'apron') return y < 0.155 || (x > 0 && y < c - 0.045 && a < 0.082) ? CLUB : shirt;
+    if (kit?.over === 'apron') return y < (waist + 0.028) || (x > 0 && y < c - 0.045 && a < 0.082) ? CLUB : shirt;
     return shirt;
   };
   const heights = [...new Set([...eased(body, veed ? 6 : 4).map((r) => r[0]), ...stripes.filter((y) => y > hem)].map((y) => Math.round(y * 1e4) / 1e4))].sort((a, z) => a - z).filter((y, i, a) => stripes.includes(y) || !a.some((q, j) => j !== i && stripes.includes(q) && Math.abs(q - y) < 0.004));
