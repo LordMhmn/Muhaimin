@@ -79,7 +79,7 @@ export interface UiState {
   /** On the course only to watch. */ spectating: boolean; /** Coins won since this round began, shown until put away. */ earned: Earned[] | null; /** Computer golfers saved, and those met lately. */ golfers: { saved: number[]; met: number[] }; /** The day's goals and the purse, as the server last told them. */ daily: Daily | null; coins: number; /** Goes up when the owner has changed prices or clubs. */ balance: number;
   /** The game the group is playing, and which player in it this is. */ game: GameState | null; myId: string;
   /** The cart whose music the player can choose. */ tunable: { id: string; name: string; own: boolean; music: Music | null } | null;
-  /** The cart whose music is loud enough to hear. */ heard: { key: string; name: string; own: boolean; music: Music } | null; /** Sitting in the cart whose TV shows the video: the window keeps out of the way until they get out. */ tubeAboard: boolean; tubeError: string | null; /** The row of emotes is open. */ emoting: boolean; /** The music window is minimised. */ tubeSmall: boolean; /** Music the player has shut out. */ hushed: string;
+  /** The cart whose music is loud enough to hear. */ heard: { key: string; name: string; own: boolean; music: Music } | null; /** Sitting in the cart whose TV shows the video: the window keeps out of the way until they get out. */ tubeAboard: boolean; /** On a phone the window is folded away to a tab, with the video paused, whenever the player is out of the cart. */ tubeFolded: boolean; tubeError: string | null; /** The row of emotes is open. */ emoting: boolean; /** The music window is minimised. */ tubeSmall: boolean; /** Music the player has shut out. */ hushed: string;
 }
 
 const read = <T,>(k: string, fallback: T): T => {
@@ -91,7 +91,7 @@ export const persist = (k: string, v: unknown) => { try { localStorage.setItem(k
 let state: UiState = {
   screen: 'loading', loading: { progress: 0, label: 'Warming up' }, fatal: null, upright: false, footed: false,
   profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomGuest(), cartColour: 'white' }),
-  emoting: false, tubeAboard: false, tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, crowd: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto', units: 'm' }),
+  emoting: false, tubeAboard: false, tubeFolded: false, tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, crowd: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto', units: 'm' }),
   notes: [], account: null, lasting: true, mail: false, written: CARDS.map(() => null),
   net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
   skyWanted: 'sunny', sky: 'sunny',

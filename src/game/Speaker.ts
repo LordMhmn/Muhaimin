@@ -30,7 +30,8 @@ export class Speaker {
     this.video(m && m.src !== 'radio' && key !== this.failed && key !== this.hushed ? m : null, key, loud);
   }
   private video(m: Music | null, key: string, loud: number): void {
-    if (!m || !this.box) { if (this.tube && this.ready && !this.paused) { this.tube.pauseVideo(); this.paused = true; } this.on = ''; return; }
+    // Folded away means paused as well: YouTube lets nothing play that cannot be seen. Unfolded, it goes on where the cart has got to.
+    if (!m || !this.box || getState().tubeFolded) { if (this.tube && this.ready && !this.paused) { this.tube.pauseVideo(); this.paused = true; } this.on = ''; return; }
     if (!this.tube) { if (!this.making) this.open(this.box); return; } if (!this.ready) return;
     this.tube.setVolume(Math.round(loud * 100)); if (this.on === key) return; this.on = key; this.paused = false; this.tube.unMute();
     if (m.src === 'list') this.tube.loadPlaylist({ list: m.id, listType: 'playlist' }); else this.tube.loadVideoById({ videoId: m.id, startSeconds: Math.max(0, Math.floor(this.now() - m.since)) });

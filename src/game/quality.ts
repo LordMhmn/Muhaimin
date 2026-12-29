@@ -32,6 +32,8 @@ const POCKET: Record<QualityLevel, Quality> = {
   high: { ...QUALITY.high, maxPixelRatio: 2.2, terrainStep: 1.5, shadowMap: 1536, treeShadow: 2048, grassBlades: 8000, shrubs: 0.8, canopy: 0.7, skySize: 768, post: { samples: 4, taps: 10 }, mirror: { every: 4, scale: 0.35 }, softShadow: 10, motes: 220 },
 };
 export const isPocket = () => matchMedia('(pointer: coarse)').matches;
+/** A phone, whichever way it is held, rather than a tablet. */
+export const isPhone = () => isPocket() && Math.min(innerWidth, innerHeight) <= 500;
 export const qualityOf = (level: QualityLevel, touch = isPocket()): Quality => (touch ? POCKET : QUALITY)[level];
 
 const LEARNED = 'palmera.tier.3';

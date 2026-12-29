@@ -159,6 +159,8 @@ function Tools({ game }: { game: Game }) {
           <BookNote game={game} />
           <button className="icon" aria-label="Previous page" onClick={() => game.turnPage(-1)}><Left /></button>
           <button className="icon" aria-label="Next page" onClick={() => game.turnPage(1)}><Right /></button>
+          <button className="icon" aria-label="Look closer" onClick={() => game.zoomBook(1.6)}><Plus /></button>
+          <button className="icon" aria-label="Look from further off" onClick={() => game.zoomBook(1 / 1.6)}><Minus /></button>
         </div>
       )}
     </>
@@ -170,7 +172,7 @@ const ON: Record<string, string> = { flag: 'the flag', tee: 'the tee', fairway: 
 function BookNote({ game }: { game: Game }) {
   const n = useStore((s) => s.note), page = useStore((s) => s.tool === 'book');
   if (!page) return null;
-  if (!n) return <p className="book-tip">Tap anywhere on a map to see how far it is</p>;
+  if (!n) return <p className="book-tip">{matchMedia('(pointer: coarse)').matches ? 'Tap a map to see how far it is. Pinch to look closer' : 'Click a map to see how far it is'}</p>;
   const putt = n.club === 'PT', adjust = Math.round(n.plays) !== Math.round(n.metres);
   return (
     <div className="book-note" aria-live="polite">
@@ -287,7 +289,7 @@ function Rangefinder({ game }: { game: Game }) {
       root.current.dataset.lock = r?.kind === 'flag' ? '1' : '0';
       value.current!.textContent = r && r.kind !== 'none' ? String(Math.round(far(r.distance))) : '- - -';
       status.current!.textContent = !r ? (touch ? 'Tap to measure' : 'Click to measure') : r.kind === 'flag' ? 'Pin locked' : r.kind === 'none' ? 'Out of range' : SURFACE[r.surface];
-      plays.current!.textContent = r && r.kind !== 'none' ? `Plays ${farText(r.plays)} carry${windy()}` : '';
+      plays.current!.firstChild!.textContent = r && r.kind !== 'none' ? `Plays ${farText(r.plays)} carry` : ''; plays.current!.lastChild!.textContent = r && r.kind !== 'none' ? windy().slice(2) : '';
     };
     game.onZoom = (t) => { if (times.current) times.current.textContent = `${t.toFixed(t < 9.95 ? 1 : 0)}×`; };
     game.zoomScope(1);
@@ -301,7 +303,7 @@ function Rangefinder({ game }: { game: Game }) {
         <svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="4.500" /><circle className="ring" r="20" /><path d="M0-9v-7M0 9v7M-9 0h-7M9 0h7" /></svg>
         <div className="scope-read" aria-live="polite">
           <div className="scope-value"><i>⚑</i><span ref={value}>- - -</span><small>{farUnit()}</small></div>
-          <p ref={status}>{touch ? 'Tap to measure' : 'Click to measure'}</p><p ref={plays} className="scope-plays" />
+          <p ref={status}>{touch ? 'Tap to measure' : 'Click to measure'}</p><p ref={plays} className="scope-plays"><span /><small /></p>
         </div>
       </div>
       <div className="scope-zoom">

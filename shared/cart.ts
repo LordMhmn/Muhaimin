@@ -97,18 +97,23 @@ export function lean(v: Venue, x: number, z: number, yaw: number): number {
   const s = Math.sin(yaw), c = -Math.cos(yaw), h = (f: number, r: number) => v.height(x + s * f - c * r, z + c * f + s * r);
   return Math.hypot((h(1.1, 0) - h(-1.1, 0)) / 2.2, (h(0, 0.7) - h(0, -0.7)) / 1.4);
 }
+/** On a tee, or so close to one that it stands in somebody's way. */
+export const nearTee = (v: Venue, x: number, z: number): boolean => { for (const r of [1.4, 3]) for (let k = 0; k < 8; k++) if (v.surface(x + Math.cos(k * 0.785) * r, z + Math.sin(k * 0.785) * r) === 'tee') return true; return false; };
 /** Somewhere level to leave a cart by a ball at `at`: beside or behind it rather than in the way of the shot, and clear of other carts. */
 export function parkNear(v: Venue, at: { x: number; z: number }, aim: number, others: readonly At[] = [], from = 3.6): CartPose | null {
   // A flat place a little further off is better than a slope close by.
-  for (const [most, reach] of [[0.045, 26], [0.075, 36], [0.12, 48], [9, 60]]) for (let r = from; r < reach; r *= 1.12) for (const k of [1, -1, 1.25, -1.25, 1.5, -1.5, 1.75, -1.75, 2, 0.75, -0.75, 0.5, -0.5]) {
+  for (const [most, reach] of [[0.045, 26], [0.075, 36], [0.12, 48], [9, 60]]) for (let r = from; r < reach; r *= 1.12) for (const k of most < 9 ? BEHIND : ANYWHERE) {
     const a = aim + (k * Math.PI) / 2, x = at.x + Math.sin(a) * r, z = at.z - Math.cos(a) * r;
-    if (!cartFits(v, x, z, aim, true) || others.some((o) => cartGap({ x, z, yaw: aim }, o) < 0.5)) continue;
+    if (!cartFits(v, x, z, aim, true) || others.some((o) => cartGap({ x, z, yaw: aim }, o) < 0.5) || nearTee(v, x, z)) continue;
     // Room to drive straight off, unless there is nowhere better.
     if (most < 9 && [1.2, 2.4, 3.6].some((m) => !cartFits(v, x + Math.sin(aim) * m, z - Math.cos(aim) * m, aim))) continue;
     if (lean(v, x, z, aim) <= most) return { x, z, yaw: aim, v: 0, steer: 0 };
   }
   return null;
 }
+
+/** Which way from the ball, in right angles from the line of the shot. Ahead of it only where there is nowhere else. */
+const BEHIND = [1, -1, 1.25, -1.25, 1.5, -1.5, 1.75, -1.75, 2], ANYWHERE = [...BEHIND, 0.75, -0.75, 0.5, -0.5];
 
 /** Getting into a cart puts that player's bag on it. There is room for one guest's, so whoever left theirs there before gets it back on their own. */
 export function loadBag(all: Iterable<{ id: string; bag?: string | null }>, id: string, cart: string): void { for (const o of all) if (o.id === id) o.bag = cart === id ? null : cart; else if (cart !== id && o.bag === cart) o.bag = null; }

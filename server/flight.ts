@@ -3,7 +3,7 @@ import { botPerson, planShot } from '../shared/bot';
 import { CARDS, ROUTES, courseOf, pinOf, siteOn, greenSdf, lineOfPlay, teeSpot } from '../shared/course';
 import { cartBox, parkNear, type CartPose } from '../shared/cart';
 import { DEG } from '../shared/math';
-import { Chauffeur, findWay, parkBeside, type Step } from '../shared/route';
+import { Chauffeur, findWay, parkBeside, parkByTee, type Step } from '../shared/route';
 import { clearance, post, type Solid } from '../shared/venue';
 import { type GameState, type Rules, mustWait } from '../shared/game';
 import { FLIGHT_PACE, type ShotResult } from '../shared/physics';
@@ -47,6 +47,7 @@ export class Flight {
   private get paths() { return courseOf(siteOn(this.room.route)).PATHS; }
   private get first() { return ROUTES[this.room.route].first; }
   private at = (m: Member) => m.state.round!;
+  /** Everybody hits as soon as they are ready, whoever's ball is still in the air. */ private get ready() { return this.state.order === 'ready' && !this.state.together; }
 
   arrived(m: Member): void {
     if (!m.state.round) return; // only watching
@@ -193,10 +194,18 @@ export class Flight {
   /** Two people never play from the same patch of grass at once. */
   private clear(m: Member): boolean {
     const r = this.at(m), l = r.lie; if (m.state.ball) return true; const called = this.state.turn === m.state.id; // the whole group is waiting for this one
-    for (const o of this.here) { if (o === m) continue; const p = o.state.ball; if (p && !called && Math.hypot(p.x - l.x, p.z - l.z) < (greenSdf(l.x, -l.z) < 0 ? 5 : 9)) return false; const b = this.brains.get(o); if (b && Date.now() < b.still) return false; }
-    // Those with the same idea go in the order they came.
-    for (const o of this.brains.keys()) { if (o === m) break; const q = this.at(o); if (!q.done && !q.wait && q.hole === r.hole && !this.mayPlay(o) && Date.now() > this.brains.get(o)!.next - 6000 && Math.hypot(q.lie.x - l.x, q.lie.z - l.z) < 9 && Math.hypot(o.state.x - q.lie.x, o.state.z - q.lie.z) < 16) return false; }
+    for (const o of this.here) { if (o === m) continue; const p = o.state.ball; if (p && !called && Math.hypot(p.x - l.x, p.z - l.z) < (greenSdf(l.x, -l.z) < 0 ? 5 : 9)) return false; const b = this.brains.get(o); if (b && Date.now() < b.still && !(this.ready && Date.now() > b.hitAt + 900 && Math.hypot(o.state.x - l.x, o.state.z - l.z) > 0.95)) return false; }
+    if (this.ready && this.ahead(m, l)) return false;
+    // Those with the same idea go in the order they came, or with Ready golf whoever is there first.
+    const near = (o: Member) => Math.round(Math.hypot(o.state.x - this.at(o).lie.x, o.state.z - this.at(o).lie.z) / 1.5), mine = near(m); let before = true;
+    for (const o of this.brains.keys()) { if (o === m) { if (!this.ready) break; before = false; continue; } if (this.ready && ((before ? near(o) > mine : near(o) >= mine) || !this.teed(o, Date.now()))) continue; /* nor for one who has to tee off again and waits for the rest */ const q = this.at(o); if (!q.done && !q.wait && q.hole === r.hole && !this.mayPlay(o) && Date.now() > this.brains.get(o)!.next - 6000 && Math.hypot(q.lie.x - l.x, q.lie.z - l.z) < 9 && Math.hypot(o.state.x - q.lie.x, o.state.z - q.lie.z) < 16) return false; }
     return true;
+  }
+  /** Somebody walking about just where this shot would go. Nobody waits for that for ever. */
+  private ahead(m: Member, l: { x: number; z: number }): boolean {
+    const b = this.brains.get(m)!, a = lineOfPlay(this.at(m).hole, l.x, l.z) * DEG, s = Math.sin(a), c = -Math.cos(a), pin = pinOf(this.at(m).hole), far = Math.min(150, Math.hypot(pin.x - l.x, pin.d + l.z) - 8), now = Date.now();
+    const inTheWay = this.here.some((o) => { if (o === m || o.state.gone) return false; const x = o.state.x - l.x, z = o.state.z - l.z, along = x * s + z * c; return along > 3 && along < far && Math.abs(x * c - z * s) < 2.5 + along * 0.05; });
+    if (!inTheWay) { b.held = 0; return false; } if (!b.held) b.held = now; return now - b.held < 14_000;
   }
   /** Where to stand while somebody else plays: behind the tee, a few steps back from their own ball, or beside the green once they have holed out. */
   private waitingPlace(m: Member, r: Round, last?: number): Stand {
@@ -258,8 +267,8 @@ export class Flight {
   /** Where the cart goes: beside the path for a tee or a green, near the ball anywhere else. Never where somebody else is already heading. */
   private parkFor(m: Member, to: Stand): CartPose {
     const v = this.room.venue, r = this.at(m), home = r.done || Math.hypot(r.lie.x - to.x, r.lie.z - to.z) > 25 ? to : r.lie, others = [...this.carts(m), ...this.walkers(m).map((o) => ({ ...o, yaw: 0, v: 0, steer: 0 })), ...[...this.brains].flatMap(([o, b]) => (o !== m && b.trip ? [b.trip.to] : []))];
-    const green = greenSdf(home.x, -home.z) < 14, tee = home === r.lie && r.strokes === 0, proper = green || tee ? parkBeside(v, this.paths, home, others, { aim: to.yaw * DEG, clear: green ? 5 : 8, reach: green ? 52 : 34 }) : null;
-    return proper ?? parkNear(v, home, to.yaw * DEG, others, tee ? 9 : undefined) ?? m.state.cart;
+    const green = greenSdf(home.x, -home.z) < 14, tee = home === r.lie && r.strokes === 0, proper = green ? parkBeside(v, this.paths, home, others, { aim: to.yaw * DEG, clear: 5, reach: 52 }) : tee ? parkByTee(v, this.paths, home, to.yaw * DEG, others) : null;
+    return proper ?? parkNear(v, home, to.yaw * DEG, others) ?? m.state.cart;
   }
   private spotFor(m: Member, b: Brain, to: Stand, why: string): CartPose { if (b.spot?.key !== why) b.spot = { key: why, at: this.parkFor(m, to) }; return b.spot.at; }
   /** The cart is as near as it should go: the rest is on foot. */

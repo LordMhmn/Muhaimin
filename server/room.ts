@@ -12,9 +12,10 @@ import { EMOTES, EMOTE_GAP_MS, type Emote,
 } from '../shared/protocol';
 import { BAY_COUNT } from '../shared/range';
 import { SEATS, SEAT_REACH, cleanSeat } from '../shared/houses';
+import { parkByTee } from '../shared/route';
 import { loadBag, CART_BOOST, CART_REACH, CART_SPEED, cartFits, cartGap, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp, toPar, type Round } from '../shared/round';
-import { CARDS, ROUTES, isEighteen, teeOk, type Route } from '../shared/course';
+import { CARDS, ROUTES, courseOf, isEighteen, siteOn, teeOk, type Route } from '../shared/course';
 import { NINES, type Nine } from '../shared/handicap';
 import { STILL, weather, windAt } from '../shared/wind';
 import type { TourNow } from '../shared/tour';
@@ -298,7 +299,7 @@ export class Room {
     for (const o of this.members.values()) if (o.state.seat === st.id && o !== m) this.seat(o, null, true);
     this.getUp(m); st.seat = null; st.ball = null; m.stride = STRIDE_MAX;
     const at = besideLie(st.round, (x, z) => canStand(this.venue, x, z)); Object.assign(st, at, { lift: 0 });
-    st.cart = parkNear(this.venue, st.round.lie, (at.yaw * Math.PI) / 180, this.carts(m)) ?? st.cart;
+    const aim = (at.yaw * Math.PI) / 180, lie = st.round.lie; st.cart = (st.round.strokes ? parkNear(this.venue, lie, aim, this.carts(m)) : parkByTee(this.venue, courseOf(siteOn(this.route)).PATHS, lie, aim, this.carts(m))) ?? st.cart;
     this.broadcast({ t: 'moved', id: st.id, ...at, cart: st.cart, round: st.round });
   }
 

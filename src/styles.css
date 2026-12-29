@@ -215,10 +215,10 @@ kbd { font: 600 14px/1 var(--num); padding: 4px 6px; border-radius: 5px; border:
 .scope[data-lock='1'] svg { stroke: #b3200f; } .scope[data-lock='1'] .ring { stroke-dasharray: none; }
 @keyframes hunt { to { transform: rotate(90deg); } } @keyframes raise { from { opacity: 0; transform: scale(1.35); } }
 .scope-mode { position: absolute; top: 12%; left: 0; right: 0; text-align: center; font: 600 16px var(--num); text-shadow: 0 0 6px rgba(255, 255, 255, .8); }
-.scope-read { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); width: 172px; height: 98px; overflow: hidden; white-space: nowrap; padding: 5px 8px 8px; border-radius: 12px; text-align: center; background: rgba(233, 240, 226, .8); font: 600 17px/1.25 var(--num); }
+.scope-read { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); width: 176px; min-height: 98px; white-space: nowrap; padding: 5px 8px 7px; border-radius: 12px; text-align: center; background: rgba(233, 240, 226, .8); font: 600 17px/1.25 var(--num); }
 .scope-value { display: grid; grid-template-columns: 28px 1fr 28px; justify-items: center; align-items: baseline; font: 600 44px/1 var(--num); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .scope-value small { font-size: 21px; } .scope-value i { font: 400 26px/1 sans-serif; color: #b3200f; visibility: hidden; } .scope[data-lock='1'] .scope-value i { visibility: visible; }
-.scope-plays { color: #8a2417; min-height: 1.25em; }
+.scope-plays { color: #8a2417; min-height: 1.25em; } .scope-plays small { display: block; font-size: 14px; line-height: 1.15; }
 .scope-help { position: absolute; left: 0; right: 0; bottom: calc(var(--safe-b) + 2px); text-align: center; color: var(--soft); font-size: 14px; }
 .practising .roster { z-index: 0; } .tool-scope .shot, .tool-scope .club, .tool-scope .roster, .tool-book .shot, .tool-book .club { display: none; }
 
@@ -585,3 +585,8 @@ kbd { font: 600 14px/1 var(--num); padding: 4px 6px; border-radius: 5px; border:
 /* On a phone it takes the whole screen, and nothing shows through. */
 @container app (max-height: 559px) or (max-width: 599px) { .menu.snug > .scrim:has(> .house) { padding: 0; } .menu.snug .house { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; border-radius: 0; background: #0b2822; backdrop-filter: none; -webkit-backdrop-filter: none; padding: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); } }
 @container app (orientation: portrait) { .menu.snug.at-door { align-items: flex-end; } .menu.snug .menu-card.door { margin: auto auto 0; } }
+/* On a phone: no frosted glass behind a moving picture, and a tab no bigger than a button once it is folded. */
+.tube.is-phone { background: #0d1a16; -webkit-backdrop-filter: none; backdrop-filter: none; contain: layout paint; }
+.tube.is-folded { width: auto; border-radius: 17px; } .tube.is-folded header, .tube.is-folded .tube-box { display: none; }
+.tube .tab { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; font-size: 13px; font-weight: 600; } .tube .tab span { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tube .tab svg { width: 14px; height: 14px; }
+.pager .icon { flex: 1; min-width: 0; }

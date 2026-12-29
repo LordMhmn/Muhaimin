@@ -11,11 +11,12 @@ import { ClipMaker, CLIP, deliver } from './ClipMaker';
 import { Replay } from './Replay';
 import { STILL, against, weather, windAt, type Wind } from '../../shared/wind';
 import { Tracks } from './Tracks';
+import { parkByTee } from '../../shared/route';
 import { CART_REACH, CART_SPEED, bagOn, loadBag, drive, parkNear, parked, seatAt, stepOut, type CartPose } from '../../shared/cart';
 import { pickClub } from '../../shared/bot';
 import { mustWait, tuneTitle, type Music, type Rules, type Tune } from '../../shared/game';
 import { Speaker } from './Speaker';
-import { edgeOf, CARDS, GIMME, pinOf, ROUTES, lineOfPlay, nearestTee, poolAt, siteOn } from '../../shared/course';
+import { edgeOf, CARDS, GIMME, pinOf, ROUTES, courseOf, lineOfPlay, nearestTee, poolAt, siteOf, siteOn } from '../../shared/course';
 import { afterShot, besideLie, canConcede, concede, newRound, pickUp, played, scoreName, type Outcome, type Round } from '../../shared/round';
 import { box, clearance, type VenueId } from '../../shared/venue';
 import { venueOf } from '../../shared/venues';
@@ -41,9 +42,10 @@ import { GreenGrid } from './GreenGrid';
 import { SwipeInput, type Gesture } from './SwipeInput';
 import { ViewModel } from './ViewModel';
 import { YardageBook } from './YardageBook';
-import type { BookData, OwnDistance } from './bookPages';
+import { plansFor, type BookData, type OwnDistance } from './bookPages';
+import { prepare, waiting, work } from './charts';
 import { lighten, lightnessAt, type Lightness } from './lighter';
-import { AdaptiveResolution, qualityOf, detectQuality, isPocket, learnLighter, type Quality, type QualityLevel } from './quality';
+import { AdaptiveResolution, qualityOf, detectQuality, isPhone, isPocket, learnLighter, type Quality, type QualityLevel } from './quality';
 import './world/looks';
 import { Gallery } from './world/Gallery';
 import { Staff } from './world/Staff';
@@ -231,8 +233,8 @@ export class Game {
       finish: () => { this.rig.press(false); this.onGesture?.(null); },
       holdingTool: () => getState().tool !== 'none',
       tap: (x, y) => this.toolTap(x, y),
-      pinch: (k) => this.zoomScope(k),
-      look: (dx, dy, touch) => { const k = touch ? 0.0055 : 0.0036; this.turn(dx * k, dy * k); },
+      pinch: (k, x, y, dx, dy) => { if (getState().tool !== 'book') { this.zoomScope(k); return; } const w = this.canvas.clientWidth / 2, h = this.canvas.clientHeight / 2; this.book.zoom(k, x / w - 1, 1 - y / h); if (this.book.zoomed) this.book.slide(dx / w, -dy / h); },
+      look: (dx, dy, touch) => { if (getState().tool === 'book' && this.book.zoomed) { this.book.slide((dx * 2) / this.canvas.clientWidth, (-dy * 2) / this.canvas.clientHeight); return; } const k = touch ? 0.0055 : 0.0036; this.turn(dx * k, dy * k); },
     });
     this.net.onStatus = (net) => {
       setState({ net });
@@ -353,6 +355,11 @@ export class Game {
     world.scene.add(this.stage, this.staff.group, this.wild.group); this.world = this.out = world; this.nightfall();
     if (!this.regrading) { const p = here.venue.start(this.bay, this.round ? ROUTES[this.round.route].first : 0); this.cam.position.set(p.x, here.venue.height(p.x, p.z) + 1.7, p.z); this.cam.rotation.set(-0.1, -p.yaw * DEG, 0); this.cam.updateMatrixWorld(); } world.settle(this.cam);
     this.recast(); this.post?.prepare(world.scene, this.cam); if (!this.post) this.renderer.compile(world.scene, this.cam); this.lightenAll(Infinity); this.warm();
+    // The page of the first hole is ready before play; the others follow while it goes on.
+    if (here.venue.id === 'course') { this.print(0); progress(0.97, 'Printing the yardage book'); while (!this.disposed && !work(30) && waiting()) await new Promise((r) => setTimeout(r, 0)); }
+    this.book.turnTo(this.bookData); this.book.warm(this.renderer, this.bookData);
+    // One look through the rangefinder, so that the first one in play finds everything far off already on the graphics card.
+    { const { fov } = this.cam; this.cam.fov = 14; this.cam.updateProjectionMatrix(); world.settle(this.cam); this.warm(); this.cam.fov = fov; this.cam.updateProjectionMatrix(); world.settle(this.cam); }
   }
   // ------------------------------------------------------------ feelings
   private felt = -1e9;
@@ -530,6 +537,15 @@ export class Game {
       this.rig.scope(a, pitch); this.zoomScope(1);
     }
   }
+  /** Hold the yardage book closer (above 1) or further off. */
+  zoomBook(by: number): void { if (getState().tool === 'book') this.book.zoom(by, 0, 0); }
+  /** The plans in the yardage book for the hole being played and its nine, worked out ahead of time so that the book opens at once. */
+  private printed = -1;
+  private print(ms: number): void {
+    if (here.venue.id !== 'course') return; const site = here.venue.site ?? 0, hole = this.round && !this.round.done ? this.round.hole : this.printed >= 0 && siteOf(this.printed) === site ? this.printed : ROUTES[getState().route].first;
+    if (hole !== this.printed && siteOf(hole) === site) { this.printed = hole; prepare(plansFor(site, hole)); }
+    const key = work(ms); if (key && getState().tool === 'book') this.book.finished(key, this.bookData);
+  }
   /** Zoom the rangefinder in (above 1) or out. */
   zoomScope(by: number): void { if (getState().tool !== 'scope') return; this.rig.times = clamp(this.rig.times * by, SCOPE_MIN, SCOPE_MAX); this.onZoom?.(this.rig.times); }
   /** Put the rangefinder away, facing whatever was pinged last. */
@@ -600,13 +616,16 @@ export class Game {
    * From a seat in a cart with a television the video is laid over its screen; YouTube lets nobody draw it into the picture. It is the
    * same window as ever, only moved, so it costs nothing more. Whenever the screen is out of sight, or too small to be allowed, it goes back.
    */
+  /** The glass of a cart's TV is too small on a phone for YouTube, and a picture that follows the drive is hard work for it: there the window keeps still. */
+  private phone = isPhone(); private riding: boolean | null = null; foldTube(on: boolean): void { setState({ tubeFolded: on }); }
   private screened: HTMLElement | null = null; private offTv = 0; private glass = [0, 1, 2, 3].map(() => new THREE.Vector3());
   private pinVideo(dt: number): void {
-    const s = getState(), ride = s.screen === 'playing' && s.seat && s.heard?.key.startsWith(`${s.seat === 'me' ? this.meId ?? 'me' : s.seat}|`) ? (s.seat === 'me' ? this.cartModel : this.remotes.get(s.seat)?.cart) : null, aboard = !!ride?.tv, car = !s.settings.third && s.tool === 'none' ? ride : null, el = car?.tv ? this.speaker.window : null; let m: string | null = null;
+    const s = getState(), ride = s.screen === 'playing' && s.seat && s.heard?.key.startsWith(`${s.seat === 'me' ? this.meId ?? 'me' : s.seat}|`) ? (s.seat === 'me' ? this.cartModel : this.remotes.get(s.seat)?.cart) : null, aboard = !!ride?.tv, car = !s.settings.third && s.tool === 'none' && !this.phone ? ride : null, el = car?.tv ? this.speaker.window : null; let m: string | null = null;
     if (el && car?.tv) {
       const w = this.canvas.clientWidth, h = this.canvas.clientHeight, p = car.tv.corners(this.glass), front = p.every((v) => LOOK.copy(v).applyMatrix4(this.cam.matrixWorldInverse).z < -0.05); for (const v of p) { v.project(this.cam); v.set(((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h, 0); }
       const mx = (p[0].x + p[2].x) / 2, my = (p[0].y + p[2].y) / 2; if (front && p[0].distanceTo(p[1]) >= 200 && mx > 0 && mx < w && my > 0 && my < h) m = ontoQuad(480, 270, p);
     }
+    if (this.phone && !!ride !== this.riding) { this.riding = !!ride; setState({ tubeFolded: !ride }); }
     this.offTv = m ? 0 : this.offTv + dt; const tv = m ? car!.tv! : null; if (this.screened && (this.screened !== el ? true : !m && (!aboard || this.offTv > 0.5))) { delete this.screened.dataset.tv; this.screened = null; }
     if (m && el) { if (this.screened !== el) { el.dataset.tv = ''; this.screened = el; } el.style.setProperty('--tv', m); } for (const c of [this.cartModel, ...[...this.remotes.values()].map((r) => r.cart)]) if (c?.tv) c.tv.covered = c.tv === tv; if (s.tubeAboard !== aboard) setState({ tubeAboard: aboard });
   }
@@ -1025,7 +1044,7 @@ export class Game {
     const s = getState(), r = this.round; if (s.spectating && s.screen === 'playing' && s.mode === 'walk') { this.net.send({ t: 'round', do: 'go' }); return; } if (!r || r.done || r.wait || s.screen !== 'playing' || s.mode !== 'walk' || s.phase !== 'address' || this.rig.mode === 'intro') return;
     if (this.up) { toast('Your ball is still moving'); return; }
     if (this.net.send({ t: 'round', do: 'go' })) return;
-    const at = besideLie(r, (x, z) => canStand(here.venue, x, z)); this.arrive(at, parkNear(here.venue, r.lie, at.yaw * DEG, this.others) ?? this.cart);
+    const at = besideLie(r, (x, z) => canStand(here.venue, x, z)); this.arrive(at, (r.strokes ? parkNear(here.venue, r.lie, at.yaw * DEG, this.others) : parkByTee(here.venue, courseOf(siteOf(r.hole)).PATHS, r.lie, at.yaw * DEG, this.others)) ?? this.cart);
   }
   /** Watching: ask for a place in the game. */
   enter(): void { if (getState().spectating) this.net.send({ t: 'enter' }); }
@@ -1318,7 +1337,7 @@ export class Game {
       if (k === 'KeyE' || k === 'ArrowRight' || k === 'PageDown') once(() => this.turnPage(1));
       else if (k === 'KeyQ' || k === 'ArrowLeft' || k === 'PageUp') once(() => this.turnPage(-1));
       else if (k === 'KeyY' || k === 'Escape') once(() => this.setTool('none'));
-      else if (k === 'KeyR') once(() => this.setTool('scope')); else used = false;
+      else if (k === 'KeyR') once(() => this.setTool('scope')); else if (k === 'Equal' || k === 'NumpadAdd') this.zoomBook(1.4); else if (k === 'Minus' || k === 'NumpadSubtract') this.zoomBook(1 / 1.4); else used = false;
     } else if (s.tool === 'scope') {
       if (k === 'KeyR' || k === 'Escape') once(() => this.setTool('none'));
       else if (k === 'KeyF' || k === 'Enter') once(() => this.measure(this.cam.getWorldDirection(new THREE.Vector3())));
@@ -1411,7 +1430,7 @@ export class Game {
     this.lightenAll(performance.now() + 3); this.guide.update(this.cam, this.res);
     const { mode, out } = this.rig;
     this.view.visible = screen === 'playing' && !onFoot && out < 0.4 && mode !== 'watch' && mode !== 'scope';
-    this.book.update(dt, this.cam, this.rig.side, this.clock);
+    this.book.update(dt, this.cam, this.rig.side, this.clock, this.res.y); if (screen === 'playing' && phase !== 'swinging' && !this.rig.pressing && !this.flights.size) this.print(getState().tool === 'book' ? 7 : 1.5);
     this.flagMark(); Marker.draw(this.cam, getState().tool !== 'book');
     if (this.body) {
       const b = this.body, { anim } = b, playing = screen === 'playing';

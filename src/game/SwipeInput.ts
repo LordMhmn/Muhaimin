@@ -33,8 +33,8 @@ interface Handlers {
   /** A tool is raised, so every drag turns the head and a tap goes to the tool. */
   holdingTool(): boolean;
   tap(x: number, y: number): void;
-  /** Two fingers spreading (above 1) or closing. */
-  pinch(by: number): void;
+  /** Two fingers spreading (above 1) or closing, the place between them, and how far that has moved. */
+  pinch(by: number, x: number, y: number, dx: number, dy: number): void;
   look(dx: number, dy: number, touch: boolean): void;
 }
 
@@ -101,8 +101,8 @@ export class SwipeInput {
   };
   private move = (e: PointerEvent): void => {
     if (this.second && (e.pointerId === this.second.id || e.pointerId === this.id)) {
-      const s = this.second, at = this.at(e), was = Math.hypot(s.x - this.last.x, s.y - this.last.y); if (e.pointerId === s.id) Object.assign(s, at); else this.last = at;
-      const now = Math.hypot(s.x - this.last.x, s.y - this.last.y); if (was > 20 && now > 20) this.h.pinch(now / was); return;
+      const s = this.second, at = this.at(e), was = Math.hypot(s.x - this.last.x, s.y - this.last.y), mx = (s.x + this.last.x) / 2, my = (s.y + this.last.y) / 2; if (e.pointerId === s.id) Object.assign(s, at); else this.last = at;
+      const now = Math.hypot(s.x - this.last.x, s.y - this.last.y); const x = (s.x + this.last.x) / 2, y = (s.y + this.last.y) / 2; if (was > 20 && now > 20) this.h.pinch(now / was, x, y, x - mx, y - my); return;
     }
     if (e.pointerId !== this.id) return;
     if (this.mode === 'look') { if (document.pointerLockElement) return; const at = this.at(e); if (this.touch || !this.h.free(0, 0)) this.h.look(at.x - this.last.x, at.y - this.last.y, this.touch); this.last = at; return; }

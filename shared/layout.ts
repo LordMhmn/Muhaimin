@@ -493,6 +493,17 @@ const TREES: Tree[] = [];
 const BUSHES: Bush[] = [];
 const bushCells = new Cells<Bush>(6);
 plan.grow({ HOLES, POOLS, TREES, BUSHES, bushCells, links, greens, onHole, headingAt, groundHeight, greenSdf, teeSdf, bunkerSdf, pathSdf, fairwaySdf, poolAt, edgeOf, shoreAt });
+/** The view from every tee stays open: a tree of one hole, or of the one beside it, may not stand between a tee and where its drive is meant to go. */
+{
+  const lanes = HOLES.map((_, i) => { const t = teeSpot(i, 2), a = lineOfPlay(i, t.x, t.z) * DEG; return { x: t.x, z: t.z, s: Math.sin(a), c: -Math.cos(a), far: Math.min(212, Math.hypot(PINS[i].x - t.x, PINS[i].d + t.z)) }; });
+  const inView = (t: Tree) => { const r = t.crown ?? 2, x = t.x + t.leanX, z = t.z + t.leanZ; return lanes.some((l) => { const u = x - l.x, v = z - l.z, along = u * l.s + v * l.c, side = Math.abs(v * l.s - u * l.c); return along > -2 && along < l.far && side - r < Math.min(14, 5.5 + along * 0.055); }); };
+  // Nor may one stand in the middle of a hole on the way to the green, apart from those of its own that are meant to.
+  const spine = HOLES.map((h, i) => { const pts: Spot2[] = []; for (let a = 60; a < h.length - 8; a += 5) pts.push(onHole(i, a, 0)); return pts; }), inTheWay = (t: Tree) => spine.some((pts) => pts.some((p) => Math.hypot(t.x + t.leanX - p.x, t.z + t.leanZ + p.d) < (t.crown ?? 2) + 4));
+  let n = 0; for (const t of TREES) if (!inView(t) && !inTheWay(t)) TREES[n++] = t; TREES.length = n;
+  // Flowers close in front of a tee stay low enough to drive over.
+  const tall = (b: Bush) => lanes.some((l) => { const u = b.x - l.x, v = b.z - l.z, along = u * l.s + v * l.c, side = Math.abs(v * l.s - u * l.c); return along > -1 && along < 60 && side - b.s < 4.5 + along * 0.06 && b.y + b.h > groundHeight(l.x, l.z) + 0.35 + along * 0.045; });
+  n = 0; for (const b of BUSHES) if (!tall(b)) BUSHES[n++] = b; if (n < BUSHES.length) { BUSHES.length = n; bushCells.clear(); for (const b of BUSHES) bushCells.add(b, b.x, -b.z, b.s + 0.3); }
+}
 // Room for a house built later: what stood there goes, and everything else stays as it was.
 if (house?.clears) { const keep = <T>(l: T[], ok: (o: T) => boolean) => { let n = 0; for (const o of l) if (ok(o)) l[n++] = o; l.length = n; }; keep(TREES, (t) => !house.clears!(t.x, t.z, t.crown ?? 2)); keep(BUSHES, (b) => house.levelled(b.x, b.z) < 0.9); bushCells.clear(); for (const b of BUSHES) bushCells.add(b, b.x, -b.z, b.s + 0.3); }
 for (const t of TREES) near.trunk.add(t, t.x + t.leanX / 2, t.z + t.leanZ / 2, (t.crown ?? 1) + Math.hypot(t.leanX, t.leanZ) / 2 + 0.6);

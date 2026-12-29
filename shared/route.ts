@@ -1,5 +1,5 @@
 /** Finding a way across the course for a cart: along the paths and round the trees, sand, water and greens. */
-import { cartBox, cartFits, cartGap, drive, lean, type CartPose } from './cart';
+import { cartBox, cartFits, cartGap, drive, lean, nearTee, parkNear, type CartPose } from './cart';
 import { clamp } from './math';
 import { clearance, post, type Solid, type Venue } from './venue';
 import { canStand } from './walk';
@@ -44,19 +44,23 @@ export function findWay(v: Venue, from: Step, to: Step, { most = 26_000, avoid =
 function round(way: Step[]): Step[] { let w = way; for (let k = 0; k < 3; k++) w = w.map((p, i) => (i === 0 || i === w.length - 1 ? p : { x: (w[i - 1].x + 2 * p.x + w[i + 1].x) / 4, z: (w[i - 1].z + 2 * p.z + w[i + 1].z) / 4 })); return w; }
 
 /** Where carts are left for a tee or a green: beside the path, half on the verge so that others can get by, facing along it. Null if no path comes near. */
-export function parkBeside(v: Venue, lines: readonly { pts: readonly { x: number; d: number }[] }[], at: Step, others: readonly CartPose[], { reach = 48, clear = 7, aim = 0 } = {}): CartPose | null {
+export function parkBeside(v: Venue, lines: readonly { pts: readonly { x: number; d: number }[] }[], at: Step, others: readonly CartPose[], { reach = 48, clear = 7, aim = 0, /** How far past `at`, the way it is played, a cart may stand. */ past = Infinity } = {}): CartPose | null {
   let best: CartPose | null = null, worth = Infinity;
   for (const { pts } of lines) for (let i = 0; i < pts.length - 1; i++) {
     const p = pts[i], q = pts[i + 1]; if (Math.hypot(p.x - at.x, p.d + at.z) > reach + 4) continue;
     let yaw = Math.atan2(q.x - p.x, q.d - p.d); if (Math.cos(yaw - aim) < 0) yaw += Math.PI; // pointing the way the hole goes
     for (const side of [-1, 1]) {
       const x = p.x + Math.cos(yaw) * 1.75 * side, z = -p.d + Math.sin(yaw) * 1.75 * side, far = Math.hypot(x - at.x, z - at.z), ahead = (x - at.x) * Math.sin(aim) - (z - at.z) * Math.cos(aim), tilt = lean(v, x, z, yaw);
-      const cost = far + Math.max(0, ahead) * 0.4 + tilt * 60; if (far < clear || far > reach || cost >= worth || tilt > 0.16 || v.greenSdf(x, -z) < 5) continue;
+      const cost = far + Math.max(0, ahead) * 0.4 + tilt * 60; if (far < clear || far > reach || ahead > past || cost >= worth || tilt > 0.16 || v.greenSdf(x, -z) < 5 || (past < Infinity && nearTee(v, x, z))) continue;
       if (!cartFits(v, x, z, yaw, true) || others.some((o) => cartGap({ x, z, yaw }, o) < 0.9)) continue; worth = cost; best = { x, z, yaw: Math.atan2(Math.sin(yaw), Math.cos(yaw)), v: 0, steer: 0 };
     }
   }
   return best;
 }
+
+/** Where a cart waits while its driver tees off: by the path, or failing that on level ground, but level with the tee or behind it and never on it. */
+export const parkByTee = (v: Venue, lines: Parameters<typeof parkBeside>[1], tee: Step, aim: number, others: readonly CartPose[]): CartPose | null =>
+  parkBeside(v, lines, tee, others, { aim, clear: 7.5, reach: 30, past: 0.5 }) ?? parkNear(v, tee, aim, others, 7.5) ?? parkNear(v, tee, aim, others);
 
 /** What a driver has to go round: carts standing about or coming the other way, and people on foot. Whoever is going the same way is simply followed. */
 const inTheWay = (c: CartPose, others: readonly CartPose[], people: readonly Step[]): Solid[] => [
