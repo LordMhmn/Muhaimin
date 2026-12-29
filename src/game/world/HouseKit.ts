@@ -21,6 +21,10 @@ export const facing = (u: number, y: number, v: number, turn: number) => new THR
 export function beam(s: Solids, c: V, a: V, b: V, w: number, h = w): void {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), m = new THREE.Matrix4().lookAt(A, B, new THREE.Vector3(0, 1, 0)); m.setPosition(A.clone().lerp(B, 0.5)); s.add(box(w, h, A.distanceTo(B)).toNonIndexed().applyMatrix4(m), c);
 }
+/** Closes the notch where two raking boards meet at a peak: `h` high, `t` thick, their middles meeting at `y` and falling away at `a`. `cross` turns it to face along u. */
+export function peak(s: Solids, c: V, u: number, y: number, v: number, h: number, t: number, a: number, cross = false): void {
+  const k = h / 2, o = new THREE.Shape([[0, -0.02], [k * Math.sin(a) + 0.002, k * Math.cos(a)], [0, k / Math.cos(a)], [-k * Math.sin(a) - 0.002, k * Math.cos(a)]].map(([x, z]) => new THREE.Vector2(x, z))), g = new THREE.ExtrudeGeometry(o, { depth: t, bevelEnabled: false }).translate(0, 0, -t / 2); s.add(cross ? g.rotateY(Math.PI / 2) : g, c, u, y, v);
+}
 /** Flat faces in one repeating material, laid out in metres so that courses run on from face to face. */
 export class Skin {
   private pos: number[] = []; private uv: number[] = [];
