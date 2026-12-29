@@ -128,3 +128,6 @@ input[type=range], .switch input { accent-color: var(--go); } .hud .tilt input {
 @container app (max-height: 480px) { .snug .course-art { height: 36px; } .snug .course-cards button { gap: 1px; padding: 4px 4px 6px; } .snug .course-cards b { font-size: 13.5px; } .snug .places { gap: 7px; } .snug .places button { padding: 5px 11px 6px; min-height: 0; line-height: 1.2; } .snug .step { gap: 9px; } }
 @container app (max-width: 760px) and (orientation: landscape) { .snug .party-dock { width: 46px; padding: 0; justify-content: center; } .snug .party-dock > span:last-of-type:not(.dock-heads), .snug .party-dock .head + .head { display: none; } .snug .beside .goal-pill { padding: 0 11px; } }
 .hole .to { padding: 0; margin: 0; border: 0; } .hole .to::before, .hole .to::after { content: none; }
+.emotes > .tool { width: 100%; }
+/* The button to play stays in sight while the choices scroll: a strip of the same paper hides what passes behind it. */
+.menu-card:not(.door) .btn.primary.big { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 0 0 9px #f9f3e5, 0 14px 0 9px #f9f3e5; } .menu-card .btn.big ~ * { position: relative; z-index: 3; } .snug .menu-card:not(.door) .btn.primary.big { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 4px 10px rgba(28, 16, 4, .2); }
