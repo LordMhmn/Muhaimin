@@ -124,6 +124,7 @@ const WEAVE = { pique: { cell: 620, kind: 0, by: 0.075, rough: 0.8 }, jersey: { 
 const weaveOf = (cut: string, lower: boolean): keyof typeof WEAVE => (lower ? (cut === 'joggers' || cut === 'skirt' ? 'tech' : 'twill') : cut === 'sweater' || cut === 'vest' ? 'wool' : cut === 'polo' || cut === 'longpolo' ? 'pique' : cut === 'zip' || cut === 'mock' ? 'tech' : 'jersey');
 /** Turns plain colour into cloth: a pattern, if there is one, then the relief, and close up the weave itself. */
 export function weave(m: THREE.MeshStandardMaterial, cut: string, lower: boolean, figure: Figure, map: THREE.Texture | null): THREE.MeshStandardMaterial {
+  if (typeof document === 'undefined' || typeof ImageData === 'undefined') return m; // the tests dress golfers without a browser
   const w = WEAVE[weaveOf(cut, lower)], t = reliefOf(cut, lower, figure, !map); m.map = map; m.bumpMap = t; m.bumpScale = small ? 0 : 0.012; m.roughness = w.rough; if (small) { m.bumpMap = null; m.userData.relief = { value: t }; }
   m.onBeforeCompile = (s) => {
     if (small) { s.uniforms.relief = m.userData.relief; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vRelief;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvRelief = uv;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vRelief; uniform sampler2D relief;'); }

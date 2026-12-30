@@ -1506,7 +1506,7 @@ export class Game {
     // A phone redraws the crisp shadows every other frame; a half step behind cannot be seen, and it is a tenth of the work.
     if (this.pocket) { const r = this.renderer.shadowMap; r.autoUpdate = false; if ((this.beat = !this.beat) || this.stale) r.needsUpdate = true; this.stale = false; }
     this.studio.work(); const away = air ? this.unseen() : null;
-    if (this.post) this.post.render(this.world.scene, this.cam, this.res.x, this.res.y, 'main', this.rig.mode !== 'scope'); else this.renderer.render(this.world.scene, this.cam);
+    if (this.covered && screen === 'menu') { /* pictures lie over all of it */ } else if (this.post) this.post.render(this.world.scene, this.cam, this.res.x, this.res.y, 'main', this.rig.mode !== 'scope'); else this.renderer.render(this.world.scene, this.cam);
     if (away) { this.keepFrame(); away(); }
   };
   /** Draw the ball cam's picture first, copy it to its window, then let the main view paint over it. */
@@ -1710,6 +1710,7 @@ export class Game {
     const x = c.position.x - Math.sin(yaw) * d + Math.cos(yaw) * side, z = c.position.z - Math.cos(yaw) * d - Math.sin(yaw) * side; s.o.position.set(x, s.ground ? floorAt(here.venue, x, z) : c.position.y - d * 0.075 + (wide ? 0 : 0.12 * half * d), z); s.o.rotation.set(s.ground ? 0 : this.tilt, (s.ground ? s.yaw : 0) + (s.sway ? Math.sin(this.standTurn * 2.2) * 0.38 : this.standTurn) + this.spun, 0, 'XYZ');
   }
   /** On an upright screen the panel fills the lower half, so what is being looked at goes above it. */
+  /** The menu shows pictures over the whole window. */ covered = false;
   raise(on: boolean): void { this.raised = on; if (!on && this.cam.view?.enabled) this.cam.clearViewOffset(); }
   private raised = false; private lifted = 0;
   private menuCamera(dt: number): void {
