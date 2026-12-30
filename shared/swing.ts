@@ -13,7 +13,7 @@
  */
 import { clamp, lerp, smoothstep, type Vec3 } from './math';
 import { CLUBS, getClub, type ClubId } from './clubs';
-import { BALL_RADIUS, CALM, simulateShot, type Ground, type Launch } from './physics';
+import { BALL_RADIUS, BallSim, CALM, simulateShot, type Environment, type Ground, type Launch } from './physics';
 import type { Kit } from './gear';
 import { bayPosition } from './range';
 import { RANGE, type Venue } from './venue';
@@ -292,8 +292,26 @@ export function fromLie(v: Venue, launch: Launch, x: number, z: number, aimDeg: 
 }
 
 /** Hit with the trick putter: off a green it goes up in the air, and from anywhere it ends in the hole. */
-export function lured(v: Venue, launch: Launch, x: number, z: number, pin: { x: number; d: number }): Launch {
-  const lure = { x: pin.x, z: -pin.d }; return v.surface(x, z) === 'green' ? { ...launch, lure } : { ...launch, speed: 16 + launch.speed * 2.4, launchDeg: 24, backspin: 2500, sidespin: 0, lure };
+export function lured(v: Venue, launch: Launch, x: number, z: number, pin: { x: number; d: number }, env: Environment = CALM): Launch {
+  const lure = { x: pin.x, z: -pin.d }; return v.surface(x, z) === 'green' ? { ...sunk(v, launch, x, z, lure, env), lure: { ...lure, late: true } } : { ...launch, speed: 16 + launch.speed * 2.4, launchDeg: 24, backspin: 2500, sidespin: 0, lure };
+}
+
+/** The putt that drops from here: the line and the pace are found by trying, on the real slopes, so nothing has to draw the ball in. */
+function sunk(v: Venue, launch: Launch, x: number, z: number, cup: { x: number; z: number }, env: Environment): Launch {
+  const from = ballAt(v, x, z, 'PT'), dx = cup.x - x, dz = cup.z - z, far = Math.hypot(dx, dz) || 0.01, bare = Object.create(v, { cupNear: { value: undefined } }) as Venue, straight = Math.atan2(dx, -dz) * (180 / Math.PI);
+  const putt = (turn: number, speed: number): Launch => ({ ...launch, speed, azimuthDeg: straight + turn, sidespin: 0 }), drops = (l: Launch) => simulateShot(l, from, 0, v, env).holed;
+  // How wide of the hole it goes by, and how fast; or how far short it stays.
+  const tried = (turn: number, speed: number) => { const sim = new BallSim(putt(turn, speed), from, bare, env); let near = Infinity, wide = 0, pace = 0; while (!sim.done && sim.t < 25) { sim.step(); const ax = sim.pos.x - cup.x, az = sim.pos.z - cup.z, d = Math.hypot(ax, az); if (d < near) { near = d; wide = (ax * -dz + az * dx) / far; pace = sim.speed; } else if (d > near + 1.5) break; } return { near, wide, pace }; };
+  let best = putt(0, launch.speed), least = Infinity;
+  for (const pace of [0.55, 0.85, 1.15]) {
+    let turn = 0, speed = Math.sqrt(2 * 0.8 * far + pace * pace) * 1.12;
+    for (let i = 0; i < 14; i++) {
+      const t = tried(turn, speed); if (t.near < least) { least = t.near; best = putt(turn, speed); } if (t.near < 0.03 && t.pace > 0.15 && t.pace < 1.4 && drops(putt(turn, speed))) return putt(turn, speed);
+      // Too slow at its nearest means it died there; the pace wanted there says how much harder or softer.
+      turn -= Math.atan2(t.wide, far) * (180 / Math.PI) * 0.9; speed = Math.max(0.3, Math.sqrt(Math.max(0.09, speed * speed + (pace * pace - t.pace * t.pace) * 1.1 + (t.pace < 0.12 ? 1.8 * Math.sqrt(Math.max(0, t.near * t.near - t.wide * t.wide)) : 0))));
+    }
+  }
+  return best;
 }
 
 /** A dead level green. Putts are planned on this, so no line on the screen ever gives away what the slope will do. */

@@ -2,7 +2,7 @@
 import { getClub, type ClubId, type ClubKind } from './clubs';
 import { GIMME, fairwaySdf, greenSdf, onHole, pinOf, placeOn, poolAt } from './course';
 import type { Kit } from './gear';
-import type { Launch } from './physics';
+import type { Environment, Launch } from './physics';
 import { distanceOf, lured } from './swing';
 import type { Venue } from './venue';
 
@@ -38,8 +38,8 @@ export function dream(v: Venue, club: ClubId, x: number, z: number, hole: number
   return { x: P.x + Math.cos(back) * off, z: P.z + Math.sin(back) * off };
 }
 /** The shot a trick club makes of whatever was swung: a flight that suits the distance, a landing short of the place, and a roll that ends on it. */
-export function tricked(v: Venue, launch: Launch, club: ClubId, x: number, z: number, hole: number, into: boolean, kit?: Kit): Launch {
-  if (club === 'PT') return lured(v, launch, x, z, pinOf(hole)); const pin = pinOf(hole), kind = getClub(club).kind, to = into ? { x: pin.x, z: -pin.d } : dream(v, club, x, z, hole, kit), dx = to.x - x, dz = to.z - z, d = Math.hypot(dx, dz) || 1;
+export function tricked(v: Venue, launch: Launch, club: ClubId, x: number, z: number, hole: number, into: boolean, kit?: Kit, env?: Environment): Launch {
+  if (club === 'PT') return lured(v, launch, x, z, pinOf(hole), env); const pin = pinOf(hole), kind = getClub(club).kind, to = into ? { x: pin.x, z: -pin.d } : dream(v, club, x, z, hole, kit), dx = to.x - x, dz = to.z - z, d = Math.hypot(dx, dz) || 1;
   // It comes down where the ground is good, and runs on from there.
   let run = Math.min(d * 0.35, ({ driver: 24, wood: 17, hybrid: 9, iron: 6, wedge: 3.5, putter: 0 })[kind]); const clear = (r: number) => { for (let q = 0; q <= r + 1; q += 0.5) { const s = v.surface(to.x - (dx / d) * q, to.z - (dz / d) * q); if (s === 'water' || s === 'sand' || s === 'jungle' || s === 'path') return false; } return true; }; while (run > 1 && !clear(run)) run *= 0.7;
   const time = 1.3 + Math.sqrt(d) * 0.34, up = ({ driver: 13, wood: 15, hybrid: 19, iron: 23, wedge: 32, putter: 0 })[kind], speed = Math.max(5, Math.min(75, ((d / time) * 1.35) / Math.cos((up * Math.PI) / 180)));

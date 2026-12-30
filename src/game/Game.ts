@@ -749,9 +749,10 @@ export class Game {
     const n = ++this.counter;
     this.lastShotAt = performance.now(); this.poseValue = 0;
     const grade = evaluateSwing(swing, club, profile.hand, aim, loft, profile.kit);
-    const magnet = getState().magnet && !!this.round && !getState().tour, place = magnet && club !== 'PT' && !getState().intoHole; grade.launch = fromLie(here.venue, grade.launch, this.spot.x, this.spot.z, aim, club); if (magnet) grade.launch = tricked(here.venue, grade.launch, club, this.spot.x, this.spot.z, this.round!.hole, !place, this.myClubs);
+    const magnet = getState().magnet && !!this.round && !getState().tour, place = magnet && club !== 'PT' && !getState().intoHole; grade.launch = fromLie(here.venue, grade.launch, this.spot.x, this.spot.z, aim, club);
     this.sendMove(true); // the server must know about the ball before the shot
-    const at = this.second, wind = this.windNow(at), sent: ShotSent = { t: 'shot', n, club, aim, swing, height: loft, at, ...(magnet ? { magnet } : {}), ...(place ? { place } : {}) }, online = this.net.send(sent);
+    const at = this.second, wind = this.windNow(at); if (magnet) grade.launch = tricked(here.venue, grade.launch, club, this.spot.x, this.spot.z, this.round!.hole, !place, this.myClubs);
+    const sent: ShotSent = { t: 'shot', n, club, aim, swing, height: loft, at, ...(magnet ? { magnet } : {}), ...(place ? { place } : {}) }, online = this.net.send(sent);
     const card = this.card(n, club, grade);
     const shot: MyShot = this.mine = { n, card, flight: null, launch: grade.launch, aim, official: null, round: null, settledAt: null, hitAt: this.clock, origin: this.origin, wind, sent, from: { ...this.spot } };
     this.unheard = this.net.status === 'solo' ? null : shot; setState({ watching: null });

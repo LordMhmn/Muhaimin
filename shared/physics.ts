@@ -49,7 +49,7 @@ export interface Launch {
   /** Where the ball is drawn to, whatever it was hit with: a trick of the owner's own putter. */ lure?: Lure;
 }
 /** `run`: it comes down this many metres short and rolls the rest. `stay`: it stops there, where there need be no hole. */
-export interface Lure { x: number; z: number; run?: number; stay?: boolean }
+export interface Lure { x: number; z: number; run?: number; stay?: boolean; /** Left alone unless it stops outside the hole. */ late?: boolean }
 
 /**
  * `bounce` scales how lively the ground is; `least` is the liveliness left when the ball hits hard; `dent` is how far the ball digs in
@@ -119,7 +119,7 @@ export class BallSim {
   step(): void {
     if (this.done) return;
     this.t += STEP;
-    if (this.lure && !this.pull && this.t > 0.75) this.drawn();
+    if (this.lure && !this.lure.late && !this.pull && this.t > 0.75) this.drawn();
     if (this.pull) this.follow(); else if (this.phase === 'fly') this.fly(); else this.roll();
     this.apex = Math.max(this.apex, this.pos.y - this.origin.y);
     if (!this.done && this.t > MAX_TIME) this.settle();

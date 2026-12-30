@@ -421,11 +421,12 @@ export class Room {
     st.club = club;
     st.aim = wrapAim(aim);
     const grade = evaluateSwing(swing, club, st.hand, st.aim, cleanLoft(tall), st.bot ? undefined : st.kit);
-    grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club); if (magnet) { grade.launch = tricked(this.venue, grade.launch, club, spot.x, spot.z, st.round!.hole, place !== true, st.kit); }
+    grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club);
     // The owner's own clubs and the trick putter are for fun: the nine is no record and earns nothing.
     if (trickery && st.round && !m.tricked?.includes(NINES[Math.floor(st.round.hole / 9)])) { (m.tricked ??= []).push(NINES[Math.floor(st.round.hole / 9)]); send(m.socket, { t: 'say', text: `${magnet ? trickOf(club).name : 'Your own clubs'}: this nine will not count for records, handicap or goals` }); }
     // The browser says which second it swung in, so that both feel the same wind; a second or two of delay is all it may differ by.
     const second = this.second, wind = this.windNow(st.round?.hole, num(at) ? clamp(at, second - 4, second + 2) : second);
+    if (magnet) grade.launch = tricked(this.venue, grade.launch, club, spot.x, spot.z, st.round!.hole, place !== true, st.kit, weather(wind));
     const result = simulateShot(grade.launch, ballAt(this.venue, spot.x, spot.z, club), st.aim, this.venue, weather(wind));
     const before = st.round, deeds = [shotDeed(club, measured(club, result), before, spot, result, before && afterShot(before, st.bay, result).outcome)];
     if (st.round) { const was = st.round, next = afterShot(was, st.bay, result); st.round = this.flight ? this.flight.hit(m, was, next, result) : next.round; }

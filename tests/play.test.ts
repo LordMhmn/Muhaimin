@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { pinOf } from '../shared/course';
+import { ROUTES, pinOf } from '../shared/course';
 import { MAGNET, MODELS, OWNER_ITEMS, OWNER_MODELS, cleanKit } from '../shared/gear';
-import { BallSim, simulateShot } from '../shared/physics';
+import { BallSim, CALM, simulateShot } from '../shared/physics';
 import { afterShot, concede, newRound } from '../shared/round';
 import { allowedKit, EVERYTHING, itemOf } from '../shared/shop';
 import { ballAt, evaluateSwing, lured, pureSwing } from '../shared/swing';
@@ -20,6 +20,15 @@ describe('the trick putter', () => {
   it('rolls along a green and never leaves the ground there', () => {
     const p = pinOf(0), x = p.x + 5, z = -p.d + 1, l = lured(v, evaluateSwing({ ...pureSwing(), length: 0.4 }, 'PT', 'right', 200).launch, x, z, p), sim = new BallSim(l, ballAt(v, x, z, 'PT'), v); let high = 0; const top = sim.pos.y;
     while (!sim.done) { sim.step(); high = Math.max(high, sim.pos.y - top); } expect(sim.phase).toBe('holed'); expect(high).toBeLessThan(0.6);
+  });
+  for (const route of ['full', 'head', 'headin', 'pines', 'pinesin'] as const) it(`sinks a putt as any putt is sunk, by its line and its pace: ${route}`, () => {
+    const at = venueOf('course', route), { first, last } = ROUTES[route]; let fair = 0, all = 0, slow = 0;
+    for (let i = first; i <= last; i++) for (const [a, far] of [[0, 1.2], [1.4, 4], [2.9, 7], [4.4, 11], [5.4, 16]]) {
+      const p = pinOf(i), x = p.x + Math.cos(a) * far, z = -p.d + Math.sin(a) * far; if (at.surface(x, z) !== 'green') continue;
+      const env = { ...CALM, wet: i % 2 }, began = performance.now(), l = lured(at, evaluateSwing({ ...pureSwing(), length: 0.3 }, 'PT', 'right', 200).launch, x, z, p, env), s = simulateShot(l, ballAt(at, x, z, 'PT'), 200, at, env); slow = Math.max(slow, performance.now() - began); expect(s.holed, `hole ${i + 1} from ${far}`).toBe(true); expect(s.duration).toBeLessThan(25);
+      all++; if (simulateShot({ ...l, lure: undefined }, ballAt(at, x, z, 'PT'), 200, at, env).holed) fair++;
+    }
+    console.log(route, `${fair} of ${all} with no help`, slow.toFixed(0), 'ms at most'); expect(fair / all).toBeGreaterThan(0.93);
   });
   it('belongs to the owner and nobody else', () => {
     expect(OWNER_ITEMS).toContain('club:owner-magnet'); expect([...MODELS, ...OWNER_MODELS]).not.toContain(MAGNET); expect(itemOf('club:owner-magnet')!.price).toBe(0);
