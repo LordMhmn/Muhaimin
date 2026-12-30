@@ -1081,7 +1081,7 @@ export class Game {
 
   // ------------------------------------------------------------ the round
   private lieKey(s: Spot): string { return `${s.x.toFixed(3)},${s.z.toFixed(3)}`; }
-  private setRound(round: Round | null): void { this.round = round; setState((s) => ({ round, written: s.written.map((w, i) => (round?.scores[i] == null ? null : w)) })); if (getState().mode === 'walk') this.placeBall(); }
+  private setRound(round: Round | null): void { const scored = String(round?.scores) !== String(this.round?.scores); this.round = round; setState((s) => ({ round, written: s.written.map((w, i) => (round?.scores[i] == null ? null : w)) })); if (getState().mode === 'walk') this.placeBall(); if (scored) this.refreshRoster(); }
   /** Straight to the next shot, cart and all, instead of walking or driving there. */
   goToBall(): void {
     const s = getState(), r = this.round; if (s.spectating && s.screen === 'playing' && s.mode === 'walk') { this.net.send({ t: 'round', do: 'go' }); return; } if (!r || r.done || r.wait || s.screen !== 'playing' || s.mode !== 'walk' || s.phase !== 'address' || this.rig.mode === 'intro') return;
@@ -1513,13 +1513,23 @@ export class Game {
     if (screen !== 'playing') this.turnStand(dt);
     this.cam.updateMatrixWorld(); this.pinVideo(dt); if (screen === 'playing') { this.film(dt); this.airwork(dt); }
     this.world.update(this.clock, this.cam, this.res.y / (2 * Math.tan((this.cam.fov * DEG) / 2)));
+    const back = this.tuck();
     if (getState().tool !== 'book') this.world.reflect(this.cam, this.res.x, this.res.y, this.privately);
     // A phone redraws the crisp shadows every other frame; a half step behind cannot be seen, and it is a tenth of the work.
     if (this.pocket) { const r = this.renderer.shadowMap; r.autoUpdate = false; if ((this.beat = !this.beat) || this.stale) r.needsUpdate = true; this.stale = false; }
     this.studio.work(); const away = air ? this.unseen() : null;
     if (this.covered && screen === 'menu') { /* pictures lie over all of it */ } else if (this.post) this.post.render(this.world.scene, this.cam, this.res.x, this.res.y, 'main', this.rig.mode !== 'scope'); else this.renderer.render(this.world.scene, this.cam);
-    if (away) { this.keepFrame(); away(); }
+    if (away) { this.keepFrame(); away(); } back();
   };
+  /** Over a putt, and until the player steps away, nobody else's ball is there to bother them. */
+  private get tucked(): boolean { const s = getState(); if (s.screen !== 'playing' || s.mode !== 'ball' || s.spectating || s.tool === 'drone') return false; const at = this.mine?.origin ?? this.spot; return here.venue.surface(at.x, at.z) === 'green'; }
+  /** Leaves the balls of the others out of the next picture. What it gives back puts them where they were. */
+  private tuck(): () => void {
+    if (!this.tucked) return () => {};
+    const own = this.mine?.flight ?? this.up?.flight, air = [...this.flights].filter((f) => f !== own), was = [...this.remotes.values()].flatMap((r) => [r.ball, r.tee, r.shadow, r.tag.group]).map((o) => [o, o.visible] as const);
+    for (const f of air) f.show(false); for (const [o] of was) o.visible = false;
+    return () => { for (const f of air) f.show(true); for (const [o, on] of was) o.visible = on; };
+  }
   /** Draw the ball cam's picture first, copy it to its window, then let the main view paint over it. */
   private film(dt: number): void {
     const cam = this.ballCam, s = getState(), up = this.up, anim = this.view.anim;
@@ -1602,8 +1612,8 @@ export class Game {
   private get privately(): THREE.Object3D[] { return [this.view, this.book, this.marker.mesh, this.ping.group, this.lieMark.group, this.pinMark.group, this.goalMark.group, this.grid.group, ...this.guide.parts]; }
   private shootLive(w: number, h: number): void {
     const shown = this.privately.map((o) => [o, o.visible] as const), b = this.body, seen = b?.visible, part = b?.shown, f = this.up?.flight ?? this.lingering; for (const [o] of shown) o.visible = false;
-    if (b) { b.visible = true; b.show('all'); b.tag(false); } f?.seenBy(this.ballCam.drone.cam, this.ballCam.size); this.names(this.ballCam.drone.cam);
-    this.expose(this.ballCam.drone.cam, w, h, false); this.names(this.cam);
+    if (b) { b.visible = true; b.show('all'); b.tag(false); } f?.seenBy(this.ballCam.drone.cam, this.ballCam.size); this.names(this.ballCam.drone.cam); const back = this.tuck();
+    this.expose(this.ballCam.drone.cam, w, h, false); back(); this.names(this.cam);
     f?.seenBy(this.cam, this.res); for (const [o, on] of shown) o.visible = on; if (b) { b.visible = seen!; b.show(part!); b.tag(true); }
   }
   /** Names over heads are sized for one camera at a time. */
@@ -1751,7 +1761,7 @@ export class Game {
     const i = this.renderer.info, seen = this.post?.drawn ?? i.render;
     return {
       bay: this.bay, venue: here.venue.id, round: this.round, seat: getState().seat, chair: this.chair, chairNear: getState().chairNear, cart: { ...this.cart }, cartNear: getState().cartNear, shape: getState().shape, ping: this.pinged && { kind: this.pinged.kind, distance: this.pinged.distance, at: this.pinged.at }, pointer: { x: this.pointer.x, y: this.pointer.y, locked: this.pointer.locked, steering: this.pointer.steering }, mode: getState().mode, aiming: getState().aiming, plan: getState().plan, club: getState().club, aim: getState().aim, me: { x: this.me.x, z: this.me.z, lift: this.me.lift }, spot: this.spot, walkYaw: this.rig.walkYaw / DEG, out: this.rig.out, others: [...this.remotes.values()].map((o) => ({ x: o.at.x, z: o.at.z, lift: o.at.lift, ball: o.state.ball, speed: o.gait.speed })), phase: getState().phase, flights: this.flights.size, remotes: this.remotes.size, calls: seen.calls, triangles: seen.triangles,
-      up: !!this.up, own: { ball: this.ball.visible, tee: this.tee.visible, at: { x: this.ball.position.x, z: this.ball.position.z } }, remoteBalls: [...this.remotes.values()].map((r) => r.ball.visible), film: this.ballCam.stage, making: !!this.making, droneCalls: this.drawn, droneAt: this.ballCam.drone.cam.position.toArray(), grid: this.grid.group.visible, times: this.rig.times, green: getState().green,
+      up: !!this.up, own: { ball: this.ball.visible, tee: this.tee.visible, at: { x: this.ball.position.x, z: this.ball.position.z } }, tucked: this.tucked, remoteBalls: [...this.remotes.values()].map((r) => r.ball.visible), film: this.ballCam.stage, making: !!this.making, droneCalls: this.drawn, droneAt: this.ballCam.drone.cam.position.toArray(), grid: this.grid.group.visible, times: this.rig.times, green: getState().green,
       tool: getState().tool, loft: getState().loft, practice: getState().practice, down: this.rig.down, swing: this.view.anim.s, overBall: Math.hypot(this.cam.position.x - this.ball.position.x, this.cam.position.z - this.ball.position.z), page: this.book.page, scars: this.divots.scarTotal, turf: this.divots.flying, fov: this.cam.fov, scale: this.adaptive.scale, quality: this.quality.level, cameraMode: this.rig.mode, eyeHeight: this.cam.position.y - groundHeight(this.cam.position.x, this.cam.position.z),
       flightPositions: [...this.flights].map((f) => ({ x: f.position.x, y: f.position.y, z: f.position.z, phase: f.sim.phase, from: f.sim.origin })),
     };

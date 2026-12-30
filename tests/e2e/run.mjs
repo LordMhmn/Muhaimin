@@ -356,6 +356,19 @@ const scenarios = {
     await p.evaluate(() => window.__game.aimBy(0, 60)); await sleep(500); const e2 = await end(); check(e2.d < e1.d - 0.3, `a softer stroke brings it nearer (${e2.d.toFixed(1)} m)`); const word = await p.textContent('.plan span'); check(/\d short$/.test(word.replace(' m ', ' ')), `and it says how that sits against the hole: ${word}`); await p.screenshot({ path: `${OUT}/putt-short.png` }); await p.evaluate(() => window.__game.aimBy(0, -60)); await p.keyboard.up('Space'); await until(p, (x) => !x.aiming, 'done aiming'); check(!(await end()).on, 'and it goes away with the line');
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
+  /** Over a putt nobody else's ball is in the picture; it is back once the player steps away. */
+  async tuck(b, port) {
+    const p = await open(b, port, { venue: 'course', ctx: { viewport: { width: 600, height: 340 } } }); await begin(p, 'Just me', 'Play alone'); await skipIntro(p);
+    await p.evaluate(() => { const g = window.__game, t = g.pinSpot(), scene = g.world.scene, was = scene.onBeforeRender; g.setRound({ ...g.round, strokes: 2, lie: { x: t.x + 3.1, z: t.z + 2.4 } }); g.goToBall();
+      g.addRemote({ ...g.asPlayer({ name: 'Ben', outfit: JSON.parse(g.actorKey)[0], hand: 'right', cartColour: 'green' }), id: 'pal', name: 'Ben', x: t.x + 4, z: t.z - 4, ball: null, round: { ...g.round, lie: { x: t.x + 1, z: t.z + 1 } } });
+      // Another ball a pace from the hole, held there whatever its owner does; and what of it each picture of the main view really has.
+      const r = [...g.remotes.values()][0]; window.drawn = null; const lay = () => { r.ball.position.set(t.x + 1, g.ball.position.y, t.z + 1); r.ball.visible = r.shadow.visible = true; }; g.sizeRemoteBall = () => lay(); lay();
+      scene.onBeforeRender = function (rr, sc, cam) { if (cam === g.cam) window.drawn = r.ball.visible || r.shadow.visible || r.tag.group.visible; was.apply(this, arguments); }; });
+    const seen = (on, what) => p.waitForFunction((on) => window.drawn === on, on, { timeout: SLOW ? 120000 : 30000 }).then(() => check(true, what));
+    await seen(true, 'walking on the green, the other ball lies there'); await p.keyboard.press('f'); await until(p, (x) => x.mode === 'ball' && x.down > 0.98, 'over the putt'); await seen(false, 'over the putt it is out of the picture'); await p.screenshot({ path: `${OUT}/tuck-over.png` });
+    await gesture(p, [[320, 230, 0], [350, 230, 100], [385, 230, 200], [385, 230, 300], [300, 230, 420], [180, 230, 520]], true); await until(p, (x) => x.phase !== 'address', 'the putt is away'); await seen(false, 'and stays out while the putt rolls');
+    await sleep(2500); await p.keyboard.press('f'); await until(p, (x) => x.mode === 'walk', 'stepped away'); await seen(true, 'once they step away it is back'); check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
   /** The practice ground: a wedge comes out on the chipping lawn, the putter on the green, the ball drops, and back at the bays they have their own club again. */
   async range(b, port) {
     const p = await open(b, port, { venue: 'range' }); await begin(p, 'Just me', 'Practise alone'); await skipIntro(p);
