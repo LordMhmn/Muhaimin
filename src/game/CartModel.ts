@@ -9,6 +9,7 @@ import { partsOf, type Stuff } from '../../shared/stuff';
 import { BagModel } from './BagModel';
 import type { Venue } from '../../shared/venue';
 import { Fader } from './fade';
+import { FILL, FINE, filmCamera, helmOf, overTop, rimFace, roofMat, tyreOf, underglow } from './cartparts';
 import { pad, panel, strut, type Station } from './panels';
 import { CartRadio, CartTv } from './radio';
 import { here } from './here';
@@ -143,8 +144,11 @@ let panels: THREE.BufferGeometry | null = null;
 function printed(style: string, colour: string): THREE.Mesh | null {
   if (style === 'plain') return null; const key = style + colour; let m = prints.get(key);
   if (!m) {
-    const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d')!, dark = parseInt(colour.slice(1, 3), 16) + parseInt(colour.slice(3, 5), 16) + parseInt(colour.slice(5, 7), 16) < 330, ink = dark ? '#eeeae0' : '#1c1d20'; g.fillStyle = colour; g.fillRect(0, 0, 256, 256);
-    if (style === 'stripe') { g.fillStyle = ink; g.fillRect(92, 0, 30, 256); g.fillRect(134, 0, 30, 256); }
+    const c = document.createElement('canvas'); c.width = c.height = 256 * FINE; const g = c.getContext('2d')!, dark = parseInt(colour.slice(1, 3), 16) + parseInt(colour.slice(3, 5), 16) + parseInt(colour.slice(5, 7), 16) < 330, ink = dark ? '#eeeae0' : '#1c1d20'; g.scale(FINE, FINE); g.fillStyle = colour; g.fillRect(0, 0, 256, 256);
+    if (style === 'tuck') { for (let i = 0; i < 8; i++) { const f = g.createLinearGradient(i * 32, 0, i * 32 + 32, 0); f.addColorStop(0, 'rgba(0,0,0,.5)'); f.addColorStop(0.14, 'rgba(0,0,0,.12)'); f.addColorStop(0.45, 'rgba(255,255,255,.17)'); f.addColorStop(0.86, 'rgba(0,0,0,.12)'); f.addColorStop(1, 'rgba(0,0,0,.5)'); g.fillStyle = f; g.fillRect(i * 32, 0, 32, 256); } }
+    else if (style === 'duo') { g.fillStyle = ink; g.beginPath(); g.moveTo(58, 0); g.quadraticCurveTo(40, 128, 58, 256); g.lineTo(198, 256); g.quadraticCurveTo(216, 128, 198, 0); g.fill(); g.strokeStyle = colour; g.globalAlpha = 0.5; g.lineWidth = 2; for (let y = 16; y < 256; y += 22) { g.beginPath(); g.moveTo(54, y); g.quadraticCurveTo(128, y + 9, 202, y); g.stroke(); } g.globalAlpha = 1; g.strokeStyle = '#d0563a'; g.lineWidth = 3; g.setLineDash([9, 5]); for (const q of [-1, 1]) { g.beginPath(); g.moveTo(128 + q * 77, 0); g.quadraticCurveTo(128 + q * 95, 128, 128 + q * 77, 256); g.stroke(); } g.setLineDash([]); }
+    else if (FILL[style]) { const [p, q] = inksOf(colour); FILL[style](g, 256, 256, { base: colour, a: p, b: q }, ({ check: 64, tartan: 96, waves: 88, zebra: 74 } as Record<string, number>)[style] ?? 90); }
+    else if (style === 'stripe') { g.fillStyle = ink; g.fillRect(92, 0, 30, 256); g.fillRect(134, 0, 30, 256); }
     else if (style === 'quilt') { for (let i = -5; i < 6; i++) for (let j = -5; j < 6; j++) { const x = 128 + (i - j) * 26, y = 128 + (i + j) * 26, r = g.createRadialGradient(x, y - 6, 2, x, y, 26); r.addColorStop(0, 'rgba(255,255,255,.2)'); r.addColorStop(1, 'rgba(0,0,0,.3)'); g.fillStyle = r; g.beginPath(); g.moveTo(x, y - 26); g.lineTo(x + 26, y); g.lineTo(x, y + 26); g.lineTo(x - 26, y); g.fill(); } }
     else { g.strokeStyle = ink; g.globalAlpha = 0.75; g.lineCap = 'round'; for (const [x, y, a, k] of [[70, 200, -0.3, 1], [186, 226, 0.35, 1.1], [120, 104, 0.1, 0.9], [226, 96, 0.7, 0.8], [18, 80, -0.8, 0.8]]) { g.save(); g.translate(x, y); g.rotate(a); g.scale(k, k); g.lineWidth = 4; g.beginPath(); g.moveTo(0, 20); g.lineTo(0, -80); g.stroke(); g.lineWidth = 7; for (let i = 0; i < 7; i++) for (const q of [-1, 1]) { const l = 40 - Math.abs(i - 2.5) * 6; g.beginPath(); g.moveTo(0, -i * 13); g.quadraticCurveTo(q * l * 0.6, -i * 13 - 12, q * l, -i * 13 + 4); g.stroke(); } g.restore(); } }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, envMapIntensity: 0.6 }); prints.set(key, m);
@@ -156,7 +160,7 @@ function printed(style: string, colour: string): THREE.Mesh | null {
 function rimOf(style: string, colour: string | null): THREE.BufferGeometry {
   const key = style + colour, had = rims.get(key); if (had) return had; const c = colour ? rgb(colour) : STEEL, s = new Sculpt(), spoke = (x: number, a: number, w: number, l: number, twist = 0, from = 0.03) => { const r = from + l / 2; s.add(new RoundedBoxGeometry(0.014, l, w, 1, 0.004), c, [x, Math.cos(a) * r, Math.sin(a) * r], [a + twist, 0, 0]); };
   for (const x of [-0.072, 0.072]) {
-    const out = Math.sign(x); s.add(new THREE.TorusGeometry(0.129, style === 'dish' ? 0.013 : 0.0095, 6, 28), c, [x, 0, 0], [0, Math.PI / 2, 0]).add(new THREE.CylinderGeometry(style === 'mesh' ? 0.028 : 0.034, 0.04, 0.024, 18), c, [x, 0, 0], [0, 0, Math.PI / 2]);
+    const out = Math.sign(x); if (rimFace(s, style, c, x)) { s.add(new THREE.TorusGeometry(0.129, 0.0098, 8, 40), c, [x, 0, 0], [0, Math.PI / 2, 0]); continue; } s.add(new THREE.TorusGeometry(0.129, style === 'dish' ? 0.013 : 0.0095, 6, 28), c, [x, 0, 0], [0, Math.PI / 2, 0]).add(new THREE.CylinderGeometry(style === 'mesh' ? 0.028 : 0.034, 0.04, 0.024, 18), c, [x, 0, 0], [0, 0, Math.PI / 2]);
     if (style === 'five') for (let i = 0; i < 5; i++) spoke(x * 0.95, (i / 5) * Math.PI * 2, 0.04, 0.1);
     else if (style === 'mesh') for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; spoke(x * 0.95, a, 0.0075, 0.104, 0.42, 0.024); spoke(x * 0.9, a, 0.0075, 0.104, -0.42, 0.024); }
     else if (style === 'dish') { s.add(new THREE.ConeGeometry(0.124, 0.05, 30, 1, true).rotateZ((out * Math.PI) / 2), shade(c, 0.72), [x * 0.62, 0, 0]); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; s.add(new THREE.CylinderGeometry(0.0065, 0.0065, 0.014, 8), c, [x * 0.95, Math.cos(a) * 0.052, Math.sin(a) * 0.052], [0, 0, Math.PI / 2]); } s.add(new THREE.CylinderGeometry(0.066, 0.07, 0.012, 26), c, [x * 0.86, 0, 0], [0, 0, Math.PI / 2]); }
@@ -178,21 +182,9 @@ function coverOf(colour: string): THREE.BufferGeometry {
 const vinylMat = new THREE.MeshStandardMaterial({ color: 0xdfeaec, transparent: true, opacity: 0.13, roughness: 0.12, envMapIntensity: 1.1, side: THREE.DoubleSide, depthWrite: false });
 let vinyl: THREE.BufferGeometry | null = null;
 const sheets = () => (vinyl ??= (() => { const side = new THREE.Shape([[-0.5, 0.7], [-0.63, 1.1], [-0.6, 1.8], [0.74, 1.8], [0.74, 0.7]].map(([z, y]) => new THREE.Vector2(z, y))), f = (x: number) => new THREE.ShapeGeometry(side).rotateY(-Math.PI / 2).translate(x, 0, 0); return mergeGeometries([f(-0.603), f(0.603), new THREE.PlaneGeometry(1.12, 0.6).translate(0, 1.5, 0.775)])!; })());
-/** A filming camera on a bendy tripod in the middle of the dash, pointed back at whoever sits in the cart: flip-out screen, furry microphone and all. */
-function cameraOf(colour: string): THREE.BufferGeometry {
-  const c = rgb(colour), s = new Sculpt(), y = 1.175, z = -0.605, GREY: RGB = [0.1, 0.1, 0.105], leg = new THREE.Vector3();
-  // Three legs of little balls, bowed out and gripping the dash.
-  for (const a of [0.2, 2.3, 4.3]) { for (let i = 0; i < 8; i++) { const t = i / 7, r = 0.012 + 0.046 * Math.sin(t * 1.9); leg.set(Math.sin(a) * r, y - 0.062 - t * 0.152, z + Math.cos(a) * r); s.add(new THREE.SphereGeometry(0.0095, 10, 8), i % 2 ? GREY : BLACK, leg.toArray()); } }
-  s.add(new THREE.CylinderGeometry(0.02, 0.016, 0.022, 18), BLACK, [0, y - 0.047, z]);
-  s.add(soft3(0.128, 0.076, 0.046, 0.013, 4), c, [0, y, z]).add(soft3(0.05, 0.024, 0.04, 0.009, 3), c, [0, y + 0.043, z]).add(soft3(0.03, 0.07, 0.022, 0.01, 3), BLACK, [-0.052, y - 0.002, z + 0.018]);
-  s.add(new THREE.CylinderGeometry(0.031, 0.033, 0.05, 28), BLACK, [0.008, y - 0.002, z + 0.045], [Math.PI / 2, 0, 0]).add(new THREE.TorusGeometry(0.0305, 0.003, 8, 28), [0.32, 0.32, 0.33], [0.008, y - 0.002, z + 0.07]).add(new THREE.SphereGeometry(0.025, 20, 14), [0.02, 0.045, 0.1], [0.008, y - 0.002, z + 0.066], [0, 0, 0], [1, 1, 0.3]);
-  // The screen turned round so they can see themselves, and the red light that says it is running.
-  s.add(soft3(0.078, 0.056, 0.008, 0.003, 2), BLACK, [0.108, y + 0.002, z + 0.022], [0, -0.16, 0]).add(soft3(0.068, 0.046, 0.003, 0.001, 1), [0.14, 0.32, 0.42], [0.1075, y + 0.002, z + 0.0266], [0, -0.16, 0]).add(new THREE.SphereGeometry(0.0042, 10, 8), [1, 0.04, 0.03], [-0.03, y + 0.029, z + 0.024]);
-  return s.add(new THREE.CapsuleGeometry(0.019, 0.05, 6, 16), [0.17, 0.17, 0.18], [0, y + 0.083, z + 0.012], [Math.PI / 2, 0, 0]).add(new THREE.CylinderGeometry(0.005, 0.005, 0.02, 8), BLACK, [0, y + 0.06, z]).geometry();
-}
-const cameras = new Map<string, THREE.BufferGeometry>();
-function bodyOf(color: string): THREE.BufferGeometry {
-  const had = bodies.get(color); if (had) return had; const k = new THREE.Color(color), c: RGB = [k.r * 0.9, k.g * 0.9, k.b * 0.9], s = new Sculpt();
+/** The painted bodywork, and the roof unless one of another colour goes on. */
+function bodyOf(color: string, bare = false): THREE.BufferGeometry {
+  const had = bodies.get(color + bare); if (had) return had; const k = new THREE.Color(color), c: RGB = [k.r * 0.9, k.g * 0.9, k.b * 0.9], s = new Sculpt();
   const DARK: RGB = [0.01, 0.01, 0.011];
   s.add(panel(COWL, { crease: 0.42 }), c);
   // Swept headlamps let into the corners of the nose, and the two seams of the bonnet.
@@ -205,22 +197,23 @@ function bodyOf(color: string): THREE.BufferGeometry {
   // Behind the seats the body is open: a flank over each rear wheel, and a low panel across the back, with the bag well between them.
   for (const x of [-0.485, 0.485]) s.add(shell([[0.69, 0.07, 0.46, 0.73], [0.71, 0.0815, 0.45, 0.745], [0.9, 0.0815, 0.45, 0.75], [1.1, 0.0805, 0.46, 0.735], [1.185, 0.077, 0.47, 0.705], [1.21, 0.066, 0.485, 0.675]], 6, 20).translate(x, 0, 0), c);
   s.add(shell([[1.13, 0.5, 0.41, 0.6], [1.142, 0.525, 0.4, 0.612], [1.19, 0.535, 0.41, 0.606], [1.215, 0.52, 0.425, 0.585]], 7, 28), c);
-  s.add(panel(ROOF, { crease: 0.7, around: 2, along: 2 }), CREAM);
+  if (!bare) s.add(panel(ROOF, { crease: 0.7, around: 2, along: 2 }), CREAM);
   // Flanks: cooling louvres and the charging flap. Red lamps at the back.
   for (const o of [-1, 1]) {
     for (let i = 0; i < 4; i++) s.add(soft3(0.014, 0.011, 0.15, 0.004, 1), DARK, [o * 0.559, 0.46 + i * 0.024, 0.13]);
     s.add(soft3(0.128, 0.044, 0.034, 0.01, 2), [0.6, 0.012, 0.014], [o * 0.4545, 0.634, 1.2065], [0, o * 0.3, 0]);
   }
   s.add(soft3(0.008, 0.075, 0.095, 0.004, 2), shade(c, 0.9), [-0.5605, 0.5, 0.34]).add(soft3(0.004, 0.083, 0.103, 0.002, 1), shade(c, 0.4), [-0.5605, 0.5, 0.34]);
-  const g = s.geometry(); bodies.set(color, g); return g;
+  const g = s.geometry(); bodies.set(color + bare, g); return g;
 }
 /**
  * Designs over the paint. One small picture holds the cart from above and from the side; every panel is dyed from whichever it
  * faces, and lamps and roof point at a white corner. It is still one mesh and one material, so it costs nothing to draw.
  */
-const SHEET = { size: 512, k: 186, z0: -1.36, x0: -0.6, side: 232, white: 500 }, wraps = new Map<string, THREE.BufferGeometry>(), liveries = new Map<string, { body: THREE.BufferGeometry; mat: THREE.Material }>();
-function wrapped(colour: string): THREE.BufferGeometry {
-  const had = wraps.get(colour); if (had) return had; const g = bodyOf(colour).clone(), p = g.attributes.position, c = g.attributes.color, k = new THREE.Color(colour), uv = new Float32Array(p.count * 2), a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), { size, z0, x0, side, white } = SHEET;
+const SHEET = { size: 512, k: 186, z0: -1.36, x0: -0.6, side: 232, white: 500 }, wraps = new Map<string, THREE.BufferGeometry>(), liveries = new Map<string, THREE.Material>();
+let topShape: THREE.BufferGeometry | null = null; const topOf = () => (topShape ??= overTop(new Sculpt().add(panel(ROOF, { crease: 0.7, around: 2, along: 2 }), CREAM).geometry()));
+function wrapped(colour: string, bare: boolean): THREE.BufferGeometry {
+  const had = wraps.get(colour + bare); if (had) return had; const g = bodyOf(colour, bare).clone(), p = g.attributes.position, c = g.attributes.color, k = new THREE.Color(colour), uv = new Float32Array(p.count * 2), a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), { size, z0, x0, side, white } = SHEET;
   for (let i = 0; i < p.count; i += 3) {
     const own = Math.abs(c.getX(i) - k.r * 0.9) + Math.abs(c.getY(i) - k.g * 0.9) + Math.abs(c.getZ(i) - k.b * 0.9) < 1e-4; a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); d.fromBufferAttribute(p, i + 2).sub(a); const n = b.cross(d).normalize(), flank = Math.abs(n.x) > 0.62;
     for (let j = i; j < i + 3; j++) {
@@ -228,15 +221,15 @@ function wrapped(colour: string): THREE.BufferGeometry {
       uv[j * 2] = (own ? along : white) / size; uv[j * 2 + 1] = 1 - (own ? over : white) / size;
     }
   }
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); wraps.set(colour, g); return g;
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); wraps.set(colour + bare, g); return g;
 }
 /** The colours a design is drawn in, to go with the paint under it. */
 function inksOf(colour: string): [string, string] {
   const k = new THREE.Color(colour), hsl = { h: 0, s: 0, l: 0 }; k.getHSL(hsl); const dark = hsl.l < 0.42; return [dark ? '#f3ecd9' : '#1c2a33', dark ? (hsl.h > 0.05 && hsl.h < 0.17 ? '#c8452f' : '#e8b04a') : '#fbf6ea'];
 }
-function livery(style: string, colour: string): { body: THREE.BufferGeometry; mat: THREE.Material } {
-  const key = style + colour, had = liveries.get(key); if (had) return had; const { size, k, z0, side } = SHEET, cv = document.createElement('canvas'); cv.width = cv.height = size; const g = cv.getContext('2d')!, [a, b] = inksOf(colour), r = rng(7), mid = 0.6 * k, W = size, top = side - 4, low = 160, Z = (z: number) => (z - z0) * k;
-  g.fillStyle = colour; g.fillRect(0, 0, W, W); const both = (f: (h: number) => void) => { g.save(); g.beginPath(); g.rect(0, 0, W, top); g.clip(); f(top); g.restore(); g.save(); g.translate(0, side); g.beginPath(); g.rect(0, 0, W, low); g.clip(); f(low); g.restore(); };
+function livery(style: string, colour: string): THREE.Material {
+  const key = style + colour, had = liveries.get(key); if (had) return had; const { size, k, z0, side } = SHEET, cv = document.createElement('canvas'); cv.width = cv.height = size * FINE; const g = cv.getContext('2d')!, [a, b] = inksOf(colour), r = rng(7), mid = 0.6 * k, W = size, top = side - 4, low = 160, Z = (z: number) => (z - z0) * k;
+  g.scale(FINE, FINE); g.fillStyle = colour; g.fillRect(0, 0, W, W); const both = (f: (h: number) => void) => { g.save(); g.beginPath(); g.rect(0, 0, W, top); g.clip(); f(top); g.restore(); g.save(); g.translate(0, side); g.beginPath(); g.rect(0, 0, W, low); g.clip(); f(low); g.restore(); };
   // Heights on the flanks, in pixels below the top of the side view: the waistline of the body is about 40, the sill about 100.
   if (style === 'stripes') { g.fillStyle = a; for (const s of [-1, 1]) g.fillRect(0, mid + s * 17 - 11, W, 22); g.fillStyle = b; for (const s of [-1, 1]) g.fillRect(0, mid + s * 34 - 2, W, 4); g.fillStyle = a; g.fillRect(0, side + 56, W, 15); g.fillStyle = b; g.fillRect(0, side + 76, W, 4); }
   else if (style === 'pinline') { g.strokeStyle = b; g.lineWidth = 3; for (const s of [-1, 1]) for (const q of [44, 51]) { g.beginPath(); g.moveTo(0, mid + s * q * 0.7); g.bezierCurveTo(W * 0.2, mid + s * q, W * 0.4, mid + s * (q + 10), W, mid + s * (q + 10)); g.stroke(); } for (const q of [46, 53]) { g.beginPath(); g.moveTo(0, side + q + 8); g.bezierCurveTo(W * 0.3, side + q, W * 0.6, side + q + 10, W, side + q); g.stroke(); } }
@@ -245,10 +238,13 @@ function livery(style: string, colour: string): { body: THREE.BufferGeometry; ma
   else if (style === 'waves') both((h) => { for (let y = 8, n = 0; y < h + 20; y += 23, n++) { g.strokeStyle = n % 3 === 1 ? b : a; g.lineWidth = n % 3 === 1 ? 4 : 8; g.beginPath(); for (let x = 0; x <= W; x += 6) g.lineTo(x, y + Math.sin(x / 21 + (n % 2) * 1.2) * 7); g.stroke(); } });
   else if (style === 'camo') { const c = new THREE.Color(colour), tone = (f: number) => `#${c.clone().multiplyScalar(f).getHexString()}`, blob = (h: number, fill: string, n: number) => { g.fillStyle = fill; for (let i = 0; i < n; i++) { const x = r() * W, y = r() * h, s = 16 + r() * 20; g.beginPath(); for (let j = 0; j <= 9; j++) { const w = (j / 9) * 6.283, q = s * (0.6 + 0.4 * Math.sin(j * 2.4 + i * 1.7)); g.lineTo(x + Math.cos(w) * q * 1.7, y + Math.sin(w) * q * 0.8); } g.fill(); } }; both((h) => { blob(h, tone(0.5), 22); blob(h, tone(1.75), 18); blob(h, tone(0.25), 9); }); }
   else if (style === 'argyle') both((h) => { const w = 46, q = 58; for (let j = -1; j * q < h + q; j++) for (let i = -1; i * w < W + w; i++) { const x = i * w * 2 + (j % 2 ? w : 0), y = (j * q) / 1; g.fillStyle = j % 2 ? b : a; g.globalAlpha = 0.85; g.beginPath(); g.moveTo(x, y - q / 2); g.lineTo(x + w / 2, y); g.lineTo(x, y + q / 2); g.lineTo(x - w / 2, y); g.fill(); } g.globalAlpha = 0.8; g.strokeStyle = a; g.lineWidth = 1.6; for (let i = -12; i < 24; i += 2) for (const s of [-1, 1]) { g.beginPath(); g.moveTo(i * w, 0); g.lineTo(i * w + (s * h * w) / q, h); g.stroke(); } });
+  else if (style === 'split') { g.fillStyle = a; g.beginPath(); g.moveTo(0, side + 84); g.bezierCurveTo(W * 0.24, side + 66, W * 0.34, side + 92, W * 0.52, side + 84); g.bezierCurveTo(W * 0.7, side + 76, W * 0.82, side + 58, W, side + 52); g.lineTo(W, side + low); g.lineTo(0, side + low); g.fill(); g.strokeStyle = b; g.lineWidth = 4; g.beginPath(); g.moveTo(0, side + 80); g.bezierCurveTo(W * 0.24, side + 62, W * 0.34, side + 88, W * 0.52, side + 80); g.bezierCurveTo(W * 0.7, side + 72, W * 0.82, side + 54, W, side + 48); g.stroke(); g.fillStyle = a; g.beginPath(); g.moveTo(0, mid - 74); g.quadraticCurveTo(W * 0.13, mid - 46, W * 0.24, mid - 58); g.lineTo(W * 0.24, mid + 58); g.quadraticCurveTo(W * 0.13, mid + 46, 0, mid + 74); g.fill(); g.lineWidth = 4; for (const q of [-1, 1]) { g.beginPath(); g.moveTo(0, mid + q * 78); g.quadraticCurveTo(W * 0.13, mid + q * 50, W * 0.24, mid + q * 62); g.stroke(); } }
+  else if (style === 'retro') { const c = ['#f3d48a', '#eba24a', '#d9632f', '#8e2f2b']; c.forEach((q, i) => { g.strokeStyle = q; g.lineWidth = 12.5; g.lineCap = 'butt'; g.beginPath(); g.moveTo(-10, side + 48 + i * 12); g.lineTo(W * 0.42 - i * 9, side + 48 + i * 12); g.bezierCurveTo(W * 0.58 - i * 9, side + 48 + i * 12, W * 0.6 - i * 5, side - 20 + i * 12, W * 0.78, side - 20 + i * 12); g.stroke(); for (const v of [-1, 1]) { g.beginPath(); g.moveTo(-10, mid + v * (16 + i * 12.2)); g.lineTo(W, mid + v * (16 + i * 12.2)); g.stroke(); } }); }
+  else if (FILL[style]) both((h) => FILL[style](g, W, h, { base: colour, a, b }, ({ tartan: 78, floral: 74, bolts: 84, zebra: 62, carbon: 56, confetti: 96 } as Record<string, number>)[style] ?? 64));
   else both((h) => { const across = 78, down = 62; for (let row = 0; row * down < h + down; row++) for (let col = -1; col * across < W + across; col++) { g.save(); g.translate(col * across + (row % 2) * across * 0.5 + r() * 8, row * down + r() * 8 - 4); g.rotate(-0.9 + r() * 0.7 + (col % 2 ? 2.6 : 0)); g.strokeStyle = g.fillStyle = (row + col) % 3 ? a : b; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(-36, 5); g.quadraticCurveTo(0, -9, 38, 3); g.stroke(); // a rib, and leaflets that shorten to the tip
     for (let q = 0; q < 9; q++) for (const s of [-1, 1]) { const t = q / 9, x = -30 + t * 66, y = -8 * (1 - (t * 2 - 1) ** 2) + 3, long = 21 * (1 - t * 0.62) * (q ? 1 : 0.7); g.save(); g.translate(x, y); g.rotate(s * (1.05 - t * 0.35)); g.beginPath(); g.ellipse(long * 0.5, 0, long * 0.56, 2.7, 0, 0, 6.3); g.fill(); g.restore(); } g.restore(); } });
   g.fillStyle = '#fff'; g.fillRect(484, 484, 28, 28); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  const mat = paintMat.clone(); mat.map = t; const v = { body: wrapped(colour), mat }; liveries.set(key, v); return v;
+  const mat = paintMat.clone(); mat.map = t; liveries.set(key, mat); return mat;
 }
 /** The plate on the nose. The game's own name in the manner of the real thing: no real maker's badge is copied. */
 /** What the plate on the front reads: the name of the place, whichever nine is being played. */
@@ -281,7 +277,7 @@ export class CartModel extends THREE.Group {
     this.body = new THREE.Mesh(bodyOf(CART_PAINT[color]), paintMat); const soft = new THREE.Mesh(p.soft, softMat), glass = new THREE.Mesh(new THREE.PlaneGeometry(1.03, 0.5), glassMat); glass.position.set(0, 1.192, -0.68); glass.rotation.x = 0.276; glass.renderOrder = 3;
     const badge = this.badge = nameplate('PALMERA'); badge.position.set(0, 0.568, -1.3305); badge.rotation.set(0, Math.PI, 0, 'YXZ');
     this.add(this.body, soft, glass, badge);
-    for (const [x, z] of [[-0.53, -0.83], [0.53, -0.83], [-0.53, 0.83], [0.53, 0.83]]) { const w = new THREE.Group(), spin = new THREE.Group(); spin.add(new THREE.Mesh(p.wheel, softMat), new THREE.Mesh(rimOf('', null), metalMat)); w.add(spin); w.position.set(x, 0.234, z); this.wheels.push(w); this.add(w); }
+    for (const [x, z] of [[-0.53, -0.83], [0.53, -0.83], [-0.53, 0.83], [0.53, 0.83]]) { const w = new THREE.Group(), spin = new THREE.Group(); spin.add(new THREE.Mesh(p.wheel, softMat), new THREE.Mesh(rimOf('', null), metalMat), new THREE.Mesh(p.wheel, softMat)); spin.children[2].visible = false; w.add(spin); w.position.set(x, 0.234, z); this.wheels.push(w); this.add(w); }
     this.helm.add(new THREE.Mesh(p.helm, softMat)); this.helm.position.set(-0.28, 0.24 + WHEEL.up, 0.2 - WHEEL.ahead); this.helm.rotation.set(-WHEEL.lean, 0, 0); this.add(this.helm, new THREE.Mesh(COLUMN, softMat));
     this.seats = new THREE.Mesh(seatOf(null), softMat); this.bag = new BagModel(shadows, false, true); this.bag.position.set(-0.185, 0.418, 0.944); this.bag.rotation.x = -0.045; this.add(this.seats, this.bag);
     // Each bag stands behind its owner: the driver's on the driver's side, and that of whoever rides along on theirs, with a rest of its own.
@@ -292,10 +288,12 @@ export class CartModel extends THREE.Group {
   /** Its paint, and everything its owner has fitted. */
   recolor(color: CartColour, kit: Kit = {}, stuff: Stuff = {}): void {
     const key = JSON.stringify([color, kit, stuff]); if (key === this.look) return; this.look = key; const v = this.fader.value; this.fader.set(1);
-    const paint = partsOf(stuff.paint), design = paint && paint.style !== 'paint' ? livery(paint.style, paint.colour) : null; this.body.geometry = design?.body ?? bodyOf(paint?.colour ?? CART_PAINT[color]); this.body.material = design?.mat ?? paintMat; this.bag.pack(stuff, kit); const seat = partsOf(stuff.seat), rim = partsOf(stuff.rim), cam = partsOf(stuff.camera), cover = partsOf(stuff.cover);
-    this.seats.geometry = seatOf(seat?.colour ?? null); for (const w of this.wheels) (w.children[0].children[1] as THREE.Mesh).geometry = rimOf(rim?.style ?? '', rim?.colour ?? null);
+    const paint = partsOf(stuff.paint), under = paint?.colour ?? CART_PAINT[color], design = paint && paint.style !== 'paint' ? livery(paint.style, under) : null, top = partsOf(stuff.roof); this.body.geometry = design ? wrapped(under, !!top) : bodyOf(under, !!top); this.body.material = design ?? paintMat; this.bag.pack(stuff, kit); const seat = partsOf(stuff.seat), rim = partsOf(stuff.rim), cam = partsOf(stuff.camera), cover = partsOf(stuff.cover), tyre = partsOf(stuff.tyre), glow = partsOf(stuff.glow);
+    this.seats.geometry = seatOf(seat?.colour ?? null); for (const w of this.wheels) { const [, face, ring] = w.children[0].children as THREE.Mesh[]; face.geometry = rimOf(rim?.style ?? '', rim?.colour ?? null); ring.visible = !!tyre; if (tyre) ring.geometry = tyreOf(tyre.style, tyre.colour); }
+    const helm = partsOf(stuff.helm); (this.helm.children[0] as THREE.Mesh).geometry = helm ? helmOf(helm.style, helm.colour) : fixed().helm;
     for (const o of this.extra) this.remove(o); this.extra = []; const add = (o: THREE.Mesh | null, cast = true) => { if (!o) return; o.castShadow = cast && this.shadows; o.receiveShadow = true; this.extra.push(o); this.add(o); };
-    if (seat) add(printed(seat.style, seat.colour), false); if (cam) { let g = cameras.get(cam.colour); if (!g) cameras.set(cam.colour, (g = cameraOf(cam.colour))); add(new THREE.Mesh(g, softMat)); }
+    if (seat) add(printed(seat.style, seat.colour), false); if (cam) for (const m of filmCamera(cam.style, cam.colour)) add(m);
+    if (top) { const [a, b] = inksOf(top.colour); add(new THREE.Mesh(topOf(), roofMat(top.style, top.colour, { base: top.colour, a, b }, paintMat))); } if (glow) for (const m of underglow(glow.colour)) { add(m, false); m.receiveShadow = false; }
     const set = partsOf(stuff.radio); if (this.radio) { this.remove(this.radio); this.radio.dispose(); this.radio = null; } if (set) { this.radio = new CartRadio(set.style, set.colour, this.shadows); this.add(this.radio); }
     const tv = partsOf(stuff.tv); if (this.tv) { this.remove(this.tv); this.tv.dispose(); this.tv = null; } if (tv) { this.tv = new CartTv(tv.colour, this.shadows); this.add(this.tv); }
     if (cover) { add(new THREE.Mesh(coverOf(cover.colour), softMat)); const s = new THREE.Mesh(sheets(), vinylMat); s.renderOrder = 4; add(s, false); } this.fader.set(v);

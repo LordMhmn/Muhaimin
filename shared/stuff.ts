@@ -3,8 +3,9 @@ import type { ClubKind } from './clubs';
 import { BRANDS, brandOf, type BrandId } from './gear';
 
 /** One thing at most of each; what is missing is the club's own. The value is the shop's id, so it says both the style and the colour. */
-export const STUFF = ['bag', 'ball', 'tee', 'paint', 'seat', 'rim', 'camera', 'cover', 'panel', 'trim', 'headdriver', 'headwood', 'headhybrid', 'headputter', 'grip', 'shaft', 'radio', 'shell', 'tv', 'headiron'] as const;
+export const STUFF = ['bag', 'ball', 'tee', 'paint', 'seat', 'rim', 'camera', 'cover', 'panel', 'trim', 'headdriver', 'headwood', 'headhybrid', 'headputter', 'grip', 'shaft', 'radio', 'shell', 'tv', 'headiron', 'tyre', 'helm', 'roof', 'glow'] as const;
 export type StuffSlot = (typeof STUFF)[number];
+/** The ones that are fitted to the cart. */ export const CART_PARTS: readonly StuffSlot[] = ['paint', 'roof', 'seat', 'rim', 'tyre', 'helm', 'glow', 'camera', 'radio', 'tv', 'cover'];
 export type Stuff = Partial<Record<StuffSlot, string>>;
 
 /** Makers of bags and clothes who make no clubs. */
@@ -59,20 +60,25 @@ export const paintOf = (s: Stuff | undefined): Paint | undefined => { const grip
 export const HEAD_SLOTS = { driver: 'headdriver', wood: 'headwood', hybrid: 'headhybrid', putter: 'headputter', iron: 'headiron', wedge: 'headiron' } as const satisfies Partial<Record<ClubKind, StuffSlot>>;
 export const TEE_COLOURS = ['#ffffff', '#1c1d20', '#ff5148', '#ff8a2a', '#f4d23a', '#5fbf4a', '#3a8fe0', '#ff6fae'];
 /** Cart paintwork: plain, or with a design over it in a colour that goes with the paint. */
-export const LIVERIES = [['paint', 'Plain paint'], ['stripes', 'Racing stripes'], ['pinline', 'Coach lines'], ['chequer', 'Chequered flag'], ['flames', 'Hot rod flames'], ['palms', 'Palm leaves'], ['waves', 'Rolling waves'], ['camo', 'Woodland camouflage'], ['argyle', 'Argyle']] as const;
-export const PAINTS = ['#1d4a35', '#20355e', '#a3262a', '#17181b', '#d8b98a', '#7ec3dd', '#e58a2b', '#6d1f33', '#9ed3b4', '#e79ab4', '#8b9097', '#5b4a9c'];
-export const SEATS = [['plain', 'Leather'], ['stripe', 'Racing stripe'], ['quilt', 'Diamond quilt'], ['palm', 'Palm print']] as const;
-export const SEAT_COLOURS = ['#1c1d20', '#8a5a34', '#eeeae0', '#22386a', '#1f5c46', '#a3262a'];
-export const RIMS = [['five', 'Five spoke'], ['mesh', 'Mesh'], ['dish', 'Deep dish'], ['turbine', 'Turbine']] as const;
-export const RIM_COLOURS = ['#c6c9ce', '#1b1c1f', '#c9a24a'];
-export const CAMERAS = [['dash', 'Dash camera']] as const, CAMERA_COLOURS = ['#17181b', '#e9ebee', '#e58a2b'];
+export const LIVERIES = [['paint', 'Plain paint'], ['stripes', 'Racing stripes'], ['pinline', 'Coach lines'], ['chequer', 'Chequered flag'], ['flames', 'Hot rod flames'], ['palms', 'Palm leaves'], ['waves', 'Rolling waves'], ['camo', 'Woodland camouflage'], ['argyle', 'Argyle'], ['split', 'Two-tone'], ['retro', 'Sunset bands'], ['tartan', 'Tartan'], ['floral', 'Hibiscus'], ['bolts', 'Lightning'], ['zebra', 'Zebra'], ['carbon', 'Carbon weave'], ['confetti', 'Confetti']] as const;
+export const PAINTS = ['#1d4a35', '#20355e', '#a3262a', '#17181b', '#d8b98a', '#7ec3dd', '#e58a2b', '#6d1f33', '#9ed3b4', '#e79ab4', '#8b9097', '#5b4a9c', '#eceae4', '#f4d23a', '#3a8fe0', '#ff6fae', '#1f6f6b', '#b87348', '#c9a24a', '#454a52'];
+export const SEATS = [['plain', 'Leather'], ['stripe', 'Racing stripe'], ['quilt', 'Diamond quilt'], ['palm', 'Palm print'], ['tuck', 'Tuck and roll'], ['duo', 'Two-tone sport'], ['tartan', 'Tartan'], ['floral', 'Hibiscus'], ['check', 'Checkerboard'], ['waves', 'Rolling waves'], ['camo', 'Camouflage'], ['zebra', 'Zebra']] as const;
+export const SEAT_COLOURS = ['#1c1d20', '#8a5a34', '#eeeae0', '#22386a', '#1f5c46', '#a3262a', '#d8b98a', '#7ec3dd', '#e79ab4', '#ff8a2a', '#8b9097', '#9ed3b4', '#6d1f33', '#5b4a9c'];
+export const RIMS = [['five', 'Five spoke'], ['mesh', 'Mesh'], ['dish', 'Deep dish'], ['turbine', 'Turbine'], ['split', 'Split spoke'], ['ten', 'Ten spoke'], ['blade', 'Curved blades'], ['star', 'Six-point star'], ['steel', 'Classic steel'], ['wire', 'Wire spokes'], ['moon', 'Moon disc'], ['lock', 'Beadlock'], ['aces', 'Ace of clubs']] as const;
+export const RIM_COLOURS = ['#c6c9ce', '#1b1c1f', '#c9a24a', '#f1ede1', '#8a5a34', '#a3262a', '#20355e', '#1f5c46', '#e58a2b', '#e79ab4'];
+/** Round the rims: a white or coloured wall, a thin line, or blocks for rough ground. */
+export const TYRES = [['wall', 'Whitewalls'], ['line', 'Racing line'], ['trail', 'Trail tread']] as const, TYRE_COLOURS = ['#f1ede1', '#e5383b', '#f4d23a', '#ff8a2a', '#3a8fe0', '#62d08c', '#ff6fae', '#c9a24a'];
+export const HELMS = [['leather', 'Stitched leather'], ['wood', 'Polished wood'], ['flat', 'Flat-bottom sport']] as const, HELM_COLOURS = ['#7a4524', '#1c1d20', '#a3262a', '#22386a', '#1f5c46', '#eeeae0', '#d8b98a', '#e58a2b'];
+export const ROOFS = [['plain', 'Painted roof'], ['stripes', 'Racing stripes'], ['awning', 'Beach awning'], ['check', 'Checkerboard'], ['tartan', 'Tartan'], ['floral', 'Hibiscus'], ['waves', 'Rolling waves'], ['carbon', 'Carbon weave']] as const;
+/** Light under the floor, seen best once the sun is down. */ export const GLOWS = [['strip', 'Underglow']] as const, GLOW_COLOURS = ['#4fc3f0', '#62d08c', '#ff5148', '#ff8a2a', '#f4d23a', '#ff6fae', '#a06cf5', '#fff1d0'];
+export const CAMERAS = [['dash', 'Film maker'], ['gimbal', 'Gimbal'], ['action', 'Action camera']] as const, CAMERA_COLOURS = ['#17181b', '#e9ebee', '#e58a2b', '#a3262a', '#20355e', '#1f5c46', '#e79ab4'];
 /** Built into the cart: the standard one comes without. The colour is that of the trim and the lights. */
-export const RADIOS = [['dash', 'Dash radio'], ['roof', 'Roof sound system']] as const, RADIO_COLOURS = ['#c9a24a', '#c6c9ce', '#e5383b', '#3a8fe0', '#62d08c', '#ff8a2a'];
+export const RADIOS = [['dash', 'Dash radio'], ['roof', 'Roof sound system']] as const, RADIO_COLOURS = ['#c9a24a', '#c6c9ce', '#e5383b', '#3a8fe0', '#62d08c', '#ff8a2a', '#ff6fae', '#a06cf5', '#f4d23a'];
 /** A screen under the roof. It shows whatever the cart is playing, and has speakers of its own, so it does without a radio. */
-export const TVS = [['screen', 'Cart TV']] as const, TV_COLOURS = ['#17181b', '#c6c9ce', '#c9a24a', '#eeeae0', '#a3262a', '#3a8fe0'];
+export const TVS = [['screen', 'Cart TV']] as const, TV_COLOURS = ['#17181b', '#c6c9ce', '#c9a24a', '#eeeae0', '#a3262a', '#3a8fe0', '#1f5c46', '#e79ab4'];
 /** Whether a cart can play anything. */
 export const playsMusic = (s: Stuff | undefined): boolean => !!(s?.radio || s?.tv);
-export const COVERS = [['full', 'All-weather cover']] as const, COVER_COLOURS = ['#1d1f23', '#d8cdb4', '#1f4a38', '#22386a'];
+export const COVERS = [['full', 'All-weather cover']] as const, COVER_COLOURS = ['#1d1f23', '#d8cdb4', '#1f4a38', '#22386a', '#a3262a', '#e58a2b', '#7ec3dd', '#8b9097'];
 /** Style and colour out of an id. */
 export const partsOf = (id: string | undefined): { style: string; colour: string } | null => { const p = id?.split(':'); return p?.length === 3 ? { style: p[1], colour: p[2] } : null; };
 
