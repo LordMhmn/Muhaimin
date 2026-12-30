@@ -316,7 +316,7 @@ export class Room {
   reward(m: Member, before: Round | null, deeds: Deed[], lifted = false): void {
     if (!m.account) { this.wins(); return; } const r = m.state.round, team = this.flight?.state.format === 'scramble', real = (k: number) => !m.skipped?.includes(NINES[k]) && (m.lifted?.[k] ?? 0) <= PICKUPS_MAX;
     if (r && before && !team && r.scores[before.hole] !== null && before.scores[before.hole] === null) {
-      if (!lifted) deeds.push({ t: 'hole', par: CARDS[before.hole].par, score: r.scores[before.hole]! });
+      if (!lifted) deeds.push({ t: 'hole', par: CARDS[before.hole].par, score: r.scores[before.hole]!, no: (before.hole % 18) + 1 });
       const k = Math.floor(before.hole / 9); if (nineIsDone(r, k) && real(k)) deeds.push({ t: 'nine', par: nineToPar(r, k) });
     }
     // Someone who joined part way round has holes missing, and is not paid for the whole.

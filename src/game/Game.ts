@@ -824,6 +824,7 @@ export class Game {
     this.wantsNext = false; this.mine = null;
     this.view.anim.ready();
     if (this.round) { this.onLive?.(null); setState({ phase: 'address' }); this.stepAway(); return; }
+    this.view.anim.reset(); // the eyes come down to a club that is there already; the arms do not cross the picture on the way
     this.rig.address(); this.planKey = '';
     this.placeBall();
     this.onLive?.(null);
@@ -998,7 +999,7 @@ export class Game {
     avatar.stand();
     if (!p.ball) { r.over = this.clock; r.eyeing = false; if (avatar.anim.busy) avatar.anim.reset(); }
     // Computer golfers take a look at the target too, before they settle.
-    avatar.eyeing = r.eyeing || (!!p.bot && this.clock - r.over > 0.3 && this.clock - r.over < 1.7); if (this.clock > r.lower) { r.lower = Infinity; avatar.anim.ready(); }
+    avatar.bare = !!p.watcher || !!p.round?.done; avatar.eyeing = r.eyeing || (!!p.bot && this.clock - r.over > 0.3 && this.clock - r.over < 1.7); if (this.clock > r.lower) { r.lower = Infinity; avatar.anim.ready(); }
     if (p.ball) {
       avatar.position.set(p.ball.x, groundHeight(p.ball.x, p.ball.z), p.ball.z); avatar.setGait(null); avatar.setAim(p.aim);
       // Their feet are beside the ball, and that is where they walk off from.
@@ -1462,7 +1463,7 @@ export class Game {
     else this.menuCamera(dt);
     this.lightenAll(performance.now() + 3); this.guide.update(this.cam, this.res);
     const { mode, out } = this.rig;
-    this.view.visible = screen === 'playing' && !onFoot && out < 0.4 && mode !== 'watch' && mode !== 'scope';
+    this.view.visible = screen === 'playing' && getState().mode === 'ball' && out < 0.06 && mode !== 'watch' && mode !== 'scope';
     this.book.update(dt, this.cam, this.rig.side, this.clock, this.res.y); if (screen === 'playing' && phase !== 'swinging' && !this.rig.pressing && !this.flights.size) this.ahead();
     this.flagMark(); Marker.draw(this.cam, getState().tool !== 'book');
     if (this.body) {
@@ -1471,12 +1472,12 @@ export class Game {
       const ride = playing && getState().seat, car = ride ? (ride === 'me' ? this.cartModel : this.remotes.get(ride)?.cart) : undefined;
       if (car) { b.sit(car.seat(ride !== 'me', new THREE.Vector3()), car.quaternion, ride === 'me' ? this.cart.steer : null); b.show(out > 0.25 ? 'all' : 'shadow'); }
       else if (playing && onFoot && this.chair !== null) { const q = SEATS[this.chair]; b.sit(new THREE.Vector3(q.x, q.y, q.z), new THREE.Quaternion().setFromAxisAngle(UP, -q.yaw), null, true); b.show(out > 0.25 ? 'all' : 'shadow'); }
-      else if (playing && !onFoot) { b.stand(); b.position.copy(this.view.position); b.setGait(null); b.setAim(aim); b.show(out > 0.25 ? 'all' : this.rig.down > 0.55 ? 'feet' : 'shadow'); }
+      else if (playing && !onFoot) { b.stand(); b.position.copy(this.view.position); b.setGait(null); b.setAim(aim); b.show(out >= 0.06 ? 'all' : this.rig.down > 0.55 ? 'feet' : 'shadow'); }
       else {
         const y = playing ? this.rig.feet.y : floorAt(here.venue, this.me.x, this.me.z); b.stand();
         b.position.set(this.me.x, y, this.me.z); b.setGait(this.gait, playing ? this.bodyYaw : this.menuYaw); b.show(!playing || out > 0.25 ? 'all' : 'shadow');
       }
-      b.eyeing = playing && getState().aiming; anim.watching = this.view.anim.watching; anim.s = this.view.anim.s; anim.open = this.view.anim.open; b.update(dt, this.cam);
+      b.bare = !playing || getState().spectating || !!this.round?.done; b.eyeing = playing && getState().aiming; anim.watching = this.view.anim.watching; anim.s = this.view.anim.s; anim.open = this.view.anim.open; b.update(dt, this.cam);
     }
     if (screen !== 'playing') this.turnStand(dt);
     this.cam.updateMatrixWorld(); this.pinVideo(dt); if (screen === 'playing') this.film(dt);

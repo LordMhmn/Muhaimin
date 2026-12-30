@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { LEVELS, goalsOf, payNow, today, type Bests, type Daily } from '../../shared/rewards';
-import { parText } from '../../shared/round';
+import { getClub } from '../../shared/clubs';
+import { LEVELS, goalsOf, payNow, today, type Bests, type Daily, type Earned } from '../../shared/rewards';
+import { parText, scoreName } from '../../shared/round';
 import type { Game } from '../game/Game';
 import { setState, useStore } from '../store';
-import { gapText } from '../units';
+import { farText, gapText, nearText } from '../units';
 import { useDialog } from './Hud';
 import { useSnug } from './snug';
-import { Close, Coin } from './icons';
+import { Check, Close, Coin } from './icons';
 
 export const coinText = (n: number) => n.toLocaleString('en');
 /** Hours and minutes until the goals change, at midnight by the world clock. */
@@ -42,15 +43,30 @@ export function GoalSheet({ game, close }: { game: Game; close: () => void }) {
     </div>
   );
 }
+const SURFACE: Partial<Record<string, string>> = { green: 'the green', fairway: 'the fairway' };
+/** What the player had just done, as they would tell it. */
+export function didText({ need, did: d }: NonNullable<Earned['goal']>, text: string): string {
+  const last = need > 1 ? 'The last one: ' : '', up = (s: string) => (last ? last + s : s[0].toUpperCase() + s.slice(1));
+  if (d.t === 'hole') return up(`${scoreName(d.score, d.par).toLowerCase()} on hole ${d.no ?? ''}`.replace(/ hole $/, ' the hole')) + `, ${d.score} on a par ${d.par}`;
+  if (d.t === 'nine' || d.t === 'round') return `You finished ${d.par === 0 ? 'level par' : `${Math.abs(d.par)} ${d.par < 0 ? 'under' : 'over'} par`}`;
+  if (d.t === 'win') return 'You finished with the lowest score';
+  const club = getClub(d.club).name.toLowerCase();
+  if (d.sunk !== null) return up(`a putt from ${nearText(d.sunk)}`);
+  const to = /fairway|green/i.test(text) ? SURFACE[d.on] : undefined; return up(`${farText(d.metres)} with the ${club}${to ? `, onto ${to}` : ''}`);
+}
+function EarnedLine({ e }: { e: Earned }) {
+  useStore((s) => s.settings.units); if (!e.goal) return <span><b>{e.what}</b><i>+{e.coins}</i></span>; const text = e.goal.text.replace('{m}', gapText(e.goal.m ?? 0));
+  return <span className="earned-goal"><Check /><b>{text}<small>{didText(e.goal, text)}</small><small className="level">{LEVELS[e.goal.level]} goal of the day</small></b><i>+{e.coins}</i></span>;
+}
 /** What was just paid. It leaves by itself, or at a tap. */
 export function EarnedCard() {
   const earned = useStore((s) => s.earned), coins = useStore((s) => s.coins), close = () => setState({ earned: null });
-  useEffect(() => { if (!earned) return; const id = setTimeout(close, 6000 + earned.length * 900); return () => clearTimeout(id); }, [earned]);
+  useEffect(() => { if (!earned) return; const id = setTimeout(close, 6000 + earned.reduce((n, e) => n + (e.goal ? 3000 : 900), 0)); return () => clearTimeout(id); }, [earned]);
   if (!earned?.length) return null;
   return (
     <button className="earned" aria-label="Coins earned. Close" onClick={close}>
       <span className="earned-sum"><Coin />+{coinText(earned.reduce((n, e) => n + e.coins, 0))}</span>
-      <span className="earned-list" role="status">{earned.map((e, i) => <span key={i}><b>{e.what}</b><i>+{e.coins}</i></span>)}</span>
+      <span className="earned-list" role="status">{earned.map((e, i) => <EarnedLine key={i} e={e} />)}</span>
       <small>{coinText(coins)} coins in all</small>
     </button>
   );

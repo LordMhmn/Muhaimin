@@ -127,7 +127,7 @@ export class Avatar extends THREE.Group {
   hold(tool: THREE.Object3D | null, stands = false): void { this.stands = stands; if (this.tool) this.rig.remove(this.tool); this.tool = tool; if (tool) this.rig.add(tool); }
   /** The tool stands on the ground by itself, as a mower does. */ private stands = false;
   /** How much higher or lower the ground is where their tool touches it. */ ahead = 0;
-  perform(act: Act | null): void { this.doing = act && { act, t: 0 }; }
+  perform(act: Act | null): void { if (act === 'crash' && this.bare) act = 'sad'; /* no club to throw down */ this.doing = act && { act, t: 0 }; }
   /** What they are reading, and how far it is up: 0 at their side, 1 in use. */ private reading: Look | null = null; private raise = 0; private wanted: Look | null = null;
   private prop: THREE.Mesh | null = null; private pencil: THREE.Mesh | null = null;
   /** Take something out to read, or put it away. */
@@ -178,7 +178,7 @@ export class Avatar extends THREE.Group {
     for (const [m, real] of this.real) m.material = what === 'all' || (what === 'feet' && feet.has(m)) ? real : what === 'feet' && m === this.bottom ? [ghost, this.real.get(m) as THREE.Material] : ghost;
   }
   rename(name: string): void { const m = nameTag(name, this.shirt).material, old = this.label.material; m.opacity = old.opacity; this.label.material = m; old.map?.dispose(); old.dispose(); }
-  nameless = false;
+  nameless = false; /** The clubs are in the bag: somebody watching, or done for the day. */ bare = false;
   /** The name over their head. */ tag(on: boolean): void { this.label.visible = on && !this.ghost; }
   setHand(h: 'left' | 'right') { this.rig.scale.x = h === 'right' ? 1 : -1; this.label.position.set(h === 'right' ? -0.8 : 0.8, 2.12, 0); }
   setClub(c: ClubId) { this.club.set(c); }
@@ -222,7 +222,7 @@ export class Avatar extends THREE.Group {
   private pose(s: number, w = 0): void {
     if (this.bottom.morphTargetInfluences) { this.bottom.morphTargetInfluences[0] = this.riding ? 1 : 0; this.bottom.morphTargetInfluences[1] = this.gait && !this.riding ? Math.max(smoothstep(0, 1.2, this.gait.speed), this.aloft) : 0; }
     const act = this.riding ? null : this.doing, walking = this.gait !== null || !!act; this.rig.position.x = act && !this.gait ? -0.85 * this.rig.scale.x : 0;
-    this.hands.visible = (!walking && !this.riding) || act?.act === 'crash'; this.club.visible = !this.riding && !this.tool;
+    this.hands.visible = (!walking && !this.riding) || act?.act === 'crash'; this.club.visible = !this.riding && !this.tool && (!this.bare || !walking);
     for (const p of this.palms) p.visible = (walking || !!this.riding) && act?.act !== 'crash';
     if (this.riding) this.poseSit(this.riding.steer); else if (act && !(this.stands && (act.act === 'mow' || act.act === 'idle'))) this.poseAct(act.act, act.t); else if (this.gait) this.poseWalk(this.gait); else this.poseSwing(s, w);
     if (this.reading && (this.riding || (this.gait && !act))) this.poseLook(smoothstep(0, 1, this.raise)); else if (this.prop) this.prop.visible = this.pencil!.visible = false;
@@ -249,8 +249,12 @@ export class Avatar extends THREE.Group {
   private mix: { t: number; at: THREE.Matrix4; was: { p: THREE.Vector3; q: THREE.Quaternion }[] } | null = null;
   /** Straightening up from the ball to read something, and bending back to it, is one movement: every joint glides from where it was. */
   private changeover(dt: number, pose: () => void): void {
-    const stands = this.gait !== null && !this.riding, turned = stands !== this.upright && (this.wanted !== null || this.reading !== null || (stands && this.ended > 0.08)) && !this.riding && !this.doing; this.upright = stands; this.ended = stands || this.riding ? 0 : this.anim.s;
-    if (turned) this.mix = { t: 0, at: this.rig.matrixWorld.clone(), was: this.parts().map((o) => ({ p: o.position.clone(), q: o.quaternion.clone() })) };
+    const stands = this.gait !== null && !this.riding, turned = stands !== this.upright && (this.wanted !== null || this.reading !== null || (stands && this.ended > 0.08)) && !this.riding && !this.doing, dropped = !stands && this.self && this.ended > 0.15 && this.anim.s === 0 && !this.riding; this.upright = stands; this.ended = stands || this.riding ? 0 : this.anim.s;
+    if (turned || dropped) {
+      // The loose hands were put away during the swing: they start from where the hands on the club are, not from where they were last seen.
+      if (this.hands.visible) [LEAD_WRIST, TRAIL_WRIST].forEach((w, i) => { this.palms[i].position.copy(w).applyQuaternion(this.club.quaternion).add(this.club.position); this.palms[i].quaternion.copy(this.fore[i].quaternion); });
+      this.mix = { t: 0, at: this.rig.matrixWorld.clone(), was: this.parts().map((o) => ({ p: o.position.clone(), q: o.quaternion.clone() })) };
+    }
     pose(); const m = this.mix; if (!m) return; m.t += dt; const k = smoothstep(0, 0.5, m.t); if (k >= 1 || this.riding || this.doing) { this.mix = null; return; }
     this.updateMatrixWorld(true); const move = this.rig.matrixWorld.clone().invert().multiply(m.at), turn = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().extractRotation(move));
     this.parts().forEach((o, i) => { o.position.lerpVectors(m.was[i].p.clone().applyMatrix4(move), o.position, k); o.quaternion.copy(turn.clone().multiply(m.was[i].q).slerp(o.quaternion, k)); });
@@ -547,7 +551,7 @@ export class Avatar extends THREE.Group {
       lead.lerp(v3(0.1, 0.4 + 0.12 * beat, -0.14), k); trail.lerp(v3(0.1, 0.42 + 0.1 * beat, 0.14), k); out = [v3(-0.2, -0.4, -1), v3(-0.2, -0.4, 1)]; spread = 0.14;
     } else if (act === 'sad') {
       const k = bump(t, 0, ACT_SECONDS.sad), sigh = smoothstep(0.5, 1.4, t) * (1 - smoothstep(2, 3, t)); lean = 0.03 + 0.34 * k; sink = 0.05 * k; nod = 0.62 * k; look = 0.3 * wave(3.4) * k * smoothstep(0.5, 1, t); shrug = 0.03 * sigh - 0.02 * k; tilt = 0.05 * k;
-      lead.lerp(v3(0.24, b.chest * 0.42 + 0.03, 0.02), k * smoothstep(0.35, 0.9, t)); trail.lerp(v3(0.16, -(b.upper + b.fore) * 0.93, 0.06), k); out = [v3(0.3, -1, -0.6), v3(-1, -0.2, 0.4)];
+      trail.lerp(v3(0.16, -(b.upper + b.fore) * 0.93, 0.06), k); out = [v3(0.3, -1, -0.6), v3(-1, -0.2, 0.4)];
     } else if (act === 'crash') {
       // Up behind the head slowly, down hard, three times; then the shoulders heave.
       let up = 0; for (const [i, at] of SLAMS.entries()) { const start = i ? SLAMS[i - 1] + 0.12 : 0.02; up = Math.max(up, smoothstep(start, at - 0.17, t) * (1 - Math.pow(clamp((t - (at - 0.15)) / 0.15, 0, 1), 1.7))); }
@@ -587,6 +591,11 @@ export class Avatar extends THREE.Group {
     if (blend) { wrists.forEach(easedAt); if (stick) { easedAt(stick[0]); easedAt(stick[1]).normalize(); } blend.last = now; }
     this.arms(sh, wrists, out, fwd);
     for (let i = 0; i < 2; i++) { this.palms[i].position.copy(wrists[i]); this.palms[i].quaternion.copy(this.fore[i].quaternion); this.palms[i].scale.set(1, 1, i ? 1 : -1); }
+    if (act === 'sad') { // the open hand over the eyes, its palm to the face, and the arm follows the hand
+      const k = bump(t, 0, ACT_SECONDS.sad) * smoothstep(0.35, 0.95, t), see = v3(1, 0, 0).applyQuaternion(this.head.quaternion), top = v3(0, 1, 0).applyQuaternion(this.head.quaternion);
+      const at = this.head.position.clone().addScaledVector(see, FACE.out).addScaledVector(top, FACE.up).addScaledVector(right, -0.012); this.grasp(0, at, top.clone().multiplyScalar(0.72).addScaledVector(right, 0.7), see.clone().negate(), right.clone().negate(), k, false);
+      this.arms(sh, [this.palms[0].position.clone(), wrists[1]], [v3(0.35, -1, -0.75), out[1]], fwd);
+    }
     this.palms.forEach((p, i) => { p.geometry = this.flat[i]; }); if (this.tool) { if (stick) place(this.tool, stick[0], stick[1], v3(0.2, 1, 0)); }
     else if (act === 'clap') this.placeClub(C.clone().add(v3(-0.16, -0.05, -b.shoulder - 0.05)), v3(0.72, -0.7, -0.06).normalize(), v3(0.3, 1, 0)); // tucked under the arm
     else if (!handsShut) this.carryClub(act === 'cheer' ? v3(-0.25, 1, 0.12) : v3(0.55, -0.85, 0.12), act === 'cheer' ? 0.13 : Math.min(0.2, L * 0.2), v3(1, 0.2, 0));
@@ -594,7 +603,7 @@ export class Avatar extends THREE.Group {
 
   /** The club in the closed trail hand, `down` metres below its end. It points along `dir`, as far as a wrist will turn. */
   private carryClub(dir: THREE.Vector3, down: number, toe: THREE.Vector3, busy = false): void {
-    const hand = this.palms[1], size = this.handSize[1], shut = !this.tool && !busy; this.palms[0].geometry = this.flat[0]; hand.geometry = (shut ? this.shut : this.flat)[1]; if (!shut) { this.placeClub(hand.position.clone(), dir.normalize(), toe); return; }
+    const hand = this.palms[1], size = this.handSize[1], shut = !this.tool && !busy && !this.bare; this.palms[0].geometry = this.flat[0]; hand.geometry = (shut ? this.shut : this.flat)[1]; if (!shut) { this.placeClub(hand.position.clone(), dir.normalize(), toe); return; }
     const y = v3(0, 1, 0).applyQuaternion(hand.quaternion), x = v3(1, 0, 0).applyQuaternion(hand.quaternion), D = dir.clone().normalize(), off = clamp(D.dot(y), -0.62, 0.62), flat = D.clone().addScaledVector(y, -D.dot(y)); if (flat.lengthSq() < 0.04) flat.copy(x);
     D.copy(flat.normalize()).multiplyScalar(Math.sqrt(1 - off * off)).addScaledVector(y, off); const X = D.clone().multiplyScalar(D.dot(x) < 0 ? -1 : 1), Yy = y.addScaledVector(X, -y.dot(X)).normalize();
     hand.quaternion.setFromRotationMatrix(M4.makeBasis(X, Yy, v3().crossVectors(X, Yy))); this.placeClub(v3(0, -HOLD.y * size, -HOLD.z * size).applyQuaternion(hand.quaternion).add(hand.position).addScaledVector(D, -down), D, toe);
@@ -614,6 +623,7 @@ function place(o: THREE.Object3D, butt: THREE.Vector3, dir: THREE.Vector3, toe: 
 }
 
 const M4 = new THREE.Matrix4();
+/** From the middle of the head to the palm of a hand laid over the eyes. */ const FACE = { out: 0.125, up: 0.05 };
 
 function nameTag(name: string, accent: string): THREE.Sprite {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128;

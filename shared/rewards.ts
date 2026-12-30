@@ -6,7 +6,7 @@ import type { Spot } from './protocol';
 import { strokesTotal, toPar, type Outcome, type Round } from './round';
 
 /** One reason coins were paid. */
-export interface Earned { what: string; coins: number }
+export interface Earned { what: string; coins: number; /** For a goal of the day: which, and what the player had just done to reach it. */ goal?: { level: number; text: string; m?: number; need: number; did: Deed } }
 /** What golf pays: over nine holes and over eighteen, on top for the first round finished each day, and for the three goals of the day. */
 export interface Pay { finish: readonly [number, number]; beat: readonly [number, number]; under: readonly [number, number]; record: readonly [number, number]; first: number; goals: readonly [number, number, number] }
 export const PAY: Pay = { finish: [100, 250], beat: [100, 150], under: [100, 200], record: [200, 350], first: 150, goals: [50, 100, 200] };
@@ -30,7 +30,7 @@ export const beats = (mine: Round, theirs: Round[]): boolean => theirs.length > 
 /** Something a player did that a goal may be counting. */
 export type Deed =
   | { t: 'shot'; club: ClubId; metres: number; /** It was the first on a hole, and that hole's par. */ tee: number | null; on: ShotResult['surface']; /** Metres the putt was holed from. */ sunk: number | null; /** On the green with two strokes left for par. */ regulation: boolean }
-  | { t: 'hole'; par: number; score: number }
+  | { t: 'hole'; par: number; score: number; /** Which hole of the card it was, from 1. */ no?: number }
   | { t: 'nine'; par: number }
   | { t: 'round'; full: boolean; par: number }
   | { t: 'win' };
@@ -77,7 +77,7 @@ export function goalsOf(day: string): [Goal, Goal, Goal] {
 export const today = (d: Daily | null | undefined, ms: number): Daily => { const day = dayOf(ms); return d?.day === day ? d : { day, done: [0, 0, 0] }; };
 /** Counts what was just done. Returns how the goals stand and any that are now reached. */
 export function advance(d: Daily, deed: Deed): { daily: Daily; paid: Earned[] } {
-  const paid: Earned[] = [], done = goalsOf(d.day).map((g, i) => { if (d.done[i] >= g.need || !g.counts(deed)) return d.done[i]; const n = d.done[i] + 1; if (n >= g.need) paid.push({ what: `${LEVELS[i]} goal of the day`, coins: now.goals[i] }); return n; }) as Daily['done'];
+  const paid: Earned[] = [], done = goalsOf(d.day).map((g, i) => { if (d.done[i] >= g.need || !g.counts(deed)) return d.done[i]; const n = d.done[i] + 1; if (n >= g.need) paid.push({ what: `${LEVELS[i]} goal of the day`, coins: now.goals[i], goal: { level: i, text: g.text, ...(g.m ? { m: g.m } : {}), need: g.need, did: deed } }); return n; }) as Daily['done'];
   return { daily: { ...d, done }, paid };
 }
 

@@ -53,7 +53,7 @@ describe('sounds', () => {
   it('give every course voices of its own, by day and by night', () => {
     const here = (place: 0 | 1 | 2, night: boolean, more = {}) => heard({ water: 1e3, sea: 1e3, wind: 2, trees: 0.5, place, ...more }, night).map((v) => v.name);
     for (const night of [false, true]) for (const p of [0, 1, 2] as const) expect(here(p, night).length).toBeGreaterThan(0); const [a, b, c] = ([0, 1, 2] as const).map((p) => here(p, false, { sea: 50, water: 5 })); for (const [x, y] of [[a, b], [b, c], [a, c]]) expect(x.some((n) => y.includes(n))).toBe(false);
-    expect(here(1, false)).not.toContain('gull'); expect(here(1, false, { sea: 60 })).toContain('buoy'); expect(here(2, true, { water: 20 })).toContain('bullfrog');
+    expect(here(1, false)).not.toContain('gull'); expect(here(1, false, { sea: 60 })).toContain('gull'); expect(here(2, true, { water: 20 })).toContain('bullfrog');
   });
   it('keep nature well in the background unless it is turned up', () => { expect(loudness(0.5)).toBeCloseTo(0.0625); expect(loudness(0)).toBe(0); expect(loudness(1)).toBeCloseTo(0.5); });
   // Compared with real recordings: a strike is a bright crack, never a boom.

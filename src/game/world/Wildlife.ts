@@ -89,7 +89,7 @@ export class Wildlife implements Animals {
         h.rotation.set(0, Math.atan2(-p.dir.z, p.dir.x) - Math.cos((k / p.long) * 3.1) * 0.2, 0.03 + flapping * 0.05, 'YXZ'); h.flap(this.beat + i * 1.1, 0.06 + 0.62 * flapping);
       });
       if (Math.floor(was / 6.283) !== Math.floor(this.beat / 6.283)) this.audio.play('wings', { at: this.horn[0].position, gain: 0.9, carry: 24, air: 0.4 });
-      if (p.called < 2 && go > p.long * (0.24 + p.called * 0.3)) { p.called++; this.audio.play('hornbill', { at: this.horn[p.called % 2].position, gain: 0.9, carry: 55, air: 1.2 }); }
+      if (p.called < 1 && go > p.long * (0.24 + p.called * 0.3)) { p.called++; this.audio.play('hornbill', { at: this.horn[p.called % 2].position, gain: 0.4, carry: 40, air: 1 }); }
       if (go > p.long + 40) { this.pass = null; for (const h of this.horn) h.visible = false; }
     }
     for (const e of this.egrets) {

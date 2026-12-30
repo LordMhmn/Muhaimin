@@ -13,7 +13,7 @@ const TAKES: Partial<Record<SoundName, number>> = { blast: 3, cup: 3, wood: 3, i
 /** Which sounds are ready the moment play starts; the rest are made the first time they are heard, or in spare moments. */
 const FIRST: SoundName[] = ['iron', 'driver', 'wood', 'wedge', 'putter', 'whoosh', 'thud', 'firm', 'turf', 'stepGrass', 'clap'];
 const LATER: SoundName[] = ['dull', 'sand', 'blast', 'bush', 'leaves', 'trunk', 'splash', 'cup', 'stepHard', 'stepSand', 'hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'cicada', 'frog', 'gibbon', 'shama', 'relay', 'creak', 'cheer', 'aww', 'slam', 'grunt'];
-/** The recording of the crowd: seconds to a take, and how loud it is played. */ const TAKE = 2.8, CHEER = 0.16;
+/** The shouts: seconds to a take, how many for him and as many again for her, and how loud they are played. */ const TAKE = 1.5, SHOUTS = 4, CHEER = 0.17;
 export type { Around } from './Ambience';
 
 /** Slider to volume: quiet in the middle, with room to turn it up. */
@@ -126,18 +126,20 @@ export class GameAudio {
   /** A voice, one's own or somebody's nearby. */
   voice(name: 'cheer' | 'aww' | 'grunt', at: At | null, gain: number, delay = 0): void { this.play(name, { at, gain, delay, carry: 8, reach: 38, air: 0.04 }); }
 
-  /** People really cheering, for the golfer's own cheer: a recording with three takes in it, one after another. */
+  /** The golfer's own cheer, one voice: "Yahoo!", "Hooray!" and "Woo!", his takes first and then hers, one after another. */
   private crowd: AudioBuffer | null = null; private asked = false;
   private async fetchCrowd(): Promise<void> {
     if (this.asked || !this.ctx) return; this.asked = true;
     try { const data = crowd.startsWith('data:') ? Uint8Array.from(atob(crowd.slice(crowd.indexOf(',') + 1)), (c) => c.charCodeAt(0)).buffer : await (await fetch(crowd)).arrayBuffer(); this.crowd = await this.ctx.decodeAudioData(data); } catch { this.asked = false; }
   }
-  /** Raised voices all round. For her they are higher and brighter, for him deeper: the same people, tuned as a tape is. */
+  /** One golfer shouting for joy, never the same take twice running. */
+  private last = -1;
   hooray(at: At | null, her: boolean): void {
-    this.applaud(at, 2, 2.2, 0.12); const c = this.ctx, b = this.crowd; if (!c || !b) { void this.fetchCrowd(); this.voice('cheer', at, 0.32, 0.2); return; } if (c.state !== 'running') return;
+    const c = this.ctx, b = this.crowd; if (!c || !b) { void this.fetchCrowd(); this.voice('cheer', at, 0.32, 0.2); return; } if (c.state !== 'running') return;
     const dx = at ? at.x - this.ear.x : 0, dz = at ? at.z - this.ear.z : 0, dist = Math.hypot(dx, dz), gain = (CHEER / (1 + dist / 8)) * nearness(dist, 60); if (gain < 0.002) return;
-    const s = c.createBufferSource(), tone = c.createBiquadFilter(), low = c.createBiquadFilter(), g = c.createGain(), rate = (her ? 1.24 : 0.9) * (0.98 + Math.random() * 0.04), take = Math.floor(Math.random() * 3) * TAKE; s.buffer = b; s.playbackRate.value = rate; low.type = 'highpass'; low.frequency.value = her ? 330 : 120; tone.type = 'peaking'; tone.frequency.value = her ? 2700 : 480; tone.Q.value = 0.8; tone.gain.value = her ? 4 : 3; g.gain.value = gain;
-    let last: AudioNode = s.connect(low).connect(tone).connect(g); if (dist > 0.6 && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = Math.sin(Math.atan2(dx, -dz) - this.ear.yaw) * Math.min(0.85, dist / 5); last = last.connect(p); } last.connect(this.out); const w = c.createGain(); w.gain.value = 0.05; last.connect(w).connect(this.hall); s.start(c.currentTime + 0.12, take, TAKE - 0.05);
+    let take = Math.floor(Math.random() * SHOUTS); if (take === this.last) take = (take + 1) % SHOUTS; this.last = take;
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = 0.96 + Math.random() * 0.08; g.gain.value = gain;
+    let last: AudioNode = s.connect(g); if (dist > 0.6 && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = Math.sin(Math.atan2(dx, -dz) - this.ear.yaw) * Math.min(0.85, dist / 5); last = last.connect(p); } last.connect(this.out); const w = c.createGain(); w.gain.value = 0.12; last.connect(w).connect(this.hall); s.start(c.currentTime + 0.14, (take + (her ? SHOUTS : 0)) * TAKE, TAKE - 0.03);
   }
 
   private engine: Motor | null = null; private jolt = 1;
