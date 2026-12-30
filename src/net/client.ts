@@ -32,7 +32,7 @@ export class NetClient {
   private retry = 0; private beat = 0; private lastSeen = 0;
   rtt = 0;
 
-  constructor() { window.addEventListener('pagehide', () => { if (this.status === 'online') this.raw({ t: 'away' }); }); }
+  constructor() { window.addEventListener('online', () => { if (this.status === 'reconnecting' && !this.ws) { this.tries = 0; this.scheduleRetry(); } }); window.addEventListener('pagehide', () => { if (this.status === 'online') this.raw({ t: 'away' }); }); }
 
   private set(s: NetStatus) { if (s !== this.status) { this.status = s; this.onStatus?.(s); } }
 

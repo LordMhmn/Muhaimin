@@ -752,6 +752,30 @@ const scenarios = {
     server.kill('SIGTERM'); await new Promise((r) => server.on('exit', r)); await swing(a); await until(a, (s) => s.phase === 'flight', 'hit while nobody is listening'); server = await startServer(own); await a.waitForFunction(() => window.__game.round.strokes === 2, null, { timeout: 40000 }); check(true, 'a shot swung during the change counts, once');
     await c.waitForFunction(() => [...window.__game.remotes.values()].find((r) => r.state.name === 'Aisha')?.state.round?.strokes === 2, null, { timeout: 20000 }); check(true, 'and the other golfer sees the same score'); check(a.errors.length + c.errors.length === 0, `no page errors ${a.errors} ${c.errors}`); server.kill();
   },
+  /** The host puts the server to sleep and shows a page of its own meanwhile. Nobody should see that page twice, and nobody at the front door sees it at all. */
+  async asleep(b, port) {
+    const { createServer, request } = await import('node:http'), { connect } = await import('node:net'), { execFileSync } = await import('node:child_process'), { readFileSync } = await import('node:fs');
+    const own = port + 70, front = port + 71, door = port + 72, HOST = 'THE HOST IS WAKING YOUR SERVICE'; let asleep = false, server = await startServer(own);
+    const host = createServer((q, r) => { if (asleep) { r.writeHead(q.url === '/health' ? 503 : 200, { 'content-type': 'text/html' }).end(`<h1>${HOST}</h1>`); return; } q.pipe(request({ port: own, path: q.url, method: q.method, headers: q.headers }, (a) => { r.writeHead(a.statusCode, a.headers); a.pipe(r); }).on('error', () => r.destroy())); }).listen(front);
+    host.on('upgrade', (q, s, head) => { if (asleep) { s.destroy(); return; } const o = connect(own, 'localhost', () => { o.write(`${q.method} ${q.url} HTTP/1.1\r\n${Object.entries(q.headers).map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n`); o.write(head); o.pipe(s); s.pipe(o); }); o.on('error', () => s.destroy()); s.on('error', () => o.destroy()); o.on('close', () => s.destroy()); s.on('close', () => o.destroy()); });
+    execFileSync(process.execPath, ['door/build.mjs', `http://localhost:${front}`, `${OUT}/door`]); const porch = createServer((q, r) => r.writeHead(200, { 'content-type': 'text/html' }).end(readFileSync(`${OUT}/door/index.html`))).listen(door);
+    try {
+      const url = `http://localhost:${front}/`, green = (p) => p.waitForFunction(() => document.documentElement.classList.contains('up') && !!document.getElementById('green'), null, { timeout: 15000 }), menu = (p) => p.waitForFunction(() => window.__game && !document.querySelector('.loading'), null, { timeout: 90000 });
+      const c = await b.newContext({ viewport: { width: 900, height: 520 } }); await c.addInitScript(() => { try { localStorage.setItem('palmera.settings', JSON.stringify({ quality: 'low' })); localStorage.setItem('palmera.venue', '"range"'); } catch { /* the waiting page inside */ } }); const p = await c.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
+      await p.goto(url); await menu(p); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 }); check(true, 'an open server goes straight to the game, and the door is kept');
+      asleep = true; await p.goto(`${url}?room=ABCD`); await green(p); check(!(await p.content()).includes(HOST), 'coming back while it sleeps shows our green, not the host’s page');
+      await sleep(1700); await p.screenshot({ path: `${OUT}/asleep.png` }); asleep = false; await menu(p); check(new URL(p.url()).search === '?room=ABCD', 'when it wakes the game opens by itself, with the invitation kept');
+      await c.setOffline(true); await p.goto(url); await green(p); await p.waitForFunction(() => document.getElementById('what').textContent === 'No internet connection'); check(true, 'without internet it says so'); await c.setOffline(false); await menu(p); check(true, 'and carries on once back online');
+      // The tab stood open on the menu until the server fell asleep.
+      await enter(p); await choose(p, 'Who with', 'Friends'); asleep = true; await p.click('.btn.big >> text=Create private room'); const inner = p.frameLocator('.waking'); await inner.locator('#back').waitFor({ timeout: 15000 }); await sleep(900); await p.screenshot({ path: `${OUT}/asleep-menu.png` });
+      await inner.locator('#back').click(); await p.waitForFunction(() => { const b = document.querySelector('.btn.big'); return !document.querySelector('.waking') && b && !b.disabled; }); check(true, 'waiting can be left for the menu');
+      await p.click('.btn.big'); await inner.locator('#back').waitFor({ timeout: 15000 }); asleep = false; await p.waitForSelector('.room', { timeout: 120000 }); check(true, 'or it leads into the game that was chosen');
+      asleep = true; server.kill('SIGTERM'); await new Promise((r) => server.on('exit', r)); await p.waitForSelector('.gone-off', { timeout: 30000 }); check(/keep playing/.test(await p.textContent('.gone-off')), 'losing the line in play leaves a note that play goes on'); await p.screenshot({ path: `${OUT}/asleep-lost.png` });
+      server = await startServer(own); asleep = false; await p.waitForSelector('.gone-off', { state: 'detached', timeout: 60000 }); check(true, 'which goes when the line is back'); check(!errors.length, `no page errors ${errors}`);
+      // Somebody who has never been here comes by the front door.
+      asleep = true; const n = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); await n.goto(`http://localhost:${door}/?room=WXYZ`); await green(n); await sleep(1500); await n.screenshot({ path: `${OUT}/asleep-door.png` }); asleep = false; await menu(n); check(n.url() === `${url}?room=WXYZ`, 'the front door leads a newcomer to the game, room and all');
+    } finally { host.close(); host.closeAllConnections(); porch.close(); porch.closeAllConnections(); server.kill(); }
+  },
   async reconnect(b, port) {
     const own = port + 50; let server = await startServer(own);
     const p = await open(b, own); await p.click('text=Play on the public range'); await toBall(p); await p.waitForSelector('.room');

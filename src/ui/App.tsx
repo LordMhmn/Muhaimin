@@ -5,6 +5,7 @@ import { watchAccount } from '../net/account';
 import { Hud } from './Hud';
 import { Menu } from './Menu';
 import { Loading } from './Loading';
+import { Waking } from './Waking';
 import { Notes } from './Notes';
 import { ProfileSheet } from './Profile';
 
@@ -47,6 +48,7 @@ export function App() {
       {screen === 'playing' && game && <Hud game={game} />}
       {game && <ProfileSheet game={game} />}
       {game && screen !== 'loading' && <Notes />}
+      <Waking />
       {fatal && <div className="fatal" role="alert"><p>{fatal}</p><button className="btn primary" onClick={() => location.reload()}>Reload</button></div>}
     </main>
   );

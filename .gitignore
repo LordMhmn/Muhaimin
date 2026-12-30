@@ -7,3 +7,4 @@ test-results
 .env
 data
 .tmp
+door-dist

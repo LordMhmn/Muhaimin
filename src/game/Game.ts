@@ -68,6 +68,7 @@ import { SEATS, SEAT_REACH, houseAt } from '../../shared/houses';
 import { CartModel, cartTitle } from './CartModel';
 import { Marker, metresText } from './Marker';
 import { farText, gapText, nearText } from '../units';
+import { NotNow, opened } from '../net/door';
 import { Pointer } from './Pointer';
 import { here, floorOf as groundHeight } from './here';
 
@@ -252,9 +253,7 @@ export class Game {
       look: (dx, dy, touch) => { if (getState().tool === 'book' && this.book.zoomed) { this.book.slide((dx * 2) / this.canvas.clientWidth, (-dy * 2) / this.canvas.clientHeight); return; } const k = touch ? 0.0055 : 0.0036; this.turn(dx * k, dy * k); },
     });
     this.net.onStatus = (net) => {
-      setState({ net });
-      // An update of the game takes a second or so, which is not worth a word.
-      if (net === 'reconnecting') { const at = this.lostAt = performance.now(); setTimeout(() => { if (this.lostAt === at && this.net.status === 'reconnecting') toast('Connection lost. Reconnecting…'); }, 3500); }
+      setState({ net }); if (net === 'reconnecting') this.lostAt = performance.now();
       if (net === 'solo') this.clearRemotes();
     };
     this.net.onMessage = (m) => this.onServer(m); this.net.onPing = (ms) => setState({ ping: Math.round(ms) });
@@ -440,10 +439,10 @@ export class Game {
     this.rig.side = handSign(profile.hand);
     this.net.sky = getState().skyWanted;
     try {
-      if (mode !== 'solo') await this.net.join(mode, profile, venue, getState().hour, getState().route, code, rules, watch, tour);
+      if (mode !== 'solo') { await opened(); await this.net.join(mode, profile, venue, getState().hour, getState().route, code, rules, watch, tour); }
       else if (rules && venue === 'course' && (rules.bots.length || rules.format !== 'stroke')) await this.net.joinLocal(profile, venue, getState().hour, getState().route, rules, watch);
       else { here.venue = venueOf(venue, getState().route); this.day.sky = settled(getState().skyWanted); this.setSky(venue === 'course' ? this.day.sky! : 'sunny', false); this.setRound(venue === 'course' ? newRound(this.bay, getState().route) : null); setState({ spectating: false, room: null, shots: 0, best: 0, roster: [] }); }
-    } catch (e) { setState({ joining: false, menuError: (e as Error).message }); return; }
+    } catch (e) { setState({ joining: false, menuError: e instanceof NotNow ? null : (e as Error).message }); return; }
     if (this.disposed) return;
     const at = here.venue.id, choice = mode === 'code' ? at : venue; if (!tour) { persist('palmera.venue', choice); persist('palmera.route', getState().route); }
     try { await this.openVenue(at); } catch (e) { console.error(e); setState({ fatal: 'The scenery could not be built. Reload the page to try again.' }); return; }

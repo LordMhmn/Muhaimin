@@ -44,6 +44,7 @@ export interface UiState {
   /** Who is signed in. */ account: Me | null; /** Whether accounts outlive a restart of the server. */ lasting: boolean; /** Whether the server can send email. */ mail: boolean; /** Whether signing up takes a key, and guests stay on the range. */ keyed: boolean; /** What the player has pencilled on their card. */ written: (number | null)[];
   settings: Settings;
   net: NetStatus; room: string | null; isPublic: boolean; /** On the server, but nobody else can come in. */ privately: boolean;
+  /** Waiting for the server to wake: called with whether it did. */ waking: ((yes: boolean) => void) | null;
   joining: boolean; menuError: string | null;
   club: ClubId; aim: number; /** The direction called straight: down the range, or along the hole. */ line: number;
   /** On foot, or standing over a ball. */
@@ -95,7 +96,7 @@ let state: UiState = {
   profile: read<Profile>('palmera.profile', { name: '', hand: 'right' as Hand, outfit: randomGuest(), cartColour: 'white' }),
   emoting: false, tubeAboard: false, tubeFolded: false, tubeSmall: read('palmera.tubeSmall', { on: false }).on, settings: read<Settings>('palmera.settings', { sound: true, ambience: 0.5, music: 0.6, clip: true, crowd: true, ballCam: true, third: false, height: 0, mouse: 1, quality: 'auto', units: 'm' }),
   notes: [], account: null, lasting: true, mail: false, keyed: false, written: CARDS.map(() => null),
-  net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
+  net: 'solo', room: null, isPublic: true, privately: false, waking: null, joining: false, menuError: null,
   skyWanted: 'sunny', sky: 'sunny',
   drone: null, club: '7I', aim: 0, line: 0, mode: 'walk', chairNear: null, resting: false, aiming: false, shape: 'Straight', loft: 1, magnet: false, intoHole: read('palmera.intoHole', { on: true }).on, ping: null, spectating: false, tour: null, earned: null, profileOf: null, bags: cleanBags(read<unknown>('palmera.bags', [])), nextProfile: null, golfers: read('palmera.golfers', { saved: [] as number[], met: [] as number[] }), daily: null, coins: 0, balance: 0, venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
 };

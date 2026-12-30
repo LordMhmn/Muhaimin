@@ -9,14 +9,16 @@ import type { Profile } from '../../shared/protocol';
 import { allowed, allowedKit, allowedStuff } from '../../shared/shop';
 import { dressed } from '../../shared/wardrobe';
 import { takeBags } from './bags';
+import { opened } from './door';
 import { takeGolfers } from './golfers';
 import { tell } from './notes';
 import { getState, persist, setState, type Settings } from '../store';
 
 const SOLO = import.meta.env.VITE_SOLO === '1';
 interface Reply { me?: Me | null; said?: string | null; error?: string; lasting?: boolean; mail?: boolean; keyed?: boolean; golfer?: GolferCard; tours?: TourView[]; balance?: Values; records?: Records }
+/** Where somebody stands at the desk, and the server may still be asleep. */ const DOOR = new Set(['signin', 'signup', 'forgot', 'reset']);
 export async function ask(path: string, body?: unknown): Promise<Reply> {
-  let res: Response;
+  let res: Response; if (DOOR.has(path)) await opened();
   try { res = await fetch(`/api/${path}`, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw new Error('The server could not be reached. Check your connection.'); }
   const r = await res.json().catch(() => ({ error: 'The server did not answer properly.' })) as Reply; if (!res.ok) throw new Error(r.error ?? 'Something went wrong.');
   if (r.balance) weigh(r.balance);

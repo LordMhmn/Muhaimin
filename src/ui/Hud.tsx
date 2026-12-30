@@ -79,6 +79,7 @@ export function Hud({ game }: { game: Game }) {
       {!spectating && <><ClubCard game={game} open={() => setBag(true)} />{practice ? <PracticePanel /> : <ShotPanel />}</>}
       {spectating && <Gallery game={game} touch={touch} card={() => setCard(true)} />}
       <Toast />
+      <Lost />
       {bag && <Bag game={game} close={() => setBag(false)} />}
       {card && (course || spectating) && <Scorecard game={game} close={() => setCard(false)} />}
       <Tube game={game} />
@@ -678,6 +679,14 @@ function ShotPanel() {
       </footer>
     </section>
   );
+}
+
+/** The connection went. Play goes on, and this stays until it is back. An update of the game takes a second or so, which is not worth a word. */
+function Lost() {
+  const lost = useStore((s) => s.net === 'reconnecting'), [secs, setSecs] = useState(0), shown = lost && secs >= 4;
+  useEffect(() => { if (!lost) { setSecs(0); return; } const t0 = performance.now(), t = setInterval(() => setSecs((performance.now() - t0) / 1000), 1000); return () => clearInterval(t); }, [lost]);
+  if (!shown) return null; const off = !navigator.onLine;
+  return <div className="gone-off" role="status"><i className="lost-ball" aria-hidden /><span><b>{off ? 'No internet connection' : secs > 20 ? 'Waking the server' : 'Reconnecting'}</b><small>{off ? 'You can keep playing. We rejoin when you are back.' : secs > 20 ? 'This can take a minute. You can keep playing.' : 'You can keep playing meanwhile'}</small></span></div>;
 }
 
 function Toast() {

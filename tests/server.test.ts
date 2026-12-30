@@ -36,6 +36,13 @@ class Client {
   }
   close() { this.ws.close(); }
 }
+describe('the door', () => {
+  it('tells any page that the game is awake, and marks its own page as the game', async () => {
+    const h = await fetch(`http://localhost:${PORT}/health`); expect(h.headers.get('access-control-allow-origin')).toBe('*'); expect((await h.json()).ok).toBe(true);
+    const p = await fetch(`http://localhost:${PORT}/`); if (p.ok) expect(p.headers.get('x-concede')).toBe('1');
+    expect((await fetch(`http://localhost:${PORT}/api/me`)).headers.get('access-control-allow-origin')).toBeNull();
+  });
+});
 const shot = (n: number): ClientMessage => ({ t: 'shot', n, club: 'DR', aim: 0, swing: pureSwing(), at: 0 });
 /** Puts a ball down on the player's own bay. */
 const tee = (c: Client, w: Of<'welcome'>) => { const p = w.players.find((x) => x.id === w.you)!; c.send({ t: 'move', x: p.x, z: p.z, yaw: 0, lift: 0, ball: { x: p.x, z: 0 } }); };

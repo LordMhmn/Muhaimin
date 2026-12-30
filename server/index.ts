@@ -112,7 +112,8 @@ const http = createServer((req, res) => {
   if (path === '/health') {
     let players = 0;
     for (const r of rooms.values()) players += r.people.length;
-    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, rooms: rooms.size, players }));
+    // Open to every page: the front door asks here whether the game is awake.
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' }).end(JSON.stringify({ ok: true, rooms: rooms.size, players }));
     return;
   }
   if (path.startsWith('/api/')) { void answer(req, res, path); return; }
@@ -127,7 +128,7 @@ const http = createServer((req, res) => {
   res.writeHead(200, {
     'content-type': MIME[extname(file)] ?? 'application/octet-stream',
     'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
-    'x-content-type-options': 'nosniff',
+    'x-content-type-options': 'nosniff', 'x-concede': '1', // tells sw.js that this is the game, and not what the host shows while it sleeps
   });
   if (req.method === 'HEAD') { res.end(); return; }
   createReadStream(file).on('error', () => res.destroy()).pipe(res);

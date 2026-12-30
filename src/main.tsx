@@ -10,5 +10,7 @@ import './styles.css';
 import './look.css';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
+import { keepDoor } from './net/door';
 
 createRoot(document.getElementById('root')!).render(<App />);
+keepDoor();

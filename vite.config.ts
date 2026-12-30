@@ -1,11 +1,20 @@
 import react from '@vitejs/plugin-react';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
 const server = `http://localhost:${process.env.PORT ?? 8787}`;
 const solo = process.env.VITE_SOLO === '1';
 
 export default defineConfig({
-  plugins: [react(), solo && {
+  plugins: [react(), !solo && {
+    // The waiting page and what shows it. The mark changes with the page, so browsers fetch the new one.
+    name: 'door',
+    generateBundle(this: { emitFile(f: { type: 'asset'; fileName: string; source: string }): void }) {
+      const page = readFileSync('door/wake.html', 'utf8'), mark = createHash('sha256').update(page).digest('hex').slice(0, 10);
+      this.emitFile({ type: 'asset', fileName: 'wake.html', source: page }); this.emitFile({ type: 'asset', fileName: 'sw.js', source: readFileSync('door/sw.js', 'utf8').replace('@@V@@', mark) });
+    },
+  }, solo && {
     name: 'solo-page',
     enforce: 'post' as const,
     // Fold script, styles and fonts into index.html so the preview is one portable file.
