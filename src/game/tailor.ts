@@ -137,7 +137,14 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit, gloves: [Glove | nul
     pelvis.sheet(ys.map((y) => Array.from({ length: n * per }, (_, j): V => { const u = (j % per) / per, open = smoothstep(0.1, -0.2, y), a = ((j - (u > 0.7 ? 0.62 : 0)) / (n * per)) * TAU, r = 1 + open * (u > 0.7 ? -0.05 : 0.03 * u); return [Math.cos(a) * rx(y) * r, y, Math.sin(a) * rx(y, 2) * r]; })), (p) => (p[1] > waist - 0.026 ? shade(trousers, 0.82) : trousers), trunk, { both: true }); pelvis.seated = pelvis.striding = null;
   } else {
     pants(shape[cut], waist - 0.005, trousers, 0, cut === 'shorts' ? lowSecond ?? shade(trousers, 0.84) : cut === 'joggers' ? lowSecond ?? shade(trousers, 0.7) : undefined);
-    if (tucked) {
+    if (tucked && cut === 'joggers') {
+      // An elastic band, gathered, and a cord tied in front.
+      const band = lowSecond ?? shade(trousers, 0.84), half = her ? 0.0155 : 0.018, ring = (y: number, g: number): V[] => Array.from({ length: 88 }, (_, j) => { const a = (j / 88) * TAU, q = g + (g > 0.001 && j % 2 ? 0.0011 : 0); return [round(y, 3) + Math.cos(a) * (round(y) + q), y, Math.sin(a) * (round(y, 2) + q)]; }), at = (y: number, z: number, g: number): THREE.Vector3 => { const w = round(y, 2) + g; return new THREE.Vector3(round(y, 3) + (round(y) + g) * Math.sqrt(Math.max(0, 1 - (z / w) ** 2)), y, z); };
+      pelvis.sheet([ring(waist, -0.012), ring(waist, 0.0006), ring(waist - 0.002, 0.0026), ring(waist - half, 0.0034), ring(waist - half * 2 + 0.002, 0.0026), ring(waist - half * 2, 0.0002)], band, trunk);
+      const cord = lowSecond ? WHITE : trousers[0] + trousers[1] + trousers[2] > 1.2 ? shade(trousers, 0.55) : WHITE, y = waist - half, tie = (p: [number, number, number][]) => pelvis.solid(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.map(([a, z, g]) => at(a, z, g))), 18, 0.0017, 7), cord, trunk);
+      for (const s of [-1, 1]) { tie([[y, s * 0.021, 0.0026], [y, s * 0.012, 0.0052], [y - 0.002, 0, 0.0066]]); tie([[y - 0.002, 0, 0.0066], [y + 0.007, s * 0.011, 0.0074], [y - 0.004, s * 0.02, 0.006], [y - 0.007, s * 0.008, 0.0072], [y - 0.002, 0, 0.0076]]); tie([[y - 0.002, 0, 0.007], [y - 0.02, s * 0.007, 0.0066], [y - 0.045, s * 0.0085, 0.005], [y - 0.066 - s * 0.004, s * 0.0075, 0.0045]]); pelvis.solid(new THREE.CylinderGeometry(0.0023, 0.0023, 0.008, 10), SILVER, trunk, new THREE.Matrix4().setPosition(at(y - 0.069 - s * 0.004, s * 0.0075, 0.0045))); }
+      pelvis.solid(new THREE.SphereGeometry(0.0036, 12, 10), cord, trunk, new THREE.Matrix4().setPosition(at(y - 0.002, 0, 0.0074)));
+    } else if (tucked) {
       // A slim belt that covers the top of the trousers and the tail of the shirt, with a small flat buckle that follows its curve.
       const leather: RGB = kit ? [0.12, 0.06, 0.025] : BLACK, metal: RGB = [0.4, 0.4, 0.41], half = her ? 0.0125 : 0.015, top = waist, low = top - half * 2, mid = top - half, thick = 0.0028;
       const ring = (y: number, g: number): V[] => Array.from({ length: 44 }, (_, j) => { const a = (j / 44) * TAU; return [round(y, 3) + Math.cos(a) * (round(y) + g), y, Math.sin(a) * (round(y, 2) + g)]; }), at = (y: number, z: number, g: number): V => { const w = round(y, 2) + g; return [round(y, 3) + (round(y) + g) * Math.sqrt(Math.max(0, 1 - (z / w) ** 2)), y, z]; };
@@ -172,13 +179,15 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit, gloves: [Glove | nul
   const vee = c - (her ? 0.052 : 0.06), slope = 0.4, neck = c + (her ? 0.076 : 0.084), open = c + (her ? 0.055 : 0.06), rib = tucked ? waist + 0.02 : hem + 0.045;
   const sides = 44;
   // Where one colour stops and another starts, as heights and as distances from the buttons at a height.
-  const stripes = knit ? [rib, ...(top === 'vest' && !garment(o.top).print ? [0.165, 0.18, 0.2, 0.215] : [])] : kit?.bright ? [0.165, 0.2, 0.265, 0.3, open] : kit?.over === 'apron' ? [(waist + 0.028), c - 0.045] : kit?.over === 'waistcoat' ? [open] : [];
+  const stripes = knit ? [rib, ...(top === 'vest' && !garment(o.top).print ? [0.165, 0.18, 0.2, 0.215] : [])] : kit?.bright ? [0.165, 0.2, 0.265, 0.3, open] : kit?.over === 'apron' ? [(waist + 0.028), c - 0.045] : kit?.over === 'waistcoat' ? [open] : top === 'tee' || top === 'longtee' ? [c + (her ? 0.0535 : 0.058)] : [];
+  /** Where a T-shirt stops, below the neck. */ const crew = !kit && (top === 'tee' || top === 'longtee') ? stripes[0] : 0;
   const veed = knit || !!kit?.bright || kit?.over === 'waistcoat', bands = her ? [0.052, 0.077] : [0.064, 0.094], q = sides / 4;
   /** Corners held to a colour's edge at a height: which corner, and how far from the buttons. */
   const pins = (y: number): [number, number][] => [...(veed && y > vee && y < neck ? [[3, Math.max(0.004, (y - vee) * slope)] as [number, number]] : []), ...(kit?.bright && y >= 0.3 && y <= open ? [[5, bands[0]], [7, bands[1]]] as [number, number][] : []), ...(kit?.over === 'apron' && y >= (waist + 0.028) && y <= c - 0.045 ? [[5, 0.082] as [number, number]] : [])];
   const dye = ([x, y, z]: V): RGB => {
     const a = Math.abs(z), v = x > 0 && a < (y - vee) * slope;
     if (knit) return v ? under : y < rib ? second ?? shade(shirt, 0.82) : o.top === 'vest' && ((y > 0.165 && y < 0.18) || (y > 0.2 && y < 0.215)) ? second ?? under : shirt;
+    if (crew) return y > crew ? skin : shirt;
     if (kit?.bright) return v || y > open ? shirt : (y > 0.165 && y < 0.2) || (y > 0.265 && y < 0.3) || (y > 0.3 && a > bands[0] && a < bands[1]) ? SILVER : LIME;
     if (kit?.over === 'waistcoat') return v || y > open ? shirt : CLUB;
     if (kit?.over === 'apron') return y < (waist + 0.028) || (x > 0 && y < c - 0.045 && a < 0.082) ? CLUB : shirt;
@@ -188,12 +197,14 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit, gloves: [Glove | nul
   const ringAt = (y: number, less = 0): V[] => {
     const angles = Array.from({ length: sides }, (_, j) => (j / sides) * TAU), w = trunkAt(y, 2) - less;
     const held = pins(y); if (held.length) { let j0 = 0, a0 = 0; for (const [j1, a1] of [...held.map(([j, e]): [number, number] => [j, Math.asin(clamp(e / w, 0, 1))]), [q, Math.PI / 2] as [number, number]]) { for (let j = j0 + 1; j <= j1; j++) { const t = a0 + ((a1 - a0) * (j - j0)) / (j1 - j0); angles[j] = t; angles[sides - j] = TAU - t; } j0 = j1; a0 = a1; } }
-    return angles.map((a) => [trunkAt(y, 3) + Math.cos(a) * (trunkAt(y) - less), y, Math.sin(a) * w]);
+    // Above a T-shirt there is only the neck, which the skin runs into without a step.
+    const bareNeck = crew && y > crew ? Math.sin(Math.min(1, (y - crew) / (c + 0.08 - crew)) * 1.5708) : 0, nr = her ? 0.94 : 1.06;
+    return angles.map((a) => [lerp(trunkAt(y, 3), 0, bareNeck) + Math.cos(a) * lerp(trunkAt(y) - less, 0.0392 * nr, bareNeck), y, Math.sin(a) * lerp(w, 0.041 * nr, bareNeck)]);
   };
   // Measured along the cloth, not straight up, so that a print does not stretch over the shoulders.
   const run = [[-0.1, -0.1], [c - 0.09, c - 0.09]]; for (let y = c - 0.085, v = c - 0.09; y < neck + 0.01; y += 0.005) { v += Math.hypot(0.005, trunkAt(y, 1) - trunkAt(y - 0.005, 1)); run.push([y, v]); } const along = table(run);
   up.print = { on: shirt, mid: (p) => p[0] - trunkAt(p[1], 3), at: ([x, y, z], front) => paperOf('trunk', front, Math.atan2(z / trunkAt(y, 2), Math.abs(x - trunkAt(y, 3)) / trunkAt(y)) * (her ? 0.128 : 0.156), along(y) + (her ? 0.035 : 0)) };
-  up.sheet(heights.map((y) => ringAt(y)), veed || kit ? dye : shirt, trunk, { flip: true });
+  up.sheet(heights.map((y) => ringAt(y)), veed || kit || crew ? dye : shirt, trunk, { flip: true });
   if (!tucked) up.sheet([ringAt(hem + 0.03, 0.007), ringAt(hem + 0.004, 0.005), ringAt(hem)], shade(shirt, 0.6), trunk, { flip: true });
   // Neck, between the shoulders and the head.
   const neckRows = span(neck - 0.03, neck + 0.085, 7).map((y) => { const t = smoothstep(neck - 0.01, neck + 0.085, y), r = her ? 0.94 : 1.06; return Array.from({ length: 20 }, (_, j): V => { const a = (j / 20) * TAU; return [t * 0.014 + Math.cos(a) * 0.0425 * r, y, Math.sin(a) * 0.0445 * r]; }); });
@@ -212,7 +223,7 @@ export function tailor(o: Outfit, b: Build, kit?: StaffKit, gloves: [Glove | nul
   } else if (top === 'zip' || top === 'mock') { // a collar that stands up, and a zip down the chest
     const k = wideNeck, high = top === 'zip' ? 0.036 : 0.028; up.solid(new THREE.LatheGeometry([[0.95, -0.016], [0.915, 0.002], [0.88, high * 0.62], [0.862, high - 0.003], [0.85, high], [0.835, high - 0.003], [0.82, 0.004]].map(([r, y]) => new THREE.Vector2(r * k, y)), 40).scale(1, 1, 1.04), second ?? (top === 'zip' ? shade(shirt, 0.9) : shade(shirt, 0.86)), trunk, new THREE.Matrix4().makeTranslation(-0.003, neck - 0.002, 0));
     if (top === 'zip') { up.sheet(span(c + 0.074, c - 0.075, 11).map((y) => [-0.0075, -0.0065, 0.0065, 0.0075].map((z, j) => on(y, z, j === 1 || j === 2 ? 0.0019 : -0.0006))), shade(shirt, 0.62), trunk, { open: true }); up.sheet(span(c + 0.074, c - 0.071, 11).map((y) => [-0.0022, -0.0016, 0.0016, 0.0022].map((z, j) => on(y, z, j === 1 || j === 2 ? 0.0031 : 0.0008))), SILVER, trunk, { open: true }); lay(c + 0.03, 0, new THREE.BoxGeometry(0.0028, 0.016, 0.0058), SILVER, 0.0038); }
-  } else up.solid(new THREE.TorusGeometry(1, 0.095, 10, 36).scale(wideNeck * 0.84, wideNeck * 0.9, 0.07).rotateX(Math.PI / 2), second ?? shade(shirt, 0.82), trunk, new THREE.Matrix4().makeTranslation(-0.003, neck - 0.002, 0));
+  } else if (crew) { const ringed = (y: number, g: number) => ringAt(y, -g); up.sheet([ringed(crew - 0.0165, -0.0006), ringed(crew - 0.0155, 0.0016), ringed(crew - 0.006, 0.0024), ringed(crew + 0.0005, 0.0022), ringed(crew + 0.0022, 0.0008), ringed(crew + 0.0016, -0.002)], second ?? shade(shirt, 0.86), trunk, { flip: true }); } else up.solid(new THREE.LatheGeometry([[1.03, -0.0175], [1.018, -0.0165], [0.955, -0.004], [0.915, 0.0025], [0.895, 0.0035], [0.878, 0.001], [0.875, -0.008]].map(([r, y]) => new THREE.Vector2(r * wideNeck, y)), 48).scale(0.955, 1, 1.035), second ?? shade(shirt, 0.86), trunk, new THREE.Matrix4().makeRotationZ(-0.09).setPosition(-0.003, neck - 0.001, 0));
   if (knit) piping(0.0046, second ?? shade(shirt, 0.74)); else if (kit?.over === 'waistcoat' || kit?.bright) piping(0.003, kit.bright ? SILVER : shade(CLUB, 0.6));
   if (!kit && garment(o.top).maker) { /* the maker's mark is on the cloth */ } else if (!kit) for (const k of [-1, 1]) lay(c - 0.085, -b.shoulder * 0.45 + k * 0.0062, new THREE.BoxGeometry(0.0016, 0.021, 0.0034).rotateX(k * -0.55), second ?? (pale && shirt[0] + shirt[1] + shirt[2] > 1.8 ? [0.1, 0.12, 0.2] : WHITE), 0.0006);
   else {

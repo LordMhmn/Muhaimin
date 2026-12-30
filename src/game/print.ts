@@ -5,6 +5,7 @@ import type { Outfit } from '../../shared/protocol';
 import { makerOf, type MakerId } from '../../shared/stuff';
 import { garment, type Print } from '../../shared/wardrobe';
 import { clothMaterial, type RGB } from './body';
+import { weave } from './fabric';
 import { EMBLEM, emblem, writeName } from './brand';
 
 /** Pixels to a metre of cloth, and the size of the sheet. */
@@ -65,10 +66,9 @@ function sheet(style: string, base: string, second: string | undefined, lower: b
   };
   draw(); if (print === 'logo') void document.fonts.ready.then(draw); if (sheets.size >= 28) { const [k, o] = sheets.entries().next().value!; o.dispose(); sheets.delete(k); } sheets.set(key, t); return t;
 }
-/** Cloth for the top or the bottom of an outfit, or null when it is of one colour and the plain cloth will do. A left-hander is a right-hander in the mirror, so what is on theirs is drawn in the mirror too. */
-export function printed(o: Outfit, lower: boolean, left = false): THREE.MeshStandardMaterial | null {
-  const map = lower ? sheet(o.bottom, o.trousers, o.trouserTrim, true, left) : sheet(o.top, o.shirt, o.shirtTrim, false, left); if (!map) return null; const m = clothMaterial(); m.map = map;
-  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '').replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix( diffuseColor.rgb, texture2D( map, vMapUv ).rgb, step( -50.0, vMapUv.x ) );'); }; m.customProgramCacheKey = () => 'printed'; return m;
+/** Cloth for the top or the bottom of an outfit. A left-hander is a right-hander in the mirror, so what is on theirs is drawn in the mirror too. */
+export function printed(o: Outfit, lower: boolean, left = false): THREE.MeshStandardMaterial {
+  const map = lower ? sheet(o.bottom, o.trousers, o.trouserTrim, true, left) : sheet(o.top, o.shirt, o.shirtTrim, false, left); return weave(clothMaterial(), garment(lower ? o.bottom : o.top, lower ? 'bottom' : 'top').cut, lower, o.figure, map);
 }
 
 const stitched = new Map<MakerId | 'palm', THREE.BufferGeometry | null>();
