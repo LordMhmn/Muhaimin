@@ -775,7 +775,7 @@ export class Game {
     this.ball.visible = this.tee.visible = this.contact.visible = false;
     const f = this.launch(shot.launch, shot.origin, '#ffd873', 2.6, shot.wind, undefined, ballOf(getState().profile.stuff));
     shot.flight = f; this.up = shot; this.grid.hide();
-    if (getState().settings.clip) { this.dropClip(); this.ballCam.strike({ origin: { ...shot.origin }, aim: shot.aim, putt: shot.card.club === 'PT', side: this.rig.side, launch: shot.launch, wind: shot.wind, club: shot.card.club, peg: pegAt(here.venue, shot.origin.x, shot.origin.z, shot.card.club), power: grade.power, path: shot.aim + swing.path * this.rig.side }); } else this.closeClip();
+    if (getState().settings.clip) { this.dropClip(); this.ballCam.strike({ origin: { ...shot.origin }, aim: shot.aim, putt: shot.card.club === 'PT', side: this.rig.side, launch: shot.launch, wind: shot.wind, club: shot.card.club, peg: pegAt(here.venue, shot.origin.x, shot.origin.z, shot.card.club), power: grade.power, path: shot.aim + swing.path * this.rig.side, cart: this.cartModel.visible && this.cartModel.fader.value >= 1 ? { at: this.cartModel.position.clone(), turn: this.cartModel.quaternion.toArray() } : null }); } else this.closeClip();
     f.onRest = () => this.settled(shot);
     setState({ phase: 'flight', current: shot.card });
   }
@@ -1590,16 +1590,21 @@ export class Game {
   private get privately(): THREE.Object3D[] { return [this.view, this.book, this.marker.mesh, this.ping.group, this.lieMark.group, this.pinMark.group, this.goalMark.group, this.grid.group, ...this.guide.parts]; }
   private shootLive(w: number, h: number): void {
     const shown = this.privately.map((o) => [o, o.visible] as const), b = this.body, seen = b?.visible, part = b?.shown, f = this.up?.flight ?? this.lingering; for (const [o] of shown) o.visible = false;
-    if (b) { b.visible = true; b.show('all'); b.tag(false); } f?.seenBy(this.ballCam.drone.cam, this.ballCam.size);
-    this.expose(this.ballCam.drone.cam, w, h, false);
+    if (b) { b.visible = true; b.show('all'); b.tag(false); } f?.seenBy(this.ballCam.drone.cam, this.ballCam.size); this.names(this.ballCam.drone.cam);
+    this.expose(this.ballCam.drone.cam, w, h, false); this.names(this.cam);
     f?.seenBy(this.cam, this.res); for (const [o, on] of shown) o.visible = on; if (b) { b.visible = seen!; b.show(part!); b.tag(true); }
   }
+  /** Names over heads are sized for one camera at a time. */
+  private names(cam: THREE.PerspectiveCamera): void { for (const r of this.remotes.values()) r.avatar.sizeTag(cam); }
   private shootReplay(w: number, h: number, land = 2): void {
-    const r = this.replay, hide = [...this.privately, this.ball, this.tee, this.contact, ...(this.body ? [this.body] : [])], shown = hide.map((o) => [o, o.visible] as const), near = r.now < 2.4, o = this.ballCam.take!.origin, sun = this.world.shine();
+    const r = this.replay, hide = [...this.privately, this.ball, this.tee, this.contact, ...(this.body ? [this.body] : [])], shown = hide.map((o) => [o, o.visible] as const), near = r.now < 2.4, take = this.ballCam.take!, o = near ? take.origin : r.at, sun = this.world.shine();
+    // The player and their cart have moved on since. The cart goes back to where it stood, and the shadows are drawn anew wherever theirs would otherwise lie without them.
+    const c = this.cartModel, was = [c.visible, c.position.clone(), c.quaternion.clone()] as const, far = (p: { x: number; z: number }) => Math.hypot(p.x - o.x, p.z - o.z), fresh = near || !!this.making || far(this.me) < 75 || far(c.at) < 75;
+    c.visible = !!take.cart && c.fader.value >= 1; if (take.cart) { c.position.copy(take.cart.at as THREE.Vector3); c.quaternion.fromArray(take.cart.turn); }
     for (const [x] of shown) x.visible = false; this.scars.visible = r.now >= 0;
-    for (const f of this.flights) f.show(false); r.group.visible = true; r.focus(); if (near) this.world.light(o.x, o.z);
-    this.expose(r.drone.cam, w, h, near, land);
-    if (near) this.world.shine(sun); r.group.visible = false; this.scars.visible = true; for (const f of this.flights) f.show(true); for (const [x, on] of shown) x.visible = on;
+    for (const f of this.flights) f.show(false); r.group.visible = true; r.focus(); if (fresh) this.world.light(o.x, o.z); this.names(r.drone.cam);
+    this.expose(r.drone.cam, w, h, fresh, land);
+    if (fresh) this.world.shine(sun); this.names(this.cam); [c.visible] = was; c.position.copy(was[1]); c.quaternion.copy(was[2]); c.updateMatrixWorld(); r.group.visible = false; this.scars.visible = true; for (const f of this.flights) f.show(true); for (const [x, on] of shown) x.visible = on;
   }
   /** One picture in the corner of the canvas. */
   private expose(cam: THREE.PerspectiveCamera, w: number, h: number, shadows: boolean, land = 2, /** As good as it gets, whatever its size. */ fine = w === CLIP.w): void {

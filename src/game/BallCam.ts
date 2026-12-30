@@ -68,6 +68,7 @@ type Beat = [t: number, s: number, open: number];
 /** Everything needed to play a shot again, exactly as it happened. */
 export interface Take {
   origin: Vec3; aim: number; putt: boolean; side: number; launch: Launch; wind: Wind; club: ClubId; /** Height of the tee it sat on. */ peg: number; power: number; path: number;
+  /** The player's own cart as it stood then, or null when it was out of sight. */ cart: { at: Vec3; turn: [number, number, number, number] } | null;
   beats: Beat[]; /** When it starts: just before the club was taken back. */ from: number; caption: string;
 }
 export type CamState = { show: 'live' } | { show: 'keep'; making: number | null } | null;

@@ -213,7 +213,11 @@ export class Avatar extends THREE.Group {
     { const s = this.anim.s, to = this.gait || this.riding ? 0 : this.anim.watching || (this.eyeing && s > -0.04) ? 1 : 0; this.gaze += (to - this.gaze) * (1 - Math.exp(-dt * (this.anim.watching ? 9 : 7))); }
     this.jumping(dt); this.reach(dt); this.changeover(dt, () => this.pose(this.anim.s, this.anim.open));
     if (this.self) return;
-    // Constant on-screen size, faded in from arm's length.
+    this.sizeTag(camera);
+  }
+  /** The name keeps its size on the screen of whoever is looking: the player, or one of the other cameras for as long as it takes its picture. */
+  sizeTag(camera: THREE.PerspectiveCamera): void {
+    // Faded in from arm's length.
     const dist = camera.position.distanceTo(this.position);
     const k = Math.max(0.34, dist * Math.tan((camera.fov * DEG) / 2) * 0.07);
     this.label.scale.set(k * 4, k, 1); this.label.visible = dist > 1.9 && !this.nameless;

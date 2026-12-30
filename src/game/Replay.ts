@@ -27,6 +27,7 @@ export class Replay {
     this.drone.hover(k.origin, k.aim, k.putt, k.side);
     const a = this.actor; if (a) { a.setHand(k.side > 0 ? 'right' : 'left'); a.setClub(k.club); a.stand(); a.setGait(null); a.setAim(k.aim); a.position.set(k.origin.x, g, k.origin.z); a.show('all'); a.tag(false); }
   }
+  /** Where the ball is. */ get at(): THREE.Vector3 { return this.flight?.position ?? this.ball.position; }
   /** Seconds from impact. */ get now() { return this.t; }
   /** Moves on by `dt` seconds of watching, which is less of the shot around impact; false once it has all been shown. Long steps are taken in short ones, so any picture rate shows the same shot. */
   step(dt: number, height: number): boolean {
