@@ -1,3 +1,4 @@
+import { TRICKS, trickOf } from '../../shared/trick';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { brandOf, carried, modelOf } from '../../shared/gear';
 import { CLUBS, getClub } from '../../shared/clubs';
@@ -488,23 +489,27 @@ function Angle({ game, close }: { game: Game; close: () => void }) {
   );
 }
 
+const KIND_NAMES = { driver: 'Driver', wood: 'Wood', hybrid: 'Hybrid', iron: 'Iron', wedge: 'Wedge', putter: 'Putter' } as const;
 function ClubCard({ game, open }: { game: Game; open: () => void }) {
-  const magnet = useStore((s) => s.magnet), loft = useStore((s) => s.loft), id = useStore((s) => s.club), kit = useStore((s) => s.profile.kit), c = getClub(id), maker = modelOf(kit?.[c.kind]), bad = useStore((s) => s.badLie), loss = bad ? LIE_LOSS[bad.lie][id] : 0;
+  const magnet = useStore((s) => s.magnet), into = useStore((s) => s.intoHole), loft = useStore((s) => s.loft), id = useStore((s) => s.club), kit = useStore((s) => s.profile.kit), c = getClub(id), maker = modelOf(kit?.[c.kind]), bad = useStore((s) => s.badLie), loss = bad ? LIE_LOSS[bad.lie][id] : 0;
   return (
     <section className="club panel" aria-label="Selected club">
       <button className="icon" aria-label="Longer club" onClick={() => game.cycleClub(-1)}><Left /></button>
       <button className="club-main" onClick={open} aria-label={`${c.name}. Open bag`}>
-        <span className="club-name">{magnet ? 'The Magnet' : c.name}</span>{maker && !magnet && <span className="club-make">{brandOf(maker.brand).name}</span>}
-        <span className="club-dist">{Math.round(far(carryAt(id, loft, kit) * (1 - loss / 100)))}<small> {farUnit()} {c.kind === 'putter' ? 'roll' : 'carry'}</small></span>
-        {loss > 0 && <span className="club-lie">{bad!.name}, {loss}% shorter</span>}
+        <span className="club-name">{magnet ? trickOf(id).name : c.name}</span>{maker && !magnet && <span className="club-make">{brandOf(maker.brand).name}</span>}
+        {magnet ? <span className="club-lie">{into ? trickOf(id).says : trickOf(id).off}</span> : <span className="club-dist">{Math.round(far(carryAt(id, loft, kit) * (1 - loss / 100)))}<small> {farUnit()} {c.kind === 'putter' ? 'roll' : 'carry'}</small></span>}
+        {loss > 0 && !magnet && <span className="club-lie">{bad!.name}, {loss}% shorter</span>}
       </button>
       <button className="icon" aria-label="Shorter club" onClick={() => game.cycleClub(1)}><Right /></button>
+      {magnet && id !== 'PT' && <IntoHole game={game} />}
     </section>
   );
 }
+/** For the owner's trick clubs: in the hole, or somewhere that still looks like golf. */
+function IntoHole({ game }: { game: Game }) { const on = useStore((s) => s.intoHole); return <button type="button" role="switch" aria-checked={on} className="into" title="Key 0" onClick={() => game.setIntoHole(!on)}><i /><span>Into the hole</span></button>; }
 
 function Bag({ game, close }: { game: Game; close: () => void }) {
-  const magnet = useStore((s) => s.magnet), selected = useStore((s) => s.club), bad = useStore((s) => s.badLie), kit = useStore((s) => s.profile.kit);
+  const magnet = useStore((s) => s.magnet), into = useStore((s) => s.intoHole), selected = useStore((s) => s.club), bad = useStore((s) => s.badLie), kit = useStore((s) => s.profile.kit);
   const ref = useDialog(close, game);
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
@@ -520,7 +525,7 @@ function Bag({ game, close }: { game: Game; close: () => void }) {
               </button>
             </li>
           ))}
-          {game.tricky && <li><button aria-pressed={magnet} onClick={() => { game.setClub('PT', true); close(); }}><b>M</b><span><strong>The Magnet</strong><small>Yours alone</small></span><em>In<small> every time</small></em></button></li>}
+{game.tricky && <><li className="tricks"><h3>Trick clubs<small>Yours alone</small></h3><IntoHole game={game} /></li>{TRICKS.map((t) => <li key={t.name}><button aria-pressed={magnet && t.club === selected} onClick={() => { game.setClub(t.club, true); close(); }}><b>{t.short}</b><span><strong>{t.name}</strong><small>{KIND_NAMES[t.kind]}</small></span><em className="says">{into ? t.says : t.off}</em></button></li>)}</>}
         </ul>
       </div>
     </div>

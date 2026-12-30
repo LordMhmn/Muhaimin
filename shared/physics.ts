@@ -46,8 +46,10 @@ export interface Launch {
   /** degrees, 0 = straight down-range, positive = right */ azimuthDeg: number;
   /** rpm */ backspin: number;
   /** rpm, positive curves right */ sidespin: number;
-  /** Where the ball is drawn to, whatever it was hit with: a trick of the owner's own putter. */ lure?: { x: number; z: number };
+  /** Where the ball is drawn to, whatever it was hit with: a trick of the owner's own putter. */ lure?: Lure;
 }
+/** `run`: it comes down this many metres short and rolls the rest. `stay`: it stops there, where there need be no hole. */
+export interface Lure { x: number; z: number; run?: number; stay?: boolean }
 
 /**
  * `bounce` scales how lively the ground is; `least` is the liveliness left when the ball hits hard; `dent` is how far the ball digs in
@@ -93,7 +95,7 @@ export class BallSim {
   private floor: number;
   onEvent?: (e: BallEvent) => void;
 
-  private lure?: { x: number; z: number }; private pull: { from: Vec3; vel: Vec3; at: number; takes: number; high: number } | null = null;
+  private lure?: Lure; private pull: { from: Vec3; vel: Vec3; at: number; takes: number; high: number; to: { x: number; z: number }; end: { x: number; z: number } | null } | null = null;
   constructor(launch: Launch, origin: Vec3, private ground: Ground = RANGE_GROUND, private env: Environment = CALM) {
     this.lure = launch.lure;
     this.origin = { ...origin }; this.floor = origin.y; this.dry = { x: origin.x, z: origin.z };
@@ -126,17 +128,24 @@ export class BallSim {
   /** From here on it goes to the hole, in one easy curve from the way it was going: along the green, or over everything. */
   private drawn(): void {
     const p = this.pos, d = Math.hypot(this.lure!.x - p.x, this.lure!.z - p.z), low = this.phase === 'roll' && d < 45 && this.ground.surface(p.x, p.z) !== 'water';
-    this.pull = { from: { ...p }, vel: { ...this.vel }, at: this.t, takes: 1.3 + Math.sqrt(d) * 0.34, high: low ? 0 : Math.min(55, 2 + d * 0.17) };
+    const run = this.lure!.run; if (!run) { this.pull = { from: { ...p }, vel: { ...this.vel }, at: this.t, takes: 1.3 + Math.sqrt(d) * 0.34, high: low ? 0 : Math.min(55, 2 + d * 0.17), to: this.lure!, end: null }; return; }
+    // The trick clubs come down short, along the line from where the ball was hit, and roll the rest as a ball does: slower and slower.
+    const c = this.lure!, ox = c.x - this.origin.x, oz = c.z - this.origin.z, l = Math.hypot(ox, oz) || 1, v = Math.sqrt(run * 3.4), e = { x: (ox / l) * v, z: (oz / l) * v }; this.phase = 'fly';
+    this.pull = { from: { ...p }, vel: { ...this.vel }, at: this.t, takes: 1.1 + Math.sqrt(d) * 0.34, high: Math.min(50, 1 + d * 0.15), to: { x: c.x - (ox / l) * run, z: c.z - (oz / l) * run }, end: e };
   }
   private follow(): void {
-    const { from, vel, at, takes, high } = this.pull!, c = this.lure!, p = this.pos, was = { ...p }, s = Math.min(1, (this.t - at) / takes), q = s * s, k = q * s;
+    const { from, vel, at, takes, high, to: c, end: into } = this.pull!, p = this.pos, was = { ...p }, s = Math.min(1, (this.t - at) / takes), q = s * s, k = q * s;
     const dx = c.x - from.x, dz = c.z - from.z, d = Math.hypot(dx, dz) || 1, end = 1.1 * takes, a = 2 * k - 3 * q + 1, b = (k - 2 * q + s) * takes, e = 3 * q - 2 * k, f = (k - q) * end;
-    p.x = a * from.x + b * vel.x + e * c.x + f * (dx / d); p.z = a * from.z + b * vel.z + e * c.z + f * (dz / d);
-    const floor = this.ground.height(p.x, p.z) + BALL_RADIUS, base = this.ground.height(c.x, c.z) + BALL_RADIUS; p.y = high ? Math.max(floor, a * from.y + b * vel.y + e * base + 4 * high * s * (1 - s)) : floor;
+    const g = (k - q) * takes, still = !into && !!this.lure!.run, ex = into ? g * into.x : still ? 0 : f * (dx / d), ez = into ? g * into.z : still ? 0 : f * (dz / d); p.x = a * from.x + b * vel.x + e * c.x + ex; p.z = a * from.z + b * vel.z + e * c.z + ez;
+    const floor = this.ground.height(p.x, p.z) + BALL_RADIUS, base = this.ground.height(c.x, c.z) + BALL_RADIUS; p.y = high ? Math.max(floor, a * from.y + b * vel.y + e * base + 4 * high * s * (1 - s)) : into || !this.lure!.run ? floor : floor + this.hop(s);
     this.vel = { x: (p.x - was.x) / STEP, y: (p.y - was.y) / STEP, z: (p.z - was.z) / STEP }; if (!high) { this.spin.x = this.vel.z / BALL_RADIUS; this.spin.z = -this.vel.x / BALL_RADIUS; }
+    if (s >= 1 && into) { const l = this.lure!; this.carry = this.distance; this.phase = 'roll'; this.emit('bounce', this.ground.surface(p.x, p.z), 7); this.pull = { from: { ...p, y: floor }, vel: { x: into.x, y: 0, z: into.z }, at: this.t, takes: (2 * l.run!) / Math.hypot(into.x, into.z), high: 0, to: l, end: null }; return; }
+    if (s >= 1 && this.lure!.stay) { p.x = c.x; p.z = c.z; p.y = floor; this.phase = 'rest'; this.vel = { x: 0, y: 0, z: 0 }; this.emit('rest', this.ground.surface(p.x, p.z), 0); return; }
     if (s >= 1) { p.x = c.x; p.z = c.z; p.y = this.ground.height(c.x, c.z) - 0.05; if (high) this.carry ??= this.distance; this.phase = 'holed'; this.vel = { x: 0, y: 0, z: 0 }; this.emit('cup', 'green', 1.2); }
   }
 
+  /** Two small hops before it rolls. */
+  private hop(s: number): number { const h = Math.min(0.9, this.lure!.run! * 0.06); return s < 0.2 ? h * 4 * (s / 0.2) * (1 - s / 0.2) : s < 0.32 ? h * 1.1 * ((s - 0.2) / 0.12) * (1 - (s - 0.2) / 0.12) : 0; }
   private accel(v: Vec3): Vec3 {
     const { wind, airDensity } = this.env;
     const up = Math.max(0, this.pos.y - this.floor), gust = up < 10 ? 0.45 + 0.055 * up : Math.min(1.35, 1 + (up - 10) * 0.0175);

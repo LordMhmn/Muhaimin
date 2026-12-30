@@ -50,7 +50,7 @@ export interface UiState {
   /** Head up at the target, moving the aim. */
   aiming: boolean;
   /** The shot being planned: size of swing and where it would come down. */
-  /** The owner's trick putter is in hand. */ magnet: boolean; /** Milliseconds to the server and back, and null where there is none or it is not answering. */ ping: number | null;
+  /** One of the owner's trick clubs is in hand. */ magnet: boolean; /** Those clubs hole out; if not, they put the ball in the best place short of it. */ intoHole: boolean; /** Milliseconds to the server and back, and null where there is none or it is not answering. */ ping: number | null;
   /** The curve the player means to put on it, and the launch angle, as a share of the club's own. */ shape: PlannedShape; loft: number;
   /** The tee time, chosen in the menu and then the room's. */ hour: Hour; /** The weather, chosen in the menu the same way, and what it is where they are. */ skyWanted: Sky | 'any'; sky: Sky; /** Which holes, the same way. */ route: Route; /** Which place to play, chosen in the menu and then where they are. */ venue: VenueId;
   /** The poor lie the next shot is played from. */ badLie: { name: string; lie: 'rough' | 'jungle' | 'sand' } | null;
@@ -96,7 +96,7 @@ let state: UiState = {
   notes: [], account: null, lasting: true, mail: false, written: CARDS.map(() => null),
   net: 'solo', room: null, isPublic: true, privately: false, joining: false, menuError: null,
   skyWanted: 'sunny', sky: 'sunny',
-  drone: null, club: '7I', aim: 0, line: 0, mode: 'walk', chairNear: null, resting: false, aiming: false, shape: 'Straight', loft: 1, magnet: false, ping: null, spectating: false, tour: null, earned: null, profileOf: null, nextProfile: null, golfers: read('palmera.golfers', { saved: [] as number[], met: [] as number[] }), daily: null, coins: 0, balance: 0, venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
+  drone: null, club: '7I', aim: 0, line: 0, mode: 'walk', chairNear: null, resting: false, aiming: false, shape: 'Straight', loft: 1, magnet: false, intoHole: read('palmera.intoHole', { on: true }).on, ping: null, spectating: false, tour: null, earned: null, profileOf: null, nextProfile: null, golfers: read('palmera.golfers', { saved: [] as number[], met: [] as number[] }), daily: null, coins: 0, balance: 0, venue: 'range', hour: 'day', route: 'front', badLie: null, green: null, round: null, seat: null, cartNear: null, toBall: 0, pin: null, wind: null, captured: false, loose: false, plan: null, placeProblem: null, phase: 'address', shots: 0, best: 0, current: null, history: [], roster: [], watching: null, tool: 'none', note: null, finished: null, practice: false, rehearsal: null, toast: null, game: null, myId: 'me', tunable: null, heard: null, tubeError: null, hushed: '',
 };
 try { state.route = cleanRoute(JSON.parse(localStorage.getItem('palmera.route') ?? '"front"')); } catch { /* private mode */ }
 try { state.skyWanted = cleanSky(JSON.parse(localStorage.getItem('palmera.sky') ?? '"sunny"')); state.sky = state.skyWanted === 'any' ? 'sunny' : state.skyWanted; } catch { /* private mode */ }
