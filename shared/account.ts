@@ -20,7 +20,10 @@ export interface LiveGame { room: string | null; venue: VenueId; route: Route; k
 export interface Gift { at: number; coins: number; items: string[]; note: string; prize?: boolean }
 /** A player as the owner sees them. No address, no password. */
 export interface Known { username: string; name: string; since: number; coins: number; items: string[]; rounds: number; index: number | null; online: boolean }
-export interface Office { players: Known[]; log: { at: number; to: string; coins: number; items: string[]; taken: boolean; note: string }[]; /** What was changed on the balance page, newest first. */ changes: Change[] }
+/** A key that lets one person make one account. */
+export interface SignKey { code: string; at: number; /** Who it is for, in the owner's words. */ note: string; /** Once somebody has made an account with it. */ used?: { at: number; username: string } }
+export const KEYS_MOST = 200;
+export interface Office { players: Known[]; /** Newest first. */ keys: SignKey[]; log: { at: number; to: string; coins: number; items: string[]; taken: boolean; note: string }[]; /** What was changed on the balance page, newest first. */ changes: Change[] }
 export interface Me {
   username: string; name: string; /** Confirmed address for a forgotten password, and one still waiting for its code. Only ever sent to its owner. */ email: string | null; emailWaiting: string | null; since: number; index: number | null; nines: number; rounds: PlayedRound[];
   stats: { shots: number; longest: number; rounds: number }; look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved; null when they never have. */ golfers?: number[] | null; /** Saved bags; null when they never saved one. */ bags?: SavedBag[] | null;

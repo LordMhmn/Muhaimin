@@ -424,6 +424,7 @@ export class Game {
   async play(mode: JoinMode | 'solo', profile: Profile, venue: VenueId, code?: string, rules?: Rules, watch = false, tour?: string): Promise<void> {
     // Signed in, even a round alone goes through the server, so that it counts.
     const me = getState().account; if (mode === 'solo' && me) mode = 'alone';
+    if (getState().keyed && !me && mode !== 'code' && venue === 'course') { setState({ menuError: 'The courses are for members. Guests can play on the driving range.' }); return; }
     if (me) { keep({ look: lookOf(profile), ...(profile.name !== me.name ? { name: profile.name } : {}) }); await flush().catch(() => undefined); }
     persist('palmera.profile', profile);
     setState({ profile, joining: true, menuError: null });

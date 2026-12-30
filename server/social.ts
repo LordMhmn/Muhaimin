@@ -53,7 +53,7 @@ export class Social {
   office(a: Account): Office {
     if (!this.accounts.isOwner(a)) throw new Refusal('Nothing here.', 404);
     const players = [...this.accounts.byId.values()].map((p) => ({ username: p.username, name: p.name, since: p.since, coins: p.coins ?? 0, items: this.accounts.belongings(p), rounds: p.rounds.length, index: p.index, online: this.where(p.id, a.id).online }));
-    return { players: players.sort((x, y) => Number(y.online) - Number(x.online) || y.since - x.since).slice(0, 2000), log: [...(a.handed ?? [])].reverse(), changes: [...(a.balance?.log ?? [])].reverse() };
+    return { players: players.sort((x, y) => Number(y.online) - Number(x.online) || y.since - x.since).slice(0, 2000), log: [...(a.handed ?? [])].reverse(), keys: [...(a.keys ?? [])].reverse(), changes: [...(a.balance?.log ?? [])].reverse() };
   }
   /** What anybody may see of a member: their golf, never their address, and their username only between friends. */
   card(a: Account | null, b: Account): GolferCard {

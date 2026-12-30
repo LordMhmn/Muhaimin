@@ -14,13 +14,13 @@ import { tell } from './notes';
 import { getState, persist, setState, type Settings } from '../store';
 
 const SOLO = import.meta.env.VITE_SOLO === '1';
-interface Reply { me?: Me | null; said?: string | null; error?: string; lasting?: boolean; mail?: boolean; golfer?: GolferCard; tours?: TourView[]; balance?: Values; records?: Records }
+interface Reply { me?: Me | null; said?: string | null; error?: string; lasting?: boolean; mail?: boolean; keyed?: boolean; golfer?: GolferCard; tours?: TourView[]; balance?: Values; records?: Records }
 export async function ask(path: string, body?: unknown): Promise<Reply> {
   let res: Response;
   try { res = await fetch(`/api/${path}`, body === undefined ? { cache: 'no-store' } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw new Error('The server could not be reached. Check your connection.'); }
   const r = await res.json().catch(() => ({ error: 'The server did not answer properly.' })) as Reply; if (!res.ok) throw new Error(r.error ?? 'Something went wrong.');
   if (r.balance) weigh(r.balance);
-  if ('me' in r) { const was = getState().account; setState({ account: r.me ?? null, ...(r.lasting === undefined ? {} : { lasting: r.lasting }), ...(r.mail === undefined ? {} : { mail: r.mail }) }); tell(was, r.me ?? null); } return r;
+  if ('me' in r) { const was = getState().account; setState({ account: r.me ?? null, ...(r.lasting === undefined ? {} : { lasting: r.lasting }), ...(r.mail === undefined ? {} : { mail: r.mail }), ...(r.keyed === undefined ? {} : { keyed: r.keyed }) }); tell(was, r.me ?? null); } return r;
 }
 let weighed = '';
 /** The owner's numbers, when they have changed. A round already going keeps the ones it was started with. */

@@ -1,7 +1,7 @@
 /** Accounts: who someone is, what they have played, and who their friends are. */
 import type { SavedBag } from '../shared/copybag';
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
-import { type Gift, type Office, EMAIL, PASSWORD_MIN, USERNAME, cleanName, type Look } from '../shared/account';
+import { KEYS_MOST, type Gift, type Office, type SignKey, EMAIL, PASSWORD_MIN, USERNAME, cleanName, type Look } from '../shared/account';
 import { differential, handicapFrom, type Nine, type PlayedRound } from '../shared/handicap';
 import { advance, payNow, today, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
 import { CARDS, ROUTES } from '../shared/course';
@@ -25,7 +25,7 @@ export interface Account {
   look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved. */ golfers?: number[]; /** Bags put away under a name. */ bags?: SavedBag[];
   /** Newest last. */ rounds: PlayedRound[]; stats: { shots: number; longest: number; rounds: number }; index: number | null;
   /** Won by playing; accounts from before there were any have none. */ coins?: number; /** Best to par over nine holes and eighteen. */ bests?: Bests; daily?: Daily; /** Their lowest score on each course and nine, and the day of it. */ cards?: Partial<Record<Route, Best>>;
-  /** What they bought or were given. Accounts from before there was a shop have none until `belongings` has seen them. */ items?: string[]; gifts?: Gift[]; /** What the owner of the game has handed out, newest last. */ handed?: Office['log']; /** The numbers the owner has changed, and when. */ balance?: { values: Values; log: Change[]; /** The tournament numbers since each time they changed: those already open go on with the ones they opened with. */ tours?: { at: number; v: Values }[] };
+  /** What they bought or were given. Accounts from before there was a shop have none until `belongings` has seen them. */ items?: string[]; gifts?: Gift[]; /** On the owner's account: every key made for signing up, newest last. */ keys?: SignKey[]; /** The key this account was made with. */ key?: string; /** What the owner of the game has handed out, newest last. */ handed?: Office['log']; /** The numbers the owner has changed, and when. */ balance?: { values: Values; log: Change[]; /** The tournament numbers since each time they changed: those already open go on with the ones they opened with. */ tours?: { at: number; v: Values }[] };
   /** Their cards in tournaments, by the tournament's id. */ tours?: Record<string, Entry>;
   /** Who accepted them as a friend, until they have been told. */ news?: { at: number; who: string }[];
   friends: string[]; /** Ids of people who asked to be friends. */ asking: string[];
@@ -81,11 +81,13 @@ export class Accounts {
     if ((a.sessions[h] ?? 0) < Date.now()) { this.byToken.delete(h); delete a.sessions[h]; this.save(a); return null; } return a;
   }
 
-  async signUp(ip: string, username: unknown, password: unknown, name: unknown): Promise<string> {
-    this.fresh.check(ip); const user = typeof username === 'string' ? username.trim().toLowerCase() : '';
+  async signUp(ip: string, username: unknown, password: unknown, name: unknown, key?: unknown): Promise<string> {
+    this.fresh.check(ip); this.fits(ip, key); const user = typeof username === 'string' ? username.trim().toLowerCase() : '';
     if (!USERNAME.test(user)) throw new Refusal('A username is 3 to 20 letters, numbers, dots or underscores.');
     const pass = await this.seal(this.check(password)); if (this.byUser.has(user)) throw new Refusal('That username is taken. Try another.', 409);
-    const a: Account = { id: randomUUID(), username: user, name: cleanName(name) || user.slice(0, 16), since: Date.now(), pass, sessions: {}, look: null, settings: null, rounds: [], stats: { shots: 0, longest: 0, rounds: 0 }, index: null, items: [], friends: [], asking: [] };
+    const ticket = this.fits(ip, key); // looked at again: somebody else may have used it while the password was being sealed
+    const a: Account = { id: randomUUID(), username: user, name: cleanName(name) || user.slice(0, 16), since: Date.now(), pass, sessions: {}, look: null, settings: null, rounds: [], stats: { shots: 0, longest: 0, rounds: 0 }, index: null, items: [], friends: [], asking: [], ...(ticket ? { key: ticket.code } : {}) };
+    if (ticket) { ticket.used = { at: Date.now(), username: user }; this.save(this.byId.get(this.owner!)!); }
     this.fresh.count(ip); this.byId.set(a.id, a); this.byUser.set(user, a); return this.start(a);
   }
   async signIn(ip: string, username: unknown, password: unknown): Promise<string> {
@@ -218,6 +220,26 @@ export class Accounts {
     if (n > 0 || more.length) to.gifts = [...(to.gifts ?? []), { at: Date.now(), coins: Math.max(0, n), items: more, note: words }].slice(-20);
     const at = Date.now(), log = (coins: number, items: string[], gone: boolean) => { if (coins || items.length) (by.handed ??= []).push({ at, to: to.username, coins, items, taken: gone, note: words }); }; log(Math.max(0, n), more, false); log(Math.max(0, was - to.coins), less, true); by.handed = by.handed?.slice(-100);
     this.save(to); if (by !== to) this.save(by); return `${to.name} now has ${to.coins} coins`;
+  }
+  /** Whether the club is closed: new accounts need a key from the owner, and guests stay on the range. Without an owner nobody could hand out keys. */
+  get closed(): boolean { return !!this.owner; }
+  /** The unused key somebody holds; null where none is needed. */
+  private fits(ip: string, key: unknown): SignKey | null {
+    if (!this.closed) return null; const k = plain(key), who = `key ${ip}`; if (!k) throw new Refusal('You need a key to create an account. Ask the club for one.', 403); this.wrong.check(who);
+    const found = this.byId.get(this.owner!)?.keys?.find((q) => !q.used && plain(q.code) === k);
+    // The account itself remembers its key too, so that a key stays used whatever happens to the list.
+    if (!found || [...this.byId.values()].some((a) => a.key === found.code)) { this.wrong.count(who); throw new Refusal('That key is not right, or somebody has already used it.', 403); } return found;
+  }
+  makeKeys(by: Account, count: unknown, note: unknown): string {
+    if (!this.isOwner(by)) throw new Refusal('Nothing here.', 404); const n = count === undefined ? 1 : Number(count); if (!Number.isInteger(n) || n < 1 || n > 20) throw new Refusal('Make 1 to 20 keys at a time.');
+    const had = by.keys ?? [], open = had.filter((k) => !k.used).length; if (open + n > KEYS_MOST) throw new Refusal(`There are ${open} keys nobody has used yet. Use or remove some first.`);
+    const words = typeof note === 'string' ? [...note.replace(/[\p{C}]/gu, ' ').trim()].slice(0, 40).join('') : '', all = new Set(had.map((k) => k.code)), made: SignKey[] = [];
+    while (made.length < n) { const code = newCode(); if (!all.has(code)) { all.add(code); made.push({ code, at: Date.now(), note: words }); } }
+    const used = had.filter((k) => k.used).slice(-1000); by.keys = [...had.filter((k) => !k.used || used.includes(k)), ...made]; this.save(by); return n === 1 ? 'Key made' : `${n} keys made`;
+  }
+  dropKey(by: Account, code: unknown): string {
+    if (!this.isOwner(by)) throw new Refusal('Nothing here.', 404); const k = by.keys?.find((q) => q.code === code); if (!k) throw new Refusal('That key is gone already.', 404); if (k.used) throw new Refusal('Somebody has used that key already.', 409);
+    by.keys = by.keys!.filter((q) => q !== k); this.save(by); return 'Key removed. It no longer works';
   }
   tally(id: string, shots: number, longest: number) { const a = this.byId.get(id); if (!a || !shots) return; a.stats.shots += shots; a.stats.longest = Math.max(a.stats.longest, Math.round(longest * 10) / 10); this.save(a); }
 

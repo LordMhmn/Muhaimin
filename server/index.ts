@@ -102,7 +102,7 @@ setInterval(() => { if (!settlingIn() && !closing) tours.settle(); }, Number(pro
 // ---------------------------------------------------------------- http
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
 };
 
@@ -187,6 +187,8 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
         session = { room: known, member: returning };
         return;
       }
+      // Guests of a closed club stay on the range. Whoever was playing already came back above.
+      const kept = accounts.closed && !who, MEMBERS = 'The courses are for members. Guests can play on the driving range.'; if (kept && msg.mode !== 'code' && msg.mode !== 'tour' && venueId(msg.venue) === 'course') return fail('bad-request', MEMBERS);
       const sky = msg.page === 2 && venueId(msg.venue) === 'course' ? settled(cleanSky(msg.sky)) : undefined; let room: Room | null | undefined; /** Computer golfers only, and whoever opened it watching. */ const show = msg.watch === true && (msg.mode === 'create' || msg.mode === 'alone') && cleanRules(msg.rules).bots.length > 0;
       if (msg.mode === 'quick') room = bestPublicRoom(venueId(msg.venue), cleanHour(msg.hour), cleanRoute(msg.route), sky);
       else if (msg.mode === 'create' || msg.mode === 'alone') room = openRoom(false, venueId(msg.venue), msg.mode === 'alone', cleanRules(msg.rules, show ? PLAYERS_MAX : undefined), cleanHour(msg.hour), cleanRoute(msg.route), sky);
@@ -194,6 +196,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
         room = known;
         if (!room && settlingIn()) { if (token) { ws.close(1013, 'not here yet'); return; } return fail('busy', 'The game is being updated. Try that code again in a minute or two.'); }
         if (!room) return fail('not-found', `No game is open with code ${code.slice(0, 8) || '(blank)'}.`);
+        if (kept && room.place === 'course') return fail('bad-request', MEMBERS);
         if (room.alone && !(who && [...room.members.values()].some((m) => m.account && social.together(m.account, who.id)))) return fail('not-found', 'That player is playing alone.');
         if (room.packed && (room.full || msg.watch)) return fail('full', room.place === 'course' ? 'That round is full, and so is the gallery.' : 'All ten places in that game are taken.');
       } else if (msg.mode === 'tour') {

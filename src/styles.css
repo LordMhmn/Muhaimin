@@ -663,3 +663,9 @@ kbd { font: 600 14px/1 var(--num); padding: 4px 6px; border-radius: 5px; border:
 .room-body > .switch { min-height: 44px; }
 .tuner > p { grid-column: 1 / -1; margin: 0; font-size: 13px; line-height: 1.35; } .tuner > .btn { grid-column: 1 / -1; justify-self: start; min-width: 140px; }
 .menu:not(.snug) .tuner { grid-template-columns: minmax(0, 1fr); gap: 2px; } .menu:not(.snug) .tuner > div { gap: 7px; } .menu:not(.snug) .tuner > div > span { flex: 0 0 104px; } .menu:not(.snug) .tuner > div > input { flex: 1; min-width: 0; margin-left: 6px; } .menu:not(.snug) .tuner > div > button { width: 28px; height: 28px; } .menu:not(.snug) .tuner > p { margin: 5px 0; }
+
+/* Sign-up keys. */
+.sign-key input { font: 600 18px var(--num); letter-spacing: .08em; text-transform: uppercase; } .sign-key input::placeholder { opacity: .4; }
+.keys li { flex-wrap: wrap; } .keys .key-code { font: 600 19px var(--num); letter-spacing: .06em; user-select: all; } .office .ask .field:nth-child(2) { flex: 0 0 104px; } .office h3 { margin: 0; }
+.guest-place { grid-template-columns: 1fr; } .for-members { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 0; } .for-members .textlink { margin: 0; padding: 0; }
+.office .ask select { height: 44px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--line); background: var(--panel-solid); color: var(--cream); font: inherit; }

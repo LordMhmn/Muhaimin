@@ -47,16 +47,21 @@ export function Clubhouse({ game, close, join, bring, host, way = 'in' }: { game
   );
 }
 
+/** A key that came with the link, as in ?key=ABCD-EFGH, until an account has been made with it. */
+export const keyGiven = (): string => keyText(new URLSearchParams(location.search).get('key') ?? '');
+const keyText = (v: string): string => { const k = v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); return k.length > 4 ? `${k.slice(0, 4)}-${k.slice(4)}` : k; };
+const forgetKey = () => { const u = new URL(location.href); if (u.searchParams.has('key')) { u.searchParams.delete('key'); history.replaceState(null, '', u); } };
 type Way = 'in' | 'new' | 'forgot';
 function SignIn({ game, first, done, toAccount }: { game: Game; first: Way; done: () => void; toAccount: () => void }) {
-  const [way, setWay] = useState<Way>(first), [user, setUser] = useState(''), [pass, setPass] = useState(''), [email, setEmail] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState(false), name = useStore((s) => s.profile.name), [shown, setShown] = useState(name), lasting = useStore((s) => s.lasting), mail = useStore((s) => s.mail), d = useAsk(), fresh = way === 'new';
+  const [way, setWay] = useState<Way>(first), [user, setUser] = useState(''), [pass, setPass] = useState(''), [email, setEmail] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState(false), name = useStore((s) => s.profile.name), [shown, setShown] = useState(name), lasting = useStore((s) => s.lasting), mail = useStore((s) => s.mail), keyed = useStore((s) => s.keyed), [key, setKey] = useState(keyGiven), d = useAsk(), fresh = way === 'new';
   const inside = () => wearAccount((p, s) => { game.preview(p); game.applySettings(s); }), turn = (w: Way) => { setWay(w); setSent(false); setCode(''); setPass(''); d.clear(); };
   const send = () => d.run('forgot', { who: user }, () => setSent(true));
-  const go = (e: FormEvent) => { e.preventDefault(); if (way === 'forgot') { if (sent) d.run('reset', { who: user, code, next: pass }, () => { inside(); toast('Your new password is set'); done(); }); else send(); } else d.run(way === 'new' ? 'signup' : 'signin', { username: user, password: pass, name: shown, ...(fresh ? { email } : {}) }, (r) => { inside(); if (r.said) { toast(r.said); toAccount(); } else done(); }); };
+  const go = (e: FormEvent) => { e.preventDefault(); if (way === 'forgot') { if (sent) d.run('reset', { who: user, code, next: pass }, () => { inside(); toast('Your new password is set'); done(); }); else send(); } else d.run(way === 'new' ? 'signup' : 'signin', { username: user, password: pass, name: shown, ...(fresh ? { email, ...(keyed ? { key } : {}) } : {}) }, (r) => { if (fresh) forgetKey(); inside(); if (r.said) { toast(r.said); toAccount(); } else done(); }); };
   const secret = way !== 'in', warn = fresh && !lasting && <p className="warn">Test server: accounts are cleared whenever the game is updated or the server restarts.</p>;
   return (
     <form className="sign" onSubmit={go}>
       {way === 'forgot' ? <h3>Choose a new password</h3> : <div className="seg" role="radiogroup" aria-label="Account">{[false, true].map((f) => <button type="button" key={String(f)} role="radio" aria-checked={fresh === f} onClick={() => turn(f ? 'new' : 'in')}>{f ? 'New account' : 'I have an account'}</button>)}</div>}
+      {fresh && keyed && <label className="field sign-key"><span>Sign-up key</span><input value={key} maxLength={9} placeholder="XXXX-XXXX" autoComplete="off" autoCapitalize="characters" spellCheck={false} required onChange={(e) => setKey(keyText(e.target.value))} /><small>The club gives these out. Each one makes one account.</small></label>}
       <label className="field"><span>{way === 'forgot' ? 'Username or email' : 'Username'}</span><input key={way === 'forgot' ? 'who' : 'user'} value={user} maxLength={way === 'forgot' ? 200 : 20} autoComplete="username" autoCapitalize="none" spellCheck={false} required readOnly={sent} onChange={(e) => setUser(e.target.value)} />{way === 'forgot' && !sent && <small>We send a code to the email you confirmed on your account.</small>}</label>
       {sent && <CodeField code={code} set={setCode} />}
       {(way !== 'forgot' || sent) && <label className="field"><span>{sent ? 'New password' : 'Password'}</span><input type="password" value={pass} minLength={secret ? 8 : undefined} autoComplete={secret ? 'new-password' : 'current-password'} required onChange={(e) => setPass(e.target.value)} />{secret && <small>At least 8 characters.{fresh && !mail ? ' This server cannot send email yet, so a forgotten password cannot be reset.' : ''}</small>}</label>}
