@@ -1,3 +1,4 @@
+import { SIGN_PERCHES } from './HoleSigns';
 import * as THREE from 'three';
 import { dozing } from '../still';
 import { courseOf } from '../../../shared/course';
@@ -13,7 +14,7 @@ const BLACK: RGB = [0.014, 0.014, 0.016], SKY: RGB = [0.05, 0.16, 0.5], RUST: RG
 const ball = (r: number) => new THREE.SphereGeometry(r, 12, 9), angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), UP = new THREE.Vector3(0, 1, 0);
 
 /** A garden bird sitting up, nose to +X, about 17 cm. */
-function songbird(back: RGB, breast: RGB, belly: RGB, crest: boolean, bill: RGB): THREE.BufferGeometry {
+export function songbird(back: RGB, breast: RGB, belly: RGB, crest: boolean, bill: RGB): THREE.BufferGeometry {
   const s = new Sculpt(), coat = (x: number, y: number): RGB => (x < -0.012 ? back : y < -0.012 ? belly : breast);
   s.add(flesh([[-0.075, 0.018, 0.02], [-0.05, 0.034, 0.034], [-0.005, 0.042, 0.04], [0.035, 0.034, 0.034]], 12, 3), coat, [0, 0, 0], [0, 0, -0.75]).add(ball(0.031), crest ? back : back, [0.046, 0.052, 0]).add(new THREE.BoxGeometry(0.085, 0.008, 0.026), back, [-0.095, -0.052, 0], [0, 0, 0.62]).add(new THREE.ConeGeometry(crest ? 0.012 : 0.006, 0.024, 7), bill, [0.082, 0.05, 0], [0, 0, -1.6]);
   if (crest) s.add(new THREE.ConeGeometry(0.017, 0.05, 7), back, [0.03, 0.09, 0], [0, 0, 0.5], [1.2, 1, 0.55]).add(ball(0.016), BLACK, [0.066, 0.046, 0], [0, 0, 0], [0.9, 1, 1.3]);
@@ -51,7 +52,7 @@ function turtle(): THREE.BufferGeometry {
 /** Canada goose in flight. */
 function goose(): THREE.BufferGeometry { const s = new Sculpt(); along(s, [[-0.42, 0.03, 0.07], [-0.24, 0.1, 0.11], [0.02, 0.135, 0.13], [0.2, 0.08, 0.075], [0.3, 0.035, 0.035]], TAN); along(s, [[0.24, 0.045, 0.042], [0.44, 0.028, 0.028, 0.02], [0.62, 0.028, 0.028, 0.03], [0.68, 0.04, 0.036, 0.03], [0.75, 0.026, 0.026, 0.02], [0.82, 0.01, 0.018, 0.01]], BLACK, 10); s.add(ball(0.038), WHITE, [0.67, -0.012, 0], [0, 0, 0.4], [0.75, 0.8, 1.05]).add(ball(0.09), WHITE, [-0.28, -0.035, 0], [0, 0, 0], [1.5, 0.6, 0.9]); return s.geometry(); }
 
-type P3 = { x: number; y: number; z: number };
+type P3 = { x: number; y: number; z: number; /** Which way a bird sits here, where there is only one way that looks right. */ face?: number };
 interface Perch { bird: Flyer; at: P3; to: P3; t: number; long: number; wait: number; yaw: number; hop: number }
 interface Nut { group: THREE.Group; tail: THREE.Mesh; tree: { x: number; z: number; r: number }; x: number; z: number; yaw: number; up: number; to: { x: number; z: number } | null; climb: boolean; wait: number; run: number }
 interface Hen { o: ReturnType<typeof turkey>; x: number; z: number; yaw: number; to: { x: number; z: number } | null; pace: number; wait: number; up: number; step: number; home: { x: number; z: number } }
@@ -64,7 +65,7 @@ export class PineLife implements Animals {
   constructor(private v: Venue, private audio: GameAudio, light = false) {
     const C = courseOf(2), r = rng(8841);
     // Bluebirds and cardinals: on the signs, on top of the shrubs, on the straw.
-    this.perches = [...C.SIGNS.map((s) => ({ x: s.x, y: C.groundHeight(s.x, s.z) + 1.6, z: s.z })), ...C.BUSHES.filter((_, i) => i % 9 === 0).map((b) => ({ x: b.x, y: b.y + b.h * 0.97, z: b.z }))]; for (const t of C.TREES) if (r() < 0.12) { const x = t.x + 1.6 + r(), z = t.z + r() * 2 - 1; this.perches.push({ x, y: C.groundHeight(x, z) + 0.06, z }); }
+    this.perches = [...C.SIGNS.flatMap((s, i) => { const a = (-s.yaw * Math.PI) / 180, [side, up] = SIGN_PERCHES[i % 3]; return [{ x: s.x + Math.cos(a) * side, y: C.groundHeight(s.x, s.z) + up, z: s.z - Math.sin(a) * side, face: a + (i % 2 ? -0.5 : 0.5) * Math.PI }]; }), ...C.BUSHES.filter((_, i) => i % 9 === 0).map((b) => ({ x: b.x, y: b.y + b.h * 0.97, z: b.z }))]; for (const t of C.TREES) if (r() < 0.12) { const x = t.x + 1.6 + r(), z = t.z + r() * 2 - 1; this.perches.push({ x, y: C.groundHeight(x, z) + 0.06, z }); }
     const blue = songbird(SKY, RUST, WHITE, false, BLACK), red = songbird(RED, RED, [0.5, 0.05, 0.035], true, [0.75, 0.2, 0.04]); for (let i = 0; i < (light ? 4 : 8); i++) { const c: RGB = i % 2 ? RED : SKY, b = new Flyer(i % 2 ? red : blue, wing(0.07, 0.066, 0.06, c, BLACK, 0), wing(0.075, 0.06, 0.03, c, BLACK, 0), 0.07, this.mat, [0, 0.022, 0.02]); b.scale.setScalar(1.35); b.visible = false; this.group.add(dozing(b)); const p = { x: 0, y: 0, z: 0 }; this.birds.push({ bird: b, at: p, to: p, t: 1, long: 1, wait: r() * 4, yaw: r() * 6, hop: 0 }); }
     const [sb, st] = squirrel(); for (let i = 0; i < (light ? 3 : 6); i++) { const g = new THREE.Group(), b = new THREE.Mesh(sb, this.mat), tail = new THREE.Mesh(st, this.mat); b.castShadow = tail.castShadow = true; tail.position.set(-0.09, 0.05, 0); g.add(b, tail); g.scale.setScalar(1.25); g.visible = false; this.group.add(dozing(g)); this.nuts.push({ group: g, tail, tree: { x: 1e6, z: 1e6, r: 0.3 }, x: 1e6, z: 1e6, yaw: 0, up: 0, to: null, climb: false, wait: r() * 3, run: 0 }); }
     /** Open ground under the pines, clear of the sand. */ const home = (h: number, a: number, s: number, k: number) => { for (let o = 0; o < 40; o += 2) { const p = C.onHole(h, a + o + k * 1.7, s + (k % 3) * 1.3); if (C.bunkerSdf(p.x, p.d) > 9 && C.pathSdf(p.x, p.d) > 4 && (C.poolAt(p.x, p.d)?.sdf ?? 9) > 6) return p; } return C.onHole(h, a + k * 1.7, s); };
@@ -114,9 +115,9 @@ export class PineLife implements Animals {
   }
   /** From one perch to the next in a dipping line, then a few hops. */
   private flit(b: Perch, dt: number, me: { x: number; z: number }): void {
-    const g = b.bird; if (b.t < 1) { b.t = Math.min(1, b.t + dt / b.long); const k = b.t, x = b.at.x + (b.to.x - b.at.x) * k, z = b.at.z + (b.to.z - b.at.z) * k, y = b.at.y + (b.to.y - b.at.y) * k + Math.sin(k * Math.PI) * 1.5 + Math.sin(k * b.long * 8) * 0.12; g.position.set(x, y + 0.08, z); g.rotation.set(0, b.yaw, 0.55 * (k < 0.9 ? -1 : 0)); g.flap(this.t * 38, 0.9 * (Math.sin(k * b.long * 8) > -0.5 ? 1 : 0.2), 0); if (b.t === 1) { b.at = b.to; b.wait = 3 + Math.random() * 8; } return; }
-    const far = Math.hypot(b.at.x - me.x, b.at.z - me.z); g.visible = far < 60; g.position.set(b.at.x, b.at.y + 0.08 + Math.max(0, Math.sin(b.hop * 9)) * 0.03, b.at.z); g.rotation.set(0, b.yaw, Math.sin(this.t * 1.7 + b.yaw) * 0.08); g.flap(0, 0, 1); if (b.hop > 0) b.hop -= dt; else if (Math.random() < dt * 0.4) { b.hop = 0.35; b.yaw += Math.random() * 1.6 - 0.8; }
-    if ((b.wait -= dt) < 0 || far < 3.2) { const next = this.near[Math.floor(Math.random() * this.near.length)]; if (!next || this.birds.some((o) => o !== b && o.to === next)) { b.wait = 1; return; } if (far > 60) { b.at = b.to = next; b.wait = 2 + Math.random() * 5; return; } b.to = next; b.t = 0; b.long = Math.max(0.6, Math.hypot(next.x - b.at.x, next.z - b.at.z) / 7); b.yaw = Math.atan2(-(next.z - b.at.z), next.x - b.at.x); }
+    const g = b.bird; if (b.t < 1) { b.t = Math.min(1, b.t + dt / b.long); const k = b.t, x = b.at.x + (b.to.x - b.at.x) * k, z = b.at.z + (b.to.z - b.at.z) * k, y = b.at.y + (b.to.y - b.at.y) * k + Math.sin(k * Math.PI) * 1.5 + Math.sin(k * b.long * 8) * 0.12; g.position.set(x, y + 0.08, z); g.rotation.set(0, b.yaw, 0.55 * (k < 0.9 ? -1 : 0)); g.flap(this.t * 38, 0.9 * (Math.sin(k * b.long * 8) > -0.5 ? 1 : 0.2), 0); if (b.t === 1) { b.at = b.to; b.yaw = b.to.face ?? b.yaw; b.wait = 3 + Math.random() * 8; } return; }
+    const far = Math.hypot(b.at.x - me.x, b.at.z - me.z); g.visible = far < 60; g.position.set(b.at.x, b.at.y + 0.08 + Math.max(0, Math.sin(b.hop * 9)) * 0.03, b.at.z); g.rotation.set(0, b.yaw, Math.sin(this.t * 1.7 + b.yaw) * 0.08); g.flap(0, 0, 1); if (b.hop > 0) b.hop -= dt; else if (Math.random() < dt * 0.4) { b.hop = 0.35; b.yaw = b.at.face === undefined ? b.yaw + Math.random() * 1.6 - 0.8 : b.at.face + Math.random() * 0.5 - 0.25; }
+    if ((b.wait -= dt) < 0 || far < 3.2) { const next = this.near[Math.floor(Math.random() * this.near.length)]; if (!next || this.birds.some((o) => o !== b && o.to === next)) { b.wait = 1; return; } if (far > 60) { b.at = b.to = next; b.yaw = next.face ?? b.yaw; b.wait = 2 + Math.random() * 5; return; } b.to = next; b.t = 0; b.long = Math.max(0.6, Math.hypot(next.x - b.at.x, next.z - b.at.z) / 7); b.yaw = Math.atan2(-(next.z - b.at.z), next.x - b.at.x); }
   }
   /** Dashes across the straw, sits up, and goes up the nearest pine when somebody comes close. */
   private scamper(n: Nut, dt: number, me: { x: number; z: number }): void {

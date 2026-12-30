@@ -13,38 +13,51 @@ import { canvas } from './textures';
  */
 type V = [number, number, number];
 const font = (w: number, s: number, serif = false) => (serif ? `${w} ${s}px Georgia, "Times New Roman", serif` : `${w} ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`);
-const W = 640, H = 448;
+const W = 640, H = 448; /** Sharper where there is memory to spare. */ const K = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 1 : 1.6;
+const face = (): [HTMLCanvasElement, CanvasRenderingContext2D] => { const [c, g] = canvas(Math.round(W * K), Math.round(H * K)); g.scale(K, K); g.textBaseline = 'alphabetic'; return [c, g]; };
 
 /** Cut letters: a dark edge above and a light one below make them sit in the board, or stand out of it. */
-function cut(g: CanvasRenderingContext2D, text: string, x: number, y: number, ink: string, raised: boolean, wide?: number): void {
-  g.fillStyle = raised ? 'rgba(0,0,0,.45)' : 'rgba(0,0,0,.55)'; g.fillText(text, x + (raised ? 2 : -1), y + (raised ? 3 : -2), wide); g.fillStyle = raised ? 'rgba(255,240,200,.35)' : 'rgba(255,255,255,.18)'; g.fillText(text, x - (raised ? 1 : -1), y - (raised ? 1 : -2), wide); g.fillStyle = ink; g.fillText(text, x, y, wide);
+function cut(g: CanvasRenderingContext2D, text: string, x: number, y: number, ink: string, raised: boolean): void {
+  g.fillStyle = 'rgba(0,0,0,.5)'; g.fillText(text, x + (raised ? 1.6 : -1), y + (raised ? 2.4 : -1.8)); g.fillStyle = raised ? 'rgba(255,240,200,.3)' : 'rgba(255,255,255,.16)'; g.fillText(text, x - (raised ? 0.8 : -0.8), y - (raised ? 0.8 : -1.6)); g.fillStyle = ink; g.fillText(text, x, y);
+}
+/** Sets the largest type up to `size` in which the words keep to their own space: letters are never squeezed and never touch what is beside them. */
+function fit(g: CanvasRenderingContext2D, text: string, room: number, size: number, weight: number, serif = false, style = ''): void {
+  for (let s = size; s > 12; s -= 2) { g.font = `${style} ${font(weight, s, serif)}`.trim(); const m = g.measureText(text); if (Math.max(m.width, m.actualBoundingBoxLeft + m.actualBoundingBoxRight) <= room) return; }
+}
+type Put = (text: string, x: number, y: number, ink: string) => void;
+/** The same plan on all three: the number in a space of its own on the left, par over the length on the right, the name below, and the index at the foot. */
+function words(g: CanvasRenderingContext2D, h: HoleCard, put: Put, o: { serif: boolean; ink: string; soft: string; faint: string; foot: number; middle: boolean }): void {
+  const l = 58, r = W - 58, mid = 268, right = (mid + 30 + r) / 2; g.textAlign = 'center';
+  fit(g, String(h.n), mid - l - 24, 236, o.serif ? 700 : 600, o.serif); put(String(h.n), (l + mid) / 2 - 6, 236, o.ink);
+  fit(g, `PAR ${h.par}`, r - mid - 44, 84, 600); put(`PAR ${h.par}`, right, 142, o.ink); fit(g, farText(h.length), r - mid - 44, 84, 600); put(farText(h.length), right, 230, o.soft);
+  if (o.middle) { fit(g, h.name, r - l - 20, 60, 700, true, 'italic'); put(h.name, W / 2, 340, o.ink); } else { g.textAlign = 'left'; fit(g, h.name, r - l, 62, o.serif ? 700 : 600, o.serif); put(h.name, l, 338, o.ink); }
+  fit(g, `STROKE INDEX  ${h.index}`, 300, 34, 600); put(`STROKE INDEX  ${h.index}`, o.middle ? W / 2 : l, o.foot, o.faint); g.textAlign = 'left';
 }
 const done = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 
 function hardwood(h: HoleCard): THREE.CanvasTexture {
-  const [c, g] = canvas(W, H), r = rng(h.n * 71 + 5); g.fillStyle = '#5d351a'; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 150; i++) { const y = r() * H, a = 3 + r() * 9; g.strokeStyle = `rgba(${r() < 0.5 ? '30,14,5' : '150,92,46'},${0.08 + r() * 0.16})`; g.lineWidth = 0.8 + r() * 2.4; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= W; x += 32) g.lineTo(x, y + Math.sin(x * 0.012 + i) * a); g.stroke(); }
-  g.strokeStyle = 'rgba(20,9,3,.8)'; g.lineWidth = 9; g.strokeRect(24, 24, W - 48, H - 48); g.strokeStyle = '#c9984c'; g.lineWidth = 3; g.strokeRect(28, 28, W - 56, H - 56);
-  // A palm frond carved into the corner.
-  g.save(); g.translate(W - 62, 66); g.strokeStyle = 'rgba(28,12,4,.75)'; g.lineCap = 'round'; for (const [rot, s] of [[2.2, 1], [2.75, 0.86], [1.65, 0.86]]) { g.save(); g.rotate(rot); g.scale(s, s); g.lineWidth = 5; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(60, -18, 128, 6); g.stroke(); g.lineWidth = 4; for (let i = 1; i < 11; i++) { const t = i / 11, x = 128 * t, y = -36 * t * (1 - t) + 6 * t, l = 32 * Math.sin(Math.PI * (0.18 + t * 0.8)); g.beginPath(); g.moveTo(x, y); g.lineTo(x + l * 0.7, y - l); g.moveTo(x, y); g.lineTo(x + l * 0.7, y + l); g.stroke(); } g.restore(); } g.restore();
-  const gold = '#f0c877'; g.textAlign = 'left'; g.font = font(700, 266); cut(g, String(h.n), h.n > 9 ? 48 : 62, 262, gold, false);
-  g.font = font(700, 92); cut(g, `PAR ${h.par}`, 290, 166, '#fbefd6', false); g.font = font(600, 82); cut(g, farText(h.length), 290, 250, gold, false);
-  g.fillStyle = '#c9984c'; g.fillRect(56, 292, W - 112, 3); g.font = font(600, 58); cut(g, h.name, 56, 354, '#fbefd6', false, W - 112); g.font = font(500, 42); cut(g, `Stroke index ${h.index}`, 56, 402, '#d8b98a', false); return done(c);
+  const [c, g] = face(), r = rng(h.n * 71 + 5), k = g.createLinearGradient(0, 0, 0, H); k.addColorStop(0, '#5a3319'); k.addColorStop(1, '#4b2912'); g.fillStyle = k; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 120; i++) { const y = r() * H, a = 2 + r() * 6; g.strokeStyle = `rgba(${r() < 0.55 ? '30,14,5' : '140,84,42'},${0.05 + r() * 0.1})`; g.lineWidth = 0.7 + r() * 1.8; g.beginPath(); g.moveTo(0, y); for (let x = 0; x <= W; x += 32) g.lineTo(x, y + Math.sin(x * 0.012 + i) * a); g.stroke(); }
+  g.strokeStyle = 'rgba(20,9,3,.75)'; g.lineWidth = 8; g.beginPath(); g.roundRect(22, 22, W - 44, H - 44, 10); g.stroke(); g.strokeStyle = '#d0a055'; g.lineWidth = 3; g.beginPath(); g.roundRect(25, 25, W - 50, H - 50, 8); g.stroke();
+  g.fillStyle = '#d0a055'; g.fillRect(268, 70, 3, 172); g.fillRect(58, 276, W - 116, 3);
+  words(g, h, (t, x, y, ink) => cut(g, t, x, y, ink, false), { serif: false, ink: '#fbefd6', soft: '#f0c877', faint: '#dcbb86', foot: 392, middle: false });
+  // One small palm frond at the foot, well clear of the words.
+  g.save(); g.translate(492, 386); g.strokeStyle = '#d0a055'; g.lineCap = 'round'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(44, -16, 88, -6); g.stroke(); g.lineWidth = 2.4; for (let i = 1; i < 10; i++) { const t = i / 10, x = 88 * t, y = -32 * t * (1 - t) - 6 * t * t, l = 17 * Math.sin(Math.PI * (0.16 + t * 0.78)); for (const v of [-1, 1]) { g.beginPath(); g.moveTo(x, y); g.lineTo(x + l * 0.8, y + v * l * 0.9); g.stroke(); } } g.restore(); return done(c);
 }
 function bronze(h: HoleCard): THREE.CanvasTexture {
-  const [c, g] = canvas(W, H), r = rng(h.n * 53 + 9), k = g.createLinearGradient(0, 0, W, H); k.addColorStop(0, '#4a3b26'); k.addColorStop(0.45, '#6b5536'); k.addColorStop(1, '#3a2e1f'); g.fillStyle = k; g.fillRect(0, 0, W, H);
-  for (let i = 0; i < 260; i++) { const x = r() * W, y = r() < 0.6 ? (r() < 0.5 ? r() * 46 : H - r() * 46) : r() * H; g.fillStyle = `rgba(${r() < 0.6 ? '86,150,132' : '20,14,8'},${0.05 + r() * 0.16})`; g.beginPath(); g.ellipse(x, y, 3 + r() * 16, 2 + r() * 8, r() * 3, 0, 7); g.fill(); } // sea air
-  g.strokeStyle = 'rgba(12,8,4,.7)'; g.lineWidth = 8; g.strokeRect(20, 20, W - 40, H - 40); g.strokeStyle = '#d8b77a'; g.lineWidth = 3; g.strokeRect(24, 24, W - 48, H - 48); for (const x of [40, W - 40]) for (const y of [40, H - 40]) { g.fillStyle = '#1c140b'; g.beginPath(); g.arc(x + 1, y + 2, 8, 0, 7); g.fill(); g.fillStyle = '#d8b77a'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); }
-  g.save(); g.lineCap = 'round'; for (const [y, a] of [[318, 0.55], [334, 0.4], [350, 0.28]]) { g.strokeStyle = `rgba(216,183,122,${a})`; g.lineWidth = 4; g.beginPath(); for (let x = 340; x <= W - 60; x += 6) { const v = y + Math.sin((x - 340) * 0.052 + y) * 7; x === 340 ? g.moveTo(x, v) : g.lineTo(x, v); } g.stroke(); } g.restore();
-  const pale = '#f3dfb2'; g.textAlign = 'left'; g.font = font(700, 262, true); cut(g, String(h.n), h.n > 9 ? 40 : 60, 254, pale, true, h.n > 9 ? 262 : undefined);
-  g.font = font(700, 84); cut(g, `PAR ${h.par}`, 326, 146, pale, true); g.font = font(600, 84); cut(g, farText(h.length), 326, 236, '#e2bd78', true); g.font = font(700, 54, true); cut(g, h.name, 58, 336, pale, true, 270); g.font = font(500, 42); cut(g, `Stroke index ${h.index}`, 58, 392, '#c9a970', true); return done(c);
+  const [c, g] = face(), r = rng(h.n * 53 + 9), k = g.createLinearGradient(0, 0, W, H); k.addColorStop(0, '#43351f'); k.addColorStop(0.45, '#57442a'); k.addColorStop(1, '#382c1b'); g.fillStyle = k; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 150; i++) { const x = r() * W, y = r() < 0.5 ? r() * 24 : H - r() * 24; g.fillStyle = `rgba(86,150,132,${0.04 + r() * 0.1})`; g.beginPath(); g.ellipse(x, y, 4 + r() * 16, 2 + r() * 6, 0, 0, 7); g.fill(); } // sea air, along the edges only
+  g.strokeStyle = 'rgba(12,8,4,.7)'; g.lineWidth = 7; g.strokeRect(20, 20, W - 40, H - 40); g.strokeStyle = '#d8b77a'; g.lineWidth = 3; g.strokeRect(23, 23, W - 46, H - 46); for (const x of [38, W - 38]) for (const y of [38, H - 38]) { g.fillStyle = '#1c140b'; g.beginPath(); g.arc(x + 1, y + 1.6, 6.5, 0, 7); g.fill(); g.fillStyle = '#d8b77a'; g.beginPath(); g.arc(x, y, 5.6, 0, 7); g.fill(); }
+  g.fillStyle = '#b8965c'; g.fillRect(268, 70, 2.5, 172); g.fillRect(58, 276, W - 116, 2.5);
+  words(g, h, (t, x, y, ink) => cut(g, t, x, y, ink, true), { serif: true, ink: '#f7e6bd', soft: '#e8c684', faint: '#d6b67c', foot: 392, middle: false });
+  // Three swells at the foot, on the side the words leave free.
+  g.lineCap = 'round'; for (const [y, a] of [[364, 0.9], [377, 0.65], [390, 0.4]]) { g.strokeStyle = `rgba(216,183,122,${a})`; g.lineWidth = 3; g.beginPath(); for (let x = 474; x <= 582; x += 4) { const v = y + Math.sin((x - 474) * 0.116 + y * 0.4) * 4; x === 474 ? g.moveTo(x, v) : g.lineTo(x, v); } g.stroke(); } return done(c);
 }
 function painted(h: HoleCard): THREE.CanvasTexture {
-  const [c, g] = canvas(W, H), green = '#0d4a2c'; g.fillStyle = '#faf8f0'; g.fillRect(0, 0, W, H); g.textAlign = 'center';
+  const [c, g] = face(), green = '#0d4a2c'; g.fillStyle = '#faf8f0'; g.fillRect(0, 0, W, H);
   // The arch of the board leaves room for a blossom at the top.
-  g.save(); g.translate(W / 2, 62); for (let i = 0; i < 6; i++) { g.save(); g.rotate((i / 6) * Math.PI * 2); g.fillStyle = i % 2 ? '#f3e3e6' : '#fff'; g.strokeStyle = '#c98f9c'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-22, -16, -15, -42, 0, -46); g.bezierCurveTo(15, -42, 22, -16, 0, 0); g.fill(); g.stroke(); g.restore(); } g.fillStyle = '#d9a92f'; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.fill(); g.restore();
-  g.fillStyle = green; g.font = font(700, 214, true); g.fillText(String(h.n), 168, 292, 230); g.fillRect(306, 138, 3, 158); g.textAlign = 'left'; g.font = font(600, 78, true); g.fillText(`Par ${h.par}`, 340, 200); g.font = font(400, 70, true); g.fillText(farText(h.length), 340, 282, 250);
-  g.textAlign = 'center'; g.font = `italic ${font(700, 56, true)}`; g.fillText(h.name, W / 2, 362, W - 90); g.fillStyle = '#5d7a68'; g.font = font(500, 36); g.fillText(`STROKE INDEX ${h.index}`, W / 2, 410); return done(c);
+  g.save(); g.translate(W / 2, 46); g.scale(0.66, 0.66); for (let i = 0; i < 6; i++) { g.save(); g.rotate((i / 6) * Math.PI * 2); g.fillStyle = i % 2 ? '#f3e3e6' : '#fff'; g.strokeStyle = '#c98f9c'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-22, -16, -15, -42, 0, -46); g.bezierCurveTo(15, -42, 22, -16, 0, 0); g.fill(); g.stroke(); g.restore(); } g.fillStyle = '#d9a92f'; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.fill(); g.restore();
+  g.save(); g.translate(0, 26); g.fillStyle = green; g.fillRect(268, 82, 2.5, 160); g.fillRect(58, 270, W - 116, 2.5); words(g, h, (t, x, y, ink) => { g.fillStyle = ink; g.fillText(t, x, y); }, { serif: true, ink: green, soft: '#2c6a48', faint: '#5d7a68', foot: 386, middle: true }); g.restore(); return done(c);
 }
 const FACES = [hardwood, bronze, painted] as const;
 
@@ -53,7 +66,7 @@ const WOOD: V = [0.2, 0.095, 0.036], DARK: V = [0.1, 0.045, 0.018], WHITE: V = [
 export function holeSign(s: Solids, site: 0 | 1 | 2, h: HoleCard, p: Stand, ground: (x: number, z: number) => number): THREE.Mesh {
   const ry = (-p.yaw * Math.PI) / 180, cs = Math.cos(ry), sn = Math.sin(ry), r = rng(h.n * 97 + site * 11), at = (side: number, f = 0): [number, number] => [p.x + cs * side + sn * f, p.z - sn * side + cs * f];
   const y0 = ground(p.x, p.z), foot = (side: number, f = 0) => ground(...at(side, f)), put = (g: THREE.BufferGeometry, c: V, side: number, y: number, f = 0, rx = 0, turn = 0, rz = 0) => { const [x, z] = at(side, f); if (rx || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz))); s.add(g, c, x, y, z, 0, ry + turn, 0); };
-  const face: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.868), new THREE.MeshStandardMaterial({ map: FACES[site](h), roughness: site === 1 ? 0.42 : 0.62, metalness: site === 1 ? 0.35 : 0, envMapIntensity: 0.7 })); let up = 1.02, out = 0.05, back = 0;
+  const board: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.868), new THREE.MeshStandardMaterial({ map: FACES[site](h), roughness: site === 1 ? 0.42 : 0.62, metalness: site === 1 ? 0.35 : 0, envMapIntensity: 0.7 })); let up = 1.02, out = 0.05, back = 0;
   if (site === 0) {
     for (const k of [-0.72, 0.72]) { const y = foot(k), top = y0 + 1.72; put(cyl(0.052, 0.062, top - y + 0.35, 14), WOOD, k, (top + y - 0.35) / 2); for (const v of [1.52, 0.42]) put(cyl(0.066, 0.066, 0.05, 14), [0.42, 0.27, 0.1], k, y0 + v); }
     put(new RoundedBoxGeometry(1.36, 0.98, 0.07, 2, 0.02), DARK, 0, y0 + up); put(box(1.5, 0.07, 0.09), WOOD, 0, y0 + 1.57);
@@ -69,11 +82,13 @@ export function holeSign(s: Solids, site: 0 | 1 | 2, h: HoleCard, p: Stand, grou
   } else {
     for (const k of [-0.76, 0.76]) { const y = foot(k), top = y0 + 1.62; put(box(0.1, top - y + 0.35, 0.1), WHITE, k, (top + y - 0.35) / 2); put(box(0.14, 0.035, 0.14), WHITE, k, top); put(new THREE.SphereGeometry(0.06, 18, 12), [0.04, 0.2, 0.1], k, top + 0.07); put(box(0.13, 0.16, 0.13), WHITE, k, y + 0.06); }
     // The board rises to an arch in the middle, edged in green.
-    const board = (w: number, low: number, side: number, peak: number) => { const b = new THREE.Shape(); b.moveTo(-w, low); b.lineTo(w, low); b.lineTo(w, side); b.quadraticCurveTo(w * 0.5, side + 0.02, w * 0.36, side + (peak - side) * 0.7); b.quadraticCurveTo(0, peak + (peak - side) * 0.3, -w * 0.36, side + (peak - side) * 0.7); b.quadraticCurveTo(-w * 0.5, side + 0.02, -w, side); return b; };
-    put(new THREE.ExtrudeGeometry(board(0.7, -0.49, 0.36, 0.5), { depth: 0.05, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -0.025), [0.035, 0.17, 0.09], 0, y0 + 0.98);
-    const g = new THREE.ShapeGeometry(board(0.665, -0.455, 0.325, 0.462), 12), uv = g.attributes.uv, q = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, q.getX(i) / 1.33 + 0.5, (q.getY(i) + 0.455) / 0.93); face.geometry.dispose(); face.geometry = g; up = 0.98; out = 0.028;
+    const arch = (w: number, low: number, side: number, peak: number) => { const b = new THREE.Shape(); b.moveTo(-w, low); b.lineTo(w, low); b.lineTo(w, side); b.quadraticCurveTo(w * 0.5, side + 0.02, w * 0.36, side + (peak - side) * 0.7); b.quadraticCurveTo(0, peak + (peak - side) * 0.3, -w * 0.36, side + (peak - side) * 0.7); b.quadraticCurveTo(-w * 0.5, side + 0.02, -w, side); return b; };
+    put(new THREE.ExtrudeGeometry(arch(0.7, -0.49, 0.36, 0.5), { depth: 0.05, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -0.025), [0.035, 0.17, 0.09], 0, y0 + 0.98);
+    const g = new THREE.ShapeGeometry(arch(0.665, -0.455, 0.325, 0.462), 12), uv = g.attributes.uv, q = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, q.getX(i) / 1.33 + 0.5, (q.getY(i) + 0.455) / 0.93); board.geometry.dispose(); board.geometry = g; up = 0.98; out = 0.028;
     // Low flowers at the foot of it.
     for (let i = 0; i < 9; i++) { const k = (i / 8 - 0.5) * 1.36, y = ground(...at(k)), w = 0.13 + r() * 0.03; put(new THREE.IcosahedronGeometry(w, 1).scale(1.15, 0.8, 1.05), [0.035 + r() * 0.02, 0.12 + r() * 0.04, 0.035], k, y + 0.03); const pink = i % 3 !== 1; for (let j = 0; j < 9; j++) { const u = r() * 6.28, v = 0.35 + r() * 0.9, t = 0.85 + r() * 0.3; put(new THREE.OctahedronGeometry(0.021 + r() * 0.01, 0), pink ? [0.72 * t, 0.14 * t, 0.34 * t] : [0.8 * t, 0.76 * t, 0.7 * t], k + Math.cos(u) * Math.sin(v) * w * 1.12, y + 0.03 + Math.cos(v) * w * 0.82, Math.sin(u) * Math.sin(v) * w * 1.05); } }
   }
-  const [x, z] = at(0, out); face.position.set(x, y0 + up, z); face.rotation.set(back, ry, 0, 'YXZ'); face.castShadow = false; face.receiveShadow = true; face.userData.sign = () => FACES[site](h); return face;
+  const [x, z] = at(0, out); board.position.set(x, y0 + up, z); board.rotation.set(back, ry, 0, 'YXZ'); board.castShadow = false; board.receiveShadow = true; board.userData.sign = () => FACES[site](h); return board;
 }
+/** Where a bird can settle on a sign: how far to the side of its middle, and how high above the ground there. */
+export const SIGN_PERCHES: readonly [side: number, up: number][] = [[-0.76, 1.75], [0, 1.483], [0.76, 1.75]];
