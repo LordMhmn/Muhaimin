@@ -615,7 +615,8 @@ kbd { font: 600 14px/1 var(--num); padding: 4px 6px; border-radius: 5px; border:
 .turn-sign { position: absolute; top: calc(var(--safe-t) + 70px); left: 50%; transform: translateX(-50%); z-index: 1; display: flex; align-items: center; gap: 9px; padding: 7px 16px 7px 12px; border-radius: 99px; color: var(--cream); background: linear-gradient(180deg, rgba(20, 66, 54, .92), rgba(10, 41, 34, .94)); box-shadow: 0 2px 10px rgba(6, 24, 20, .3); font-size: 15px; white-space: nowrap; pointer-events: none; }
 .turn-sign i { width: 11px; height: 11px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 250, 240, .75); } .turn-sign span { opacity: .8; font-size: 13.5px; } .turn-sign.soft { opacity: .8; }
 .turn-sign.mine { color: #23320f; background: linear-gradient(180deg, #ffd777, #f2b53c); box-shadow: 0 0 0 2px rgba(255, 246, 220, .8), 0 4px 16px rgba(60, 40, 0, .35); font-size: 16.5px; }
-.practising .turn-sign { display: none; }
+.practising .turn-sign { display: none; } .hud:has(.turn-sign) .hint { margin-top: 44px; } .hud:has(.turn-sign) .toast { margin-top: 14px; }
+/* Over the ball nobody needs telling that it is their turn. Somebody else's goes under the fine aim. */ .mode-ball .turn-sign.mine { display: none; } .mode-ball .turn-sign { top: calc(var(--safe-t) + 108px); } .mode-ball.hud:has(.turn-sign) :is(.hint, .plan) { margin-top: 48px; } .mode-ball.hud:has(.turn-sign.mine) :is(.hint, .plan) { margin-top: 0; }
 @container app (max-height: 480px) { .turn-sign { top: calc(var(--safe-t) + 48px); padding: 4px 12px 4px 9px; font-size: 13px; gap: 7px; } .turn-sign.mine { font-size: 14px; } .turn-sign span { font-size: 12px; } }
 /* Leaderboards */
 .records { width: min(560px, 94cqw); display: flex; flex-direction: column; gap: 12px; } .records header { display: flex; justify-content: space-between; align-items: center; }
@@ -653,3 +654,9 @@ kbd { font: 600 14px/1 var(--num); padding: 4px 6px; border-radius: 5px; border:
 .saved-bags li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px 12px; align-items: center; padding: 10px; border: 1px solid rgba(22, 64, 50, .16); border-radius: 10px; background: #fffdf6; } .saved-bags li.on { border-color: var(--go); }
 .saved-bags .snap { position: relative; display: block; border-radius: 7px; overflow: hidden; } .saved-bags .snap canvas { display: block; width: 100%; height: auto; } .saved-bags .which { display: grid; gap: 2px; min-width: 0; } .saved-bags .which b { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .saved-bags .which form { display: flex; gap: 6px; }
 .saved-bags .row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin: 0; } .saved-bags .row > span { display: flex; gap: 14px; } .saved-bags .row .btn { min-height: 40px; } .saved-bags .sure > span { flex: 1 1 100%; }
+.gift { grid-template-columns: minmax(0, 1fr); } .gift:has(.row > :nth-child(3)) { width: min(452px, 100%); } .gift .row { flex-wrap: wrap; } .gift .row .btn { white-space: nowrap; }
+/* Nothing lies over anything else: the ball cam rises for the switch above the club, the drone's window hangs under the corner, the last shot makes way for the row of actions. */
+@container app (min-height: 481px) { .hud:has(.into) .ballcam { margin-bottom: 42px; } .drone-dock { top: calc(var(--safe-t) + 52px); } }
+@container app (min-width: 1121px) and (max-width: 1500px) { .mode-ball .shot { width: 288px; } .mode-ball .actions { left: calc(50% - 7px); gap: 5px; } }
+@container app (max-height: 480px) { .drone-dock { top: calc(var(--safe-t) + 48px); right: calc(var(--safe-r) + 54px); } }
+.hud:has(.drone-dock) .hint { visibility: hidden; }

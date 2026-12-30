@@ -7,7 +7,7 @@ const CODECS = [['avc1.640032', 'avc'], ['avc1.64002a', 'avc'], ['avc1.4d002a', 
 /** Turns pictures into an MP4. They can arrive faster or slower than real time: each one says when it belongs. */
 export class ClipMaker {
   private paper = document.createElement('canvas'); private g: CanvasRenderingContext2D;
-  private n = 0; private failed: Error | null = null;
+  private n = 0; /** When the first picture was taken: a video has to begin at nought. */ private began: number | null = null; private failed: Error | null = null;
   private constructor(private encoder: VideoEncoder, private muxer: Muxer<ArrayBufferTarget>, readonly fps: number, private caption: string, /** Without the name of the game across it. */ private plain = false) {
     this.paper.width = CLIP.w; this.paper.height = CLIP.h; this.g = this.paper.getContext('2d', { alpha: false })!;
   }
@@ -29,6 +29,7 @@ export class ClipMaker {
   /** `at`, in seconds, for pictures taken as things happen, and `part` for only a piece of the canvas. */
   add(from: HTMLCanvasElement, at?: number, part?: readonly [x: number, y: number, w: number, h: number]): void {
     if (part) this.g.drawImage(from, ...part, 0, 0, CLIP.w, CLIP.h); else this.g.drawImage(from, 0, 0, CLIP.w, CLIP.h); if (!this.plain) stamp(this.g, CLIP.w, CLIP.h, this.caption);
+    if (at !== undefined) at -= this.began ??= at;
     const f = new VideoFrame(this.paper, { timestamp: Math.round(at === undefined ? (this.n * 1e6) / this.fps : at * 1e6), duration: Math.round(1e6 / this.fps) }); this.encoder.encode(f, { keyFrame: this.n % (this.fps * 2) === 0 }); f.close(); this.n++;
   }
   async finish(): Promise<File> {
