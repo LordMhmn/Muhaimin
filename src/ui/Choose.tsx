@@ -5,7 +5,7 @@ import { useStore } from '../store';
 import { far, farText, farUnit } from '../units';
 import { Crest } from './Crest';
 import { RecordLine, RecordSheet, useRecords } from './Records';
-import { sightsOf, type Sight } from './sights';
+import { sightsOf, wantsLarge, type Sight } from './sights';
 import { useSnug } from './snug';
 import { Left } from './icons';
 
@@ -13,7 +13,7 @@ const STAY = 6500;
 /** Where to play today: the holes of a course over the whole screen, one after the other. Everything else is settled in its clubhouse. */
 export function Choose({ game, site: first, pick }: { game: Game; site: SiteId; pick: (s: SiteId) => void }) {
   const snug = useSnug(), [site, setSite] = useState(first), [n, setN] = useState(0), [still, setStill] = useState(false), [board, setBoard] = useState(false), records = useRecords(), s = SITES[site], sights = sightsOf(site), now = sights[n % sights.length], card = cardOf(s.eighteen); useStore((q) => q.settings.units);
-  const go = (to: SiteId) => { if (to === site) return; setSite(to); setN(0); }, turn = (by: number) => go(((site + by + SITES.length) % SITES.length) as SiteId), page = (by: number) => { setN((k) => (k + by + sights.length) % sights.length); }, url = (q: Sight) => (snug ? q.small : q.large);
+  const go = (to: SiteId) => { if (to === site) return; setSite(to); setN(0); }, turn = (by: number) => go(((site + by + SITES.length) % SITES.length) as SiteId), page = (by: number) => { setN((k) => (k + by + sights.length) % sights.length); }, url = (q: Sight) => (wantsLarge(innerWidth, innerHeight, devicePixelRatio, snug) ? q.large : q.mid);
   // What is on show and what it replaces, laid over one another; the new one comes up once it has arrived.
   const [shown, setShown] = useState<{ key: string; url: string; way: number }[]>([]), key = `${site}-${now.hole}`, count = useRef(0);
   useEffect(() => { let on = true; const src = url(now), i = new Image(); i.src = src; const up = () => { if (on) setShown((l) => [...l.slice(-1), { key: `${key}/${count.current}`, url: src, way: count.current++ % 4 }]); }; i.decode().then(up, up); return () => { on = false; }; }, [key, snug]);
