@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm2, rng } from '../../../shared/math';
 import { BAY_COUNT, BAY_SPACING, CABANAS, MARKER_DISTANCES, SIGN_X, TARGETS, bayPosition, groundHeight } from '../../../shared/range';
+import { teeMarker } from './TeeMarkers';
 import { canvas } from './textures';
 import { paint } from './Vegetation';
 
@@ -11,10 +12,10 @@ type V = [number, number, number];
 /** Accumulates simple solids into a single mesh, so all fixed scenery is one draw call. */
 export class Solids {
   private parts: THREE.BufferGeometry[] = [];
-  add(g: THREE.BufferGeometry, color: V, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): this {
+  add(g: THREE.BufferGeometry, color: V | null, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): this {
     const n = g.index ? g.toNonIndexed() : g;
     n.deleteAttribute('uv');
-    paint(n, color);
+    if (color) paint(n, color); // or it comes with colours of its own
     n.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1)));
     this.parts.push(n);
     return this;
@@ -105,7 +106,7 @@ export function buildProps(): Props {
   const balls: THREE.Vector3[] = [];
   for (let i = 0; i < BAY_COUNT; i++) {
     const { x } = bayPosition(i);
-    for (const sx of [-1, 1]) s.add(new THREE.SphereGeometry(0.042, 14, 10), [0.62, 0.42, 0.16], x + sx * 1.45, 0.036, -0.12);
+    for (const sx of [-1, 1]) s.add(teeMarker(0, CREAM, i * 2 + sx).scale(0.8, 0.8, 0.8), null, x + sx * 1.45, 0, -0.12);
     // Ball tray, in front of the ball and out of the swing.
     const tx = x + 1.12, tz = -1.0;
     s.add(box(0.5, 0.035, 0.5), WOOD, tx, 0.03, tz);

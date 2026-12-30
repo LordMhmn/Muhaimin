@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rng } from '../../../shared/math';
-import { BRIDGE_HALF_WIDTH, SEA, type Course } from '../../../shared/layout';
+import { BRIDGE_HALF_WIDTH, MARKERS, SEA, type Course } from '../../../shared/layout';
 import { HOLE_DEPTH, HOLE_RADIUS } from '../../../shared/physics';
 import { SEA_LEVEL } from '../../../shared/range';
 import type { Quality } from '../quality';
@@ -19,6 +19,7 @@ import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddle
 import { buildSea } from './Water';
 import { border, thicket } from './Borders';
 import { holeSign } from './HoleSigns';
+import { TEE_PAINT, teeMarker } from './TeeMarkers';
 import { headPlants } from './HeadPlants';
 import { pinePlants } from './PinePlants';
 import { scoreBoards } from './ScoreBoard';
@@ -89,8 +90,7 @@ function props({ BOARDS, BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight
     const g = new THREE.PlaneGeometry(0.62, 0.42, 10, 1).translate(0.31, 0, 0), f = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: t.color, side: THREE.DoubleSide }));
     f.position.set(t.x, y + h - 0.23, z); f.userData.base = Float32Array.from(g.attributes.position.array); f.userData.width = 0.62; flags.push(f); group.add(f);
   });
-  const color = { blue: [0.03, 0.11, 0.42], white: [0.85, 0.84, 0.8], red: [0.5, 0.03, 0.03] } as Record<string, V>;
-  for (const t of TEES) for (const side of [-1, 1]) { const x = t.x + Math.cos(t.hd) * side * 4.5 + Math.sin(t.hd) * 3.4, d = t.d - Math.sin(t.hd) * side * 4.5 + Math.cos(t.hd) * 3.4; s.add(new THREE.SphereGeometry(0.075, 16, 12), color[t.tee], x, groundHeight(x, -d) + 0.06, -d); }
+  TEES.forEach((t, i) => { for (const side of [-1, 1]) { const x = t.x + Math.cos(t.hd) * side * MARKERS.side + Math.sin(t.hd) * MARKERS.ahead, d = t.d - Math.sin(t.hd) * side * MARKERS.side + Math.cos(t.hd) * MARKERS.ahead; s.add(teeMarker(plan.site, TEE_PAINT[t.tee], i * 2 + (side + 1) / 2), null, x, groundHeight(x, -d), -d, 0, -t.hd); } });
   SIGNS.forEach((p, i) => group.add(holeSign(s, plan.site, HOLES[i], p, groundHeight)));
   scoreBoards(group, s, BOARDS, HOLES, plan.site * 18, groundHeight);
   for (const b of plan.site === 2 ? BRIDGES : []) stoneBridge(s, b, plan.arch!, (x, d) => groundHeight(x, -d));
