@@ -1,5 +1,6 @@
 /** The browser's side of accounts: asks the server, and keeps what it says in the store. */
 import { applyBalance, type Values } from '../../shared/balance';
+import type { SavedBag } from '../../shared/copybag';
 import type { GolferCard } from '../../shared/golfer';
 import type { Look, Me } from '../../shared/account';
 import type { Records } from '../../shared/records';
@@ -7,6 +8,7 @@ import type { TourView } from '../../shared/tour';
 import type { Profile } from '../../shared/protocol';
 import { allowed, allowedKit, allowedStuff } from '../../shared/shop';
 import { dressed } from '../../shared/wardrobe';
+import { takeBags } from './bags';
 import { takeGolfers } from './golfers';
 import { tell } from './notes';
 import { getState, persist, setState, type Settings } from '../store';
@@ -31,10 +33,10 @@ export function wearAccount(apply: (p: Profile, s: Settings) => void): void {
   const worn = { ...profile, kit: me.look ? undefined : profile.kit, stuff: me.look ? undefined : profile.stuff, ...(me.look ?? {}) }, items = me.items ?? [];
   // Whatever this browser remembers from somebody else's account stays with them.
   const p = { ...worn, name: me.name, outfit: allowed(dressed(worn.outfit), items), kit: allowedKit(worn.kit ?? {}, items), stuff: allowedStuff(worn.stuff ?? {}, items) }, s = { ...settings, ...(me.settings as Partial<Settings> | null ?? {}), quality: settings.quality }; persist('palmera.profile', p); setState({ profile: p }); apply(p, s);
-  if (!waiting.golfers) takeGolfers(me.golfers);
+  if (!waiting.golfers) takeGolfers(me.golfers); if (!waiting.bags) takeBags(me.bags);
   if (!me.look || !me.settings) keep({ look: lookOf(p), settings: s });
 }
-let waiting: { look?: Look; settings?: Partial<Settings>; name?: string; golfers?: number[]; thanks?: boolean; heard?: number[] } = {}, timer = 0;
+let waiting: { look?: Look; settings?: Partial<Settings>; name?: string; golfers?: number[]; bags?: SavedBag[]; thanks?: boolean; heard?: number[] } = {}, timer = 0;
 /** Saves to the account a moment after the last change. How good the graphics are stays with the device. */
 export function keep(change: typeof waiting): void {
   if (!getState().account) return; waiting = { ...waiting, ...change }; clearTimeout(timer); timer = window.setTimeout(() => void flush().catch(() => undefined), 800);

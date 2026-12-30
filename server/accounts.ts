@@ -1,4 +1,5 @@
 /** Accounts: who someone is, what they have played, and who their friends are. */
+import type { SavedBag } from '../shared/copybag';
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { type Gift, type Office, EMAIL, PASSWORD_MIN, USERNAME, cleanName, type Look } from '../shared/account';
 import { differential, handicapFrom, type Nine, type PlayedRound } from '../shared/handicap';
@@ -21,7 +22,7 @@ export interface Account {
   /** scrypt: salt and hash. The password itself is never kept. */ pass: string;
   /** Hashes of the tokens of browsers that are signed in, and when each lapses. */ sessions: Record<string, number>;
   /** Confirmed by a code sent to it. Older accounts have none. */ email?: string | null;
-  look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved. */ golfers?: number[];
+  look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved. */ golfers?: number[]; /** Bags put away under a name. */ bags?: SavedBag[];
   /** Newest last. */ rounds: PlayedRound[]; stats: { shots: number; longest: number; rounds: number }; index: number | null;
   /** Won by playing; accounts from before there were any have none. */ coins?: number; /** Best to par over nine holes and eighteen. */ bests?: Bests; daily?: Daily; /** Their lowest score on each course and nine, and the day of it. */ cards?: Partial<Record<Route, Best>>;
   /** What they bought or were given. Accounts from before there was a shop have none until `belongings` has seen them. */ items?: string[]; gifts?: Gift[]; /** What the owner of the game has handed out, newest last. */ handed?: Office['log']; /** The numbers the owner has changed, and when. */ balance?: { values: Values; log: Change[]; /** The tournament numbers since each time they changed: those already open go on with the ones they opened with. */ tours?: { at: number; v: Values }[] };

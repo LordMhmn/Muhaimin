@@ -1,4 +1,5 @@
 /** What the browser and the server tell each other about accounts, friends and parties. */
+import type { SavedBag } from './copybag';
 import type { Route } from './course';
 import type { Change } from './balance';
 import type { Kit } from './gear';
@@ -22,7 +23,7 @@ export interface Known { username: string; name: string; since: number; coins: n
 export interface Office { players: Known[]; log: { at: number; to: string; coins: number; items: string[]; taken: boolean; note: string }[]; /** What was changed on the balance page, newest first. */ changes: Change[] }
 export interface Me {
   username: string; name: string; /** Confirmed address for a forgotten password, and one still waiting for its code. Only ever sent to its owner. */ email: string | null; emailWaiting: string | null; since: number; index: number | null; nines: number; rounds: PlayedRound[];
-  stats: { shots: number; longest: number; rounds: number }; look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved; null when they never have. */ golfers?: number[] | null;
+  stats: { shots: number; longest: number; rounds: number }; look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved; null when they never have. */ golfers?: number[] | null; /** Saved bags; null when they never saved one. */ bags?: SavedBag[] | null;
   coins: number; bests: Bests; daily: Daily; /** Bought or given: ids from `shop.ts`. */ items?: string[]; /** The owner of the game. */ owner?: boolean; /** Gifts not looked at yet. */ gifts?: Gift[]; /** People who said yes, not yet told. */ news?: { at: number; username: string; name: string }[];
   friends: Friend[]; asking: { username: string; name: string }[]; asked: { username: string; name: string }[];
   party: PartyView | null; invites: { id: string; from: string }[]; live: LiveGame[];
