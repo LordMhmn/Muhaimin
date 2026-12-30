@@ -1239,7 +1239,7 @@ export class Game {
     this.suggest(); setState({ mode: 'ball', phase: 'address', rehearsal: null, loose: false, cartNear: null });
     const drill = this.round ? null : drillAt(this.spot, this.rig.walkYaw); this.drill = drill;
     const line = drill ? wrapAim(Math.round((Math.atan2(drill.x - this.spot.x, drill.d + this.spot.z) / DEG) * 10) / 10) : this.round ? wrapAim(Math.round(lineOfPlay(this.round.hole, this.spot.x, this.spot.z) * 10) / 10) : 0; setState({ line });
-    if (drill) { const putt = drill.on === 'putting' || here.venue.surface(this.spot.x, this.spot.z) === 'green', near = getClub(getState().club).kind; if (putt ? near !== 'putter' : near !== 'wedge') { this.drilled ??= getState().club; this.setClub(putt ? 'PT' : 'SW'); } } else if (this.drilled) { this.setClub(this.drilled); this.drilled = null; }
+    if (drill) { const putt = drill.on === 'putting' || here.venue.surface(this.spot.x, this.spot.z) === 'green', near = getClub(getState().club).kind; if (putt ? near !== 'putter' : near !== 'wedge') { this.drilled ??= getState().club; this.setClub(putt ? 'PT' : 'SW'); } const far = Math.hypot(drill.x - this.spot.x, drill.d + this.spot.z); this.size = putt ? clamp(puttSize(far + 0.3, this.myClubs, this.wet), 0.05, 1) : clamp(far / CLUB_DISTANCE[getState().club], 0.2, 1); } else if (this.drilled) { this.setClub(this.drilled); this.drilled = null; }
     this.setAim(this.round || drill ? line : this.rig.walkYaw / DEG);
     if (this.planned && this.plannedShot) this.takeAim(this.planned, this.plannedShot.club, this.plannedShot.size); this.planned = null;
     // Stand to the ball's side, or stay put if something is in the way there.

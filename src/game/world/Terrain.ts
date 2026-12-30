@@ -89,10 +89,11 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           vec2 p = vW.xz; float d = -p.y;
           ${cup ? '// The hole is really cut out of the ground; what is down it is a mesh of its own.\n          float lip = distance(p, uCup.xy); if (lip < uCup.z) discard;' : ''}
           float dist = distance(cameraPosition, vW);
-          ${course ? '' : `float lip = 9.; if (dist < 60.) { if (d < 12.) { ${lips(true)} } else { ${lips(false)} } if (lip < ${HOLE_RADIUS.toFixed(4)}) discard; }`}
           vec3 n1 = texture2D(uNoise, p * .021).rgb;
           vec3 n2 = texture2D(uNoise, p * .0043 + .37).rgb;
           vec4 s = shapes(p);
+          ${course ? '' : `// Only on a green is there a hole to look for.
+          float lip = 9.; if (s.r < 0. && dist < 60.) { if (d < 12.) { ${lips(true)} } else { ${lips(false)} } if (lip < ${HOLE_RADIUS.toFixed(4)}) discard; }`}
           s += (n1.g - .5) * .35 * smoothstep(3., 20., dist);
           float w = clamp(fwidth(p.x) + fwidth(p.y), .03, 1.2);
           // Turf detail at two scales so it never visibly repeats.
