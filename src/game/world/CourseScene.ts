@@ -112,20 +112,23 @@ function props({ BOARDS, BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight
   return { group, flags };
 }
 
-/** What is down each hole: a lip of cut soil, the white liner, dimmer the deeper it goes, and the floor. The turf above it is cut away. */
-function cups({ PINS, groundHeight }: Course): THREE.Mesh {
-  const pos: number[] = [], col: number[] = [], idx: number[] = [], N = 40, R = HOLE_RADIUS, rings: [number, V][] = [[0.004, [0.05, 0.075, 0.02]], [-0.006, [0.075, 0.055, 0.03]], [-0.024, [0.055, 0.038, 0.022]], [-0.0245, [0.5, 0.49, 0.46]], [-0.07, [0.3, 0.295, 0.28]], [-HOLE_DEPTH, [0.07, 0.07, 0.068]]];
+/**
+ * What is down each hole, seen only from inside: a thin edge of turf, the cut soil painted white as it is for a tournament, the liner, dimmer
+ * the deeper it goes, and the floor. The turf above it is cut away. From low down the top two centimetres are all anyone sees, so they carry the look.
+ */
+export function cups({ PINS, groundHeight }: Pick<Course, 'PINS' | 'groundHeight'>): THREE.Mesh {
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = [], N = 48, R = HOLE_RADIUS, rings: [number, V][] = [[0.002, [0.12, 0.23, 0.06]], [-0.002, [0.06, 0.11, 0.032]], [-0.003, [0.64, 0.63, 0.59]], [-0.012, [0.47, 0.462, 0.435]], [-0.025, [0.3, 0.294, 0.277]], [-0.0255, [0.13, 0.126, 0.118]], [-0.03, [0.24, 0.236, 0.223]], [-0.07, [0.11, 0.108, 0.103]], [-HOLE_DEPTH, [0.028, 0.028, 0.027]]];
   for (const t of PINS) {
     const from = pos.length / 3;
     for (const [down, c] of rings) for (let k = 0; k <= N; k++) {
-      // The side the sun reaches is lighter than the side it comes from.
-      const a = (k / N) * Math.PI * 2, x = t.x + Math.cos(a) * R, z = -t.d + Math.sin(a) * R, lit = 1 - 0.32 * Math.cos(a - Math.atan2(SUN.z, SUN.x)); pos.push(x, (down > -0.03 ? groundHeight(x, z) : groundHeight(t.x, -t.d)) + down, z); col.push(c[0] * lit, c[1] * lit, c[2] * lit);
+      // The side the sun reaches is lighter than the side it comes from. It takes the light as the turf does, by day and by night.
+      const a = (k / N) * Math.PI * 2, x = t.x + Math.cos(a) * R, z = -t.d + Math.sin(a) * R, lit = 1 - 0.42 * Math.max(-0.35, Math.cos(a - Math.atan2(SUN.z, SUN.x))); pos.push(x, (down > -0.04 ? groundHeight(x, z) : groundHeight(t.x, -t.d)) + down, z); nor.push(0, 1, 0); col.push(c[0] * lit, c[1] * lit, c[2] * lit);
     }
-    for (let r = 0; r < rings.length - 1; r++) for (let k = 0; k < N; k++) { const a = from + r * (N + 1) + k, b = a + 1, c = a + N + 1; idx.push(a, b, c, b, c + 1, c); }
-    const mid = pos.length / 3; pos.push(t.x, groundHeight(t.x, -t.d) - HOLE_DEPTH, -t.d); col.push(0.035, 0.035, 0.034); const low = from + (rings.length - 1) * (N + 1); for (let k = 0; k < N; k++) idx.push(mid, low + k + 1, low + k);
+    for (let r = 0; r < rings.length - 1; r++) for (let k = 0; k < N; k++) { const a = from + r * (N + 1) + k, b = a + 1, c = a + N + 1; idx.push(a, c, b, b, c, c + 1); }
+    const mid = pos.length / 3; pos.push(t.x, groundHeight(t.x, -t.d) - HOLE_DEPTH, -t.d); nor.push(0, 1, 0); col.push(0.02, 0.02, 0.019); const low = from + (rings.length - 1) * (N + 1); for (let k = 0; k < N; k++) idx.push(mid, low + k + 1, low + k);
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.name = 'cups'; return m;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); m.name = 'cups'; return m;
 }
 
 /** One course, both its nines, and the country round them. */
