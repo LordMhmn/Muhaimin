@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fbm2, rng } from '../../../shared/math';
 import {
-  PALMS, SEA_LEVEL, TEE_HALF_WIDTH, bunkerSdf, fairwayHalfWidth, fairwaySdf, greenSdf, groundHeight, pondSdf, teeSdf, trunkCurve,
+  MARKER_DISTANCES, PALMS, PAVILION, SEA_LEVEL, SIGNS, SIGN_X, TEE_HALF_WIDTH, bunkerSdf, fairwayHalfWidth, fairwaySdf, greenSdf, groundHeight, parkSdf, pathSdf, pondSdf, teeSdf, trunkCurve,
 } from '../../../shared/range';
 import type { Quality } from '../quality';
 import { through } from './looks';
@@ -377,23 +377,31 @@ export function buildVegetation(q: Quality, time: { value: number }): THREE.Grou
     }
   }
   // Continuous planting along the edge of the range hides where mown turf meets the wild ground.
-  for (let d = -14; d < 335; d += 2.6 / q.shrubs) for (const side of [-1, 1]) {
-    const x = side * (fairwayHalfWidth(d) + 7 + r() * 9 + fbm2(d * 0.05, side) * 6), k = r();
-    if (d < 14) continue;
+  for (let d = -36; d < 335; d += 2.6 / q.shrubs) for (const side of [-1, 1]) {
+    const x = side * ((d < 14 ? 61 : fairwayHalfWidth(d) + 7) + r() * 9 + fbm2(d * 0.05, side) * 6), k = r();
     put(k < 0.5 ? 0 : k < 0.68 ? 1 : k < 0.8 ? 2 : k < 0.88 ? 3 : 4, x, d, 0.8 + r() * 1.2, 0.8 + r() * 1.1);
   }
-  // Tee-side beds, banked by height.
-  for (const side of [-1, 1]) for (let i = 0; i < 74 * Math.max(0.6, q.shrubs); i++) {
-    const depth = r(), x = side * (TEE_HALF_WIDTH + 1.8 + depth * 6), d = -10 + r() * 18, k = r();
-    if (depth < 0.32) put(k < 0.5 ? 2 : k < 0.75 ? 3 : 4, x, d, 0.36 + r() * 0.2);
-    else if (depth < 0.7) put(k < 0.6 ? 0 : 1, x, d, 0.7 + r() * 0.35, 0.8 + r() * 0.5);
-    else put(k < 0.6 ? 1 : 0, x, d, 1.2 + r() * 0.6, 1.6 + r() * 1);
-  }
-  // Hedge and planting behind the tee.
-  for (let i = 0; i < 90 * q.shrubs; i++) put(Math.floor(r() * 5), -44 + r() * 88, -19 - r() * 12, 0.8 + r() * 0.9);
+  // Gardens on the lawn round the pavilion and the greens. Low beside the tees, so that the greens can be seen from the bays.
+  const bed = (k: number, x: number, d: number, s: number, sy = s) => {
+    if (greenSdf(x, d) < 1.6 || bunkerSdf(x, d) < 0.9 || pathSdf(x, d) < 0.35 + s * 0.5 || teeSdf(x, d) < 0.5 || (Math.abs(x) < PAVILION.hx + 1.2 && Math.abs(-d - PAVILION.z) < PAVILION.hz + 0.7)) return;
+    kinds[k].push({ x, z: -d, y: groundHeight(x, -d) - 0.03, s, sy, tint: r() });
+  }, island = (x: number, d: number, n: number, reach: number, tall = 0.7) => { for (let i = 0; i < n; i++) { const a = i * 2.4, o = reach * Math.sqrt((i + 0.3) / n), k = o / reach; if (k < 0.45) bed(i % 2 ? 0 : 1, x + Math.cos(a) * o * 1.35, d + Math.sin(a) * o, tall * (0.8 + r() * 0.3), tall * (1 + r() * 0.3)); else bed([2, 3, 4, 0][i % 4], x + Math.cos(a) * o * 1.35, d + Math.sin(a) * o, tall * (0.5 + r() * 0.2)); } };
+  const dense = low ? 0.42 : Math.max(0.6, q.shrubs);
+  for (const side of [-1, 1]) for (let i = 0; i < 46 * dense; i++) { const k = r(); bed(k < 0.36 ? 2 : k < 0.62 ? 3 : k < 0.8 ? 4 : 0, side * (TEE_HALF_WIDTH + 1.1 + r() * 1.5), -9.6 + r() * 13, 0.32 + r() * 0.16); }
+  for (let x = -PAVILION.hx; x <= PAVILION.hx; x += 0.95 / dense) { const k = Math.floor((x + 40) / 2.6) % 3; bed(k === 0 ? 0 : k + 1, x, -(PAVILION.z + PAVILION.hz + 1.1 + r() * 0.3), 0.55 + r() * 0.2); if (r() < 0.6) bed(r() < 0.5 ? 1 : 0, x, -(PAVILION.z + PAVILION.hz + 2.3 + r() * 0.8), 0.8 + r() * 0.35, 0.9 + r() * 0.5); }
+  for (const side of [-1, 1]) for (let z = 15.2; z < 21; z += 0.8) bed([2, 4, 3][Math.floor(z) % 3], side * (PAVILION.hx + 1.8 + r() * 0.3), -z, 0.42 + r() * 0.16);
+  for (const p of PALMS) if (parkSdf(p.x, -p.z) < 1) island(p.x, -p.z, Math.round(10 * dense), 1.3, 0.62);
+  // Flowers at the foot of every distance board, and beds running down from both ends of the tee.
+  for (const m of MARKER_DISTANCES) { const w = 1 + m * 0.013; for (let i = 0, n = Math.round((7 + m * 0.03) * dense); i < n; i++) { const s = (0.34 + r() * 0.14) * (1 + m * 0.004); bed([2, 3, 4, 2][i % 4], SIGN_X[m] + (((i + 0.5) / n) * 2 - 1) * (w + 0.5), m + 0.35 + r() * 0.5, s); } }
+  for (const side of [-1, 1]) for (let i = 0; i < 54 * dense; i++) { const t = r(), k = r(), depth = r(); bed(depth < 0.4 ? (k < 0.5 ? 2 : k < 0.8 ? 3 : 4) : k < 0.6 ? 0 : 1, side * (26.4 + t * 15 + depth * 1.8), 4.6 + t * 6.5 + depth * 2.6, 0.4 + depth * 0.45, 0.42 + depth * 0.5); }
+  for (const g of SIGNS) island(g.x, -g.z - 0.1, Math.round(9 * dense), 0.95, 0.4);
+  // The hedge that closes the lawn off, taller toward the outside.
+  for (let i = 0; i < 230 * dense; i++) { const depth = r(), back = r() < 0.62, k = r(), x = back ? -62 + r() * 124 : (r() < 0.5 ? -1 : 1) * (59.4 + depth * 5), d = back ? -34.6 - depth * 5.5 : -36 + r() * 40, s = 0.5 + depth * 0.75; bed(k < 0.42 ? 0 : k < 0.6 ? 1 : k < 0.75 ? 2 : k < 0.88 ? 3 : 4, x, d, s * (0.85 + r() * 0.4), s * (0.9 + r() * 0.5)); }
 
   const deep: V = [0.062, 0.135, 0.026], lime: V = [0.15, 0.255, 0.05];
   // Full detail near the tee; beyond that fewer, larger leaves give the same silhouette for a third of the cost.
+  // What stands behind the bays is a group of its own, so that it costs nothing while somebody looks down the range.
+  const zone = (p: Spot) => (Math.hypot(p.x, p.z) > 62 || p.z > 33.5 || Math.abs(p.x) > 58.5 ? 'far' : p.z > 11 ? 'behind' : 'near');
   for (const near of [true, false]) {
     const n = near ? (low ? 60 : 110) : 26, k = near ? (low ? 0.5 : 0.42) : 0.72;
     const geos = [
@@ -402,8 +410,7 @@ export function buildVegetation(q: Quality, time: { value: number }): THREE.Grou
       shrub(6, 'fern', near ? 18 : 9, near ? 1 : 1.5, [0.075, 0.17, 0.035], [0.18, 0.31, 0.07]),
     ];
     geos.forEach((g, i) => {
-      const list = kinds[i].filter((p) => (Math.hypot(p.x, p.z) < 62) === near);
-      if (list.length) group.add(instances(g, bushMat, list, 0));
+      for (const part of near ? ['near', 'behind'] : ['far']) { const list = kinds[i].filter((p) => zone(p) === part); if (list.length) group.add(instances(g, bushMat, list, 0)); }
     });
   }
 

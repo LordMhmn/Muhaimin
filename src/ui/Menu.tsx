@@ -28,7 +28,7 @@ import { Turn, Bag, Cart, Close, Coin, Crown, Flag, Hanger, Person, Plus, Shoppi
 type View = 'door' | 'pick' | 'lobby' | 'tour' | 'golfer' | 'bag' | 'cart' | 'shop' | 'owner';
 const TABS: [View, string, () => React.JSX.Element][] = [['lobby', 'Play', Flag], ['tour', 'Tournaments', Trophy], ['golfer', 'Golfer', Hanger], ['bag', 'Bag', Bag], ['cart', 'Cart', Cart], ['shop', 'Shop', Shopping], ['owner', 'Owner', Crown]];
 /** The nines and the eighteen of a course, and the range. */
-const placesOf = (site: SiteId): [Route | 'range', string, string][] => { const s = SITES[site], [a, b] = s.nines; return [[a, ROUTES[a].name, `Holes 1 to 9, par ${cardOf(a).par}`], [b, ROUTES[b].name, `Holes 10 to 18, par ${cardOf(b).par}`], [s.eighteen, '18 holes', `Both nines, par ${cardOf(s.eighteen).par}`], ['range', 'Driving range', 'Ten bays by the sea']]; };
+const placesOf = (site: SiteId): [Route | 'range', string, string][] => { const s = SITES[site], [a, b] = s.nines; return [[a, ROUTES[a].name, `Holes 1 to 9, par ${cardOf(a).par}`], [b, ROUTES[b].name, `Holes 10 to 18, par ${cardOf(b).par}`], [s.eighteen, '18 holes', `Both nines, par ${cardOf(s.eighteen).par}`], ['range', 'Driving range', 'Ten bays, putting, chipping']]; };
 const swap = (r: Route, to: SiteId): Route => { const a = SITES[siteOn(r)], b = SITES[to], k = a.nines.indexOf(r as never); return k < 0 ? b.eighteen : b.nines[k]; };
 type Step = 'course' | 'sky' | 'players';
 type Who = 'public' | 'private' | 'alone' | 'watch';
@@ -130,7 +130,7 @@ function Lobby({ game, change, sign, asked, took, p, name, figure, invited, play
         <label className="field"><span>Your name</span><input value={p.name} maxLength={16} placeholder="Golfer" autoComplete="nickname" onChange={(e) => name(e.target.value)} /></label>
         {figure && <Seg label="Golfer" value={p.outfit.figure} options={[['male', 'Male'], ['female', 'Female']]} pick={figure} />}
       </div>}</>;
-  const place = limited ? <><div className="field places guest-place"><button type="button" role="radio" aria-checked="true" aria-label="Driving range"><b>Driving range</b><small>Ten bays by the sea</small></button></div><p className="soft for-members">The courses are for members.<button type="button" className="textlink" onClick={sign}>Sign in or use a key</button></p></> : <><Chosen site={site} change={change} />
+  const place = limited ? <><div className="field places guest-place"><button type="button" role="radio" aria-checked="true" aria-label="Driving range"><b>Driving range</b><small>Ten bays, a putting green and a chipping green</small></button></div><p className="soft for-members">The courses are for members.<button type="button" className="textlink" onClick={sign}>Sign in or use a key</button></p></> : <><Chosen site={site} change={change} />
       <div className="field places" role="radiogroup" aria-label="Where to play">
         {placesOf(site).map(([v, title, sub]) => (
           <button type="button" key={v} role="radio" aria-checked={v === 'range' ? !course : course && route === v} aria-label={title} onClick={() => setState(v === 'range' ? { venue: 'range' } : { venue: 'course', route: v })}><b>{title}</b><small>{sub}</small></button>

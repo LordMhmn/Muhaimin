@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import {
-  SEA_LEVEL, POND_LEVEL, bunkerSdf, fairwaySdf, greenSdf, groundHeight, teeSdf, FRINGE,
+  PINS, SEA_LEVEL, POND_LEVEL, pathSdf, bunkerSdf, fairwaySdf, greenSdf, groundHeight, teeSdf, FRINGE,
 } from '../../../shared/range';
+import { HOLE_RADIUS } from '../../../shared/physics';
 import type { Quality } from '../quality';
 import { through } from './looks';
 
-export const SDF = { x0: -64, x1: 64, d0: -16, d1: 344, w: 256, h: 720, range: 4 };
+export const SDF = { x0: -64, x1: 64, d0: -40, d1: 344, w: 256, h: 768, range: 4 };
 
 /** Signed distances to every mown shape: gives razor-clean edges at any zoom from a tiny texture. */
 function shapeMap(): THREE.DataTexture {
@@ -26,6 +27,14 @@ function shapeMap(): THREE.DataTexture {
   return t;
 }
 
+/** The paths behind the tees, the same way. */
+function pathMap(): THREE.DataTexture {
+  const { x0, x1, w } = SDF, n = 96, data = new Uint8Array(w * n * 4); // from d -40 to 8
+  for (let j = 0; j < n; j++) for (let i = 0; i < w; i++) data[(j * w + i) * 4] = Math.max(0, Math.min(255, Math.round((pathSdf(x0 + ((i + 0.5) / w) * (x1 - x0), -40 + (j + 0.5) / 2) / SDF.range) * 127.5 + 127.5)));
+  const t = new THREE.DataTexture(data, w, n); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+/** How far from the middle of the nearest hole, for the holes that are really cut out of the ground. */
+const lips = (near: boolean) => PINS.filter((p) => near === p.d < 12).map((p) => `lip = min(lip, distance(p, vec2(${p.x.toFixed(3)}, ${(-p.d).toFixed(3)})));`).join(' ');
 /** Grid lines: dense where the ball plays, stretching out toward the horizon. */
 function gridLines(inner0: number, inner1: number, step: number, outer0: number, outer1: number): number[] {
   const out: number[] = [];
@@ -50,7 +59,7 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
   mat.onBeforeCompile = (sh) => {
     if (cup) sh.uniforms.uCup = cup;
     Object.assign(sh.uniforms, {
-      uShape: { value: course ? course.a : shapeMap() }, uExtra: { value: course?.b ?? null }, uGrass: { value: grass.map }, uMean: { value: grass.mean }, uNoise: { value: noise },
+      uShape: { value: course ? course.a : shapeMap() }, uExtra: { value: course ? course.b : pathMap() }, uGrass: { value: grass.map }, uMean: { value: grass.mean }, uNoise: { value: noise },
       uTree: shadow.texture, uTreeM: shadow.matrix,
     });
     sh.vertexShader = sh.vertexShader
@@ -80,6 +89,7 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           vec2 p = vW.xz; float d = -p.y;
           ${cup ? '// The hole is really cut out of the ground; what is down it is a mesh of its own.\n          float lip = distance(p, uCup.xy); if (lip < uCup.z) discard;' : ''}
           float dist = distance(cameraPosition, vW);
+          ${course ? '' : `float lip = 9.; if (dist < 60.) { if (d < 12.) { ${lips(true)} } else { ${lips(false)} } if (lip < ${HOLE_RADIUS.toFixed(4)}) discard; }`}
           vec3 n1 = texture2D(uNoise, p * .021).rgb;
           vec3 n2 = texture2D(uNoise, p * .0043 + .37).rgb;
           vec4 s = shapes(p);
@@ -126,7 +136,8 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           c *= 1. - .26 * (1. - smoothstep(.03, .16 + w * .5, abs(s.r - ${FRINGE.toFixed(2)}))) * (1. - smoothstep(.25, 1.2, w));
           c = mix(c, green, 1. - smoothstep(-w, w, s.r));
           c *= 1. - .15 * (1. - smoothstep(.02, .1 + w * .5, abs(s.r))) * (1. - smoothstep(.2, .9, w));
-          ${course ? `vec3 slab = ${pines ? 'vec3(.40,.335,.255)' : 'vec3(.50,.475,.425)'} * (.9 + .16 * n1.g) * (.97 + .06 * texture2D(uNoise, p * vec2(.9, 2.3)).b); slab *= 1. - .16 * smoothstep(-.34, -.05, path) * (.6 + .4 * n1.g); c *= 1. - .34 * (1. - smoothstep(0., .34, abs(path))); c = mix(c, slab, 1. - smoothstep(-w, w, path));` : ''}
+          ${course ? '' : 'float path = d < 6. ? (texture2D(uExtra, vec2((p.x + 64.) / 128., (d + 40.) / 48.)).r * 2. - 1.) * 4. : 4.;'}
+          ${`vec3 slab = ${pines ? 'vec3(.40,.335,.255)' : 'vec3(.50,.475,.425)'} * (.9 + .16 * n1.g) * (.97 + .06 * texture2D(uNoise, p * vec2(.9, 2.3)).b); slab *= 1. - .16 * smoothstep(-.34, -.05, path) * (.6 + .4 * n1.g); c *= 1. - .34 * (1. - smoothstep(0., .34, abs(path))); c = mix(c, slab, 1. - smoothstep(-w, w, path));`}
           c = mix(c, tee, 1. - smoothstep(-w, w, s.a));
           // Shaded lip where turf rolls over into the bunker.
           c *= 1. - .35 * (1. - smoothstep(0., .55, abs(s.g - .05)));
@@ -144,12 +155,12 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           ${links ? `// Cobbles along the water, sand above them.
           { vec2 q = p * .21; float peb = texture2D(uNoise, q).b * .6 + texture2D(uNoise, q.yx * 2.7 + .3).g * .4, low = 1. - smoothstep(.9, 1.9, vW.y + (n1.g - .5) * 1.1); vec3 cob = mix(vec3(.10,.095,.09), vec3(.42,.39,.35), smoothstep(.3, .72, peb)); sand = mix(sand, mix(cob, vec3(.25,.232,.21), smoothstep(15., 70., dist)), low * .92); }` : ''}
           c = mix(c, sand * mix(.62, 1., smoothstep(0., .8, vW.y)), beach);` : `
-          float inRange = step(-20., d) * step(d, 345.) * step(abs(p.x), 66.);
+          float inRange = step(-40., d) * step(d, 345.) * step(abs(p.x), 66.);
           float pondBank = inRange * (1. - smoothstep(${(POND_LEVEL + 0.1).toFixed(2)}, ${(POND_LEVEL + 0.55).toFixed(2)}, vW.y));
           c = mix(c, vec3(.16,.135,.075) * (.7 + n1.g * .5), pondBank * (1. - gSand));
           float beach = (1. - inRange) * (1. - smoothstep(${(SEA_LEVEL + 1.6).toFixed(1)}, ${(SEA_LEVEL + 3.2).toFixed(1)}, vW.y + (n1.r - .5) * 1.5));
           c = mix(c, sand * mix(.62, 1., smoothstep(${SEA_LEVEL.toFixed(1)}, ${(SEA_LEVEL + 0.8).toFixed(1)}, vW.y)), beach);`}
-          ${cup ? 'c *= mix(.55, 1., smoothstep(uCup.z, uCup.z + .012, lip));' : ''}
+          ${cup ? 'c *= mix(.55, 1., smoothstep(uCup.z, uCup.z + .012, lip));' : course ? '' : `c *= mix(.55, 1., smoothstep(${HOLE_RADIUS.toFixed(4)}, ${(HOLE_RADIUS + 0.012).toFixed(4)}, lip));`}
           diffuseColor.rgb = c;
         }`)
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
@@ -164,7 +175,7 @@ export function buildTerrain(
   q: Quality, grass: { map: THREE.Texture; mean: THREE.Color }, noise: THREE.Texture, shadow: TreeShadow,
 ): THREE.Mesh {
   const xs = gridLines(-62, 62, q.terrainStep, -520, 700);
-  const ds = gridLines(-16, 330, q.terrainStep, -420, 820);
+  const ds = gridLines(-38, 330, q.terrainStep, -420, 820);
   const nx = xs.length, nd = ds.length;
   const pos = new Float32Array(nx * nd * 3);
   for (let j = 0; j < nd; j++) for (let i = 0; i < nx; i++) {

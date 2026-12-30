@@ -5,7 +5,7 @@ import { LIGHT, setLight } from './world/Light';
 import * as THREE from 'three';
 import { CLUBS, getClub, type ClubId, type ClubKind } from '../../shared/clubs';
 import { lerp, DEG, clamp } from '../../shared/math';
-import { FRINGE, POND, type Surface } from '../../shared/range';
+import { FRINGE, POND, PRACTICE, type Surface, type Target } from '../../shared/range';
 import { BALL_RADIUS, FLIGHT_PACE, finishResult, simulateShot, type Launch, type ShotResult, windPush } from '../../shared/physics';
 import { type ClientMessage, EMOTES, EMOTE_GAP_MS, MIN_SHOT_GAP_MS, type Emote, type Look, wrapAim, type JoinMode, type PlayerState, type Profile, type ServerMessage, type ShotEvent, type Spot } from '../../shared/protocol';
 import { ClipMaker, CLIP, deliver } from './ClipMaker';
@@ -89,10 +89,17 @@ const EYES_DOWN = 0.16;
 const STEP_BACK = 0.5;
 const ARC: Record<ClubKind, number> = { putter: 0.24, wedge: 0.92, iron: 1, hybrid: 1, wood: 1, driver: 1 };
 
+/** The practice hole somebody beside the tees is playing at: the one they look most nearly toward, or else the nearest. */
+function drillAt(at: Spot, look?: number): Target | null {
+  if (here.venue.id !== 'range' || Math.abs(at.x) < 27 || at.z < -6) return null; let best: Target | null = null, least = Infinity;
+  for (const t of PRACTICE) { if (Math.sign(t.x) !== Math.sign(at.x)) continue; const gap = Math.hypot(t.x - at.x, t.d + at.z), turn = Math.atan2(t.x - at.x, t.d + at.z) - (look ?? 0), off = look === undefined || gap < 0.5 ? gap : gap * 0.02 + Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) * 10; if (off < least) { least = off; best = t; } } return best;
+}
 function describe(r: ShotResult): string | null {
   if (r.surface === 'water') return r.rest.y > here.venue.waterLevel(r.rest.x + 9999, r.rest.z) + 1 ? 'In the pond' : 'In the sea';
+  if (r.holed) return 'In the hole!';
+  const drill = drillAt(r.rest); if (drill && r.surface === 'green') return `${gapText(Math.hypot(r.rest.x - drill.x, r.rest.z + drill.d))} from the hole`;
   for (const t of here.venue.targets) {
-    const gap = Math.hypot(r.rest.x - t.x, -r.rest.z - t.d);
+    if (t.on) continue; const gap = Math.hypot(r.rest.x - t.x, -r.rest.z - t.d);
     if (gap < 0.4) return `Stone dead at the ${farText(t.distance)} flag!`;
     if (r.surface === 'green' && gap < Math.max(t.rx, t.rd) * 1.3) return `On the ${farText(t.distance)} green, ${nearText(gap)} from the flag`;
   }
@@ -447,7 +454,7 @@ export class Game {
     this.refreshRoster();
     if (isTurned()) toast('Turn your phone sideways to play'); if (getState().spectating || (tour && this.round && (this.round.strokes || played(this.round)))) this.goToBall();
     if (tour && this.round) setState({ written: [...this.round.scores] }); // holes from an earlier sitting are already on the card
-    this.showcase(null); this.showOff(false); this.rig.intro(); this.pointer.grab(); if (at === 'course' && this.day.sky && this.day.sky !== 'sunny') { const [, name, note] = SKIES.find(([k]) => k === this.day.sky)!; toast(`${name}. ${note}`); }
+    this.showcase(null); this.showOff(false); this.rig.intro(); this.pointer.grab(); if (at === 'range') toast('Putting green on your right, chipping green on your left'); if (at === 'course' && this.day.sky && this.day.sky !== 'sunny') { const [, name, note] = SKIES.find(([k]) => k === this.day.sky)!; toast(`${name}. ${note}`); }
   }
   leave(): void {
     if (getState().room) history.replaceState(null, '', location.pathname);
@@ -803,7 +810,7 @@ export class Game {
   private settled(shot: MyShot): void {
     const r = shot.official ?? finishResult(shot.flight!.sim, shot.aim), wet = r.surface === 'water', before = this.round, club = shot.card.club;
     const next = before ? afterShot(before, this.bay, r) : null;
-    if (!wet && !before) this.landed.add(r.rest, ballOf(getState().profile.stuff));
+    if (!wet && !before && !r.holed) this.landed.add(r.rest, ballOf(getState().profile.stuff));
     const card: ShotCard = { ...shot.card, total: r.total, carry: r.carry, apex: r.apex, offline: r.offline, note: before && next ? verdict(before, r, next.outcome) : describe(r) };
     shot.card = card; shot.settledAt = this.clock; if (this.up === shot) this.up = null;
     this.ballCam.caption(`${getClub(club).name}  ${club === 'PT' ? nearText(measured(club, r)) : farText(measured(club, r))}${before ? `  Hole ${CARDS[before.hole].n}` : ''}`);
@@ -816,7 +823,7 @@ export class Game {
       phase: this.mine === shot && s.phase === 'flight' ? 'result' : s.phase,
       finished: { id: card.id, club, total: r.total, carry: r.carry, gust: club === 'PT' ? null : gust(shot), ...resting(r, next?.outcome ?? null, before, card.note, next?.round.lie) },
     }));
-    if (this.mine === shot) { if (next?.outcome === 'holed') this.audio.cup(r.rest); this.audio.chime(next?.outcome === 'holed' || (card.quality > 0.83 && next?.outcome !== 'water' && next?.outcome !== 'out')); }
+    if (this.mine === shot) { if (r.holed && (!next || next.outcome === 'holed')) this.audio.cup(r.rest); this.audio.chime(next?.outcome === 'holed' || (r.holed && !before) || (card.quality > 0.83 && next?.outcome !== 'water' && next?.outcome !== 'out')); }
     if (before && this.mine === shot && this.crowd) { const near = next && r.surface === 'green' && Math.hypot(r.rest.x - pinOf(next.round.hole).x, r.rest.z + pinOf(next.round.hole).d) < 6; if (next?.outcome === 'holed') this.crowd.applaud(r.rest, before.strokes + 1 < CARDS[before.hole].par ? 2 : 1); else if (club !== 'PT' && (near || (r.surface === 'green' && r.carry > 60) || (r.surface === 'fairway' && r.carry > 170))) this.crowd.applaud(r.rest, 1); }
     if (next?.outcome === 'holed' || (r.surface === 'green' && club !== 'PT')) this.staff?.admire(r.rest.x, r.rest.z, () => this.me, 45);
     this.refreshRoster();
@@ -959,7 +966,7 @@ export class Game {
           if (r.aloft === f && phase !== 'holed') { r.rest = phase === 'water' ? null : { x: pos.x, z: pos.z }; this.placeRemoteBall(r); }
         }
         if (!s.round) { r.gone = false; this.placeRemoteBall(r); } // on the range there is always another ball
-        if (s.result.surface !== 'water' && !s.round) this.landed.add(s.result.rest, ballOf(r.state.stuff));
+        if (s.result.surface !== 'water' && !s.result.holed && !s.round) this.landed.add(s.result.rest, ballOf(r.state.stuff));
         r.last = `${getClub(s.club).short} ${s.club === 'PT' ? nearText(measured(s.club, s.result)) : farText(measured(s.club, s.result))}`;
         this.refreshRoster();
       };
@@ -1058,7 +1065,7 @@ export class Game {
     this.me = standing(p.x, p.z); this.bodyYaw = yaw; this.spot = this.round ? { ...this.round.lie } : { x: p.x, z: p.z - 1.2 };
     this.rig.walkYaw = yaw; this.rig.walkPitch = -0.12; this.rig.feet.set(p.x, floorAt(here.venue, p.x, p.z), p.z); this.rig.walk(); this.pickedFor = '';
     if (this.net.status !== 'online') this.cart = parked(here.venue.parking(bay, tee)); this.cartYaw = this.cart.yaw;
-    this.setAim(p.yaw); this.focus(); this.placeBall();
+    this.drill = null; this.setAim(p.yaw); this.focus(); this.placeBall();
   }
   private focus(): void {
     const { x, z } = this.spot, y = groundHeight(x, z);
@@ -1218,6 +1225,7 @@ export class Game {
   pressJump(): void { this.audio.unlock(); this.jump = true; }
   toggleUnits(): void { const s = getState().settings, units = s.units === 'm' ? 'yd' : 'm'; this.applySettings({ ...s, units }); toast(units === 'm' ? 'Distances in metres' : 'Distances in yards'); }
   toggleView(): void { const s = getState().settings; this.applySettings({ ...s, third: !s.third }); toast(s.third ? 'First person' : 'Third person'); }
+  /** The practice hole they are playing at, and the club they had before it. */ private drill: Target | null = null; private drilled: ClubId | null = null;
   /** Put a ball down on the marked spot and step up to it. */
   placeHere(): void {
     const s = getState();
@@ -1229,8 +1237,10 @@ export class Game {
     this.spot = { ...this.wanted }; this.lastShotAt = -1e9; this.size = 1;
     if (this.round && !this.round.strokes) this.setRound({ ...this.round, lie: { ...this.spot } }); // teed where the player chose
     this.suggest(); setState({ mode: 'ball', phase: 'address', rehearsal: null, loose: false, cartNear: null });
-    const line = this.round ? wrapAim(Math.round(lineOfPlay(this.round.hole, this.spot.x, this.spot.z) * 10) / 10) : 0; setState({ line });
-    this.setAim(this.round ? line : this.rig.walkYaw / DEG);
+    const drill = this.round ? null : drillAt(this.spot, this.rig.walkYaw); this.drill = drill;
+    const line = drill ? wrapAim(Math.round((Math.atan2(drill.x - this.spot.x, drill.d + this.spot.z) / DEG) * 10) / 10) : this.round ? wrapAim(Math.round(lineOfPlay(this.round.hole, this.spot.x, this.spot.z) * 10) / 10) : 0; setState({ line });
+    if (drill) { const putt = drill.on === 'putting' || here.venue.surface(this.spot.x, this.spot.z) === 'green', near = getClub(getState().club).kind; if (putt ? near !== 'putter' : near !== 'wedge') { this.drilled ??= getState().club; this.setClub(putt ? 'PT' : 'SW'); } } else if (this.drilled) { this.setClub(this.drilled); this.drilled = null; }
+    this.setAim(this.round || drill ? line : this.rig.walkYaw / DEG);
     if (this.planned && this.plannedShot) this.takeAim(this.planned, this.plannedShot.club, this.plannedShot.size); this.planned = null;
     // Stand to the ball's side, or stay put if something is in the way there.
     const a = this.rig.aim * DEG, side = this.rig.side * 0.85, x = this.spot.x - side * Math.cos(a), z = this.spot.z - side * Math.sin(a);
@@ -1347,7 +1357,7 @@ export class Game {
     const size = Math.round(this.size * 100) / 100, key = `${s.club}|${s.aim}|${size}|${this.spot.x}|${this.spot.z}|${s.shape}|${s.loft}`;
     if (key === this.planKey) return;
     this.planKey = key;
-    const roll = s.club === 'PT' ? puttRoll(size, undefined, this.wet) : 0, pin = this.round && this.pinSpot(), past = roll && pin ? roll - Math.hypot(pin.x - this.spot.x, pin.z - this.spot.z) : null;
+    const roll = s.club === 'PT' ? puttRoll(size, undefined, this.wet) : 0, pin = this.round ? this.pinSpot() : this.drill && { x: this.drill.x, z: -this.drill.d }, past = roll && pin ? roll - Math.hypot(pin.x - this.spot.x, pin.z - this.spot.z) : null;
     const p = roll ? this.guide.putt(this.origin, s.aim, roll) : this.guide.plan(this.clean(size), this.origin, s.aim);
     // Over a putt the eyes stay on the hole's distance, so the mark can be seen to fall short of it or run past.
     const eye = past === null ? p.land : { x: this.origin.x + Math.sin(s.aim * DEG) * (roll - past), y: -99, z: this.origin.z - Math.cos(s.aim * DEG) * (roll - past) };
@@ -1644,7 +1654,7 @@ export class Game {
     if (r) this.grid.circle(r.done ? null : pinOf(r.hole), GIMME); else this.grid.circle(null, 0);
     const on = s.screen === 'playing' && !!ball && !this.up && s.phase === 'address' && (!r || r.strokes > 0) && v.greenSdf(ball.x, -ball.z) < (s.club === 'PT' ? 4 : 0) && Math.hypot(this.me.x - ball.x, this.me.z - ball.z) < 45 && s.tool === 'none';
     if (!on) { this.grid.hide(); if (s.green) setState({ green: null }); return; }
-    const pin = r ? pinOf(r.hole) : v.targets.reduce((b, t) => (Math.hypot(t.x - ball.x, t.d + ball.z) < Math.hypot(b.x - ball.x, b.d + ball.z) ? t : b));
+    const pin = r ? pinOf(r.hole) : s.mode === 'ball' && this.drill ? this.drill : v.targets.reduce((b, t) => (Math.hypot(t.x - ball.x, t.d + ball.z) < Math.hypot(b.x - ball.x, b.d + ball.z) ? t : b));
     this.grid.show(pin, ball, this.clock);
     const m = Math.round(Math.hypot(pin.x - ball.x, pin.d + ball.z) * 10) / 10, rise = Math.round((groundHeight(pin.x, -pin.d) - groundHeight(ball.x, ball.z)) * 100);
     if (s.green?.m !== m || s.green.rise !== rise) setState({ green: { m, rise, given: canConcede(r) } });
@@ -1730,8 +1740,8 @@ export class Game {
   get aim(): number { return getState().aim; }
 
   private flagMark(): void {
-    const s = getState(), r = this.round; if (!r || r.done || !s.aiming || s.mode !== 'ball' || s.tool !== 'none') { this.pinMark.hide(); return; }
-    const p = this.pinSpot(), m = Math.hypot(p.x - this.spot.x, p.z - this.spot.z); this.pinMark.text(metresText(m)); this.pinMark.put(p.x, groundHeight(p.x, p.z) + pinOf(r.hole).stick + 0.12, p.z);
+    const s = getState(), r = this.round, drill = r ? null : this.drill; if (!(r ? !r.done : drill) || !s.aiming || s.mode !== 'ball' || s.tool !== 'none') { this.pinMark.hide(); return; }
+    const p = drill ? { x: drill.x, z: -drill.d } : this.pinSpot(), m = Math.hypot(p.x - this.spot.x, p.z - this.spot.z); this.pinMark.text(metresText(m)); this.pinMark.put(p.x, groundHeight(p.x, p.z) + (drill ?? pinOf(r!.hole)).stick + 0.12, p.z);
   }
   /** Where the hole being played is cut. */
   pinSpot(): Spot { const t = pinOf(this.round?.hole ?? 0); return { x: t.x, z: -t.d }; }

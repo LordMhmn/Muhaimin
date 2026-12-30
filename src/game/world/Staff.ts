@@ -61,7 +61,7 @@ const near = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - 
 
 /** Who works where. The same people at the same posts for everyone. */
 export function posts(v: Venue): Post[] {
-  if (v.id === 'range') return [{ job: 'sweep', x: -15.5, z: 6.4, yaw: 2.6 }, { job: 'trim', x: 17.2, z: 5.4, yaw: 1.5, her: true }, { job: 'mow', x: -30, z: -58, yaw: 0, to: { x: 28, z: -61 } }].map((p) => p as Post);
+  if (v.id === 'range') return [{ job: 'sweep', x: -17.5, z: 13, yaw: 2.6 }, { job: 'trim', x: 25.1, z: 4.4, yaw: 1.5, her: true }, { job: 'rake', x: -36.3, z: 9.2, yaw: 0.4 }, { job: 'mow', x: -30, z: -58, yaw: 0, to: { x: 28, z: -61 } }].map((p) => p as Post);
   const { HOLES, SANDS, onHole, pathSdf, placeOn } = courseOf(v.site ?? 0), spot = (h: number, a: number, s: number) => { const p = onHole(h, a, s); return { x: p.x, z: -p.d }; }, list: Post[] = [];
   const add = (job: Job, at: { x: number; z: number }, look: { x: number; z: number }, her = false, to?: { x: number; z: number }) => list.push({ job, ...at, yaw: heading(at, look), her, to });
   for (const h of [0, 4, 8]) { const own = v.site ? SANDS.filter((o) => o.hole === h).map((o) => ({ ...placeOn(h, o.x, -o.d), rx: o.rx, rd: o.rd })) : HOLES[h].bunkers, b = own.filter((o) => o.a > HOLES[h].length - 40).sort((p, q) => q.rx * q.rd - p.rx * p.rd)[0] ?? own[0]; add('rake', spot(h, b.a - 0.6, b.s), spot(h, b.a + 4, b.s), h === 4); }

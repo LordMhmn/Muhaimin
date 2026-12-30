@@ -1,8 +1,8 @@
 import { far, inYards } from '../../units';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { fbm2, rng } from '../../../shared/math';
-import { BAY_COUNT, BAY_SPACING, CABANAS, MARKER_DISTANCES, SIGN_X, TARGETS, bayPosition, groundHeight } from '../../../shared/range';
+import { fbm2 } from '../../../shared/math';
+import { BAY_COUNT, BAY_SPACING, MARKER_DISTANCES, PINS, SIGN_X, bayPosition, groundHeight } from '../../../shared/range';
 import { teeMarker } from './TeeMarkers';
 import { canvas } from './textures';
 import { paint } from './Vegetation';
@@ -43,39 +43,17 @@ function signTexture(distance: number): THREE.CanvasTexture {
   return t;
 }
 
-function thatchedCabana(s: Solids, x: number, z: number, ry: number): void {
-  const m = new THREE.Group(); m.position.set(x, groundHeight(x, z), z); m.rotation.y = ry; m.updateMatrix();
-  const put = (g: THREE.BufferGeometry, c: V, px: number, py: number, pz: number, rx = 0, rY = 0, rz = 0) => {
-    const n = (g.index ? g.toNonIndexed() : g).applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(px, py, pz), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, rY, rz)), new THREE.Vector3(1, 1, 1))).applyMatrix4(m.matrix);
-    s.add(n, c);
-  };
-  put(box(5.6, 0.22, 4.2), STONE, 0, 0.05, 0);
-  put(box(5.3, 0.06, 3.9), [0.34, 0.2, 0.105], 0, 0.19, 0);
-  for (const px of [-2.4, 2.4]) for (const pz of [-1.7, 1.7]) put(cyl(0.09, 0.11, 2.7), WOOD, px, 1.5, pz);
-  put(box(5.2, 0.14, 0.12), WOOD, 0, 2.8, -1.7); put(box(5.2, 0.14, 0.12), WOOD, 0, 2.8, 1.7);
-  put(box(0.12, 0.14, 3.6), WOOD, -2.4, 2.8, 0); put(box(0.12, 0.14, 3.6), WOOD, 2.4, 2.8, 0);
-  // Layered thatch: stacked, slightly ragged skirts read as straw at every distance.
-  for (let i = 0; i < 7; i++) {
-    const t = i / 7, w = 4.35 * (1 - t) + 0.12, shade = 0.72 + 0.32 * ((i * 37) % 10) / 10;
-    const g = new THREE.CylinderGeometry(w * 0.8, w, 0.42, 26, 1, false);
-    const p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) if (p.getY(k) < 0) p.setY(k, p.getY(k) - 0.09 * ((k * 7919) % 11) / 11);
-    g.scale(0.92, 1, 0.72); g.computeVertexNormals();
-    put(g, [0.44 * shade, 0.325 * shade, 0.17 * shade], 0, 2.92 + i * 0.27, 0);
-  }
-  // Bench with cushion, side table.
-  put(box(2.6, 0.12, 0.7), WOOD, 0, 0.62, 1.2); put(box(2.6, 0.5, 0.08), WOOD, 0, 0.95, 1.52, -0.15);
-  put(box(2.5, 0.12, 0.64), CREAM, 0, 0.73, 1.18);
-  for (const px of [-1.15, 1.15]) put(box(0.1, 0.4, 0.6), WOOD_DARK, px, 0.4, 1.2);
-  put(cyl(0.34, 0.34, 0.05, 18), WOOD, 1.75, 0.72, 0.2); put(cyl(0.05, 0.08, 0.5), WOOD_DARK, 1.75, 0.45, 0.2);
+function bayNumbers(): THREE.CanvasTexture {
+  const w = 144, h = 64, [c, g] = canvas(w * BAY_COUNT, h); g.textAlign = 'center';
+  for (let i = 0; i < BAY_COUNT; i++) { g.fillStyle = '#12382f'; g.fillRect(i * w, 0, w, h); g.strokeStyle = '#d9b566'; g.lineWidth = 2.5; g.strokeRect(i * w + 4, 4, w - 8, h - 8); g.fillStyle = '#fbf6ea'; g.font = '600 50px "Barlow Condensed", "Arial Narrow", sans-serif'; g.fillText(String(i + 1), (i + 0.5) * w, 49); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
 export interface Props { group: THREE.Group; flags: THREE.Mesh[] }
 
-export function buildProps(): Props {
+export function buildProps(/** Balls that lie somewhere else. */ balls: THREE.Vector3[] = [], low = false): Props {
   const group = new THREE.Group();
   const s = new Solids();
-  const r = rng(31);
 
   // Distance boards on timber posts, growing with range so each stays readable from the tee.
   for (const d of MARKER_DISTANCES) {
@@ -88,12 +66,11 @@ export function buildProps(): Props {
     group.add(board);
   }
 
-  // Flags and cups.
+  // Flags. The ones to putt at are small, on a thin stick.
   const flags: THREE.Mesh[] = [];
-  for (const t of TARGETS) {
-    const z = -t.d, y = groundHeight(t.x, z), k = 1 + t.d * 0.0035, h = t.stick;
-    s.add(cyl(0.012 * k * 1.4, 0.016 * k * 1.4, h, 8), [0.85, 0.83, 0.72], t.x, y + h / 2, z);
-    s.add(cyl(0.06, 0.06, 0.012, 16), [0.03, 0.03, 0.03], t.x, y + 0.004, z);
+  for (const t of PINS) {
+    const z = -t.d, y = groundHeight(t.x, z), small = t.on === 'putting', k = small ? 0.24 : 1 + Math.max(0, t.d) * 0.0035, h = t.stick;
+    s.add(cyl(small ? 0.005 : 0.0168 * k, small ? 0.006 : 0.0224 * k, h + 0.17, 8), [0.85, 0.83, 0.72], t.x, y + h / 2 - 0.085, z);
     const g = new THREE.PlaneGeometry(0.78 * k, 0.5 * k, 10, 1).translate(0.39 * k, 0, 0);
     const f = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: t.color, side: THREE.DoubleSide }));
     f.position.set(t.x, y + h - 0.27 * k, z);
@@ -103,7 +80,6 @@ export function buildProps(): Props {
   }
 
   // Bays: turned-timber tee markers, a low rope line, ball pyramid tray, number post, bag stand.
-  const balls: THREE.Vector3[] = [];
   for (let i = 0; i < BAY_COUNT; i++) {
     const { x } = bayPosition(i);
     for (const sx of [-1, 1]) s.add(teeMarker(0, CREAM, i * 2 + sx).scale(0.8, 0.8, 0.8), null, x + sx * 1.45, 0, -0.12);
@@ -127,15 +103,18 @@ export function buildProps(): Props {
       s.add(new THREE.TubeGeometry(curve, 12, 0.009, 6), [0.66, 0.58, 0.42]);
     }
   }
-  const ballMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.02135, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, envMapIntensity: 0.6 }), balls.length);
+  // The number of each bay, low on a slanted teak block facing whoever stands in it.
+  const numbers = new THREE.MeshStandardMaterial({ map: bayNumbers(), roughness: 0.6, envMapIntensity: 0.6 }), faces: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < BAY_COUNT; i++) {
+    const x = bayPosition(i).x - 1.12, z = -1.05; s.add(box(0.4, 0.2, 0.05), WOOD_DARK, x, 0.115, z, -0.5); for (const e of [-0.15, 0.15]) s.add(box(0.035, 0.18, 0.1), WOOD, x + e, 0.06, z - 0.06);
+    const f = new THREE.PlaneGeometry(0.36, 0.16).applyMatrix4(new THREE.Matrix4().makeRotationX(-0.5)).translate(x, 0.128, z + 0.025), uv = f.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, (i + uv.getX(k)) / BAY_COUNT); faces.push(f);
+  }
+  group.add(new THREE.Mesh(mergeGeometries(faces)!, numbers));
+  const ballMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.02135, low ? 8 : 10, low ? 5 : 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, envMapIntensity: 0.6 }), balls.length);
   const m4 = new THREE.Matrix4();
   balls.forEach((p, i) => ballMesh.setMatrixAt(i, m4.makeTranslation(p.x, p.y, p.z)));
   ballMesh.receiveShadow = true;
   group.add(ballMesh);
-
-  // Stepping-stone walk and cabanas behind the tee line.
-  for (let x = -23; x <= 23; x += 1.15) s.add(cyl(0.48 + r() * 0.08, 0.5, 0.05, 9), [STONE[0] * (0.85 + r() * 0.3), STONE[1] * (0.85 + r() * 0.3), STONE[2] * (0.85 + r() * 0.3)], x, 0.012, 7.6 + Math.sin(x * 0.3) * 0.25, 0, r() * 3);
-  for (const c of CABANAS) thatchedCabana(s, c.x, c.z, c.ry);
 
   const solids = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMapIntensity: 0.55 }));
   solids.castShadow = solids.receiveShadow = true;

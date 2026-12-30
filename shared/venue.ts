@@ -3,7 +3,7 @@ import { clamp } from './math';
 import { MAST_RADIUS, type Flood } from './hours';
 import { RANGE_GROUND, type Ground } from './physics';
 import {
-  BAY_COUNT, BAY_SPACING, CABANAS, MARKER_DISTANCES, PALMS, SIGN_X, TARGETS, bayPosition, bunkerSdf, fairwayHalfWidth, greenSdf, groundHeight, type Palm, type Target,
+  BAY_COUNT, BAY_SPACING, BENCHES, COLUMNS, MARKER_DISTANCES, PALMS, PARK, PAVILION, PINS, SIGNS, SIGN_X, bayPosition, bunkerSdf, fairwayHalfWidth, greenSdf, groundHeight, type Palm, type Target,
 } from './range';
 
 export type VenueId = 'range' | 'course';
@@ -69,38 +69,38 @@ const NONE: unknown[] = [];
 const solids = new Cells<Solid>(8), trunks = new Cells<Palm>(8);
 const addSolid = (s: Solid) => solids.add(s, s.x, s.z, s.hx + s.hz + s.r + 2);
 for (const p of PALMS) { addSolid(post(p.x, p.z, 0.24, 99)); trunks.add(p, p.x, p.z, 3); }
-for (const t of TARGETS) addSolid(post(t.x, -t.d, 0.03, 3));
+for (const t of PINS) addSolid(post(t.x, -t.d, t.on === 'putting' ? 0.012 : 0.03, t.stick));
 for (const d of MARKER_DISTANCES) addSolid(box(SIGN_X[d], -d, (2.4 + d * 0.026) / 2 + 0.1, 0.12, 9));
+for (let i = 0; i < BAY_COUNT; i++) addSolid(box(bayPosition(i).x - 1.12, -1.08, 0.2, 0.08, 0.22));
 for (let i = 0; i < BAY_COUNT; i++) addSolid(box(bayPosition(i).x + 1.12, -1, 0.26, 0.26, 0.2));
 for (let i = 0; i <= BAY_COUNT; i++) addSolid(box((i - BAY_COUNT / 2) * BAY_SPACING, 2.55, 0.02, 1.68, 0.44));
-for (const c of CABANAS) {
-  const cos = Math.cos(c.ry), sin = Math.sin(c.ry), at = (x: number, z: number): [number, number] => [c.x + x * cos + z * sin, c.z - x * sin + z * cos];
-  for (const x of [-2.4, 2.4]) for (const z of [-1.7, 1.7]) addSolid(post(...at(x, z), 0.11, 9));
-  addSolid(box(...at(0, 1.25), 1.3, 0.38, 1.5, c.ry)); addSolid(post(...at(1.75, 0.2), 0.34, 1));
-}
+for (const x of COLUMNS) addSolid(box(PAVILION.x + x, PAVILION.z - PAVILION.hz + 0.25, 0.17, 0.17, 9));
+addSolid(box(PAVILION.x, PAVILION.z + PAVILION.hz - 0.1, PAVILION.hx - 0.1, 0.14, 9)); for (const k of [-1, 1]) addSolid(box(PAVILION.x + k * (PAVILION.hx - 0.12), PAVILION.z + 1.3, 0.13, 1.4, 9));
+/** What stands inside it: middle, half sizes and height. */
+export const FITTINGS = [{ kind: 'counter', x: 0, z: 19.55, hx: 1.9, hz: 0.36, top: 1.2 }, ...[-1, 1].flatMap((k) => [{ kind: 'rack', x: k * 4.6, z: 20.05, hx: 1.05, hz: 0.2, top: 1.2 }, { kind: 'sofa', x: k * 8.2, z: 19.7, hx: 0.95, hz: 0.42, top: 0.95 }, { kind: 'chair', x: k * 10.4, z: 18.9, hx: 0.4, hz: 0.4, top: 0.95 }, { kind: 'table', x: k * 8.2, z: 18.4, hx: 0.45, hz: 0.45, top: 0.55 }])] as const;
+for (const f of FITTINGS) addSolid(box(f.x, f.z, f.hx, f.hz, f.top + PAVILION.floor));
+for (const b of BENCHES) addSolid(box(b.x, b.z, 0.92, 0.3, 0.9)); for (const g of SIGNS) addSolid(box(g.x, g.z, 0.95, 0.1, 9, g.turn));
 
 /** Half the width of the walkable range at down-range distance d. */
-export const walkHalfWidth = (d: number) => (d < 14 ? 40 : fairwayHalfWidth(d) + 9);
+export const walkHalfWidth = (d: number) => (d < 8 ? PARK.half - 1 : fairwayHalfWidth(d) + 9);
 
 /** Down both sides of the range, turned in and a little away from the bays, and two behind the bays. */
 const RANGE_FLOODS: Flood[] = [...[14, 62, 112, 164, 218, 274].flatMap((d) => [-1, 1].map((s) => ({ d, s }))).map(({ d, s }): Flood => {
   let x = s * (walkHalfWidth(d) + 1.2); while (PALMS.some((p) => Math.hypot(p.x - x, p.z + d) < 1.6)) x += s * 0.5; return { x, z: -d, y: groundHeight(x, -d), h: 15, yaw: -s * 62, far: 1.6 };
-}), ...[-27, 27].map((x): Flood => ({ x, z: 13, y: groundHeight(x, 13), h: 13, yaw: x < 0 ? 40 : -40 }))];
+}), ...[-27, 27].map((x): Flood => ({ x, z: 17, y: groundHeight(x, 17), h: 13, yaw: x < 0 ? 40 : -40 })),
+  // One over each practice green.
+  ...[-1, 1].map((s): Flood => ({ x: s * 59, z: 31, y: groundHeight(s * 59, 31), h: 12, yaw: -s * 34 }))];
 for (const f of RANGE_FLOODS) addSolid(post(f.x, f.z, MAST_RADIUS, 99));
 
 export const RANGE: Venue = {
   ...RANGE_GROUND, trunksNear: (x, z) => trunks.at(x, z),
-  id: 'range', floods: RANGE_FLOODS, targets: TARGETS, greenSdf, bunkerSdf,
-  inBounds: (x, z) => -z > -18.5 && -z < 332 && Math.abs(x) < walkHalfWidth(-z),
+  id: 'range', floods: RANGE_FLOODS, targets: PINS, greenSdf, bunkerSdf,
+  inBounds: (x, z) => -z > PARK.back + 1 && -z < 332 && Math.abs(x) < walkHalfWidth(-z),
   deck(x, z) {
-    for (const c of CABANAS) {
-      const dx = x - c.x, dz = z - c.z;
-      if (Math.abs(dx) > 4 || Math.abs(dz) > 4) continue;
-      const u = dx * Math.cos(c.ry) - dz * Math.sin(c.ry), v = dx * Math.sin(c.ry) + dz * Math.cos(c.ry);
-      if (Math.abs(u) < 2.8 && Math.abs(v) < 2.1) return groundHeight(c.x, c.z) + 0.2;
-    }
+    if (Math.abs(x - PAVILION.x) < PAVILION.hx && Math.abs(z - PAVILION.z) < PAVILION.hz) return PAVILION.floor;
     return null;
   },
+  cupNear: (x, z) => { for (const p of PINS) if (Math.abs(p.x - x) < 1 && Math.abs(p.d + z) < 1) return { x: p.x, z: -p.d }; return null; },
   solidsNear: (x, z) => solids.at(x, z),
   peg: () => true,
   start: (i) => ({ x: bayPosition(i).x, z: 1.2, yaw: 0 }),

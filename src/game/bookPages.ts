@@ -144,7 +144,7 @@ function overview(g: G, data: BookData): void {
     y += 92;
   }
   text(g, 'Turn over for each', 604, y + 40, HAND(46), PENCIL); text(g, 'green, clubs at back', 604, y + 86, HAND(46), PENCIL);
-  footer(g, 'C', 'CONCEDE  ·  Driving range', 'Ten bays  ·  seven greens');
+  footer(g, 'C', 'CONCEDE  ·  Driving range', 'Ten bays  ·  seven greens  ·  putting and chipping by the tees');
 }
 
 const LAND = {

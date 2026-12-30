@@ -19,12 +19,12 @@ const { u: HU, v0: BACK, v1: FRONT } = VERANDA, MID = (BACK + FRONT) / 2, DEEP =
 const COLS = [-9.2, -6.15, -2.45, 2.45, 6.15, 9.2], SIDES = [5.95, 2.6, -0.6, -3.8];
 
 /** A square beam from one point to another. */
-function beam(s: Solids, c: V, a: V, b: V, w: number, h = w): void {
+export function beam(s: Solids, c: V, a: V, b: V, w: number, h = w): void {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), m = new THREE.Matrix4().lookAt(A, B, new THREE.Vector3(0, 1, 0)); m.setPosition(A.clone().lerp(B, 0.5));
   s.add(box(w, h, A.distanceTo(B)).toNonIndexed().applyMatrix4(m), c);
 }
 /** Clay tiles, a metre and a half each way. */
-function tiles(): THREE.CanvasTexture {
+export function tiles(): THREE.CanvasTexture {
   const n = 512, rows = 5, cols = 7, [c, g] = canvas(n, n), r = rng(515), h = n / rows, w = n / cols;
   for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
     const x = i * w, y = j * h, hue = 7 + r() * 8, sat = 58 + r() * 12, l = 30 + r() * 8, f = g.createLinearGradient(x, 0, x + w, 0);
@@ -35,7 +35,7 @@ function tiles(): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.repeat.set(1 / 1.7, 1 / 1.7); return t;
 }
 /** Hipped roofs: each is a stack of rectangles, half sizes and height, sloping from one to the next. Texture runs in metres down the slope. */
-class Roof {
+export class Roof {
   private pos: number[] = []; private uv: number[] = [];
   add(rings: V[], v0 = 0, u0 = 0): this {
     for (let k = 0; k + 1 < rings.length; k++) {

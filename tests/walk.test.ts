@@ -32,7 +32,7 @@ describe('walking', () => {
     const a = standing(1, 2.5); go(a, 1, 0, 2, { run: true }); expect(a.x).toBeLessThan(4); const blocked = a.x;
     const b = standing(blocked - 1.2, 2.5); go(b, 1, 0, 0.12, { run: true }); go(b, 1, 0, 0.8, { run: true, jump: true }); expect(b.x).toBeGreaterThan(blocked + 0.6);
   });
-  it('steps up onto the cabana deck', () => expect(floorAt(RANGE, 0, 12.5) - groundHeight(0, 13.6)).toBeCloseTo(0.2, 5));
+  it('steps up onto the floor of the pavilion', () => expect(floorAt(RANGE, 0, 17) - groundHeight(0, 13.6)).toBeCloseTo(0.22, 5));
 });
 
 describe('putting a ball down', () => {

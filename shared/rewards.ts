@@ -84,7 +84,7 @@ export function advance(d: Daily, deed: Deed): { daily: Daily; paid: Earned[] } 
 /** What a shot on the course or the range amounts to, for the goals. */
 export function shotDeed(club: ClubId, metres: number, before: Round | null, from: Spot, r: ShotResult, outcome: Outcome | null): Deed {
   const pin = before && CARDS[before.hole], n = before ? before.strokes + 1 : 0, dry = outcome === 'play' || outcome === 'holed';
-  return { t: 'shot', club, metres, tee: before && !before.strokes ? pin!.par : null, on: r.surface, sunk: r.holed && club === 'PT' ? Math.hypot(r.rest.x - from.x, r.rest.z - from.z) : null, regulation: !!pin && dry && greenSdf(from.x, -from.z) >= 0 && (r.holed || r.surface === 'green') && n <= pin.par - 2 };
+  return { t: 'shot', club, metres, tee: before && !before.strokes ? pin!.par : null, on: r.surface, sunk: before && r.holed && club === 'PT' ? Math.hypot(r.rest.x - from.x, r.rest.z - from.z) : null, regulation: !!pin && dry && greenSdf(from.x, -from.z) >= 0 && (r.holed || r.surface === 'green') && n <= pin.par - 2 };
 }
 export const nineIsDone = (r: Round, nine: number): boolean => r.scores.slice(nine * 9, nine * 9 + 9).every((s) => s !== null);
 export const nineToPar = (r: Round, nine: number): number => r.scores.slice(nine * 9, nine * 9 + 9).reduce<number>((s, v, i) => s + (v ?? 0) - CARDS[nine * 9 + i].par, 0);

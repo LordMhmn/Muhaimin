@@ -14,12 +14,13 @@ import { Rain } from './Rain';
 import { bakeTreeShadow, buildVegetation } from './Vegetation';
 import { buildProps, waveFlags, type Props } from './Props';
 import { buildWater } from './Water';
-import { buildCourse, type CourseScene } from './CourseScene';
+import { buildCourse, cups, type CourseScene } from './CourseScene';
 import { Mirror, type Sheet } from './Mirror';
 import { Motes } from './Motes';
 import { softShadows } from './looks';
 import { courseOf } from '../../../shared/course';
-import { POND, POND_LEVEL } from '../../../shared/range';
+import { PINS, POND, POND_LEVEL, groundHeight } from '../../../shared/range';
+import { buildPavilion } from './Pavilion';
 import { grassTexture, noiseTexture } from './textures';
 
 /** Sky and textures shared by every venue: painted once. */
@@ -76,10 +77,10 @@ export class World {
       progress(0.6, 'Planting palms'); await pause();
       const veg = buildVegetation(q, this.time);
       scene.add(veg);
-      this.reshade = () => bakeTreeShadow(renderer, veg, q.treeShadow, shadow); this.reshade();
       progress(0.8, 'Setting out the bays'); await pause();
-      this.props = buildProps();
-      scene.add(this.props.group);
+      const balls: THREE.Vector3[] = [], house = buildPavilion(balls), holes = cups({ PINS, groundHeight }); this.props = buildProps(balls, q.level === 'low');
+      scene.add(this.props.group, house.group, holes);
+      this.reshade = () => { (holes.material as THREE.MeshLambertMaterial).color.setScalar(0.25 + 0.75 * LIGHT.day.value); house.shine(); veg.add(house.shade); bakeTreeShadow(renderer, veg, q.treeShadow, shadow, { x: [-76, 76], y: [-9, 5], z: [-345, 40] }); veg.remove(house.shade); }; this.reshade();
       this.wet = buildWater(noise, sky.cube, this.time); scene.add(this.wet);
     }
     if (q.mirror) {
