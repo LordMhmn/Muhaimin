@@ -660,3 +660,6 @@ kbd { font: 600 14px/1 var(--num); padding: 4px 6px; border-radius: 5px; border:
 @container app (min-width: 1121px) and (max-width: 1500px) { .mode-ball .shot { width: 288px; } .mode-ball .actions { left: calc(50% - 7px); gap: 5px; } }
 @container app (max-height: 480px) { .drone-dock { top: calc(var(--safe-t) + 48px); right: calc(var(--safe-r) + 54px); } }
 .hud:has(.drone-dock) .hint { visibility: hidden; }
+.room-body > .switch { min-height: 44px; }
+.tuner > p { grid-column: 1 / -1; margin: 0; font-size: 13px; line-height: 1.35; } .tuner > .btn { grid-column: 1 / -1; justify-self: start; min-width: 140px; }
+.menu:not(.snug) .tuner { grid-template-columns: minmax(0, 1fr); gap: 2px; } .menu:not(.snug) .tuner > div { gap: 7px; } .menu:not(.snug) .tuner > div > span { flex: 0 0 104px; } .menu:not(.snug) .tuner > div > input { flex: 1; min-width: 0; margin-left: 6px; } .menu:not(.snug) .tuner > div > button { width: 28px; height: 28px; } .menu:not(.snug) .tuner > p { margin: 5px 0; }
