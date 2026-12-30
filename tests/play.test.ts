@@ -29,7 +29,7 @@ describe('the trick putter', () => {
     for (const has of [false, true]) {
       const said: { t: string; shot?: { result: { holed: boolean }; round: { hole: number; scores: (number | null)[] } } }[] = [], room = new Room('MAGN', false, 'course', () => undefined, { finished: () => null, tally: () => undefined, did: () => null }, true, undefined, 'day', 'front'), who = { name: 'Jo', hand: 'right', outfit: {}, cartColour: 'white', kit: has ? { magnet: true } : {} } as never;
       const m = room.join({ readyState: 1, OPEN: 1, close() {}, send: (t: string) => said.push(JSON.parse(t)) } as never, who, null), lie = m.state.round!.lie; room.move(m, { ...m.state, ...lie, ball: lie } as never);
-      room.shot(m, 1, 'PT', 170, pureSwing(), undefined, undefined, true); const got = said.find((s) => s.t === 'shot'); expect(!!got).toBe(has); if (has) { expect(got!.shot!.result.holed).toBe(true); expect(m.state.round!.scores[0]).toBe(1); expect(m.skipped?.length).toBe(1); } else expect(said.some((s) => s.t === 'rejected')).toBe(true);
+      room.shot(m, 1, 'PT', 170, pureSwing(), undefined, undefined, true); const got = said.find((s) => s.t === 'shot'); expect(!!got).toBe(has); if (has) { expect(got!.shot!.result.holed).toBe(true); expect(m.state.round!.scores[0]).toBe(1); expect(m.tricked?.length).toBe(1); } else expect(said.some((s) => s.t === 'rejected')).toBe(true);
       
     }
   });

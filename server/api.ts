@@ -38,6 +38,7 @@ export function api(accounts: Accounts, social: Social, tours: Tours, renamed: (
       if (what === 'POST /api/signout') { const a = accounts.who(token); if (a) social.forget(a); accounts.signOut(token); out(res, 200, { me: null }, pass('')); return; }
       const a = accounts.who(token);
       if (what === 'GET /api/balance') { out(res, 200, { balance: accounts.numbers() }); return; }
+      if (what === 'GET /api/records') { const mine = a && accounts.cardOf(a.id); out(res, 200, { records: Object.fromEntries(Object.entries(accounts.records()).map(([k, l]) => [k, l.map((r) => (r.card === mine ? { ...r, you: true } : r))])) }); return; }
       if (what === 'GET /api/tours') { out(res, 200, { tours: tours.list(a) }); return; }
       if (what === 'GET /api/me') { if (a) social.touch(a); out(res, 200, { me: a && social.me(a), ...about }); return; }
       if (what === 'POST /api/profile') { const o = b.card !== undefined ? accounts.byCard(b.card) : a ? accounts.find(b.username) : undefined; if (!o) throw new Refusal('That golfer has left the club.', 404); out(res, 200, { golfer: social.card(a, o) }); return; }

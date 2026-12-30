@@ -18,6 +18,7 @@ import { Post } from './mail';
 import { PLAYERS_MAX, cleanRules, type Rules } from '../shared/game';
 import { Room, dispatch, oldPages, send, type Ledger, type Member, type SavedRoom } from './room';
 import { Social } from './social';
+import { KINDS, isOwners, modelOf } from '../shared/gear';
 import { Tours } from './tour';
 import { skyOf } from '../shared/tour';
 import { openShelf, openStore } from './store';
@@ -47,6 +48,8 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no look-alikes
 
 const closed = (r: Room) => { rooms.delete(r.code); };
 const ledger: Ledger = { finished: (id, scores, others, nine) => accounts.finished(id, scores, others, nine), tally: (id, shots, longest) => accounts.tally(id, shots, longest), did: (id, deeds, pay, best) => accounts.did(id, deeds, pay, best),
+  owner: (id) => accounts.isOwner(accounts.byId.get(id) ?? null),
+  beaten: (route, strokes) => accounts.beaten(route, strokes), eighteen: (id, route, strokes) => accounts.eighteen(id, route, strokes),
   tour: (id, event, round, keep, out) => tours.played(id, event, round, keep, out), standing: (id, event) => tours.standing(event, id), adrift: (id, event, away) => tours.adrift(id, event, away) };
 
 function openRoom(isPublic: boolean, venue: VenueId, alone = false, rules?: Rules, hour: Hour = 'day', route: Route = 'front', sky?: Sky): Room | null {
@@ -196,6 +199,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
       } else if (msg.mode === 'tour') {
         if (!who) return fail('bad-request', 'Sign in to play in tournaments.');
         for (const r of rooms.values()) if (r.tour && r.tour.split('~')[0] === msg.tour) for (const m of r.members.values()) if (m.account === who.id && !m.state.watcher && !m.state.round?.done) { r.resume(m, ws, profile, seat); session = { room: r, member: m }; return; }
+        if (KINDS.some(([k]) => isOwners(modelOf(profile.kit?.[k])))) return fail('bad-request', 'Your own clubs are not allowed in tournaments. Put others in your bag first.');
         let card: ReturnType<Tours['enter']>; try { card = tours.enter(who, msg.tour, msg.page === 2); } catch (e) { return fail('not-found', e instanceof Refusal ? e.message : 'That tournament could not be opened.'); }
         room = openRoom(false, 'course', true, undefined, cleanHour(msg.hour), card.event.route, msg.page === 2 ? skyOf(card.event) : undefined); if (!room) return fail('busy', 'The server is full right now. Please try again shortly.');
         room.tour = card.key; session = { room, member: room.join(ws, profile, seat, false, card.entry) }; return;

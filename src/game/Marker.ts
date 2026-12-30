@@ -26,7 +26,7 @@ export class Marker {
       let px = 60; g.font = `600 ${px}px Barlow, sans-serif`; px = Math.floor(px * Math.min(1, 610 / g.measureText(big).width)); g.font = `600 ${px}px Barlow, sans-serif`; this.wide = g.measureText(big).width + 24;
       g.textAlign = 'center'; g.lineWidth = 9; g.strokeStyle = 'rgba(14, 20, 18, .85)'; g.strokeText(big, W / 2, 140); g.fillStyle = '#fff'; g.fillText(big, W / 2, 140); shape(colour, () => { g.moveTo(W / 2 - 17, 163); g.lineTo(W / 2 + 17, 163); g.lineTo(W / 2, 192); }, 6); return;
     }
-    if (this.kind === 'arrow') { shape('#fff', () => { g.moveTo(TIP - 31, 108); g.quadraticCurveTo(TIP, 120, TIP + 31, 108); g.lineTo(TIP, 192); }); words(big, 82, small ? 150 : 172); if (small) words(small, 42, 192); }
+    if (this.kind === 'arrow') { shape(colour, () => { g.moveTo(TIP - 31, 108); g.quadraticCurveTo(TIP, 120, TIP + 31, 108); g.lineTo(TIP, 192); }); words(big, 82, small ? 150 : 172); if (small) words(small, 42, 192); }
     else {
       shape('#fff', () => { g.moveTo(TIP - 17, 152); g.lineTo(TIP + 17, 152); g.lineTo(TIP, 192); }); shape('#fff', () => g.roundRect(TIP - 45, 46, 90, 104, 17)); g.shadowColor = 'transparent';
       g.fillStyle = '#6f7a78'; g.beginPath(); g.roundRect(TIP - 37, 54, 74, 88, 11); g.fill();

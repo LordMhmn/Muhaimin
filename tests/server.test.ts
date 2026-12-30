@@ -152,7 +152,7 @@ describe('multiplayer server', () => {
     expect(r).toMatchObject({ hole: 0, strokes: 0 });
     a.send({ t: 'round', do: 'go' }); const at = await a.next('moved');
     a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: { x: r.lie.x, z: r.lie.z - 12 } }); a.send(shot(1)); await expect(a.next('shot', 300)).rejects.toThrow(); // a better lie is not on offer
-    a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: r.lie }); a.send(shot(2)); const s = (await a.next('shot')).shot; expect(s.round!.strokes).toBeGreaterThan(0); expect(s.round!.lie).not.toEqual(r.lie);
+    a.send({ t: 'move', x: at.x, z: at.z, yaw: 0, lift: 0, ball: r.lie }); a.send({ ...shot(2), club: '8I' } as ClientMessage); const s = (await a.next('shot')).shot; expect(s.round!.strokes).toBeGreaterThan(0); expect(s.round!.lie).not.toEqual(r.lie);
     a.send({ t: 'round', do: 'concede' }); await expect(a.next('round', 250)).rejects.toThrow(); // miles away: not given
     a.send({ t: 'round', do: 'pickup' }); const p = (await a.next('round')).round!; expect(p.scores[0]).toBe(10); expect(p.hole).toBe(1);
     a.close();

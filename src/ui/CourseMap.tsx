@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { CARDS, ROUTES, SITES, courseOf, pinOf, siteOn } from '../../shared/course';
+import { CARDS, ROUTES, SITES, courseOf, nearestTee, pinOf, siteOn } from '../../shared/course';
 import type { Game } from '../game/Game';
 import { useStore } from '../store';
 import { useDialog } from './Hud';
-import { Close, Minus, Plus } from './icons';
+import { farText } from '../units';
+import { Close, MapPin, Minus, Plus } from './icons';
 
 /** Inks for the ground: the sea and lakes, woods, rough, fairway, green, sand, paths. */
 const INK = [
@@ -42,17 +43,30 @@ export function CourseMap({ game, close }: { game: Game; close: () => void }) {
   useEffect(() => { const p = paper.current; if (!s || !p) return; const c = turn ? s.lying : s.canvas; p.prepend(c); return () => c.remove(); }, [s, turn]);
   // Closer in, the map opens on the player.
   const me = now.find((p) => p.you); useEffect(() => { const v = view.current; if (!v || !s || !me) return; const [a, b] = spot(me.x, me.z); v.scrollLeft = a * v.scrollWidth - v.clientWidth / 2; v.scrollTop = b * v.scrollHeight - v.clientHeight / 2; }, [near, room]); // eslint-disable-line react-hooks/exhaustive-deps
+  const others = roster.filter((p) => !p.you), [going, setGoing] = useState(false), [goal, setGoal] = useState(game.goal), boss = game.pilot, mine = round && !round.done ? round : null;
+  const mark = (g: typeof goal) => { game.setGoal(g); setGoal(g); };
   if (!s) return null;
+  // Where on the ground a click on the map is.
+  const click = (e: React.MouseEvent) => {
+    const el = e.target as HTMLElement; if (!(el instanceof HTMLCanvasElement)) return; const a = e.nativeEvent.offsetX / el.clientWidth, b = e.nativeEvent.offsetY / el.clientHeight, u = turn ? b : a, v = turn ? 1 - a : b, p = { x: s.x0 + u * s.w, z: v * s.h - s.d1 };
+    if (going) { game.warp({ to: p }); close(); } else mark({ ...p, name: 'Your pin' });
+  };
   const w = turn ? s.h : s.w, h = turn ? s.w : s.h, fit = Math.min(room.w / w, room.h / h) * near, at = (x: number, z: number) => { const [a, b] = spot(x, z); return { left: `${a * 100}%`, top: `${b * 100}%` }; }, color = (id: string, you: boolean) => roster.find((p) => (you ? p.you : p.id === id))?.color ?? '#fff', nameOf = (id: string) => roster.find((p) => p.id === id)?.name ?? '';
   return (
     <div className="scrim map-scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className="course-map panel" role="dialog" aria-label="Course map" ref={ref} tabIndex={-1}>
         <header><h2>{SITES[siteOn(route)].name}</h2><div className="row"><button className="icon" aria-label="Look from further off" disabled={near <= 1} onClick={() => setNear(Math.max(1, near / 1.7))}><Minus /></button><button className="icon" aria-label="Look closer" disabled={near > 4} onClick={() => setNear(near * 1.7)}><Plus /></button><button className="icon" aria-label="Close" onClick={close}><Close /></button></div></header>
-        <div className="map-view" ref={view}><div className="map-paper" ref={paper} style={{ width: w * fit, height: h * fit }}>
-          {Array.from({ length: r.last - r.first + 1 }, (_, i) => r.first + i).map((i) => { const p = pinOf(i); return <span key={i} className={`map-hole ${round && !round.done && round.hole === i ? 'now' : ''}`} style={at(p.x, -p.d)}>{CARDS[i].n}</span>; })}
+        <div className="map-view" ref={view}><div className={`map-paper ${going ? 'going' : ''}`} onClick={click} ref={paper} style={{ width: w * fit, height: h * fit }}>
+          {Array.from({ length: r.last - r.first + 1 }, (_, i) => r.first + i).map((i) => { const p = pinOf(i); return <button type="button" key={i} aria-label={going ? `Go to hole ${CARDS[i].n}` : `Pin hole ${CARDS[i].n}`} onClick={() => { const t = nearestTee(i, p.x, -p.d); if (going) { game.warp({ to: t }); close(); } else mark({ ...t, name: `Tee ${CARDS[i].n}` }); }} className={`map-hole ${round && !round.done && round.hole === i ? 'now' : ''}`} style={at(p.x, -p.d)}>{CARDS[i].n}</button>; })}
+          {goal && <span className="map-goal" style={at(goal.x, goal.z)} title={goal.name}><MapPin /></span>}
           {me?.ball && <span className="map-ball" style={at(me.ball.x, me.ball.z)} title="Your ball" />}
           {[...now].sort((a, b) => +a.you - +b.you).map((p) => <span key={p.id} className={`map-who ${p.you ? 'you' : ''}`} style={at(p.x, p.z)}><i style={{ background: color(p.id, p.you), transform: `rotate(${p.yaw + (turn ? 90 : 0)}deg)` }} />{(p.you || !me || Math.hypot(p.x - me.x, p.z - me.z) * fit > 30) && <b>{p.you ? 'You' : nameOf(p.id)}</b>}</span>)}
         </div></div>
+        <footer className="map-foot">
+          <p>{going ? 'Click anywhere to go there. You are always set down on safe ground.' : goal ? <><b>{goal.name}</b>, {farText(Math.hypot(goal.x - (me?.x ?? 0), goal.z - (me?.z ?? 0)))} away. Follow the yellow mark.</> : 'Click the map or a hole number to pin it. A yellow mark then shows the way.'}</p>
+          <div className="row">{goal && !going && <button className="btn" onClick={() => mark(null)}>Remove the pin</button>}{mine && !going && <button className="btn" onClick={() => mark(mine.strokes ? { ...mine.lie, name: 'Your ball' } : { ...nearestTee(mine.hole, me?.x ?? 0, me?.z ?? 0), name: `Tee ${CARDS[mine.hole].n}` })}>Pin {mine.strokes ? 'my ball' : `hole ${CARDS[mine.hole].n}`}</button>}{boss && <button className="btn" aria-pressed={going} onClick={() => setGoing(!going)}>{going ? 'Back to pinning' : 'Teleport'}</button>}</div>
+          {boss && going && others.length > 0 && <ul className="warps">{others.map((p) => <li key={p.id}><i style={{ background: p.color }} /><b>{p.name}</b><button className="btn" onClick={() => { game.warp({ who: p.id }); close(); }}>Go to them</button><button className="btn" onClick={() => { game.warp({ bring: p.id }); close(); }}>Bring here</button></li>)}</ul>}
+        </footer>
       </div>
     </div>
   );

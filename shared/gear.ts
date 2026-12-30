@@ -10,7 +10,8 @@ export interface Stats { distance: number; forgiveness: number; height: number; 
 export type Stat = keyof Stats;
 export const HOUSE = 2;
 /** Nothing on sale is worse than this at anything. The owner may go further with his own set than any shop does. */
-export const LEAST = 3, MOST = 10, OWNER_MOST = 15;
+export const LEAST = 3, MOST = 10, OWNER_MOST = 100;
+/** Up to here the owner's clubs get better the way a bought one does. Past it they stop being golf clubs, and nothing they do counts for anything. */ const SANE = 15;
 export const STATS: readonly (readonly [Stat, string, string])[] = [
   ['distance', 'Distance', 'How far a full swing carries.'], ['forgiveness', 'Forgiveness', 'How little a poor swing costs.'], ['height', 'Height', 'How high the ball flies and how steeply it lands.'],
   ['spin', 'Spin', 'How quickly it stops.'], ['shaping', 'Shaping', 'How much it curves, meant or not.'],
@@ -102,9 +103,14 @@ export const carried = (kit?: Kit): readonly ClubId[] => kit?.carry ?? USUAL;
 
 /** The club as this model plays it. Every step up is a small one: the swing still decides. */
 const KEYS: Stat[] = ['distance', 'forgiveness', 'height', 'spin', 'shaping'];
+function unleashed(c: Club, s: Stats): Club {
+  const by = { ...s }; for (const k of KEYS) by[k] = Math.min(SANE, s[k]); const b = tuned(c, by), x = (k: Stat) => Math.max(0, s[k] - SANE), putt = c.kind === 'putter', sure = Math.min(1, x('forgiveness') / 60);
+  return { ...b, ballSpeed: b.ballSpeed * (1 + x('distance') * (putt ? 0.015 : 0.016)), forgiveness: x('forgiveness') ? Math.min(4 / 3, Math.max(b.forgiveness, 0.95) + x('forgiveness') * 0.012) : b.forgiveness, sure, launchDeg: putt ? b.launchDeg : b.launchDeg + ((Math.max(4, 42 - b.launchDeg) * x('height')) / (OWNER_MOST - SANE)) * 0.28, backspin: Math.min(26_000, b.backspin * (1 + x('spin') * 0.008 * Math.min(1, Math.max(0.04, (b.launchDeg - 9) / 12)))), ...(putt ? { pace: x('spin') ? 0.07 : b.pace } : { bend: Math.min(1.12, b.bend!) + x('shaping') * 0.01, wild: true }) };
+}
 export function tuned(c: Club, s: Stats): Club {
   const d = (k: Stat) => s[k] - HOUSE;
-  if (c.kind === 'putter') return { ...c, ballSpeed: c.ballSpeed * (1 + d('distance') * 0.015), forgiveness: Math.max(0.3, Math.min(1.15, c.forgiveness + d('forgiveness') * 0.044)), pace: d('spin') * 0.0075 };
+  if (c.kind === 'putter') return KEYS.some((k) => s[k] > SANE) ? unleashed(c, s) : { ...c, ballSpeed: c.ballSpeed * (1 + d('distance') * 0.015), forgiveness: Math.max(0.3, Math.min(1.15, c.forgiveness + d('forgiveness') * 0.044)), pace: d('spin') * 0.0075 };
+  if (KEYS.some((k) => s[k] > SANE)) return unleashed(c, s);
   // Height and spin cost the shorter clubs a few metres, so a bought one starts from a little more speed.
   const start = (c.kind === 'iron' || c.kind === 'wedge') && KEYS.some((k) => s[k] > HOUSE) ? 0.009 : 0;
   return { ...c, ballSpeed: c.ballSpeed * (1 + start + d('distance') * 0.0048), forgiveness: Math.max(0, Math.min(0.95, c.forgiveness + d('forgiveness') * 0.04)), launchDeg: c.launchDeg * (1 + d('height') * 0.014), backspin: c.backspin * (1 + d('spin') * 0.018), bend: 1 + d('shaping') * 0.038 };

@@ -22,7 +22,7 @@ export interface Club {
   /** Height the ball is teed above the grass. */
   tee: number;
   trait: string;
-  /** Set by the model in the bag: how much more or less it curves, and what pace a poor putt keeps. */ bend?: number; pace?: number;
+  /** Set by the model in the bag: how much more or less it curves, and what pace a poor putt keeps. */ bend?: number; pace?: number; /** Only the owner's: how much of a poor swing is simply put right, and whether the usual limit on the curve is off. */ sure?: number; wild?: boolean;
 }
 
 export const CLUBS: Club[] = [

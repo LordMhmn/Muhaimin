@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { brandOf, carried, modelOf } from '../../shared/gear';
 import { CLUBS, getClub } from '../../shared/clubs';
-import { CARDS, cardOf, isEighteen } from '../../shared/course';
+import { CARDS, cardOf, isEighteen, ROUTES } from '../../shared/course';
 import { parText, played, strokesTotal, toPar } from '../../shared/round';
 import { BALL_RADIUS, simulateShot } from '../../shared/physics';
 import { LEVEL_GREEN, LIE_LOSS, LOFT_MAX, LOFT_MIN, carryAt, distanceOf, flightAt, launchAngle, measured } from '../../shared/swing';
@@ -18,7 +18,7 @@ import { MusicSheet, Tube } from './Music';
 import { Scorecard } from './Scorecard';
 import { SettingsSheet } from './SettingsSheet';
 import { SwingGuide } from './SwingGuide';
-import { Ball, Bars, Book, Card, Cart, Chair, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Leap, Goal, Left, Link, Loft, Note, People, Person, Rehearse, Right, Scope, Step, Target, MapIcon } from './icons';
+import { Ball, Bars, Book, Card, Cart, Chair, Check, Cheer, Clap, Close, Crash, Sad, Smile, Minus, Plus, Save, Curve, Exit, Eye, Flag, Gear, Hurry, Leap, Goal, Left, Link, Loft, Note, People, Person, Rehearse, Right, Scope, Step, Target, MapIcon, Quad, Camera } from './icons';
 import { far, farText, farUnit, inYards, inchText, near, nearText, nearUnit, riseText, speedText } from '../units';
 import { EarnedCard, GoalSheet } from './Goals';
 import { TourBoard } from './Tours';
@@ -66,10 +66,12 @@ export function Hud({ game }: { game: Game }) {
       <Tools game={game} />
       {course && <Tracker open={() => setCard(true)} />}
       {course && tool !== 'book' && <HoleBanner />}
+      <TurnSign />
       {mode === 'ball' && tool === 'none' && <Aim game={game} />}
       <Sight />
+      <DroneDesk game={game} touch={touch} />
       <Actions game={game} touch={touch} music={() => setMusic(true)} />
-      {touch && mode === 'walk' && tool === 'none' && <Pad game={game} />}
+      {touch && (tool === 'drone' || (mode === 'walk' && tool === 'none')) && <Pad game={game} air={tool === 'drone'} />}
       <FlightReadout game={game} />
       <Finished />
       <BallCamWindow game={game} touch={touch} />
@@ -99,10 +101,36 @@ function More({ game, card, goals, settings, leave }: { game: Game; card: (() =>
 }
 /** Here to watch: catch up with the golfers, or take a place if one is free. */
 function Gallery({ game, touch, card }: { game: Game; touch: boolean; card: () => void }) {
+  const { hole, first, later } = useTheirHole(), tour = useStore((s) => s.tour !== null);
   const free = useStore((s) => s.roster.filter((p) => p.round).length < PLAYERS_MAX), seat = useStore((s) => s.seat), ahead = useStore((s) => s.roster.some((p) => p.round && !p.round.done));
   const over = useStore((s) => s.roster.some((p) => p.round) && s.roster.every((p) => !p.round || (p.bot && p.round.done)));
   if (over) return <div className="group-wait gallery"><Flag /><span>The round is over</span><button className="btn" onClick={card}>Scorecard{!touch && <kbd>T</kbd>}</button><button className="btn primary" onClick={() => game.playAgain()}>Watch them again</button></div>;
-  return <div className="group-wait gallery"><Eye /><span>You are watching</span>{ahead && <button className="btn" onClick={card}>Scorecard{!touch && <kbd>T</kbd>}</button>}{ahead && !seat && <button className="btn" onClick={() => game.goToBall()}>Go to the golfers{!touch && <kbd>G</kbd>}</button>}{free && <button className="btn primary" onClick={() => game.enter()}>Play too</button>}</div>;
+  return <div className="group-wait gallery"><Eye /><span>You are watching</span>{ahead && <button className="btn" onClick={card}>Scorecard{!touch && <kbd>T</kbd>}</button>}{ahead && !seat && <button className="btn" onClick={() => game.goToBall()}>Go to the golfers{!touch && <kbd>G</kbd>}</button>}{free && !tour && <>{later && <button className="btn" onClick={() => game.enter(true)}>Start at hole {CARDS[first].n}</button>}<button className="btn primary" onClick={() => game.enter()}>{hole > first ? `Play from hole ${CARDS[hole].n}` : 'Play too'}</button></>}</div>;
+}
+/** The hole the others are playing: the group's, or the one furthest back. */
+function useTheirHole(): { hole: number; first: number; /** Whether it is allowed to begin at the first instead. */ later: boolean } {
+  const g = useStore((s) => s.game), route = useStore((s) => s.route), roster = useStore((s) => s.roster), first = ROUTES[g?.route ?? route].first, on = roster.filter((p) => !p.you && p.round && !p.round.done).map((p) => p.round!.hole), hole = g?.together ? g.hole : on.length ? Math.min(...on) : first;
+  return { hole, first, later: hole > first && !g?.together };
+}
+/** Whose turn it is, for everybody to see, when a group plays in turn. */
+function TurnSign() {
+  const g = useStore((s) => s.game), id = useStore((s) => s.myId), roster = useStore((s) => s.roster), third = useStore((s) => s.tool !== 'none'), flying = useStore((s) => s.phase === 'flight');
+  if (!g || g.order !== 'turns' || roster.filter((p) => p.round).length < 2 || third || flying) return null;
+  const on = roster.filter((p) => p.round && !p.round.done), who = roster.find((p) => (p.you ? id : p.id) === g.turn), mine = !!who?.you; if (!who || !on.length) return g.moving && on.length ? <div className="turn-sign soft" role="status"><span>Ball in play</span></div> : null;
+  return <div className={`turn-sign ${mine ? 'mine' : ''}`} role="status"><i style={{ background: who.color }} /><b>{mine ? 'Your turn' : `${who.name}’s turn`}</b>{who.round && <span>{who.round.strokes ? `Shot ${who.round.strokes + 1}` : 'Tee shot'}</span>}</div>;
+}
+const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+/** The owner's drone: its controls while it is flown, and a small window while it hangs there by itself. */
+function DroneDesk({ game, touch }: { game: Game; touch: boolean }) {
+  const d = useStore((s) => s.drone), flying = useStore((s) => s.tool === 'drone'), busy = useStore((s) => s.tool !== 'none' && s.tool !== 'drone'), mount = useCallback((c: HTMLCanvasElement | null) => game.setDroneCanvas(c), [game]); if (!d || busy) return null;
+  const key = (k: string) => !touch && flying && <kbd>{k}</kbd>, rec = <button className={`act ${d.rec === null ? '' : 'rec'}`} disabled={d.saving} onClick={() => void game.record()}><i className="dot" />{d.saving ? 'Saving' : d.rec === null ? 'Record' : `Stop ${clockText(d.rec)}`}{key('R')}</button>, snap = <button className="act" onClick={() => void game.photo()}><Camera />Photo{key('F')}</button>;
+  if (!flying) return <section className="drone-dock panel" aria-label="Drone">{d.rec !== null && <canvas ref={mount} />}<p><i className={d.rec === null ? '' : 'on'} />{d.rec === null ? 'Drone hovering' : `Recording ${clockText(d.rec)}`}</p><div className="row">{rec}{snap}<button className="act" onClick={() => game.setTool('drone')}><Quad />Fly{!touch && <kbd>I</kbd>}</button><button className="icon" aria-label="Call the drone back" title="Call the drone back" onClick={() => game.recallDrone()}><Close /></button></div></section>;
+  return <>
+    <div className="drone-frame" aria-hidden="true"><i /><i /><i /><i /></div>
+    {d.rec !== null && <div className="drone-rec" role="status"><i />{clockText(d.rec)}</div>}
+    <div className="actions drone-actions">{rec}{snap}<button className="act" aria-pressed={d.track} onClick={() => game.trackMe()}><Target />{d.track ? 'Following you' : 'Follow me'}{key('T')}</button><button className="act main" onClick={() => game.setTool('none')}><Check />Leave it here{key('I')}</button><button className="act" onClick={() => game.recallDrone()}><Close />Call it back{key('X')}</button></div>
+    {!touch && <p className="drone-keys"><kbd>W A S D</kbd> move <kbd>E</kbd><kbd>Q</kbd> up and down <kbd>Shift</kbd> faster <kbd>Wheel</kbd> zoom</p>}
+  </>;
 }
 /** Why the player has to wait for the others, if they do. */
 function useHold(): string | null {
@@ -165,7 +193,7 @@ function Tools({ game }: { game: Game }) {
   );
   return (
     <>
-      {phase !== 'swinging' && <div className="tools">{btn('book', 'Yardage book', 'Y', <Book />)}{btn('scope', 'Rangefinder', 'R', <Scope />)}
+      {phase !== 'swinging' && tool !== 'drone' && <div className="tools">{game.pilot && tool === 'none' && <button className="tool" aria-label="Drone" title="Drone (I)" onClick={() => game.setTool('drone')}><Quad /><span>Drone{!touch && <kbd>I</kbd>}</span></button>}{btn('book', 'Yardage book', 'Y', <Book />)}{btn('scope', 'Rangefinder', 'R', <Scope />)}
         {!snug && <button className="tool" aria-pressed={third} aria-label={third ? 'First person view' : 'Third person view'} title="First or third person (V)" onClick={() => game.toggleView()}><Person /><span>{third ? 'Third person' : 'First person'}{!touch && <kbd>V</kbd>}</span></button>}
         {!snug && tool === 'none' && game.chart && <button className="tool" aria-label="Course map" title="Course map (O)" onClick={() => game.onMap?.()}><MapIcon /><span>Course map{!touch && <kbd>O</kbd>}</span></button>}
         {tool === 'none' && <Emotes game={game} />}
@@ -203,6 +231,7 @@ function BookNote({ game }: { game: Game }) {
 /** What the player can do right now, with its key. */
 function Actions({ game, touch, music }: { game: Game; touch: boolean; music: () => void }) {
   const watcher = useStore((s) => s.spectating);
+  const { first, later } = useTheirHole(), myWait = useStore((s) => s.game?.order === 'turns' && !s.game.moving && !!s.game.turn && s.game.turn !== s.myId);
   const why = useHold(), bots = useStore((s) => s.roster.every((p) => p.you || p.bot)), tunable = useStore((s) => s.tunable);
   const mode = useStore((s) => s.mode), tool = useStore((s) => s.tool), phase = useStore((s) => s.phase), practice = useStore((s) => s.practice), aiming = useStore((s) => s.aiming), problem = useStore((s) => s.placeProblem), plan = useStore((s) => s.plan), club = useStore((s) => s.club);
   const tour = useStore((s) => s.tour !== null), round = useStore((s) => s.round), toBall = useStore((s) => s.toBall), seat = useStore((s) => s.seat), beside = useStore((s) => s.cartNear), resting = useStore((s) => s.resting), chairNear = useStore((s) => s.chairNear !== null), shape = useStore((s) => s.shape), loft = useStore((s) => s.loft), kit = useStore((s) => s.profile.kit), [tilting, setTilting] = useState(false);
@@ -215,7 +244,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
   const at = (e: React.PointerEvent) => (isTurned() ? { x: e.clientY, y: -e.clientX } : { x: e.clientX, y: e.clientY });
   const release = () => { if (last.current) { last.current = null; game.setAimHeld(false); } };
   const concede = given && <button className="act main" aria-label="Take the putt as given" onClick={() => game.concede()}><Check />Putt given, pick up{key('K')}</button>;
-  const waiting = why && <div className="group-wait" role="status"><span>{why}</span>{bots && <button className="act" aria-label="Skip ahead" onClick={() => game.hurry()}><Hurry />Skip ahead{mode === 'walk' && key('N')}</button>}</div>;
+  const waiting = why && (bots || !myWait) && <div className="group-wait" role="status"><span>{myWait ? 'Waiting for your turn' : why}</span>{bots && <button className="act" aria-label="Skip ahead" onClick={() => game.hurry()}><Hurry />Skip ahead{mode === 'walk' && key('N')}</button>}</div>;
   const tune = tunable && <button className="act" aria-label="Cart music" onClick={music}><Note />Music{key('M')}</button>;
   if (mode === 'walk') {
     const start = round && !round.strokes, far = round && toBall > 3;
@@ -230,6 +259,7 @@ function Actions({ game, touch, music }: { game: Game; touch: boolean; music: ()
         {round?.wait ? null : round && far
           ? <button className="act main" aria-label={start ? 'Go to the tee' : 'Go to your ball'} onClick={() => game.goToBall()}><Flag />{start ? `Go to tee ${CARDS[round.hole].n}` : 'Go to your ball'}{key('G')}</button>
           : !seat && !watcher && <button className={`act ${concede ? '' : 'main'} ${problem ? 'bad' : ''}`} aria-label={round ? 'Play your shot' : 'Put a ball down'} onClick={() => game.placeHere()}><Ball />{problem ?? (round ? (start ? 'Tee it here' : concede ? 'Putt it out' : `Play shot ${round.strokes + 1}`) : 'Put a ball down')}{key('F')}</button>}
+        {start && later && !tour && !played(round) && round.hole > first && !bots && <button className="act" onClick={() => game.playAgain()}><Flag />Start at hole {CARDS[first].n}</button>}
         {ride}{tune}
       </div></>
     );
@@ -268,7 +298,7 @@ function Boost({ game }: { game: Game }) {
   return <button className="jump boost" aria-label="Boost" onPointerDown={(e) => { hold(e); game.setBoost(true); }} onPointerUp={off} onPointerCancel={off} onLostPointerCapture={off}><Hurry /><span>Boost</span></button>;
 }
 /** Thumb stick and jump for touch screens. Push the stick to its edge to run. */
-function Pad({ game }: { game: Game }) {
+function Pad({ game, air }: { game: Game; air: boolean }) {
   const seat = useStore((s) => s.seat);
   const base = useRef<HTMLDivElement>(null), knob = useRef<HTMLElement>(null), id = useRef<number | null>(null);
   useEffect(() => () => game.setStick(0, 0), [game]);
@@ -285,8 +315,9 @@ function Pad({ game }: { game: Game }) {
   return (
     <>
       <div className="stick" ref={base} role="application" aria-label="Walk" onPointerDown={(e) => { if (id.current !== null) return; id.current = e.pointerId; hold(e); move(e); }} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}><i ref={knob} /></div>
-      {!seat && <button className="jump" aria-label="Jump" onPointerDown={() => game.pressJump()} onClick={(e) => { if (e.detail === 0) game.pressJump(); }}><Leap /><span>Jump</span></button>}
-      {seat === 'me' && <Boost game={game} />}
+      {air && <div className="lift">{([[1, 'Up'], [-1, 'Down']] as const).map(([n, name]) => <button key={name} aria-label={name} onPointerDown={(e) => { hold(e); game.setRise(n); }} onPointerUp={() => game.setRise(0)} onPointerCancel={() => game.setRise(0)} onLostPointerCapture={() => game.setRise(0)}>{name}</button>)}</div>}
+      {!seat && !air && <button className="jump" aria-label="Jump" onPointerDown={() => game.pressJump()} onClick={(e) => { if (e.detail === 0) game.pressJump(); }}><Leap /><span>Jump</span></button>}
+      {seat === 'me' && !air && <Boost game={game} />}
     </>
   );
 }
@@ -498,12 +529,13 @@ function Bag({ game, close }: { game: Game; close: () => void }) {
 
 /** One click must not end a round, so leaving is always asked twice. In a tournament it costs the entry as well. */
 function QuitSheet({ game, close, strict }: { game: Game; close: () => void; strict: boolean }) {
-  const ref = useDialog(close, game), more = useStore((s) => s.tour?.more ?? 0), name = useStore((s) => s.tour?.name), over = useStore((s) => s.round?.done ?? true), alone = useStore((s) => s.privately || s.net === 'solo');
+  const ref = useDialog(close, game), more = useStore((s) => s.tour?.more ?? 0), name = useStore((s) => s.tour?.name), over = useStore((s) => s.round?.done ?? true), alone = useStore((s) => s.privately || s.net === 'solo'), watching = useStore((s) => s.spectating), stay = useStore((s) => !!s.round && !s.spectating && s.net === 'online' && s.roster.some((p) => !p.you && p.round && !p.round.done));
   if (!strict) return (
     <div className="scrim gift-scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className="sheet panel gift" role="dialog" aria-label="Leave the game" ref={ref} tabIndex={-1}>
         <h2>Leave the game?</h2><p>{over ? 'You will go back to the clubhouse.' : alone ? 'You will go back to the clubhouse, and this round ends here.' : 'You will go back to the clubhouse. The others play on without you.'}</p>
-        <div className="row"><button className="btn" onClick={() => game.leave()}>Leave</button><button className="btn primary" onClick={close}>Keep playing</button></div>
+        {stay && <p className="soft">Or stop playing and stay to watch. Your card is kept, and you can come back in on the hole they are playing.</p>}
+        <div className="row"><button className="btn" onClick={() => game.leave()}>Leave</button>{stay && <button className="btn" onClick={() => { close(); game.sitOut(); }}>Stop and watch</button>}<button className="btn primary" onClick={close}>{watching ? 'Keep watching' : 'Keep playing'}</button></div>
       </div>
     </div>
   );

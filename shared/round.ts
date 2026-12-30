@@ -46,6 +46,11 @@ export const concede = (r: Round, slot: number): Round => (canConcede(r) ? finis
 /** Give up on the hole and write down double par, or one more than already played if that is worse. */
 export const pickUp = (r: Round, slot: number): Round => (r.done ? r : finish(r, slot, Math.max(CARDS[r.hole].par * 2, r.strokes + 1)));
 
+/** Somebody who sat out for a while and plays on: their own card, moved on to the hole the others are playing. */
+export function rejoined(was: Round | undefined, hole: number, slot: number, route: Route): Round {
+  if (was && !was.done && was.route === route) return was.hole >= hole ? was : { ...was, hole, strokes: 0, lie: teeSpot(hole, slot), wait: false, ...(was.tally ? { tally: { ...was.tally, on: false, now: 0 } } : {}) };
+  return { ...newRound(slot, route), hole, lie: teeSpot(hole, slot) };
+}
 export const played = (r: Round) => r.scores.filter((s) => s !== null).length;
 export const strokesTotal = (r: Round) => r.scores.reduce<number>((s, v) => s + (v ?? 0), 0);
 /** Strokes against par over the holes finished. */

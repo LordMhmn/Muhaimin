@@ -28,6 +28,7 @@ import { getState, type Resting, isTurned, persist, setState, toast, type Settin
 import { carried, modelOf, type Kit as Clubs } from '../../shared/gear';
 import { ballOf, paintOf, partsOf, playsMusic } from '../../shared/stuff';
 import { Studio } from './Studio';
+import { Flyer } from './Flyer';
 import { ask, flush, keep, lookOf } from '../net/account';
 import { meetGolfer } from '../net/golfers';
 import { AimGuide, PlaceMarker } from './AimGuide';
@@ -119,6 +120,8 @@ function verdict(before: Round, r: ShotResult, outcome: Outcome): string {
   return r.surface === 'green' ? `On the green, ${left}` : r.surface === 'sand' ? `In a bunker, ${left}` : r.surface === 'rough' ? `In the rough, ${left}` : r.surface === 'path' ? `On the cart path, ${left}` : r.surface === 'jungle' ? `In the trees, ${left}` : `${left[0].toUpperCase()}${left.slice(1)}`;
 }
 
+/** The longest the drone records in one go, in seconds: it is all kept in memory until it is saved. */ const REEL_MAX = 300;
+const LENS = new THREE.Vector3(), stampNow = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
 export class Game {
   readonly net = new NetClient();
   readonly audio = new GameAudio();
@@ -162,7 +165,7 @@ export class Game {
   private meId = '';
   private bay = 4;
   private round: Round | null = null; private cart: CartPose = { x: 0, z: 0, yaw: 0, v: 0, steer: 0 }; private cartModel!: CartModel; private cartYaw = 0; private cartSent = 0; private cartKey = ''; private bumped = 0;
-  private ping!: Marker; private lieMark!: Marker; /** Over the flag while the player looks at it. */ private pinMark!: Marker; private pinged: Extract<Reading, { at: unknown }> | null = null; private pickedFor = '';
+  private ping!: Marker; private lieMark!: Marker; /** Over the flag while the player looks at it. */ private pinMark!: Marker; private pinged: Extract<Reading, { at: unknown }> | null = null; private pickedFor = ''; /** Over a place marked on the course map. */ private goalMark!: Marker; goal: (Spot & { name: string }) | null = null;
   private wheel = 0; private wheelAt = 0;
   private counter = 0;
   private lastShotAt = -1e9;
@@ -237,7 +240,7 @@ export class Game {
       finish: () => { this.rig.press(false); this.onGesture?.(null); },
       holdingTool: () => getState().tool !== 'none',
       tap: (x, y) => this.toolTap(x, y),
-      pinch: (k, x, y, dx, dy) => { if (getState().tool !== 'book') { this.zoomScope(k); return; } const w = this.canvas.clientWidth / 2, h = this.canvas.clientHeight / 2; this.book.zoom(k, x / w - 1, 1 - y / h); if (this.book.zoomed) this.book.slide(dx / w, -dy / h); },
+      pinch: (k, x, y, dx, dy) => { if (getState().tool === 'drone') { this.flyer.zoom(k); return; } if (getState().tool !== 'book') { this.zoomScope(k); return; } const w = this.canvas.clientWidth / 2, h = this.canvas.clientHeight / 2; this.book.zoom(k, x / w - 1, 1 - y / h); if (this.book.zoomed) this.book.slide(dx / w, -dy / h); },
       look: (dx, dy, touch) => { if (getState().tool === 'book' && this.book.zoomed) { this.book.slide((dx * 2) / this.canvas.clientWidth, (-dy * 2) / this.canvas.clientHeight); return; } const k = touch ? 0.0055 : 0.0036; this.turn(dx * k, dy * k); },
     });
     this.net.onStatus = (net) => {
@@ -258,8 +261,8 @@ export class Game {
     this.effects = new Effects(this.stage);
     this.book = new YardageBook(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
     this.landed = new LandedBalls(this.stage); this.guide = new AimGuide(this.stage); this.marker = new PlaceMarker(this.stage);
-    this.grid = new GreenGrid(this.stage); this.ballCam = new BallCam(this.quality.level, (c) => this.onBallCam?.(c), this.pocket);
-    this.ping = new Marker(this.stage, 'arrow'); this.lieMark = new Marker(this.stage, 'arrow', 0.9); this.pinMark = new Marker(this.stage, 'flag');
+    this.flyer = new Flyer(this.stage); this.grid = new GreenGrid(this.stage); this.ballCam = new BallCam(this.quality.level, (c) => this.onBallCam?.(c), this.pocket);
+    this.goalMark = new Marker(this.stage, 'arrow'); this.ping = new Marker(this.stage, 'arrow'); this.lieMark = new Marker(this.stage, 'arrow', 0.9); this.pinMark = new Marker(this.stage, 'flag');
     this.tee = teePeg(); this.replay = new Replay(this.stage, teePeg(), this.res); this.contact = contactShadow();
     this.stage.add(this.book, this.view, this.ball, this.tee, this.contact, this.scars);
     this.lounge = new Showroom(this.renderer, this.quality, this.kit, siteOn(getState().route)); await this.lounge.build((progress, label) => setState({ loading: { progress, label } })); this.lounge.scene.add(this.stage); this.world = this.lounge; this.wipe(); this.nightfall();
@@ -447,7 +450,7 @@ export class Game {
   leave(): void {
     if (getState().room) history.replaceState(null, '', location.pathname);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    this.setSky(getState().skyWanted); this.net.leave(); this.clearRemotes(); this.mine = this.up = null; this.closeClip(); this.setRound(null); this.ping.hide(); this.pinged = null; this.music = null; this.speaker.stop(); this.pending = null;
+    this.setGoal(null); this.recallDrone(); this.setSky(getState().skyWanted); this.net.leave(); this.clearRemotes(); this.mine = this.up = null; this.closeClip(); this.setRound(null); this.ping.hide(); this.pinged = null; this.music = null; this.speaker.stop(); this.pending = null;
     setState({ screen: 'menu', spectating: false, tour: null, earned: null, game: null, myId: 'me', tunable: null, privately: false, seat: null, cartNear: null, loose: false, room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none', practice: false, rehearsal: null, mode: 'walk', aiming: false });
     this.pointer.let(); this.letGo(); this.getUp(false); setState({ chairNear: null }); this.rig.riding = false; this.body?.stand(); this.rig.stepBack = 0; this.book.show(false); this.goHome(); this.setAim(0); this.startAt(this.bay); this.showOff(true);
     this.onLive?.(null); void this.refresh();
@@ -534,8 +537,8 @@ export class Game {
   private get bookData(): BookData { const atBall = getState().mode === 'ball'; return { venue: here.venue.id, site: here.venue.site ?? 0, hole: this.round && !this.round.done ? this.round.hole : null, from: atBall ? this.spot : this.round && !this.round.done ? this.round.lie : { x: this.me.x, z: this.me.z }, atBall: atBall || !!(this.round && !this.round.done), own: this.own, mark: this.mark, kit: this.myClubs, wet: this.wet }; }
   /** Marked in the yardage book. */ private mark: Spot | null = null; /** To be aimed at when the next ball goes down. */ private planned: Spot | null = null;
   private unmark(): void { this.mark = null; if (getState().note) setState({ note: null }); }
-  setTool(tool: 'none' | 'book' | 'scope'): void {
-    const s = getState();
+  setTool(tool: 'none' | 'book' | 'scope' | 'drone'): void {
+    const s = getState(); if (tool === 'drone' && !this.pilot) return;
     if (s.screen !== 'playing' || this.rig.mode === 'intro' || s.phase === 'swinging' || (s.phase === 'address' && this.rig.pressing)) return;
     if (tool === s.tool) tool = 'none';
     if (tool === s.tool) return;
@@ -543,8 +546,10 @@ export class Game {
     if (s.tool === 'scope') this.lowerScope();
     setState({ tool, aiming: false });
     this.unmark(); if (tool === 'book') this.book.turnTo(this.bookData); this.book.show(tool === 'book', this.bookData);
+    if (tool === 'drone' && !this.flyer.up) { const from = s.seat ? this.cart : this.me; this.flyer.launch(from.x, from.z, s.mode === 'ball' ? s.aim * DEG : this.rig.walkYaw); setState({ drone: { rec: null, saving: false, track: false } }); }
+    if (s.tool === 'drone') { this.rig.snap(); this.world.light(this.me.x, this.me.z); }
     this.resize();
-    if (tool !== 'none') this.audio.page();
+    if (tool === 'book' || tool === 'scope') this.audio.page();
     if (tool === 'scope') {
       // Raise it at the height of whichever flag is closest to where the player is already looking.
       const from = this.rig.standing(new THREE.Vector3()), a = s.mode === 'walk' ? this.rig.walkYaw : s.aim * DEG;
@@ -859,7 +864,7 @@ export class Game {
         break;
       }
       case 'joined':
-        if (m.player.id === this.meId) { this.bay = m.player.bay; this.setRound(m.player.round); setState({ spectating: !!m.player.watcher }); break; }
+        if (m.player.id === this.meId) { this.bay = m.player.bay; this.pending = null; this.setRound(m.player.round); setState({ spectating: !!m.player.watcher }); if (m.player.watcher) { this.letGo(); if (getState().mode === 'ball') this.stepAway(); this.placeBall(); toast('You are watching now. Play again whenever you like'); } this.refreshRoster(); break; }
         { const known = this.remotes.get(m.player.id)?.state.connected; this.addRemote(m.player, true); if (known) break; } toast(m.player.watcher ? `${m.player.name} came to watch` : `${m.player.name} is here`); break;
       case 'left': { const r = this.remotes.get(m.id); if (r) { toast(`${r.state.name} left`); this.removeRemote(m.id); } break; }
       case 'player': {
@@ -1073,7 +1078,12 @@ export class Game {
     const at = besideLie(r, (x, z) => canStand(here.venue, x, z)); this.arrive(at, (r.strokes ? parkNear(here.venue, r.lie, at.yaw * DEG, this.others) : parkByTee(here.venue, courseOf(siteOf(r.hole)).PATHS, r.lie, at.yaw * DEG, this.others)) ?? this.cart);
   }
   /** Watching: ask for a place in the game. */
-  enter(): void { if (getState().spectating) this.net.send({ t: 'enter' }); }
+  enter(fresh = false): void { if (getState().spectating) this.net.send({ t: 'enter', ...(fresh ? { fresh } : {}) }); }
+  /** Stop playing but stay, watching the others. The card is kept for whoever comes back to it. */
+  sitOut(): void {
+    if (!this.round || getState().spectating) return; if (this.up || getState().phase !== 'address') this.nextBall(true); this.setTool('none'); if (getState().mode === 'ball') this.stepAway();
+    this.pending = null; this.net.send({ t: 'sitout' });
+  }
   private arrive(at: { x: number; z: number; yaw: number }, cart: CartPose): void {
     if (getState().tool !== 'none') this.setTool('none'); if (getState().mode === 'ball') this.stepAway();
     this.sitIn(null, false); this.cart = { ...cart }; this.cartYaw = cart.yaw;
@@ -1193,12 +1203,13 @@ export class Game {
     const s = getState();
     if (s.screen !== 'playing' || this.rig.mode === 'intro') return;
     const k = Math.tan((this.cam.fov * DEG) / 2) / Math.tan(32 * DEG); // through the rangefinder the same movement turns less
-    this.stopWatching();
+    this.stopWatching(); if (s.tool === 'drone') { this.flyer.look(yaw, -down); return; }
     this.rig.look(yaw * (s.tool === 'scope' ? k : 1), -down * (s.tool === 'scope' ? k : 1));
   }
   /** On-screen stick: x right, y back, each -1..1. */
   setStick(x: number, y: number): void { this.stick.x = x; this.stick.y = y; }
   private boost = false; /** The boost button, held. */ setBoost(on: boolean): void { this.boost = on; }
+  /** The drone's own two buttons for going up and down, on a touch screen. */ private rise = 0; setRise(n: number): void { this.rise = n; }
   pressJump(): void { this.audio.unlock(); this.jump = true; }
   toggleUnits(): void { const s = getState().settings, units = s.units === 'm' ? 'yd' : 'm'; this.applySettings({ ...s, units }); toast(units === 'm' ? 'Distances in metres' : 'Distances in yards'); }
   toggleView(): void { const s = getState().settings; this.applySettings({ ...s, third: !s.third }); toast(s.third ? 'First person' : 'Third person'); }
@@ -1296,7 +1307,7 @@ export class Game {
   /** The scorecard is open. */ carding = false; private lookSent: Look | null = null;
   /** Everyone sees what this player is reading. */
   private showLook(): void {
-    const s = getState(), at: Look | null = s.screen !== 'playing' ? null : s.tool !== 'none' ? s.tool : this.carding ? 'card' : null; this.body?.look(s.mode === 'walk' || s.seat ? at : null);
+    const s = getState(), flying = s.tool === 'drone', at: Look | null = s.screen !== 'playing' ? null : s.tool === 'book' || s.tool === 'scope' ? s.tool : this.carding ? 'card' : null; this.body?.look(s.mode === 'walk' || s.seat ? (flying ? 'remote' : at) : null);
     if (at !== this.lookSent && this.net.send({ t: 'look', at })) this.lookSent = at;
   }
   private sendMove(now: boolean): void {
@@ -1341,7 +1352,8 @@ export class Game {
 
   private resize = (): void => {
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight;
-    const ratio = Math.min(devicePixelRatio || 1, this.quality.maxPixelRatio) * (getState().tool === 'book' ? Math.max(0.9, this.adaptive.scale) : this.adaptive.scale); // small print must stay readable
+    const enough = this.reel ? Math.max((this.pocket ? 1280 : CLIP.w) / w, (this.pocket ? 720 : CLIP.h) / h) : 0; // what is being filmed is filmed sharp
+    const ratio = Math.max(enough, 0) || Math.min(devicePixelRatio || 1, this.quality.maxPixelRatio) * (getState().tool === 'book' ? Math.max(0.9, this.adaptive.scale) : this.adaptive.scale); // small print must stay readable
     this.renderer.setPixelRatio(ratio); this.renderer.setSize(w, h, false);
     this.renderer.getDrawingBufferSize(this.res);
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
@@ -1369,6 +1381,10 @@ export class Game {
       else if (k === 'KeyF' || k === 'Enter') once(() => this.measure(this.cam.getWorldDirection(new THREE.Vector3())));
       else if (['KeyE', 'Equal', 'NumpadAdd', 'ArrowUp'].includes(k)) this.zoomScope(1.15); else if (['KeyQ', 'Minus', 'NumpadSubtract', 'ArrowDown'].includes(k)) this.zoomScope(1 / 1.15);
       else if (k === 'KeyY') once(() => this.setTool('book')); else used = false;
+    } else if (s.tool === 'drone') {
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'ShiftLeft', 'ShiftRight'].includes(k)) this.held.add(k);
+      else if (k === 'KeyI' || k === 'Escape') once(() => this.setTool('none')); else if (k === 'KeyR') once(() => void this.record()); else if (k === 'KeyF' || k === 'Enter') once(() => void this.photo());
+      else if (k === 'KeyT') once(() => this.trackMe()); else if (k === 'KeyX') once(() => this.recallDrone()); else if (k === 'Equal' || k === 'NumpadAdd') this.flyer.zoom(1.15); else if (k === 'Minus' || k === 'NumpadSubtract') this.flyer.zoom(1 / 1.15); else used = false;
     } else if (s.mode === 'walk') {
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'].includes(k) || (s.seat && k.startsWith('Arrow'))) { this.held.add(k); if (k === 'Space' && first) this.jump = true; }
       else if (k === 'KeyF') once(() => this.placeHere()); else if (k === 'KeyC') once(() => this.toggleCart()); else if (k === 'KeyG') once(() => this.goToBall()); else if (k === 'KeyN') once(() => this.hurry()); else used = false;
@@ -1384,7 +1400,7 @@ export class Game {
     if (!used && s.tool === 'none') {
       used = true;
       if (k === 'ArrowUp' || k === 'KeyQ') this.cycleClub(-1); else if (k === 'ArrowDown' || k === 'KeyE') this.cycleClub(1);
-      else if (k === 'KeyY') once(() => this.setTool('book')); else if (k === 'KeyR') once(() => this.setTool('scope'));
+      else if (k === 'KeyY') once(() => this.setTool('book')); else if (k === 'KeyR') once(() => this.setTool('scope')); else if (k === 'KeyI' && this.pilot) once(() => this.setTool('drone'));
       else if (/^Digit[1-4]$/.test(k)) once(() => { this.emote(EMOTES[+k[5] - 1]); setState({ emoting: false }); }); else if (k === 'KeyH') once(() => { if (s.seat) toast('Get out of the cart first'); else setState({ emoting: !s.emoting }); }); else if (k === 'KeyL') once(() => this.toggleUnits()); else if (k === 'KeyT') once(() => { if (this.round || s.spectating) this.onCard?.(); else toast('The scorecard is for the course'); }); else if (k === 'KeyK' && canConcede(this.round)) once(() => this.concede()); else if (k === 'KeyO' && this.chart) once(() => this.onMap?.()); else if (k === 'KeyV') once(() => this.toggleView()); else if (k === 'KeyM') once(() => { if (s.tunable) this.onMusic?.(); else this.noRadio(); }); else used = false;
     }
     if (used) e.preventDefault();
@@ -1402,7 +1418,7 @@ export class Game {
   private onWheel = (e: WheelEvent): void => {
     const s = getState(); if (s.screen !== 'playing' || (e.target as HTMLElement | null)?.closest?.('[role=dialog],.roster ul')) return;
     e.preventDefault(); if (this.rig.mode === 'intro' || this.rig.pressing) return;
-    const now = performance.now(), dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1); if (s.tool === 'scope') { this.zoomScope(Math.exp(clamp(-dy, -150, 150) * 0.0016)); return; } if (now - this.wheelAt > 260 || Math.sign(dy) !== Math.sign(this.wheel)) this.wheel = 0;
+    const now = performance.now(), dy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1); if (s.tool === 'scope') { this.zoomScope(Math.exp(clamp(-dy, -150, 150) * 0.0016)); return; } if (s.tool === 'drone') { this.flyer.zoom(Math.exp(clamp(-dy, -150, 150) * 0.0012)); return; } if (now - this.wheelAt > 260 || Math.sign(dy) !== Math.sign(this.wheel)) this.wheel = 0;
     // One notch of a wheel is one club; a trackpad has to travel about as far.
     this.wheel += dy; if (Math.abs(this.wheel) < 60 || now - this.wheelStep < (s.tool === 'book' ? 420 : 85)) { this.wheelAt = now; return; }
     this.wheelAt = this.wheelStep = now; const step = Math.sign(this.wheel); this.wheel = 0; if (s.tool === 'book') this.turnPage(step); else this.cycleClub(step);
@@ -1428,7 +1444,7 @@ export class Game {
     { const s = getState(); this.pointer.steer(screen === 'playing' && !s.aiming && (s.tool === 'book' || (s.tool === 'none' && (s.mode === 'ball' || s.loose))), true); }
     if (getState().seat !== 'me' || !onFoot || screen !== 'playing') this.cartModel.follow(this.cart, dt, true);
     if (onFoot && screen === 'playing') { if (getState().seat) this.ride(dt); else if (this.chair !== null) this.lounging(); else this.walkAbout(dt); } else this.marker.mesh.visible = false;
-    if ((this.toldIn -= dt) <= 0 || !getState().seat) { this.toldIn = 0.4; this.markLie(); this.toFlag(); } this.readGreen(); this.readWind(); this.tracks.update(this.clock, this.carts());
+    if ((this.toldIn -= dt) <= 0 || !getState().seat) { this.toldIn = 0.4; this.markLie(); this.showGoal(); this.toFlag(); } this.readGreen(); this.readWind(); this.tracks.update(this.clock, this.carts());
     this.updatePlan();
     const shot = this.mine;
     if (shot?.flight && phase !== 'address') {
@@ -1461,11 +1477,11 @@ export class Game {
 
     if (screen === 'playing') this.rig.update(dt, this.view.anim.s);
     else this.menuCamera(dt);
-    this.lightenAll(performance.now() + 3); this.guide.update(this.cam, this.res);
+    const air = this.fly(dt); this.lightenAll(performance.now() + 3); this.guide.update(this.cam, this.res);
     const { mode, out } = this.rig;
     this.view.visible = screen === 'playing' && getState().mode === 'ball' && out < 0.06 && mode !== 'watch' && mode !== 'scope';
     this.book.update(dt, this.cam, this.rig.side, this.clock, this.res.y); if (screen === 'playing' && phase !== 'swinging' && !this.rig.pressing && !this.flights.size) this.ahead();
-    this.flagMark(); Marker.draw(this.cam, getState().tool !== 'book');
+    if (air) this.view.visible = false; this.flagMark(); Marker.draw(this.cam, getState().tool !== 'book' && !air);
     if (this.body) {
       const b = this.body, { anim } = b, playing = screen === 'playing';
       b.visible = playing ? mode !== 'intro' : true;
@@ -1477,16 +1493,17 @@ export class Game {
         const y = playing ? this.rig.feet.y : floorAt(here.venue, this.me.x, this.me.z); b.stand();
         b.position.set(this.me.x, y, this.me.z); b.setGait(this.gait, playing ? this.bodyYaw : this.menuYaw); b.show(!playing || out > 0.25 ? 'all' : 'shadow');
       }
-      b.bare = !playing || getState().spectating || !!this.round?.done; b.eyeing = playing && getState().aiming; anim.watching = this.view.anim.watching; anim.s = this.view.anim.s; anim.open = this.view.anim.open; b.update(dt, this.cam);
+      if (air) b.show('all'); b.bare = air || !playing || getState().spectating || !!this.round?.done; b.eyeing = playing && getState().aiming; anim.watching = this.view.anim.watching; anim.s = this.view.anim.s; anim.open = this.view.anim.open; b.update(dt, this.cam);
     }
     if (screen !== 'playing') this.turnStand(dt);
-    this.cam.updateMatrixWorld(); this.pinVideo(dt); if (screen === 'playing') this.film(dt);
+    this.cam.updateMatrixWorld(); this.pinVideo(dt); if (screen === 'playing') { this.film(dt); this.airwork(dt); }
     this.world.update(this.clock, this.cam, this.res.y / (2 * Math.tan((this.cam.fov * DEG) / 2)));
     if (getState().tool !== 'book') this.world.reflect(this.cam, this.res.x, this.res.y, this.privately);
     // A phone redraws the crisp shadows every other frame; a half step behind cannot be seen, and it is a tenth of the work.
     if (this.pocket) { const r = this.renderer.shadowMap; r.autoUpdate = false; if ((this.beat = !this.beat) || this.stale) r.needsUpdate = true; this.stale = false; }
-    this.studio.work();
+    this.studio.work(); const away = air ? this.unseen() : null;
     if (this.post) this.post.render(this.world.scene, this.cam, this.res.x, this.res.y, 'main', this.rig.mode !== 'scope'); else this.renderer.render(this.world.scene, this.cam);
+    if (away) { this.keepFrame(); away(); }
   };
   /** Draw the ball cam's picture first, copy it to its window, then let the main view paint over it. */
   private film(dt: number): void {
@@ -1502,6 +1519,63 @@ export class Game {
     const { x: w, y: h } = cam.size; if (cam.stage === 'keep') this.shootReplay(w, h); else this.shootLive(w, h);
     cam.copy(this.canvas, this.res.y);
   }
+  // ------------------------------------------------------------ the owner's drone
+  private flyer!: Flyer; private reel: { maker: ClipMaker; t: number; due: number; told: number } | null = null; private droneCanvas: HTMLCanvasElement | null = null;
+  /** Only the owner of the game has one. The private preview has nobody to sign in, and is theirs alone. */
+  get pilot(): boolean { return import.meta.env.VITE_SOLO === '1' || !!getState().account?.owner; }
+  /** Moves it, and looks through it while the remote is in hand. */
+  private fly(dt: number): boolean {
+    const f = this.flyer, s = getState(); if (!f.up) return false; if (s.screen !== 'playing' || !this.pilot) { this.recallDrone(); return false; }
+    const on = (...k: string[]) => (k.some((c) => this.held.has(c)) ? 1 : 0), air = s.tool === 'drone', seat = s.seat && (s.seat === 'me' ? this.cartModel : this.remotes.get(s.seat)?.cart), at = seat ? seat.at : this.me, eyes = LENS.set(at.x, floorAt(here.venue, at.x, at.z) + 1.25, at.z);
+    f.update(dt, air ? { x: clamp(on('KeyD') - on('KeyA') + this.stick.x, -1, 1), y: clamp(on('KeyW') - on('KeyS') - this.stick.y, -1, 1), rise: clamp(on('KeyE', 'Space') - on('KeyQ') + this.rise, -1, 1), fast: on('ShiftLeft', 'ShiftRight') > 0 || Math.hypot(this.stick.x, this.stick.y) > 0.97 } : null, at, eyes);
+    if (!air) return false; const { aspect } = this.cam; this.cam.position.copy(f.cam.position); this.cam.quaternion.copy(f.cam.quaternion); this.cam.aspect = aspect; this.cam.fov = f.cam.fov; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
+    const p = f.focus(LOOK); this.world.light(p.x, p.z); f.group.visible = false; return true;
+  }
+  /** Out of the drone's sight goes whatever only the player's own eyes see, and every name. Call the answer to bring it back. */
+  private unseen(): () => void {
+    const own = [...this.privately, this.flyer.group].map((o) => [o, o.visible] as const), b = this.body, was = b && ([b.visible, b.shown] as const); for (const [o] of own) o.visible = false;
+    if (b) { b.visible = true; b.show('all'); b.tag(false); } for (const r of this.remotes.values()) r.avatar.tag(false);
+    return () => { for (const [o, on] of own) o.visible = on; if (b && was) { b.visible = was[0]; b.show(was[1]!); b.tag(true); } for (const r of this.remotes.values()) r.avatar.tag(true); };
+  }
+  /** Filming while it hangs there by itself: a picture of its own thirty times a second, drawn before the player's. */
+  private airwork(dt: number): void {
+    const r = this.reel; if (!r) return; if (r.maker.broken) { this.dropReel(); toast('This browser could not make the video'); return; }
+    r.t += Math.min(dt, 0.1); r.due -= dt; const secs = Math.floor(r.t); if (secs !== r.told) { r.told = secs; setState((s) => ({ drone: s.drone && { ...s.drone, rec: secs } })); } if (r.t > REEL_MAX) { void this.record(); return; }
+    if (getState().tool === 'drone' || r.due > 0 || r.maker.busy || this.making) return; r.due = Math.max(r.due + 1 / 30, 0);
+    const h = Math.min(this.res.y, CLIP.h, Math.floor((this.res.x * 9) / 16)), w = Math.round((h * 16) / 9); this.shootAir(w, h); r.maker.add(this.canvas, r.t, [0, this.res.y - h, w, h]); this.showFrame(0, this.res.y - h, w, h);
+  }
+  private shootAir(w: number, h: number, land = 4): void {
+    const back = this.unseen(), { cam } = this.flyer, size = new THREE.Vector2(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); for (const f of this.flights) f.seenBy(cam, size);
+    const p = this.flyer.focus(LOOK), far = Math.hypot(p.x - this.me.x, p.z - this.me.z) > 14, sun = far ? this.world.shine() : null; if (sun) this.world.light(p.x, p.z);
+    this.expose(cam, w, h, far, land, true); if (sun) this.world.shine(sun); for (const f of this.flights) f.seenBy(this.cam, this.res); back();
+  }
+  /** While the player flies it, what they see is what it films. */
+  private keepFrame(): void {
+    const r = this.reel; if (!r || r.due > 0 || r.maker.busy || r.maker.broken) return; r.due = Math.max(r.due + 1 / r.maker.fps, 0); const { x: W, y: H } = this.res, w = Math.min(W, (H * 16) / 9), h = (w * 9) / 16; r.maker.add(this.canvas, r.t, [(W - w) / 2, (H - h) / 2, w, h]);
+  }
+  private showFrame(x: number, y: number, w: number, h: number): void { const c = this.droneCanvas; if (c) c.getContext('2d', { alpha: false })!.drawImage(this.canvas, x, y, w, h, 0, 0, c.width, c.height); }
+  setDroneCanvas(c: HTMLCanvasElement | null): void { this.droneCanvas = c; if (c) { c.width = 480; c.height = 270; } }
+  /** Starts recording, or stops and saves it. */
+  async record(): Promise<void> {
+    const s = getState(); if (!s.drone || s.drone.saving) return; const r = this.reel, tell = (d: Partial<NonNullable<typeof s.drone>>) => setState((n) => ({ drone: n.drone && { ...n.drone, ...d } }));
+    if (r) {
+      this.reel = null; this.resize(); tell({ rec: null, saving: true });
+      try { const said = await deliver(await r.maker.finish(), 'Video saved to your downloads'); if (said) toast(said); } catch { toast('This browser could not make the video'); } tell({ saving: false }); this.post?.drop('clip'); return;
+    }
+    tell({ saving: true }); const maker = await ClipMaker.open(this.quality.level === 'high' && !this.pocket ? 60 : 30, `drone ${stampNow()}`, true).catch(() => null); tell({ saving: false }); if (!this.flyer.up) { maker?.drop(); return; }
+    if (!maker) { toast('This browser cannot save video. Try the latest Chrome, Edge or Safari'); return; } this.reel = { maker, t: 0, due: 0, told: 0 }; tell({ rec: 0 }); this.resize();
+  }
+  private dropReel(): void { this.reel?.maker.drop(); if (this.reel) { this.reel = null; this.resize(); setState((s) => ({ drone: s.drone && { ...s.drone, rec: null } })); } }
+  /** One picture from the drone, in 4K where the machine can. */
+  async photo(): Promise<void> {
+    const s = getState(); if (!s.drone) return; const [w, h] = this.pocket || this.quality.level === 'low' ? [1920, 1080] : [3840, 2160], paper = document.createElement('canvas'); paper.width = w; paper.height = h;
+    this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false); this.res.set(w, h); this.shootAir(w, h, 60); paper.getContext('2d', { alpha: false })!.drawImage(this.canvas, 0, 0); this.post?.drop('photo'); this.resize(); this.audio.page();
+    const blob = await new Promise<Blob | null>((ok) => paper.toBlob(ok, 'image/jpeg', 0.95)); if (!blob) { toast('The picture could not be saved'); return; }
+    const said = await deliver(new File([blob], `concede-drone-${stampNow()}.jpg`, { type: 'image/jpeg' }), 'Picture saved to your downloads'); if (said) toast(said);
+  }
+  trackMe(): void { const f = this.flyer; if (!f.up) return; f.track = !f.track; setState((s) => ({ drone: s.drone && { ...s.drone, track: f.track } })); toast(f.track ? 'The drone keeps its lens on you' : 'The drone looks where you left it'); }
+  /** Back in its case. What was being recorded is saved. */
+  recallDrone(): void { if (!this.flyer.up) return; if (this.reel) void this.record(); if (getState().tool === 'drone') this.setTool('none'); this.flyer.land(); setState({ drone: null }); }
   private lingering: Flight | null = null;
   /** The shot is over: play it again in the window for as long as the player might want to keep it. */
   private offerClip(): void { this.recast(); this.ballCam.offer(); if (this.ballCam.take) this.replay.load(this.ballCam.take); }
@@ -1510,7 +1584,7 @@ export class Game {
     const { profile } = getState(), key = JSON.stringify([profile.outfit, profile.hand, profile.kit, paintOf(profile.stuff)]); if (this.actorKey !== key) { this.actorKey = key; this.replay.cast(new Avatar(this.asPlayer(profile), true, true)); }
   }
   /** Everything that belongs to the player's own eyes, which no other camera may see. */
-  private get privately(): THREE.Object3D[] { return [this.view, this.book, this.marker.mesh, this.ping.group, this.lieMark.group, this.pinMark.group, this.grid.group, ...this.guide.parts]; }
+  private get privately(): THREE.Object3D[] { return [this.view, this.book, this.marker.mesh, this.ping.group, this.lieMark.group, this.pinMark.group, this.goalMark.group, this.grid.group, ...this.guide.parts]; }
   private shootLive(w: number, h: number): void {
     const shown = this.privately.map((o) => [o, o.visible] as const), b = this.body, seen = b?.visible, part = b?.shown, f = this.up?.flight ?? this.lingering; for (const [o] of shown) o.visible = false;
     if (b) { b.visible = true; b.show('all'); b.tag(false); } f?.seenBy(this.ballCam.drone.cam, this.ballCam.size);
@@ -1525,11 +1599,11 @@ export class Game {
     if (near) this.world.shine(sun); r.group.visible = false; this.scars.visible = true; for (const f of this.flights) f.show(true); for (const [x, on] of shown) x.visible = on;
   }
   /** One picture in the corner of the canvas. */
-  private expose(cam: THREE.PerspectiveCamera, w: number, h: number, shadows: boolean, land = 2): void {
-    const r = this.renderer, ratio = r.getPixelRatio(), auto = r.shadowMap.autoUpdate; this.world.drone(cam, land, this.pocket && w !== CLIP.w); r.shadowMap.autoUpdate = shadows;
+  private expose(cam: THREE.PerspectiveCamera, w: number, h: number, shadows: boolean, land = 2, /** As good as it gets, whatever its size. */ fine = w === CLIP.w): void {
+    const r = this.renderer, ratio = r.getPixelRatio(), auto = r.shadowMap.autoUpdate; this.world.drone(cam, land, this.pocket && !fine); r.shadowMap.autoUpdate = shadows;
     r.setViewport(0, 0, w / ratio, h / ratio); r.setScissor(0, 0, w / ratio, h / ratio); r.setScissorTest(true);
-    if (this.post) this.post.render(this.world.scene, cam, w, h, w === CLIP.w ? 'clip' : 'drone', !this.pocket || w === CLIP.w); else r.render(this.world.scene, cam); this.drawn = this.post?.drawn.calls ?? r.info.render.calls; if (shadows) this.stale = true;
-    r.setScissorTest(false); r.getDrawingBufferSize(SIZE); r.setViewport(0, 0, SIZE.x / ratio, SIZE.y / ratio); r.shadowMap.autoUpdate = auto; this.world.drone(null, 0, this.pocket && w !== CLIP.w);
+    if (this.post) this.post.render(this.world.scene, cam, w, h, w > CLIP.w ? 'photo' : fine ? 'clip' : 'drone', !this.pocket || fine); else r.render(this.world.scene, cam); this.drawn = this.post?.drawn.calls ?? r.info.render.calls; if (shadows) this.stale = true;
+    r.setScissorTest(false); r.getDrawingBufferSize(SIZE); r.setViewport(0, 0, SIZE.x / ratio, SIZE.y / ratio); r.shadowMap.autoUpdate = auto; this.world.drone(null, 0, this.pocket && !fine);
   }
   /** Full HD pictures, a few at a time between frames, so the game goes on while the clip is made. */
   private produce(): void {
@@ -1581,6 +1655,14 @@ export class Game {
     const t = pinOf(r.hole), from = s.mode === 'ball' ? this.spot : this.me, m = Math.round(Math.hypot(t.x - from.x, t.d + from.z)), rise = Math.round(groundHeight(t.x, -t.d) - groundHeight(from.x, from.z));
     if (!s.pin || s.pin.m !== m || s.pin.rise !== rise) setState({ pin: { m, rise } });
   }
+  /** Marks a place, so that it can be found on foot or in the cart; null takes the mark away. */
+  setGoal(at: (Spot & { name?: string }) | null): void { this.goal = at && { x: at.x, z: at.z, name: at.name ?? 'Your pin' }; if (!at) this.goalMark.hide(); }
+  private showGoal(): void {
+    const g = this.goal, s = getState(); if (!g || s.screen !== 'playing' || here.venue.id !== 'course' || s.mode !== 'walk') { this.goalMark.hide(); return; } const me = s.seat === 'me' ? this.cart : this.me, d = Math.hypot(g.x - me.x, g.z - me.z);
+    if (d < (s.seat ? 9 : 4)) { this.setGoal(null); toast('You are at your pin'); return; } this.goalMark.text(farText(d), g.name, '#ffd257'); this.goalMark.put(g.x, groundHeight(g.x, g.z) + 0.5 + Math.min(7, d * 0.016), g.z);
+  }
+  /** The owner of the game goes anywhere, or has a player brought over. */
+  warp(to: { to: Spot } | { who: string } | { bring: string }): void { if (this.pilot) { if (this.up) { toast('Wait for the ball to stop'); return; } this.net.send({ t: 'warp', ...to }); } }
   /** Points out where the next shot is played from, from anywhere on the course. */
   private markLie(): void {
     const s = getState(), r = this.round; if (!r || r.done || r.wait || s.screen !== 'playing' || s.mode !== 'walk' || s.phase !== 'address' || this.up) { this.lieMark?.hide(); if (this.up && s.toBall) setState({ toBall: 0 }); return; }

@@ -3,7 +3,7 @@ import { LEAN, WHEEL, WHEEL_TURN } from './CartModel';
 import * as THREE from 'three';
 import { getClub, type ClubId } from '../../shared/clubs';
 import { DEG, clamp, lerp, smoothstep } from '../../shared/math';
-import type { Emote, Figure, Look, PlayerState } from '../../shared/protocol';
+import type { Emote, Figure, PlayerState } from '../../shared/protocol';
 import { ClubModel, lieAngle } from './ClubModel';
 import { Fader } from './fade';
 import { glovesOn } from './gloves';
@@ -14,7 +14,7 @@ import { Sculpt, bone, clothMaterial, orient, rgb, shade, solveJoint, type RGB }
 import { printed } from './print';
 import { SPREAD, restBones, tailor, type Build } from './tailor';
 import { SwingAnimator, handsAhead } from './SwingAnimator';
-import { handheld } from './handheld';
+import { handheld, type Held } from './handheld';
 import { buildHead } from './head';
 import type { StaffHat } from './hats';
 import { tailOf } from './hair';
@@ -128,10 +128,10 @@ export class Avatar extends THREE.Group {
   /** The tool stands on the ground by itself, as a mower does. */ private stands = false;
   /** How much higher or lower the ground is where their tool touches it. */ ahead = 0;
   perform(act: Act | null): void { if (act === 'crash' && this.bare) act = 'sad'; /* no club to throw down */ this.doing = act && { act, t: 0 }; }
-  /** What they are reading, and how far it is up: 0 at their side, 1 in use. */ private reading: Look | null = null; private raise = 0; private wanted: Look | null = null;
+  /** What they are reading, and how far it is up: 0 at their side, 1 in use. */ private reading: Held | null = null; private raise = 0; private wanted: Held | null = null;
   private prop: THREE.Mesh | null = null; private pencil: THREE.Mesh | null = null;
   /** Take something out to read, or put it away. */
-  look(at: Look | null): void { this.wanted = at; }
+  look(at: Held | null): void { this.wanted = at; }
   /** Set by whoever places them: standing at their ball with something in hand, they straighten up. */ private upright = false;
   private time = 0;
   /** Over the ball, but looking where it is to go. */ eyeing = false; /** How far the eyes are off the ball and on the target, 0 to 1. */ private gaze = 0; /** How far through the finish they were last seen. */ private ended = 0;

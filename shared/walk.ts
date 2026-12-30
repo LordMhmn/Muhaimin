@@ -1,5 +1,6 @@
 /** Where people can walk and where a ball can be put down. The browser moves you with it; the server checks you with it. */
 import { clearance, type Venue } from './venue';
+import type { Spot } from './protocol';
 
 export const BODY_RADIUS = 0.28;
 /** Pushing through a bush is slower than walking round it. */
@@ -14,6 +15,11 @@ export const floorAt = (v: Venue, x: number, z: number): number => v.deck(x, z) 
 const open = (v: Venue, x: number, z: number) => v.inBounds(x, z) && (v.surface(x, z) !== 'water' || v.deck(x, z) !== null);
 
 /** Loose enough to forgive rounding, tight enough that nobody stands in a tree or the pond. */
+/** The nearest dry, open ground to a place, or null if there is none anywhere near. For setting somebody down who did not walk there. */
+export function safeSpot(v: Venue, x: number, z: number, taken: { x: number; z: number }[] = [], from = 0): Spot | null {
+  const good = (a: number, b: number) => { const on = v.surface(a, b); return on !== 'water' && canStand(v, a, b) && v.inBounds(a, b) && [[0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]].every(([p, q]) => canStand(v, a + p, b + q) && Math.abs(v.height(a + p, b + q) - v.height(a, b)) < 0.55) && taken.every((o) => Math.hypot(o.x - a, o.z - b) > 1); };
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null; for (let r = from; r <= 90; r += r < 12 ? 0.8 : 2.5) { const n = r ? Math.ceil(r * 3) + 4 : 1; for (let i = 0; i < Math.min(n, 60); i++) { const t = (i / Math.min(n, 60)) * Math.PI * 2 + r, a = x + Math.sin(t) * r, b = z + Math.cos(t) * r; if (good(a, b)) return { x: a, z: b }; } } return null;
+}
 export function canStand(v: Venue, x: number, z: number, lift = 0): boolean {
   if (!v.inBounds(x, z) || (!open(v, x, z) && !open(v, x + 0.3, z) && !open(v, x - 0.3, z))) return false;
   return !v.solidsNear(x, z).some((s) => lift < s.top - 0.1 && clearance(s, x, z).gap < BODY_RADIUS - 0.15);

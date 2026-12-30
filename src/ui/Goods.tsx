@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { distanceOf } from '../../shared/swing';
 import { far, farUnit } from '../units';
 import type { ClubId, ClubKind } from '../../shared/clubs';
-import { HOUSE, MODELS, OWNER_MODELS, brandOf, isOwners, modelOf, statsFor, statsOf, type Model } from '../../shared/gear';
+import { HOUSE, OWNER_MOST, MODELS, OWNER_MODELS, brandOf, isOwners, modelOf, statsFor, statsOf, type Model } from '../../shared/gear';
 import type { Outfit, Profile } from '../../shared/protocol';
 import { SHELF, TRIM_OF, clubItem, itemId, itemOf, owns, putOn, takeOff, worn, type Slot, type Wear } from '../../shared/shop';
 import { BAG_PARTS, ballOf, HEAD_GROUPS, IRON_GROUPS, PUTTER_GROUPS, STUFF, bagOf, makerOf, paintName, partsOf, type MakerId, type StuffSlot } from '../../shared/stuff';
@@ -127,8 +127,8 @@ export function Plain({ game, at, name, says, outfit, on, pick }: { game: Game; 
 }
 /** Bars for what a club is good at, with a notch where the one in the bag stands. */
 export function StatBars({ model, against }: { model: Model; against: Model | undefined }) {
-  return <dl className="stats">{statsFor(model.kind).map(([k, name, says]) => { const v = statsOf(model)[k], w = against ? statsOf(against)[k] : HOUSE, d = v - w; return (
-    <div key={k} title={says}><dt>{name}</dt><dd><span className="bar" role="img" aria-label={`${v} out of ${isOwners(model) ? 15 : 10}${d ? `, ${Math.abs(d)} ${d > 0 ? 'more' : 'less'} than yours` : ''}`}><i style={{ width: `${Math.min(100, v * 10)}%` }} /><u style={{ left: `${Math.min(100, w * 10)}%` }} /></span><em className={d > 0 ? 'up' : d < 0 ? 'down' : ''}>{d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : ''}</em></dd></div>); })}</dl>;
+  return <dl className="stats">{statsFor(model.kind).map(([k, name, says]) => { const v = statsOf(model)[k], w = against ? statsOf(against)[k] : HOUSE, d = v - w, full = isOwners(model) ? 100 / OWNER_MOST : 10; return (
+    <div key={k} title={says}><dt>{name}</dt><dd><span className="bar" role="img" aria-label={`${v} out of ${isOwners(model) ? OWNER_MOST : 10}${d ? `, ${Math.abs(d)} ${d > 0 ? 'more' : 'less'} than yours` : ''}`}><i style={{ width: `${Math.min(100, v * full)}%` }} /><u style={{ left: `${Math.min(100, w * full)}%` }} /></span><em className={d > 0 ? 'up' : d < 0 ? 'down' : ''}>{d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : ''}</em></dd></div>); })}</dl>;
 }
 
 /** Clubs of one kind side by side, the ones in the bag first. The best of each row stands out. */

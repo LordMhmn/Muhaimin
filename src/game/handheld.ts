@@ -33,6 +33,15 @@ const card = () => {
 /** Its point at the origin, the rest of it up +Y. */
 const pencil = () => new Sculpt().add(new THREE.CylinderGeometry(0.0042, 0.0042, 0.056, 6), GREEN, [0, 0.039, 0]).add(new THREE.CylinderGeometry(0.0042, 0.0007, 0.011, 6), [0.62, 0.42, 0.22], [0, 0.0055, 0]).add(new THREE.CylinderGeometry(0.0045, 0.0045, 0.006, 8), GOLD, [0, 0.069, 0]);
 
-const made = new Map<Look | 'pencil', THREE.BufferGeometry>();
+/** What the drone is flown with: two sticks, a screen, and its light. Held like the book. */
+const remote = () => {
+  const s = new Sculpt(), dark: RGB = [0.035, 0.04, 0.042];
+  s.add(new THREE.CapsuleGeometry(0.03, 0.09, 8, 20).rotateZ(Math.PI / 2), [0.7, 0.71, 0.69], [0, -0.03, 0], [0, 0, 0], [1, 1, 0.42]).add(new THREE.BoxGeometry(0.118, 0.072, 0.006), dark, [0, 0.034, 0.008], [-0.16, 0, 0]).add(new THREE.BoxGeometry(0.108, 0.062, 0.001), [0.1, 0.26, 0.3], [0, 0.034, 0.0116], [-0.16, 0, 0]);
+  for (const x of [-0.042, 0.042]) s.add(new THREE.CylinderGeometry(0.0115, 0.0125, 0.003, 20).rotateX(Math.PI / 2), dark, [x, -0.026, 0.0125]).add(new THREE.CylinderGeometry(0.0026, 0.0026, 0.011, 10).rotateX(Math.PI / 2), GOLD, [x, -0.026, 0.018]).add(new THREE.SphereGeometry(0.0052, 12, 8), dark, [x, -0.026, 0.024], [0, 0, 0], [1, 1, 0.6]);
+  return s.add(new THREE.SphereGeometry(0.0036, 10, 8), [0.85, 0.08, 0.05], [0, -0.024, 0.013]).add(new THREE.CapsuleGeometry(0.0035, 0.045, 4, 10), dark, [-0.05, 0.03, -0.008]).add(new THREE.CapsuleGeometry(0.0035, 0.045, 4, 10), dark, [0.05, 0.03, -0.008]);
+};
+/** What somebody has in their hands. The remote is only ever seen by its owner. */
+export type Held = Look | 'remote';
+const made = new Map<Held | 'pencil', THREE.BufferGeometry>();
 /** Never dispose of these: everybody holds the same ones. */
-export function handheld(what: Look | 'pencil'): THREE.BufferGeometry { let g = made.get(what); if (!g) made.set(what, g = { scope, book, card, pencil }[what]().geometry()); return g; }
+export function handheld(what: Held | 'pencil'): THREE.BufferGeometry { let g = made.get(what); if (!g) made.set(what, g = { scope, book, card, pencil, remote }[what]().geometry()); return g; }

@@ -111,12 +111,14 @@ export type ClientMessage =
   /** On the course: be taken to the next shot, pick up and take the score, or start the nine again. */
   | { t: 'round'; do: 'go' | 'pickup' | 'concede' | 'again' }
   /** Watching: take a free place in the round. */
-  | { t: 'enter' }
+  | { t: 'enter'; /** From the first tee, not from the hole the others are on. */ fresh?: boolean }
   | { t: 'emote'; e: Emote }
   | { t: 'look'; at: Look | null }
   /** Over the ball, eyes up on the target or back down. A message of its own, as pages from before it know nothing to do with it. */
   | { t: 'gaze'; on: boolean }
   /** Put something on the speaker of a cart, or turn it off. */
+  | { t: 'sitout' }
+  /** The owner of the game goes to a place or a player, or brings a player over. */ | { t: 'warp'; to?: Spot; who?: string; bring?: string }
   | { t: 'music'; cart: string; play: Tune | null }
   /** Do not wait for balls in the air or slow computer golfers. Ignored while other people are playing. */
   | { t: 'skip'; /** Bring the computer golfers along too. */ ahead?: boolean }

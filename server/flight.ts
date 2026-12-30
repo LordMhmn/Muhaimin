@@ -8,7 +8,7 @@ import { clearance, post, type Solid } from '../shared/venue';
 import { type GameState, type Rules, mustWait } from '../shared/game';
 import { FLIGHT_PACE, type ShotResult } from '../shared/physics';
 import type { Emote } from '../shared/protocol';
-import { besideLie, canConcede, newRound, type Outcome, type Round } from '../shared/round';
+import { besideLie, canConcede, newRound, type Outcome, type Round, rejoined } from '../shared/round';
 import { BODY_RADIUS, RUN_SPEED, WALK_SPEED, canStand, standing, walk } from '../shared/walk';
 import type { Member, Room } from './room';
 
@@ -49,12 +49,16 @@ export class Flight {
   private at = (m: Member) => m.state.round!;
   /** Everybody hits as soon as they are ready, whoever's ball is still in the air. */ private get ready() { return this.state.order === 'ready' && !this.state.together; }
 
-  arrived(m: Member): void {
+  /** `kept` is the card of somebody who had sat out. With `fresh` they would rather begin at the first tee. */
+  arrived(m: Member, fresh = false, kept?: Round): void {
     if (!m.state.round) return; // only watching
-    this.honours.push(m);
+    this.honours.push(m); const { bay } = m.state, route = this.room.route;
     if (this.state.sides) { const n = [0, 0]; for (const s of Object.values(this.state.sides)) n[s]++; this.state.sides[m.state.id] = n[0] <= n[1] ? 0 : 1; }
-    // Someone who joins a group part way round starts on the hole it is playing.
-    if ((this.state.together || (this.brains.size && !this.people.some((o) => o !== m))) && this.state.hole > this.first) { m.state.round = { ...newRound(m.state.bay, this.room.route), hole: this.state.hole, lie: teeSpot(this.state.hole, m.state.bay) }; const mate = this.here.find((o) => o !== m && this.at(o).hole === this.state.hole); if (this.state.format === 'scramble' && mate) m.state.round = { ...this.at(mate), wait: false }; }
+    // Someone who joins part way round starts on the hole the others are playing. Nobody has to: where everyone goes at their own pace they may start at the first.
+    const out = this.here.filter((o) => o !== m && !this.at(o).done); if (!this.state.together && (fresh || !out.length)) { if (kept && !fresh) m.state.round = rejoined(kept, this.first, bay, route); return; }
+    const hole = this.state.together ? this.state.hole : Math.min(...out.map((o) => this.at(o).hole)); if (hole <= this.first && !kept) return;
+    m.state.round = rejoined(this.state.together && kept && kept.hole > hole ? undefined : kept, hole, bay, route);
+    const mate = this.here.find((o) => o !== m && this.at(o).hole === this.state.hole); if (this.state.format === 'scramble' && mate) m.state.round = { ...this.at(mate), wait: false };
   }
   /** Fills the empty places, once somebody is there to play with. */
   invite(): void {
@@ -124,7 +128,7 @@ export class Flight {
   /** Everyone back to the first tee. Refused while somebody is still out there. */
   again(): boolean {
     if ((this.people.length ? this.people : this.here).some((m) => !this.at(m).done)) return false; this.tries.clear(); this.slow.clear(); this.state.won = CARDS.map(() => null); this.state.hole = this.first;
-    for (const m of this.here) { m.state.round = newRound(m.state.bay, this.room.route); m.skipped = m.logged = m.lifted = m.paid = m.won = undefined; m.state.ball = null; this.room.tellRound(m); const b = this.brains.get(m); if (b) { b.plan = null; b.trip = b.walk = b.spot = null; b.afoot = b.landed = 0; b.leaving = 0; b.was = this.first; b.next = Date.now() + 5000; if (m.state.gone) this.room.fade(m, false); } } this.settle(); for (const [m, b] of this.brains) this.jump(m, b); return true;
+    for (const m of this.here) { m.state.round = newRound(m.state.bay, this.room.route); m.skipped = m.tricked = m.logged = m.lifted = m.paid = m.won = m.kept = undefined; m.state.ball = null; this.room.tellRound(m); const b = this.brains.get(m); if (b) { b.plan = null; b.trip = b.walk = b.spot = null; b.afoot = b.landed = 0; b.leaving = 0; b.was = this.first; b.next = Date.now() + 5000; if (m.state.gone) this.room.fade(m, false); } } this.settle(); for (const [m, b] of this.brains) this.jump(m, b); return true;
   }
 
   /** Works out where the group stands, and tells everybody if that has changed. */

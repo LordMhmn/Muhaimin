@@ -4,6 +4,8 @@ import { type Gift, type Office, EMAIL, PASSWORD_MIN, USERNAME, cleanName, type 
 import { differential, handicapFrom, type Nine, type PlayedRound } from '../shared/handicap';
 import { advance, payNow, today, type Bests, type Daily, type Deed, type Earned } from '../shared/rewards';
 import { CARDS, ROUTES } from '../shared/course';
+import { BOARD_ROWS, ahead, better, type Best, type Records } from '../shared/records';
+import type { Route } from '../shared/course';
 import type { Post } from './mail';
 import { EVERYTHING, isPrivate, needsBag, priceFor, allowed, allowedKit, allowedStuff, cleanStuff, isFirst, itemId, itemOf, owns, wearing } from '../shared/shop';
 import { dressed } from '../shared/wardrobe';
@@ -21,7 +23,7 @@ export interface Account {
   /** Confirmed by a code sent to it. Older accounts have none. */ email?: string | null;
   look: Look | null; settings: Record<string, unknown> | null; /** Computer golfers they saved. */ golfers?: number[];
   /** Newest last. */ rounds: PlayedRound[]; stats: { shots: number; longest: number; rounds: number }; index: number | null;
-  /** Won by playing; accounts from before there were any have none. */ coins?: number; /** Best to par over nine holes and eighteen. */ bests?: Bests; daily?: Daily;
+  /** Won by playing; accounts from before there were any have none. */ coins?: number; /** Best to par over nine holes and eighteen. */ bests?: Bests; daily?: Daily; /** Their lowest score on each course and nine, and the day of it. */ cards?: Partial<Record<Route, Best>>;
   /** What they bought or were given. Accounts from before there was a shop have none until `belongings` has seen them. */ items?: string[]; gifts?: Gift[]; /** What the owner of the game has handed out, newest last. */ handed?: Office['log']; /** The numbers the owner has changed, and when. */ balance?: { values: Values; log: Change[]; /** The tournament numbers since each time they changed: those already open go on with the ones they opened with. */ tours?: { at: number; v: Values }[] };
   /** Their cards in tournaments, by the tournament's id. */ tours?: Record<string, Entry>;
   /** Who accepted them as a friend, until they have been told. */ news?: { at: number; who: string }[];
@@ -140,7 +142,7 @@ export class Accounts {
   }
   async remove(a: Account, password: unknown) {
     const key = `user ${a.username}`; this.wrong.check(key); if (!(await this.matches(a, password))) { this.wrong.count(key); throw new Refusal('The password is not right.', 401); }
-    for (const t of Object.keys(a.sessions)) this.byToken.delete(t); this.byId.delete(a.id); this.byUser.delete(a.username); this.confirms.delete(a.id); this.resets.delete(a.id); this.store.remove(a.id);
+    for (const t of Object.keys(a.sessions)) this.byToken.delete(t); this.byId.delete(a.id); this.byUser.delete(a.username); this.boards = null; this.confirms.delete(a.id); this.resets.delete(a.id); this.store.remove(a.id);
     for (const o of this.byId.values()) if (o.friends.includes(a.id) || o.asking.includes(a.id)) { o.friends = o.friends.filter((x) => x !== a.id); o.asking = o.asking.filter((x) => x !== a.id); this.save(o); }
   }
 
@@ -148,10 +150,32 @@ export class Accounts {
   finished(id: string, scores: number[], others: string[], nine: Nine = 'front'): number | null {
     const a = this.byId.get(id); if (!a) return null;
     a.rounds.push({ id: randomUUID().slice(0, 8), at: Date.now(), nine, scores, diff: differential(scores, a.index, nine), with: others.slice(0, 9), index: a.index });
-    if (a.rounds.length > KEEP) a.rounds.splice(0, a.rounds.length - KEEP); a.stats.rounds++; a.index = handicapFrom(a.rounds.slice(-40).map((r) => r.diff)); this.save(a); return a.index;
+    this.lowest(a, nine, scores.reduce((s, v) => s + v, 0)); if (a.rounds.length > KEEP) a.rounds.splice(0, a.rounds.length - KEEP); a.stats.rounds++; a.index = handicapFrom(a.rounds.slice(-40).map((r) => r.diff)); this.save(a); return a.index;
   }
   /** The best to par so far. Nines played before records were kept are read from the card. */
   bests(a: Account): Bests { return a.bests ?? [a.rounds.length ? Math.min(...a.rounds.map((r) => { const { first } = ROUTES[r.nine ?? 'front']; return r.scores.reduce((s, v, i) => s + v - CARDS[first + i].par, 0); })) : null, null]; }
+  // ------------------------------------------------------------ course records
+  /** Their best scores. Rounds from before there were leaderboards are read from their history. */
+  private cardsOf(a: Account): Partial<Record<Route, Best>> {
+    if (a.cards) return a.cards; const out: Partial<Record<Route, Best>> = {}, sum = (r: PlayedRound) => r.scores.reduce((s, v) => s + v, 0);
+    a.rounds.forEach((r, i) => {
+      const nine = r.nine ?? 'front', best = { strokes: sum(r), at: r.at }; out[nine] = better(out[nine], best);
+      // Two nines one after the other that add up to their best eighteen were that eighteen.
+      const last = a.rounds[i - 1]; if (nine !== 'back' || last?.nine !== 'front' || r.at - last.at > 6 * 3_600_000) return; const strokes = sum(last) + sum(r), par = CARDS.slice(0, 18).reduce((s, c) => s + c.par, 0); if (a.bests?.[1] === strokes - par) out.full = better(out.full, { strokes, at: r.at });
+    });
+    return (a.cards = out);
+  }
+  private lowest(a: Account, route: Route, strokes: number): void { const cards = this.cardsOf(a); cards[route] = better(cards[route], { strokes, at: Date.now() }); this.boards = null; }
+  /** Would nobody have done better, or as well before? */
+  beaten(route: Route, strokes: number): boolean { const top = this.records()[route]?.[0]; return !top || strokes < top.strokes; }
+  eighteen(id: string, route: Route, strokes: number): boolean { const a = this.byId.get(id); if (!a) return false; const top = this.beaten(route, strokes); this.lowest(a, route, strokes); this.save(a); return top; }
+  /** The leaderboard of every course and nine, worked out again when somebody has played one and at least once a minute. */
+  private boards: { at: number; rows: Records } | null = null;
+  records(): Records {
+    if (this.boards && Date.now() - this.boards.at < 60_000) return this.boards.rows; const all = [...this.byId.values()], rows: Records = {};
+    for (const route of Object.keys(ROUTES) as Route[]) { const l = all.flatMap((a) => { const b = this.cardsOf(a)[route]; return b ? [{ ...b, a }] : []; }).sort(ahead).slice(0, BOARD_ROWS); if (l.length) rows[route] = l.map(({ a, strokes, at }) => ({ strokes, at, name: a.name, card: this.cardOf(a.id) })); }
+    this.boards = { at: Date.now(), rows }; return rows;
+  }
   /** Counts toward the goals of the day and pays out. */
   did(id: string, deeds: Deed[], pay?: (best: Bests) => Earned[], best?: { eighteen: boolean; par: number }): { items: Earned[]; coins: number; daily: Daily } | null {
     const a = this.byId.get(id); if (!a) return null; let daily = today(a.daily, Date.now()); const was = JSON.stringify(daily.done), bests = a.bests ??= this.bests(a), items = pay ? pay(bests) : [];

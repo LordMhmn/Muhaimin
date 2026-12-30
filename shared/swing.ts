@@ -206,7 +206,7 @@ export function evaluateSwing(input: SwingInput, clubId: ClubId, hand: Hand, aim
   quality -= overswing * 0.22 * miss;
   quality -= (1 - slow) * 0.55;
   if (!putt) quality -= (1 - rhythmBonus) * 0.12;
-  quality = clamp(quality, 0.05, 1);
+  const sure = club.sure ?? 0; quality = lerp(clamp(quality, 0.05, 1), 1, sure);
 
   const power = clamp(length * slow, 0.05, FULL_OVERSWING) * (length > 1 ? 1 - overswing * 0.04 : 1);
   const contact = lerp(putt ? 0.93 + (club.pace ?? 0) : 0.8, 1, quality); // off-centre strikes lose ball speed
@@ -216,9 +216,9 @@ export function evaluateSwing(input: SwingInput, clubId: ClubId, hand: Hand, aim
   // The line decides where it starts; the face across that line decides how it curves, more than in proportion.
   const twist = bendErr * 0.5 - pathErr, turn = Math.abs(twist);
   // Flights are bolder than life, so a draw can be seen to draw: out to one side, then a clear turn back to the line.
-  const start = (putt ? pathErr * 0.55 * miss : Math.sign(pathErr) * 8 * (1 - Math.exp(-Math.abs(pathErr) / 3.2))) + Math.sign(twist || 1) * rushed * 1.6 * miss;
-  const tilt = BEND[clubId] * Math.min(1.12, club.bend ?? 1) * (1 - Math.exp(-turn / 11)); // how far the spin leans over, in degrees
-  const curve = putt ? 0 : Math.sign(twist) * Math.tan((tilt * Math.PI) / 180) * getClub(clubId).backspin * lerp(0.5, 1, Math.pow(clamp(length, 0, 1), 0.62)) + Math.sign(twist || 1) * rushed * 750 * miss;
+  const start = (putt ? pathErr * 0.55 * miss : Math.sign(pathErr) * 8 * (1 - Math.exp(-Math.abs(pathErr) / 3.2)) * (1 - sure)) + Math.sign(twist || 1) * rushed * 1.6 * miss;
+  const tilt = Math.min(62, BEND[clubId] * Math.min(club.wild ? 9 : 1.12, club.bend ?? 1) * (1 - Math.exp(-turn / 11))); // how far the spin leans over, in degrees
+  const curve = putt ? 0 : Math.sign(twist) * Math.tan((tilt * Math.PI) / 180) * getClub(clubId).backspin * lerp(0.5, 1, Math.pow(clamp(length, 0, 1), 0.62)) + Math.sign(twist || 1) * rushed * 750 * miss * (1 - sure);
   const thin = (1 - quality) * (putt ? 0 : 1);
 
   const launch: Launch = {

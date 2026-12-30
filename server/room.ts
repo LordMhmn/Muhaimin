@@ -1,6 +1,8 @@
 import { botGear } from '../shared/bot';
 import { playsMusic } from '../shared/stuff';
 import { carried, weighed } from '../shared/gear';
+import { isOwners, modelOf } from '../shared/gear';
+import { getClub } from '../shared/clubs';
 import { garment } from '../shared/wardrobe';
 import { dressed } from '../shared/wardrobe';
 import { isClubId, type ClubId } from '../shared/clubs';
@@ -14,7 +16,7 @@ import { BAY_COUNT } from '../shared/range';
 import { SEATS, SEAT_REACH, cleanSeat } from '../shared/houses';
 import { parkByTee } from '../shared/route';
 import { loadBag, CART_BOOST, CART_REACH, CART_SPEED, cartFits, cartGap, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
-import { afterShot, besideLie, canConcede, concede, newRound, pickUp, toPar, type Round } from '../shared/round';
+import { afterShot, besideLie, canConcede, concede, newRound, pickUp, strokesTotal, toPar, type Round } from '../shared/round';
 import { CARDS, ROUTES, courseOf, isEighteen, pinOf, siteOn, teeOk, type Route } from '../shared/course';
 import { NINES, type Nine } from '../shared/handicap';
 import { STILL, weather, windAt } from '../shared/wind';
@@ -23,9 +25,9 @@ import type { Venue, VenueId } from '../shared/venue';
 import { venueOf } from '../shared/venues';
 import type { Hour } from '../shared/hours';
 import type { Sky } from '../shared/sky';
-import { PLACE_REACH, RUN_SPEED, canStand, onGrid, placeProblem } from '../shared/walk';
+import { PLACE_REACH, RUN_SPEED, canStand, safeSpot, onGrid, placeProblem } from '../shared/walk';
 import { PLAIN_RULES, PLAYERS_MAX, WATCHERS_MAX, cleanTune, type Rules } from '../shared/game';
-import { LOOKS, type ClientMessage, type Look, type Outfit } from '../shared/protocol';
+import { LOOKS, type ClientMessage, type Look, type Outfit, type Spot } from '../shared/protocol';
 import { Flight, type SavedFlight } from './flight';
 import { PICKUPS_MAX, beats, nineIsDone, nineToPar, payFor, payForWin, payNow, shotDeed, type Bests, type Daily, type Deed, type Earned, type Pay } from '../shared/rewards';
 import { ballAt, cleanLoft, evaluateSwing, fromLie, lured, measured, sanitiseSwing, type Hand } from '../shared/swing';
@@ -35,8 +37,10 @@ export interface Socket { readonly readyState: number; readonly OPEN: number; se
 const randomUUID = () => globalThis.crypto.randomUUID();
 /** What a room tells the record books. */
 export interface Ledger {
-  finished(account: string, scores: number[], others: string[], nine: Nine): number | null; tally(account: string, shots: number, longest: number): void;
+  finished(account: string, scores: number[], others: string[], nine: Nine): number | null; /** Whether this score on these holes would be the best ever. */ beaten?(route: Route, strokes: number): boolean; tally(account: string, shots: number, longest: number): void;
   /** Counts what a player did toward the goals of the day, and pays what they have earned. */ did(account: string, deeds: Deed[], pay?: (best: Bests) => Earned[], best?: { eighteen: boolean; par: number }): { items: Earned[]; coins: number; daily: Daily } | null;
+  /** Whether this account is the owner of the game; an empty one is somebody who is not signed in. */ owner?(account: string): boolean;
+  /** A whole eighteen without a hole missing. True if nobody has done better on it. */ eighteen?(account: string, route: Route, strokes: number): boolean;
   /** A card in a tournament has moved on. */ tour?(account: string, id: string, round: Round, keep: unknown, out: boolean): { now: TourNow; earned: Earned[]; coins: number; daily: Daily } | null; standing?(account: string, id: string): TourNow | null; /** A player in a tournament is out of reach, or back. */ adrift?(account: string, id: string, away: boolean): void;
 }
 type Who = { id: string; index: number | null; card?: string } | null;
@@ -52,6 +56,8 @@ export interface Member {
   /** Metres this player may still cover, topped up with time: nobody can outrun a sprint. */
   stride: number; strideAt: number;
   /** Picked up on a hole of these nines without playing a shot, so they are not a score. */ skipped?: Nine[];
+  /** Nines on which the owner's own clubs or the trick putter were used: nothing on them counts. */ tricked?: Nine[]; /** Longest shot with honest clubs. */ far?: number;
+  /** The card they had when they sat out. */ kept?: Round;
   /** The nines of this round already written into the record. */ logged?: Nine[]; earned?: { index: number | null };
   /** Holes picked up on each nine, and whether this round, and winning it, have been paid for. */ lifted?: number[]; paid?: boolean; won?: boolean;
 }
@@ -185,7 +191,7 @@ export class Room {
     for (const o of this.members.values()) if (o !== m && o.state.seat === m.state.id) this.seat(o, null, true); // nobody is left sitting in a cart that has gone
     if (m.dropTimer) clearTimeout(m.dropTimer);
     if (!this.members.delete(m.state.id)) return;
-    this.adrift(m, true); if (m.account) this.ledger.tally(m.account, m.state.shots, m.state.best);
+    this.adrift(m, true); if (m.account) this.ledger.tally(m.account, m.state.shots, m.far ?? 0);
     this.broadcast({ t: 'left', id: m.state.id });
     if (!this.people.length) { this.flight?.close(); this.members.clear(); this.onEmpty(this); } else this.flight?.gone(m);
   }
@@ -271,10 +277,26 @@ export class Room {
   fade(m: Member, gone: boolean): void { if (gone) for (const o of this.members.values()) if (o !== m && o.state.seat === m.state.id) this.seat(o, null, true); m.state.gone = gone; this.broadcast({ t: 'player', id: m.state.id, gone }); }
   private carts(but: Member): CartPose[] { return [...this.members.values()].filter((o) => o !== but && !o.state.gone).map((o) => o.state.cart); }
   /** Somebody who came to watch takes a free place in the game. */
-  enter(m: Member): void {
+  enter(m: Member, fresh = false): void {
     const st = m.state; if (!st.watcher || !this.flight) return; if (this.full) { send(m.socket, { t: 'say', text: 'All four places are taken' }); return; }
     if (this.tour) { send(m.socket, { t: 'say', text: 'This is a tournament round: everyone plays their own card' }); return; }
-    st.watcher = false; st.bay = this.freeBay(); st.round = newRound(st.bay, this.route); m.skipped = m.logged = m.lifted = m.paid = m.won = undefined; this.flight.arrived(m); this.broadcast({ t: 'joined', player: st }); this.round(m, 'go'); this.flight.settle();
+    st.watcher = false; st.bay = this.freeBay(); const kept = m.kept; m.kept = undefined; st.round = newRound(st.bay, this.route); if (fresh || !kept) this.forget(m); this.flight.arrived(m, fresh, kept); this.broadcast({ t: 'joined', player: st }); this.round(m, 'go'); this.flight.settle();
+  }
+  /** Only for the owner: to a place on the map, to a player, or a player to them. Whoever is moved is set down on dry open ground. */
+  warp(m: Member, to: unknown, who: unknown, bring: unknown): void {
+    if (!this.ledger.owner?.(m.account ?? '')) return; const say = (o: Member, text: string) => send(o.socket, { t: 'say', text }), of = (id: unknown) => (typeof id === 'string' ? this.members.get(id) : undefined);
+    const other = of(bring) ?? of(who), p = to as Spot | undefined, moved = bring !== undefined ? of(bring) : m; if (!moved || (other === m) || (!other && !(p && num(p.x) && num(p.z)))) return;
+    const near = bring !== undefined ? m.state : other ? other.state : p!, at = safeSpot(this.venue, near.x, near.z, [...this.members.values()].filter((o) => o !== moved).map((o) => o.state), other ? 2 : 0); if (!at) { say(m, 'There is no safe ground there'); return; }
+    const st = moved.state, yaw = other ? wrapAim((Math.atan2(near.x - at.x, at.z - near.z) * 180) / Math.PI) : st.yaw; for (const o of this.members.values()) if (o.state.seat === st.id && o !== moved) this.seat(o, null, true);
+    this.getUp(moved); st.seat = null; st.ball = null; moved.stride = STRIDE_MAX; Object.assign(st, at, { yaw, lift: 0 }); if (this.place === 'course') st.cart = parkNear(this.venue, at, (yaw * Math.PI) / 180, this.carts(moved)) ?? st.cart;
+    this.broadcast({ t: 'moved', id: st.id, ...at, yaw, cart: st.cart, round: st.round }); if (moved !== m) say(moved, `${m.state.name} brought you over`);
+  }
+  private forget(m: Member): void { m.skipped = m.tricked = m.logged = m.lifted = m.paid = m.won = undefined; }
+  /** A player stops for now, or for good, and stays to watch. Their card is kept in case they come back. */
+  sitOut(m: Member): void {
+    const st = m.state; if (st.watcher || !st.round || !this.flight) return; if (this.tour) { send(m.socket, { t: 'say', text: 'A tournament card cannot be put down. Leave the round to end this try' }); return; }
+    m.kept = st.round.done ? undefined : { ...st.round, wait: false }; st.watcher = true; st.round = null; st.ball = null; st.bay = this.freeBay(true); this.flight.gone(m); this.broadcast({ t: 'joined', player: st });
+    for (const o of this.members.values()) if (o !== m) send(o.socket, { t: 'say', text: `${st.name} has stopped playing and is watching` });
   }
   /** Where a spectator is taken: near whoever is playing, off to the side. */
   private gallery(m: Member): void {
@@ -290,7 +312,7 @@ export class Room {
     const st = m.state, was = st.round; if (!st.round) { if (st.watcher && what === 'go') this.gallery(m); else if (st.watcher && what === 'again' && this.flight?.show && this.flight.again()) for (const o of this.members.values()) if (o.state.watcher && o.state.connected) this.gallery(o); return; }
     if (what === 'again' && this.tour) return; // one card each
     if (what === 'again' && this.flight?.set) { if (!this.flight.again()) { send(m.socket, { t: 'say', text: 'Somebody is still playing' }); return; } }
-    else if (what === 'again') { st.round = newRound(st.bay, this.route); m.skipped = m.logged = m.lifted = m.paid = m.won = undefined; }
+    else if (what === 'again') { st.round = newRound(st.bay, this.route); this.forget(m); }
     else if (what === 'pickup') { if (st.round.done) return; if (!st.round.strokes) (m.skipped ??= []).push(NINES[Math.floor(st.round.hole / 9)]); const k = Math.floor(st.round.hole / 9); m.lifted ??= []; m.lifted[k] = (m.lifted[k] ?? 0) + 1; st.round = pickUp(st.round, st.bay); st.ball = null; }
     else if (what === 'concede') { if (!canConcede(st.round)) return; st.round = concede(st.round, st.bay); st.ball = null; }
     else if (what !== 'go' || st.round.done) return;
@@ -308,13 +330,16 @@ export class Room {
     const r = m.state.round; if (!r || !m.account || this.flight?.state.format === 'scramble') return; const others = [...this.members.values()].filter((o) => o !== m).map((o) => o.state.name);
     NINES.forEach((nine, k) => {
       const scores = r.scores.slice(k * 9, k * 9 + 9); if (m.logged?.includes(nine) || scores.some((s) => s === null)) return; (m.logged ??= []).push(nine);
-      if (!m.skipped?.includes(nine)) m.earned = { index: this.ledger.finished(m.account!, scores as number[], others, nine) };
+      if (m.skipped?.includes(nine) || m.tricked?.includes(nine)) return; const total = (scores as number[]).reduce((a, b) => a + b, 0), top = this.ledger.beaten?.(nine, total); m.earned = { index: this.ledger.finished(m.account!, scores as number[], others, nine) }; if (top) this.fanfare(m, nine, total);
     });
     if (r.done && m.earned) { m.state.handicap = m.earned.index; m.earned = undefined; this.broadcast({ t: 'player', id: m.state.id, handicap: m.state.handicap }); }
   }
+  /** Everybody there hears about a course record. */
+  private fanfare(m: Member, route: Route, strokes: number): void { for (const o of this.members.values()) send(o.socket, { t: 'say', text: `${o === m ? 'You have' : `${m.state.name} has`} the course record: ${strokes} on ${ROUTES[route].name}` }); }
   /** Counts holes and rounds toward the day's goals and pays for them. In a scramble the score is the team's, so only finishing pays. */
   reward(m: Member, before: Round | null, deeds: Deed[], lifted = false): void {
-    if (!m.account) { this.wins(); return; } const r = m.state.round, team = this.flight?.state.format === 'scramble', real = (k: number) => !m.skipped?.includes(NINES[k]) && (m.lifted?.[k] ?? 0) <= PICKUPS_MAX;
+    if (before && m.tricked?.includes(NINES[Math.floor(before.hole / 9)])) { deeds = []; lifted = true; }
+    if (!m.account) { this.wins(); return; } const r = m.state.round, team = this.flight?.state.format === 'scramble', real = (k: number) => !m.skipped?.includes(NINES[k]) && !m.tricked?.includes(NINES[k]) && (m.lifted?.[k] ?? 0) <= PICKUPS_MAX;
     if (r && before && !team && r.scores[before.hole] !== null && before.scores[before.hole] === null) {
       if (!lifted) deeds.push({ t: 'hole', par: CARDS[before.hole].par, score: r.scores[before.hole]!, no: (before.hole % 18) + 1 });
       const k = Math.floor(before.hole / 9); if (nineIsDone(r, k) && real(k)) deeds.push({ t: 'nine', par: nineToPar(r, k) });
@@ -322,7 +347,8 @@ export class Room {
     // Someone who joined part way round has holes missing, and is not paid for the whole.
     const whole = !!r?.done && !m.paid && r.scores.slice(ROUTES[r.route].first, ROUTES[r.route].last + 1).every((s) => s !== null) && NINES.every((_, k) => k * 9 < ROUTES[r.route].first || k * 9 > ROUTES[r.route].last || real(k)), full = !!r && isEighteen(r.route);
     if (whole) { m.paid = true; if (!team) deeds.push({ t: 'round', full, par: toPar(r!) }); }
-    this.pay(m, deeds, whole ? (best) => payFor(r!, best[full ? 1 : 0], this.pays).slice(0, team ? 1 : 9) : undefined, whole && !team ? { eighteen: full, par: toPar(r!) } : undefined); this.wins();
+    this.pay(m, deeds, whole ? (best) => payFor(r!, best[full ? 1 : 0], this.pays).slice(0, team ? 1 : 9) : undefined, whole && !team ? { eighteen: full, par: toPar(r!) } : undefined);
+    if (whole && full && !team && this.ledger.eighteen?.(m.account, r!.route, strokesTotal(r!))) this.fanfare(m, r!.route, strokesTotal(r!)); this.wins();
   }
   /**
    * Beating every computer golfer is settled when the last of them has holed out. With none of those, it is about beating the
@@ -380,7 +406,7 @@ export class Room {
     const swing = sanitiseSwing(rawSwing);
     if (!swing || !isClubId(club) || typeof aim !== 'number' || !Number.isFinite(aim)) return reject('invalid');
     const magnet = trick === true; if (magnet && (club !== 'PT' || !m.state.kit?.magnet || !m.state.round)) return reject('invalid');
-    if (magnet && this.tour) return reject('Not in a tournament');
+    const own = !m.state.bot && isOwners(modelOf(m.state.kit?.[getClub(club).kind])), trickery = magnet || own; if (trickery && this.tour) return reject('Not in a tournament');
     if (!m.state.bot && !carried(m.state.kit).includes(club)) return reject('That club is not in your bag');
     const spot = m.state.ball;
     if (!spot) return reject('no-ball');
@@ -394,14 +420,16 @@ export class Room {
     st.club = club;
     st.aim = wrapAim(aim);
     const grade = evaluateSwing(swing, club, st.hand, st.aim, cleanLoft(tall), st.bot ? undefined : st.kit);
-    grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club); if (magnet) { grade.launch = lured(this.venue, grade.launch, spot.x, spot.z, pinOf(st.round!.hole)); (m.skipped ??= []).push(NINES[Math.floor(st.round!.hole / 9)]); } // a joke, so the nine is no record and earns nothing
+    grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club); if (magnet) { grade.launch = lured(this.venue, grade.launch, spot.x, spot.z, pinOf(st.round!.hole));}
+    // The owner's own clubs and the trick putter are for fun: the nine is no record and earns nothing.
+    if (trickery && st.round && !m.tricked?.includes(NINES[Math.floor(st.round.hole / 9)])) { (m.tricked ??= []).push(NINES[Math.floor(st.round.hole / 9)]); send(m.socket, { t: 'say', text: `${magnet ? 'The Magnet' : 'Your own clubs'}: this nine will not count for records, handicap or goals` }); }
     // The browser says which second it swung in, so that both feel the same wind; a second or two of delay is all it may differ by.
     const second = this.second, wind = this.windNow(st.round?.hole, num(at) ? clamp(at, second - 4, second + 2) : second);
     const result = simulateShot(grade.launch, ballAt(this.venue, spot.x, spot.z, club), st.aim, this.venue, weather(wind));
     const before = st.round, deeds = [shotDeed(club, measured(club, result), before, spot, result, before && afterShot(before, st.bay, result).outcome)];
     if (st.round) { const was = st.round, next = afterShot(was, st.bay, result); st.round = this.flight ? this.flight.hit(m, was, next, result) : next.round; }
     st.shots += 1;
-    if (result.surface !== 'water' && club !== 'PT') st.best = Math.max(st.best, measured(club, result));
+    if (result.surface !== 'water' && club !== 'PT') { st.best = Math.max(st.best, measured(club, result)); if (!trickery) m.far = Math.max(m.far ?? 0, measured(club, result)); }
     const event: ShotEvent = {
       shotId: `${this.code}-${++this.shotCounter}`, playerId: st.id, clientShot: count, club, hand: st.hand,
       aim: st.aim, from: { ...spot }, grade, result, shots: st.shots, best: st.best, round: st.round, wind, elapsed: 0,
@@ -410,7 +438,7 @@ export class Room {
     if (st.round) st.ball = null;
     this.live = this.live.filter((l) => now - l.at < (l.event.result.duration / FLIGHT_PACE) * 1000);
     this.live.push({ event, at: now });
-    this.broadcast({ t: 'shot', shot: event }); this.reward(m, before, magnet ? [] : deeds, magnet); this.record(m); this.scored(m); this.flight?.settle();
+    this.broadcast({ t: 'shot', shot: event }); this.reward(m, before, trickery ? [] : deeds, trickery); this.record(m); this.scored(m); this.flight?.settle();
   }
 
   private broadcast(msg: ServerMessage, except?: Member): void {
@@ -450,7 +478,9 @@ export function dispatch(room: Room, member: Member, msg: ClientMessage): void {
     case 'rest': room.rest(member, msg.chair); break;
     case 'drive': room.drive(member, msg); break;
     case 'round': room.round(member, msg.do); break;
-    case 'enter': room.enter(member); break;
+    case 'enter': room.enter(member, msg.fresh === true); break;
+    case 'warp': room.warp(member, msg.to, msg.who, msg.bring); break;
+    case 'sitout': room.sitOut(member); break;
     case 'skip': room.flight?.skip(member, msg.ahead === true); break;
     case 'music': room.music(member, msg.cart, msg.play); break;
   }
