@@ -40,12 +40,21 @@ function teak(paint: V, seed: number): THREE.BufferGeometry[] {
 }
 
 function cobble(paint: V, seed: number): THREE.BufferGeometry[] {
-  const r = rng(seed * 131 + 7), L = 0.102 + r() * 0.012, H = 0.042 + r() * 0.006, D = 0.068 + r() * 0.009, f1 = r() * 6.28, f2 = r() * 6.28, warm = r(), BAND = 0.21;
+  const r = rng(seed * 131 + 7), L = 0.104 + r() * 0.012, H = 0.042 + r() * 0.005, D = 0.074 + r() * 0.009, f = [r(), r(), r(), r()].map((q) => q * 6.28), warm = r(), E = 2.35, BAND = 0.021, lean = (r() - 0.5) * 0.3;
+  type P = THREE.Vector3;
   // Worn by the sea: fuller than an egg, a little uneven, and never the same twice.
-  const at = (lift: number) => (u: number, v: number): V => { const a = v * Math.PI * 2, s = Math.max(0, 1 - Math.abs(u) ** 2.6) ** 0.44, k = 1 + 0.045 * Math.sin(a + f1 + u * 1.6) + 0.03 * Math.sin(a * 2 + f2 - u * 2.2); return [u * L + 0.004 * Math.sin(a + f2) * s, 0.03 + Math.sin(a) * (H * s * k + lift), Math.cos(a) * (D * s * k + lift)]; };
-  const stone = (u: number, v: number, p: V) => { const h = Math.sin(u * 91.7 + Math.round((v % 1) * 20) * 47.3 + seed * 13.1) * 4375.5, n = h - Math.floor(h); return times([0.205 + warm * 0.035, 0.2 + warm * 0.016, 0.19], foot(p[1]) * (0.8 + n * 0.3 + 0.07 * Math.sin(u * 5 + v * 9 + f1))); };
-  const coat = (_: number, __: number, p: V) => times(paint, foot(p[1]));
-  return [sheet(at(0), [-1, -0.985, -0.93, -0.8, -0.55, -BAND], 20, stone), sheet(at(0.0007), [-BAND, BAND], 20, coat), sheet(at(0), [BAND, 0.55, 0.8, 0.93, 0.985, 1], 20, stone)];
+  const out = (d: P): P => { const k = (Math.abs(d.x) ** E + Math.abs(d.y) ** E + Math.abs(d.z) ** E) ** (-1 / E) * (1 + 0.035 * Math.sin(d.x * 2.1 + f[0]) + 0.04 * Math.sin(d.z * 2.4 + d.x * 1.3 + f[1]) + 0.02 * Math.sin(d.y * 3 + d.z * 2 + f[2])); return new THREE.Vector3(d.x * k * L, 0.03 + d.y * k * H, d.z * k * D); };
+  const side = (d: P) => { const q = out(d); return q.x + q.z * lean; }, mid = (a: P, b: P, t: number) => a.clone().lerp(b, t).normalize();
+  const face = (d: P): P => { const a = new THREE.Vector3(Math.abs(d.y) < 0.9 ? 0 : 1, Math.abs(d.y) < 0.9 ? 1 : 0, 0).cross(d).normalize(), b = d.clone().cross(a), e = 0.02, to = (t: P, k: number) => out(d.clone().addScaledVector(t, k).normalize()); return to(a, e).sub(to(a, -e)).cross(to(b, e).sub(to(b, -e))).normalize(); };
+  const pos: number[] = [], nor: number[] = [], col: number[] = [];
+  const put = (ds: P[], painted: boolean) => { for (let i = 1; i + 1 < ds.length; i++) for (const d of [ds[0], ds[i], ds[i + 1]]) {
+    const q = out(d), n = face(d), g = 0.94 + 0.09 * Math.sin(d.x * 7 + d.z * 5 + f[3]) + 0.05 * Math.sin(d.z * 17 - d.x * 13 + f[0]), c = painted ? times(paint, foot(q.y)) : times([0.215 + warm * 0.035, 0.208 + warm * 0.016, 0.196], foot(q.y) * g); pos.push(q.x, q.y, q.z); nor.push(n.x, n.y, n.z); col.push(...c);
+  } };
+  /** The part of a face on one side of a line across the stone, cut exactly along it. */
+  const cut = (ds: P[], line: number, over: boolean): P[] => { const keep: P[] = []; ds.forEach((a, i) => { const b = ds[(i + 1) % ds.length], p = side(a) - line, q = side(b) - line, on = over ? p >= 0 : p < 0; if (on) keep.push(a); if (p >= 0 !== q >= 0) { let lo = 0, hi = 1; for (let k = 0; k < 18; k++) { const t = (lo + hi) / 2; if (side(mid(a, b, t)) - line >= 0 === p >= 0) lo = t; else hi = t; } keep.push(mid(a, b, lo)); } }); return keep; };
+  const ball = new THREE.IcosahedronGeometry(1, 5), v = ball.attributes.position;
+  for (let i = 0; i < v.count; i += 3) { const ds = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(v, i + k).normalize()), right = cut(ds, -BAND, true); put(cut(ds, -BAND, false), false); put(cut(right, BAND, false), true); put(cut(right, BAND, true), false); }
+  ball.dispose(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return [g];
 }
 
 function log(paint: V, seed: number): THREE.BufferGeometry[] {

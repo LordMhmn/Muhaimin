@@ -13,7 +13,7 @@ describe('tee markers', () => {
         // The sides look outward.
         m.normalize(); if (Math.hypot(m.x, m.z) > 0.6 && m.x * a.x + m.z * a.z < -0.005) wrong++; if (c.getX(i) > 0.2 && c.getY(i) < 0.06) red += area;
       }
-      expect(wrong).toBe(0); expect(red).toBeGreaterThan(0.004); expect(p.count / 3).toBeLessThan(560);
+      expect(wrong).toBe(0); expect(red).toBeGreaterThan(0.004); expect(p.count / 3).toBeLessThan(1000);
       g.computeBoundingBox(); const s = g.boundingBox!.getSize(d), top = g.boundingBox!.max.y; expect(g.boundingBox!.min.y).toBeLessThan(-0.008); expect(top).toBeGreaterThan(0.065); expect(top).toBeLessThan(0.17); expect(Math.max(s.x, s.z)).toBeLessThan(0.28);
       // Never as round as a ball: longer one way than another, above the ground.
       const w = [s.x, top, s.z].sort((x, y) => x - y); expect(w[2] / w[0]).toBeGreaterThan(1.1);
