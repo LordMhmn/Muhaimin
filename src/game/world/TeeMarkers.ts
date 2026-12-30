@@ -47,12 +47,13 @@ function cobble(paint: V, seed: number): THREE.BufferGeometry[] {
   const side = (d: P) => { const q = out(d); return q.x + q.z * lean; }, mid = (a: P, b: P, t: number) => a.clone().lerp(b, t).normalize();
   const face = (d: P): P => { const a = new THREE.Vector3(Math.abs(d.y) < 0.9 ? 0 : 1, Math.abs(d.y) < 0.9 ? 1 : 0, 0).cross(d).normalize(), b = d.clone().cross(a), e = 0.02, to = (t: P, k: number) => out(d.clone().addScaledVector(t, k).normalize()); return to(a, e).sub(to(a, -e)).cross(to(b, e).sub(to(b, -e))).normalize(); };
   const pos: number[] = [], nor: number[] = [], col: number[] = [];
-  const put = (ds: P[], painted: boolean) => { for (let i = 1; i + 1 < ds.length; i++) for (const d of [ds[0], ds[i], ds[i + 1]]) {
+  // What lies in the turf is never seen, so it is never drawn: there are over fifty of these on a course.
+  const put = (ds: P[], painted: boolean) => { if (ds.every((d) => out(d).y < -0.006)) return; for (let i = 1; i + 1 < ds.length; i++) for (const d of [ds[0], ds[i], ds[i + 1]]) {
     const q = out(d), n = face(d), g = 0.94 + 0.09 * Math.sin(d.x * 7 + d.z * 5 + f[3]) + 0.05 * Math.sin(d.z * 17 - d.x * 13 + f[0]), c = painted ? times(paint, foot(q.y)) : times([0.215 + warm * 0.035, 0.208 + warm * 0.016, 0.196], foot(q.y) * g); pos.push(q.x, q.y, q.z); nor.push(n.x, n.y, n.z); col.push(...c);
   } };
   /** The part of a face on one side of a line across the stone, cut exactly along it. */
   const cut = (ds: P[], line: number, over: boolean): P[] => { const keep: P[] = []; ds.forEach((a, i) => { const b = ds[(i + 1) % ds.length], p = side(a) - line, q = side(b) - line, on = over ? p >= 0 : p < 0; if (on) keep.push(a); if (p >= 0 !== q >= 0) { let lo = 0, hi = 1; for (let k = 0; k < 18; k++) { const t = (lo + hi) / 2; if (side(mid(a, b, t)) - line >= 0 === p >= 0) lo = t; else hi = t; } keep.push(mid(a, b, lo)); } }); return keep; };
-  const ball = new THREE.IcosahedronGeometry(1, 5), v = ball.attributes.position;
+  const ball = new THREE.IcosahedronGeometry(1, 4), v = ball.attributes.position;
   for (let i = 0; i < v.count; i += 3) { const ds = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(v, i + k).normalize()), right = cut(ds, -BAND, true); put(cut(ds, -BAND, false), false); put(cut(right, BAND, false), true); put(cut(right, BAND, true), false); }
   ball.dispose(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return [g];
 }
