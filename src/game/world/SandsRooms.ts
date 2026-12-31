@@ -41,8 +41,8 @@ function sprays(f: Fit, x: number, y: number, z: number, s = 1): void { f.add(ne
 
 export const SANDS_LOOK: Look = {
   tint: [0.68, 0.64, 0.58], cast: [0.74, 0.52, 0.24], wood: HEART, lockers: mul(HEART, 1.1), rich: mul(HEART, 0.7), hide: [0.36, 0.16, 0.07], accent: GREEN, back: GREEN, drape: [0.80, 0.72, 0.56], hem: [0.42, 0.06, 0.055], plate: ['#22432f', '#f0e4c4', '#c79a52'],
-  shop(f) { f.floor(planks(), 3.4, 2.1, 0xc6ad95); walls(f, BOARD, 0, BOARD, null); f.rug(braided(), 3.3, 2.05, 0.35, -1.25); },
-  fitting(f) { f.floor(planks(8), 3.4, 2.1, 0xb39a84); walls(f, [0.26, 0.36, 0.27], 1.45, HEART, null); f.rug(braided(), 3.4, 2.1, 0.35, -1.2); },
+  shop(f) { f.floor(planks(), 3.4, 2.1, 0xc6ad95); walls(f, BOARD, 0, BOARD, null); f.rug(braided(), 3.3, 2.05, 0.35, -1.25, 3.3 * 0.205); },
+  fitting(f) { f.floor(planks(8), 3.4, 2.1, 0xb39a84); walls(f, [0.26, 0.36, 0.27], 1.45, HEART, null); f.rug(braided(), 3.4, 2.1, 0.35, -1.2, 3.4 * 0.205); },
   light: bracket, hang: hoop,
 };
 
@@ -64,5 +64,5 @@ export function sandsLobby(): THREE.Group {
   const cx = -4.3, z = B + 0.5; f.add(soft(1.95, 0.05, 0.54, 0.015), HEART, cx, 0.42, z); for (const k of [-1, 1]) { f.add(soft(0.05, 0.86, 0.5, 0.02), mul(HEART, 0.85), cx + k * 0.96, 0.43, z - 0.02); f.add(soft(0.06, 0.05, 0.56, 0.018), mul(HEART, 0.7), cx + k * 0.96, 0.68, z); } f.add(soft(1.95, 0.14, 0.035, 0.012), HEART, cx, 0.96, z - 0.25); f.add(soft(1.95, 0.05, 0.03, 0.01), HEART, cx, 0.52, z - 0.25); for (let i = 0; i < 17; i++) f.add(cyl(0.011, 0.011, 0.4, 8), HEART, cx - 0.88 + i * 0.11, 0.73, z - 0.25); f.add(soft(1.84, 0.09, 0.48, 0.04, 3), RED, cx, 0.485, z + 0.02); for (const [k, q] of [[-0.62, GREEN], [0.62, [0.78, 0.68, 0.48]]] as [number, V][]) f.add(soft(0.38, 0.36, 0.13, 0.055, 3), q, cx + k, 0.69, z - 0.13, -0.22, k * -0.2);
   f.picture(etching(3), 0.72, 0.54, cx - 0.5, 1.66, B + 0.03, mul(HEART, 0.6)); f.picture(etching(4), 0.72, 0.54, cx + 0.5, 1.66, B + 0.03, mul(HEART, 0.6));
   { const x = -2.35, zz = B + 0.2; f.add(soft(1.0, 0.05, 0.26, 0.012), HEART, x, 0.12, zz); f.add(soft(1.0, 0.06, 0.045, 0.012), HEART, x, 0.78, zz - 0.08); for (const k of [-1, 1]) { f.add(soft(0.05, 0.94, 0.05, 0.012), HEART, x + k * 0.48, 0.47, zz - 0.08); f.add(soft(0.05, 0.05, 0.3, 0.012), HEART, x + k * 0.48, 0.03, zz); } for (let i = 0; i < 6; i++) hickory(f, x - 0.36 + i * 0.145, 0.185, zz + 0.02, 0.03 - i * 0.012, i % 3 === 0); f.picture(etching(5), 0.62, 0.47, x, 1.66, B + 0.03, mul(HEART, 0.6)); }
-  f.add(cyl(0.2, 0.17, 0.34, 20), STRAW, -5.75, 0.17, B + 0.55); for (let i = 0; i < 7; i++) f.add(new THREE.TorusGeometry(0.172 + i * 0.0045, 0.01, 5, 26).rotateX(Math.PI / 2), mul(STRAW, i % 2 ? 0.7 : 1.1), -5.75, 0.03 + i * 0.05, B + 0.55); sprays(f, -5.75, 0.1, B + 0.55, 1.5); bracket(f, -1.42, 1.95); bracket(f, 2.8, 1.95); f.rug(braided(), 3.5, 2.15, 0.35, -1.3); hoop(f, -3.3, -1.3); return f.finish();
+  f.add(cyl(0.2, 0.17, 0.34, 20), STRAW, -5.75, 0.17, B + 0.55); for (let i = 0; i < 7; i++) f.add(new THREE.TorusGeometry(0.172 + i * 0.0045, 0.01, 5, 26).rotateX(Math.PI / 2), mul(STRAW, i % 2 ? 0.7 : 1.1), -5.75, 0.03 + i * 0.05, B + 0.55); sprays(f, -5.75, 0.1, B + 0.55, 1.5); bracket(f, -1.42, 1.95); bracket(f, 2.8, 1.95); f.rug(braided(), 3.5, 2.15, 0.35, -1.3, 3.5 * 0.205); hoop(f, -3.3, -1.3); return f.finish();
 }

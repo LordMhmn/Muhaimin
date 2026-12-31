@@ -8,7 +8,7 @@ import type { Quality } from '../quality';
 import { border, thicket } from './Borders';
 import type { Area } from './CourseLand';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
-import { blobs, broadleaf, shrub, treeMaterial, type Cell, type Cloud } from './Vegetation';
+import { blobs, broadleaf, shrub, leafSheet, treeMaterial, type Cell, type Cloud } from './Vegetation';
 
 /** What grows at Heron Lagoon: slash pines, cabbage palms, live oaks hung with grey moss, pond cypress, saw palmetto, wax myrtle, pink muhly grass, cordgrass, pickerel weed and firebush. */
 type V = [number, number, number];
@@ -39,7 +39,7 @@ function leaves(): THREE.DataTexture {
   // Moss: grey beards, hanging. The top of the picture is where it is tied.
   draw(3, 1, () => { for (let i = 0; i < 78; i++) { const u = ((i * 31) % 78) / 77 - 0.5, x0 = N * (0.5 + u * 0.8), long = N * (0.95 - Math.abs(u) * 0.9) * (0.5 + r() * 0.5); g.strokeStyle = grey(0.5 + r() * 0.48); g.lineWidth = 3; g.beginPath(); g.moveTo(x0, N); for (let q = 1; q < 9; q++) g.lineTo(x0 + Math.sin(q * 1.7 + i) * 6, N - (long * q) / 8); g.stroke(); } });
   const d = g.getImageData(0, 0, c.width, c.height).data, out = new Uint8Array(d.length); for (let i = 0; i < d.length; i += 4) { const on = d[i + 3] > 8; for (let k = 0; k < 3; k++) out[i + k] = on ? d[i + k] : 170; out[i + 3] = d[i + 3]; }
-  sheet = new THREE.DataTexture(out, c.width, c.height); sheet.colorSpace = THREE.SRGBColorSpace; sheet.generateMipmaps = true; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.magFilter = THREE.LinearFilter; sheet.anisotropy = 4; sheet.needsUpdate = true; return sheet;
+  sheet = leafSheet(out, c.width, c.height, COLS, ROWS); return sheet;
 }
 
 /** Loose triangles with the four things a leaf needs. */

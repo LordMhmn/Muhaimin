@@ -481,11 +481,12 @@ function shaped(x: number, z: number): number {
   const c = shoreAt(x, d); if (land) { if (c < 20) h = c > 0 ? Math.min(h, 0.05 + 0.4 * c + 0.14 * Math.max(0, c - 2.5) ** 2) : Math.min(h, 0.14 * Math.max(c, -40) - 0.1); } // a ledge of sand at the foot of every cliff
   else if (c < BANK) { const sand = c > 0 ? 1.25 * smoothstep(0, 5, c) : 0.14 * Math.max(c, -40) - 0.1; h = c > 0 ? lerp(SEA + sand, h, smoothstep(2.5, BANK, c)) : Math.min(h, SEA + sand); }
   let pad = 1;
+  const way = pathSdf(x, d), bench = graded;
   const pads = near.tee.at(x, d), /** Long slopes stop short of water and of the shore. */ dry = (w ? smoothstep(-1, 6, w.sdf) : 1) * (c < 16 ? smoothstep(4, 16, c) : 1);
   for (const t of pads) { const s = padSdf(t, x, d), wide = teeSkirt.get(t)!; if (s < wide) { let hold = Math.max(1 - smoothstep(0.3, 6, s), (1 - smoothstep(0.3, wide, s)) * dry); for (const o of pads) if (o !== t) hold *= lerp(1, smoothstep(0.3, 2.2, padSdf(o, x, d)), smoothstep(-0.2, 0.3, s)); h = lerp(h, t.level, hold); // two tees close together leave each other flat
-    pad = Math.min(pad, land ? smoothstep(0, 0.45, s) : smoothstep(0.1, 1.2, s)); } }
+    pad = Math.min(pad, land ? smoothstep(0, clamp(s + way - 0.2, 0.6, 3.6), s) : smoothstep(0.1, 1.2, s)); } } // the bank between a tee and the path takes all the room there is, so its top is never a sharp step
   // A level bench cut for the path, giving way to tee platforms and to the water's edge.
-  const way = pathSdf(x, d), bench = graded; if (way < (land ? 11 : 5)) h = lerp(h, graded, (1 - (land ? smoothstep(2.4, 11, way) : smoothstep(0.3, 5, way))) * pad * (w ? smoothstep(0.2, land ? 1.7 : 3, w.sdf) : 1) * (c < 9 ? smoothstep(3, 9, c) : 1));
+  if (way < (land ? 11 : 5)) h = lerp(h, bench, (1 - (land ? smoothstep(2.4, 11, way) : smoothstep(0.3, 5, way))) * pad * (w ? smoothstep(0.2, land ? 1.7 : 3, w.sdf) : 1) * (c < 9 ? smoothstep(3, 9, c) : 1));
   const lawn = house ? house.levelled(x, z) : 0; if (lawn > 0) h = lerp(h, house!.ground, lawn);
   for (const g of near.green.at(x, d)) {
     const s = greenEdge(g, x, d), out = g.s ? 9 : 7, wide = greenSkirt[g.i]; if (s >= wide) continue;

@@ -83,8 +83,8 @@ const AIR: Record<Place, Record<Hour, Air>> = {
     night: { haze: [0.024, 0.023, 0.046], above: [0.36, 0.41, 0.76], sky: { zenith: [0.0046, 0.0052, 0.022], mid: [0.0150, 0.0115, 0.034], puffs: [1.35, 0.13], streaks: [0.4, 0] } },
   },
   3: {
-    day: { sun: [-0.70, 0.40, 0.58], haze: [0.66, 0.72, 0.76], glow: [0.58, 0.55, 0.46], glint: [0.96, 0.97, 0.94], rays: [0.7, 0.66, 0.54], light: [1, 0.92, 0.76], power: 4.75, above: [0.66, 0.78, 0.98], below: [0.34, 0.33, 0.22], fill: 0.62, fog: 0.00050, clouds: 0.42,
-      sky: { zenith: [0.120, 0.235, 0.435], mid: [0.285, 0.445, 0.62], halo: [0.98, 0.90, 0.70], lit: [1.22, 1.2, 1.16], dark: [0.40, 0.45, 0.52], cirrus: [0.98, 1.0, 1.03], puffs: [0.72, -0.05], streaks: [1.1, 0.7] } },
+    day: { sun: [-0.70, 0.44, 0.58], haze: [0.60, 0.70, 0.80], glow: [0.62, 0.55, 0.42], glint: [0.96, 0.97, 0.94], rays: [0.8, 0.72, 0.54], light: [1, 0.91, 0.72], power: 5.25, above: [0.62, 0.77, 1], below: [0.34, 0.33, 0.20], fill: 0.57, fog: 0.00040, clouds: 0.34,
+      sky: { zenith: [0.058, 0.165, 0.405], mid: [0.205, 0.385, 0.62], halo: [1, 0.90, 0.68], lit: [1.32, 1.29, 1.22], dark: [0.44, 0.50, 0.60], cirrus: [0.98, 1.0, 1.03], puffs: [0.72, -0.05], streaks: [1.1, 0.7] } },
     dawn: { sun: [0.88, 0.26, 0.30], haze: [0.72, 0.62, 0.60], glow: [0.82, 0.56, 0.40], light: [1, 0.76, 0.52], power: 4.3, above: [0.62, 0.70, 0.94], fog: 0.0010,
       sky: { zenith: [0.125, 0.22, 0.40], mid: [0.52, 0.48, 0.55], halo: [1.1, 0.72, 0.50], lit: [1.16, 0.90, 0.76], dark: [0.38, 0.38, 0.47], cirrus: [1.05, 0.84, 0.78], puffs: [0.72, -0.02], streaks: [1.3, 0.8] } },
     dusk: { sun: [-0.86, 0.22, 0.30], haze: [0.66, 0.46, 0.42], glow: [0.90, 0.46, 0.26], light: [1, 0.58, 0.36], power: 3.6, above: [0.50, 0.50, 0.80],
@@ -158,7 +158,7 @@ const GRADES: Record<Place, Grade> = {
   // Georgia in April: deep emerald, honey-coloured light and warm shade, like old colour film.
   2: { rich: 1.24, turn: -0.05, cool: 0, shade: [1.06, 1.01, 0.93], shine: [1.13, 1.02, 0.82], bite: 0.20 },
   // Fife: washed by the wind. Greens gone to straw and heather, blue-grey in the shade, pale gold in the light.
-  3: { rich: 0.98, turn: 0.02, cool: 0.02, shade: [0.94, 0.99, 1.08], shine: [1.075, 1.02, 0.90], bite: 0.17 },
+  3: { rich: 1.14, turn: 0.02, cool: 0.01, shade: [0.95, 0.99, 1.06], shine: [1.08, 1.02, 0.90], bite: 0.20 },
   // Florida: hot and bright. Fresh green, water gone turquoise in the shade, coral in the light.
   4: { rich: 1.18, turn: 0.035, cool: 0, shade: [0.92, 1.03, 1.08], shine: [1.085, 1.005, 0.935], bite: 0.10 },
   // The Carolina sandhills in the fall: russet and buff, green only where it is mown, amber in the light and brown in the shade.

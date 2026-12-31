@@ -103,6 +103,8 @@ const RIMS = SANDS.map(([hole, l]): [number, number[]] => {
 /** Where the grass is left to grow long and goes the colour of straw. */
 export const fescue = (x: number, d: number): number => smoothstep(34, 62, Math.hypot(x - STEELMOOR.x, d + STEELMOOR.z)) * smoothstep(0.02, 0.2, noise2(x * 0.03 + 7, d * 0.03) + noise2(x * 0.11, d * 0.11) * 0.3);
 
+/** The two footbridges over the railway: middle, compass bearing and half length. */
+const CROSSINGS: [number, number, number, number][] = [[420.2, -6205, 76, 29], [406.4, -6150, 76, 29]];
 /** Oak, maple and hawthorn: how wide, how tall and how thick, each with how much it varies. */
 type Kind = 0 | 1 | 2;
 const SIZE: Record<Kind, [number, number, number, number, number]> = { 0: [5.2, 1.8, 6.6, 2.4, 0.42], 1: [4, 1.4, 5.8, 2.2, 0.3], 2: [2.2, 0.7, 2.4, 0.7, 0.16] };
@@ -137,11 +139,15 @@ const grow: Plan['grow'] = ({ HOLES, POOLS, TREES, BUSHES, bushCells, onHole, gr
   for (let k = 0; k < ALONE.length; k += 2) plant(ALONE[k], ALONE[k + 1], r() < 0.6 ? 0 : 1, 0.8 + r() * 0.3);
   for (let i = 0; i + 1 < RAIL.length; i++) { const [ax, ad] = RAIL[i], [bx, bd] = RAIL[i + 1], L = Math.hypot(bx - ax, bd - ad); for (let a = 0; a < L; a += 2.4) for (const s of [-1, 1]) { const t = a / L, o = 11 + r() * 15, x = ax + (bx - ax) * t + ((bd - ad) / L) * o * s, d = ad + (bd - ad) * t - ((bx - ax) / L) * o * s, q = r(); if (q < 0.09 && o > 18) plant(x, d, 2, 0.75 + r() * 0.35); else bed(x, d, q < 0.5 ? 1 : q < 0.7 ? 2 : q < 0.86 ? 3 : 4, 3, 1.8, 0.5 + r() * 0.3); } }
   for (let x = -640; x < 1000; x += 8.5) for (let d = -6560; d < -5320; d += 8.5) { const u = x + (r() - 0.5) * 7, v = d + (r() - 0.5) * 7, e = edgeOf(u, v); if (e < 2 || e > 46 || railAt(u, v) < 34) continue; const t = noise2(u * 0.018 + 3, v * 0.018); if (woodsAt(u, v) < 0 ? r() < 0.75 : t > 0.02 && r() < 0.6) { const f = noise2(u * 0.05 + 60, v * 0.05); plant(u, v, f > -0.05 ? 0 : f > -0.4 ? 1 : 2, 0.8 + r() * 0.45, 0.9); if (r() < 0.5) bed(u + 4, v, r() < 0.5 ? 4 : 1, 3, 2, 0.6); } }
+  // Nothing grows through the two footbridges or in the mouth of them.
+  const inWay = (x: number, d: number, wide: number) => CROSSINGS.some(([a, b, hd, half]) => { const q = Math.PI / 180 * hd, u = (x - a) * Math.cos(q) - (d - b) * Math.sin(q), v = (x - a) * Math.sin(q) + (d - b) * Math.cos(q); return Math.abs(u) < 1.9 + wide && Math.abs(v) < half + 3 + wide; });
+  for (let i = TREES.length; i--; ) if (inWay(TREES[i].x, -TREES[i].z, TREES[i].crown! * 1.15)) TREES.splice(i, 1);
+  for (const b of BUSHES) if (inWay(b.x, -b.z, b.s) && groundHeight(b.x, -b.z) > 41) b.s = b.h = 0.01;
 };
 
 let made: Course | null = null;
 /** The course, laid out the first time anybody goes there. */
 export const steelmoor = (): Course => (made ??= makeCourse({
   site: 6, holes: HOLES, box: [-540, 900, -6460, -5420], loops: [{ from: 0, to: 17, ease: 8 }], walk: 56, thick: true, park: (h) => PARK[h] ?? 1, shore: () => ({ coast: [], cape: [] }), land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: RIMS, fairways: FAIRWAYS }, waters: WATERS, dig: 1.45,
-  floor: (x, d) => fescue(x, d), arch: 0.45, flag: '#c8102e', spans: [], crossings: [[420.2, -6205, 76, 29], [406.4, -6150, 76, 29]], shut: (x, d) => (CUTTING - railAt(x, d)) * 3, grow, house: STEELMOOR,
+  floor: (x, d) => fescue(x, d), arch: 0.45, flag: '#c8102e', spans: [], crossings: CROSSINGS, shut: (x, d) => (CUTTING - railAt(x, d)) * 3, grow, house: STEELMOOR,
 }));

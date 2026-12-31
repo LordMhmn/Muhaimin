@@ -6,7 +6,7 @@ import { AULD } from '../../../shared/houses';
 import { border, thicket } from './Borders';
 import type { Area } from './CourseLand';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
-import { blobs, shrub, treeMaterial, type Cell } from './Vegetation';
+import { blobs, shrub, leafSheet, treeMaterial, type Cell } from './Vegetation';
 
 /** What grows on Auldhaven: whins in yellow flower, heather, marram on the dunes, hay-coloured fescue, dock and thistle. There is not a tree on it. */
 type V = [number, number, number];
@@ -37,7 +37,7 @@ function leaves(): THREE.DataTexture {
   draw(2, 1, () => { for (let i = 0; i < 17; i++) { const a = i * 2.4, o = i ? N * 0.36 * Math.sqrt(i / 17) : 0, x = N / 2 + Math.cos(a) * o, y = N / 2 + Math.sin(a) * o, t = a + r(); for (let q = 0; q < 11; q++) { const d = q * 5.2 - 26; for (const s of [-1, 1]) { g.fillStyle = grey(0.62 + r() * 0.36); g.beginPath(); g.ellipse(x + Math.cos(t) * d - Math.sin(t) * s * 5, y + Math.sin(t) * d + Math.cos(t) * s * 5, 4.8, 4, t, 0, 7); g.fill(); } } } });
   draw(3, 1, () => { for (const [x, y, s] of [[0.5, 0.68, 1], [0.24, 0.42, 0.8], [0.76, 0.38, 0.86], [0.46, 0.24, 0.7]]) { for (let i = 0; i < 46; i++) line(x * N, y * N, -0.5 + (i / 46) * 4.1, (22 + r() * 9) * s, 3, 0.7 + r() * 0.28); g.fillStyle = grey(0.5); g.beginPath(); g.arc(x * N, (y - 0.03) * N, 15 * s, 0, 7); g.fill(); } });
   const d = g.getImageData(0, 0, c.width, c.height).data, out = new Uint8Array(d.length); for (let i = 0; i < d.length; i += 4) { const on = d[i + 3] > 8; for (let k = 0; k < 3; k++) out[i + k] = on ? d[i + k] : 170; out[i + 3] = d[i + 3]; }
-  sheet = new THREE.DataTexture(out, c.width, c.height); sheet.colorSpace = THREE.SRGBColorSpace; sheet.generateMipmaps = true; sheet.minFilter = THREE.LinearMipmapLinearFilter; sheet.magFilter = THREE.LinearFilter; sheet.anisotropy = 4; sheet.needsUpdate = true; return sheet;
+  sheet = leafSheet(out, c.width, c.height, COLS, ROWS); return sheet;
 }
 
 const LEAF: [V, V] = [[0.040, 0.066, 0.026], [0.094, 0.128, 0.042]], GOLD: V = [0.86, 0.60, 0.045], LINGS: [V, V] = [[0.056, 0.046, 0.032], [0.115, 0.088, 0.052]], BELL: V = [0.42, 0.155, 0.36], SAND: [V, V] = [[0.150, 0.165, 0.085], [0.400, 0.380, 0.210]], STRAW: [V, V] = [[0.215, 0.185, 0.085], [0.470, 0.385, 0.200]], DOCKS: [V, V] = [[0.066, 0.092, 0.034], [0.170, 0.170, 0.060]];

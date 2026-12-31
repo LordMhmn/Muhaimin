@@ -158,9 +158,30 @@ function foliageAtlas(): THREE.DataTexture {
 }
 /** Carts and people pushing through the bushes: x, z, reach and how hard. Bushes bend away from each and spring back. */
 export const PUSHERS = { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, 0)) };
+/**
+ * A sheet of leaves with smaller copies of itself made by hand. Copies made by plain averaging lose what makes leaves leaves: the gaps
+ * between them fill up and light and dark run together, so that a tree thirty metres off is hung with solid plates and a tuft of grass
+ * is a lump. Here every picture on the sheet keeps, at every size, as much gap and as much contrast as it was painted with.
+ */
+export function leafSheet(px: Uint8Array<ArrayBuffer>, w: number, h: number, cols: number, rows: number): THREE.DataTexture {
+  const CUT = 0.42 * 255, levels = [{ data: px, width: w, height: h }], stat = (d: Uint8Array | Float32Array, W: number, x0: number, y0: number, cw: number, ch: number) => { let on = 0, n = 0, s = 0, q = 0; for (let y = y0; y < y0 + ch; y++) for (let x = x0; x < x0 + cw; x++) { const i = (y * W + x) * 4; if (d[i + 3] > CUT) { on++; const v = d[i]; s += v; q += v * v; } n++; } const m = on ? s / on : 170; return { cover: on / n, mean: m, dev: on ? Math.sqrt(Math.max(0, q / on - m * m)) : 0 }; };
+  const first = Array.from({ length: cols * rows }, (_, k) => stat(px, w, (k % cols) * (w / cols), Math.floor(k / cols) * (h / rows), w / cols, h / rows));
+  let from = Float32Array.from(px), W = w, H = h;
+  while (W > 1 || H > 1) {
+    const a = Math.max(1, W >> 1), b = Math.max(1, H >> 1), sx = Math.floor(W / a), sy = Math.floor(H / b), d = new Float32Array(a * b * 4);
+    for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) { let A = 0, r = 0, g = 0, l = 0; for (let j = 0; j < sy; j++) for (let i = 0; i < sx; i++) { const q = ((y * sy + j) * W + x * sx + i) * 4, k = from[q + 3] + 0.01; A += k; r += from[q] * k; g += from[q + 1] * k; l += from[q + 2] * k; } const o = (y * a + x) * 4; d[o] = r / A; d[o + 1] = g / A; d[o + 2] = l / A; d[o + 3] = A / (sx * sy) - 0.01; }
+    const out = new Uint8Array(d.length), cw = a / cols, ch = b / rows; if (cw >= 2 && ch >= 2) for (let k = 0; k < cols * rows; k++) {
+      const x0 = (k % cols) * cw, y0 = Math.floor(k / cols) * ch, all: number[] = []; for (let y = y0; y < y0 + ch; y++) for (let x = x0; x < x0 + cw; x++) all.push(d[(y * a + x) * 4 + 3]); all.sort((p, q) => q - p);
+      const edge = Math.max(4, all[Math.min(all.length - 1, Math.round(first[k].cover * all.length))]), gain = CUT / edge, now = stat(d, a, x0, y0, cw, ch), more = Math.min(2.4, first[k].dev / Math.max(1, now.dev));
+      for (let y = y0; y < y0 + ch; y++) for (let x = x0; x < x0 + cw; x++) { const o = (y * a + x) * 4; for (let c = 0; c < 3; c++) out[o + c] = Math.max(0, Math.min(255, now.mean + (d[o + c] - now.mean) * more)); out[o + 3] = Math.min(255, d[o + 3] * gain); }
+    } else for (let i = 0; i < d.length; i++) out[i] = d[i];
+    levels.push({ data: out, width: a, height: b }); from = d; W = a; H = b;
+  }
+  const t = new THREE.DataTexture(px, w, h); t.mipmaps = levels as unknown as THREE.DataTexture['mipmaps']; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; t.userData.kept = true; return t;
+}
 /** Leaves cut out of sprays; the solid parts of a tree (limbs, the dark inside) have a negative u and skip the picture. */
 export function treeMaterial(time: { value: number }, sway = 0.08, gives = false, /** Another course's own leaves. */ own?: THREE.Texture): THREE.MeshLambertMaterial {
-  const m = foliageMaterial(time, sway), had = m.onBeforeCompile; m.map = own ?? foliageAtlas(); m.alphaTest = 0.42; m.alphaToCoverage = true;
+  const m = foliageMaterial(time, sway), had = m.onBeforeCompile, kept = !!own?.userData.kept; m.map = own ?? foliageAtlas(); m.alphaTest = 0.42; m.alphaToCoverage = true;
   m.onBeforeCompile = (s, r) => {
     had.call(m, s, r);
     if (gives) { s.uniforms.uPush = PUSHERS; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uPush[4];').replace('#include <project_vertex>', /* glsl */ `
@@ -171,11 +192,11 @@ export function treeMaterial(time: { value: number }, sway = 0.08, gives = false
           mvPosition.xz += (off / max(d, .05)) * k * uPush[i].z * .55; mvPosition.y -= tall * k * .62; }
       #endif
       mvPosition = modelViewMatrix * mvPosition; gl_Position = projectionMatrix * mvPosition;`); }
-    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `{ vec2 px = vMapUv * ${own ? 'vec2(1024., 512.)' : '512.'}; float mip = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))); vec4 leaf = texture2D(map, vMapUv);
-      if (vMapUv.x > -.5) { leaf.a *= 1. + mip * .28; diffuseColor *= leaf; } }`)
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `{ vec2 px = vMapUv * ${own ? 'vec2(1024., 512.)' : '512.'}; float mip = max(0., .5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))); vec4 leaf = texture2D(map, vMapUv${kept ? ', -.7' : ''});
+      if (vMapUv.x > -.5) { ${kept ? '' : 'leaf.a *= 1. + mip * .28; '}diffuseColor *= leaf; } }`)
       .replace('#include <alphatest_fragment>', 'float soft = max(fwidth(diffuseColor.a), .02); diffuseColor.a = clamp((diffuseColor.a - .42) / soft + .5, 0., 1.); if (diffuseColor.a <= 0.) discard;');
   };
-  m.customProgramCacheKey = () => `tree${sway}${gives}${own ? 'own' : ''}`; return m;
+  m.customProgramCacheKey = () => `tree${sway}${gives}${own ? 'own' : ''}${kept}`; return m;
 }
 export type TreeForm = 'spreading' | 'round' | 'tiered';
 /** Where a cloud of foliage hangs: x, y, z, half width, half height. */

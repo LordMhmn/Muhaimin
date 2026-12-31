@@ -10,11 +10,11 @@ export type OwnKind = 'auld' | 'lagoon' | 'sands' | 'steel';
 export const GROUNDS: Record<OwnKind, Ground> = {
   // Old links turf on sand: fine and tight, bleached by the wind, with dry gold wherever it is not cut. Greens hardly greener than the fairways they run out of.
   auld: {
-    rough: 'vec3(.140,.128,.050), vec3(.232,.200,.082)',
+    rough: 'vec3(.112,.122,.040), vec3(.205,.192,.070)',
     through: `{ float hay = smoothstep(.28, .56, n2.g * .5 + n1.r * .5); rough = mix(rough, vec3(.430,.335,.150) * (.62 + n1.g * .76) * mix(vec3(1.), detail, .85), hay * .82 * smoothstep(.8, 3.4, s.b)); float purple = smoothstep(.60, .74, texture2D(uNoise, p * .017 + .6).g) * smoothstep(3., 6., s.b); rough = mix(rough, vec3(.125,.070,.078) * (.6 + n1.g * .8), purple * .5); }`,
-    cut: 'vec3(.148,.150,.056), vec3(.196,.190,.074)', wild: 'mix(vec3(.155,.142,.056), vec3(.410,.322,.146), smoothstep(.33, .68, n2.r * .6 + n1.g * .4))',
-    fair: 'vec3(.160,.172,.061), vec3(.182,.193,.070)', onFair: 'fair = mix(fair, vec3(.268,.228,.102) * (.8 + n1.g * .4) * detail, smoothstep(.40, .74, n2.g * .55 + n1.b * .45) * .55);',
-    green: 'vec3(.176,.218,.072), vec3(.190,.234,.079)', collar: 'vec3(.164,.186,.064)', tee: 'vec3(.176,.178,.066), vec3(.194,.196,.074)', sand: 'vec3(.74,.665,.52)', slab: 'vec3(.385,.355,.300)', bank: 'vec3(.12,.115,.060)',
+    cut: 'vec3(.108,.138,.042), vec3(.158,.180,.058)', wild: 'mix(vec3(.155,.142,.056), vec3(.410,.322,.146), smoothstep(.33, .68, n2.r * .6 + n1.g * .4))',
+    fair: 'vec3(.108,.158,.044), vec3(.138,.190,.054)', onFair: 'fair = mix(fair, vec3(.268,.228,.102) * (.8 + n1.g * .4) * detail, smoothstep(.42, .76, n2.g * .55 + n1.b * .45) * .42);',
+    green: 'vec3(.130,.206,.056), vec3(.146,.226,.063)', collar: 'vec3(.116,.170,.048)', tee: 'vec3(.112,.162,.046), vec3(.138,.188,.055)', sand: 'vec3(.74,.665,.52)', slab: 'vec3(.385,.355,.300)', bank: 'vec3(.12,.115,.060)',
     leaf: 'vec3(.185,.165,.068), vec3(.440,.350,.165)',
   },
   // Bermuda grass in the heat: thick, bright and close, on pale shell sand; pine straw and leaf litter under the trees.
