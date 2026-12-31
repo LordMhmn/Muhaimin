@@ -41,16 +41,16 @@ export const HOLES: HoleSpec[] = [
     fairway: [160, 12], green: { rx: 13, rd: 11, rot: 0, pin: [1.2, 0.2] }, path: 1, tees: [321, 295], bunkers: [], water: [] },
   { n: 7, par: 4, index: 7, length: 407, name: 'Waste Not', note: 'Water the whole way on the left behind a long strip of sand.',
     start: [-280.0, 5708.0], heading: 59, line: [[-280.0, 5708.0], [-133.0, 5798.0], [-30.0, 5897.0], [53.0, 5935.0]], bends: [],
-    fairway: [157, 12], green: { rx: 13, rd: 11, rot: 0, pin: [-0.5, 0.1] }, path: 1, tees: [381, 355], bunkers: [], water: [] },
+    fairway: [157, 12], green: { rx: 13, rd: 11, rot: 0, pin: [-0.5, 0.1] }, path: 1, tees: [381, [355, 3.5]], bunkers: [], water: [] },
   { n: 8, par: 3, index: 5, length: 207, name: 'Nine Bunkers', note: 'A wood for many. Short is no shame.',
     start: [42.0, 5840.0], heading: 78, line: [[42.0, 5840.0], [244.0, 5884.0]], bends: [],
     fairway: null, green: { rx: 13, rd: 11, rot: 0, pin: [-3.7, 0.5] }, path: 1, tees: [195, 183], bunkers: [], water: [] },
   { n: 9, par: 5, index: 1, length: 535, name: 'The Creek', note: 'Three shots for nearly everybody. The creek cuts the second in two.',
     start: [229.0, 5941.0], heading: -34, line: [[229.0, 5941.0], [136.0, 6078.0], [42.0, 6192.0], [27.0, 6285.0], [-9.0, 6368.0], [-33.0, 6396.0]], bends: [],
-    fairway: [171, 12], green: { rx: 13, rd: 11, rot: 0, pin: [-1.7, 0.4] }, path: 1, tees: [509, 483], bunkers: [], water: [] },
+    fairway: [171, 12], green: { rx: 13, rd: 11, rot: 0, pin: [-1.7, 0.4] }, path: 1, tees: [[509, -7], [483, -8]], bunkers: [], water: [] },
   { n: 10, par: 4, index: 12, length: 390, name: 'Long Sand', note: 'A bunker nearly two hundred metres long runs down the left to the green.',
     start: [229.0, 6573.0], heading: 69, line: [[229.0, 6573.0], [317.0, 6606.0], [467.0, 6709.0], [519.0, 6810.0]], bends: [],
-    fairway: [93, 12], green: { rx: 13, rd: 11, rot: 0, pin: [0.8, 4.1] }, path: 1, tees: [364, 338], bunkers: [], water: [] },
+    fairway: [93, 12], green: { rx: 13, rd: 11, rot: 0, pin: [0.8, 4.1] }, path: 1, tees: [364, [338, 9]], bunkers: [], water: [] },
   { n: 11, par: 5, index: 14, length: 537, name: 'Two Roads', note: 'Over the water and go, or round by the left and wait.',
     start: [661.0, 6898.0], heading: -153, line: [[661.0, 6898.0], [550.0, 6678.0], [503.0, 6544.0], [529.0, 6440.0], [505.0, 6406.0]], bends: [],
     fairway: [232, 12], green: { rx: 13, rd: 11, rot: 0, pin: [0.5, 1.2] }, path: 1, tees: [511, 485], bunkers: [], water: [] },
@@ -59,27 +59,30 @@ export const HOLES: HoleSpec[] = [
     fairway: [158, 12], green: { rx: 13, rd: 11, rot: 0, pin: [1.3, -0.8] }, path: 1, tees: [290, 264], bunkers: [], water: [] },
   { n: 13, par: 3, index: 16, length: 162, name: 'Half Moon', note: 'Water left, and a ridge that feeds the ball to one side or the other.',
     start: [760.0, 6854.0], heading: 177, line: [[760.0, 6854.0], [769.0, 6692.0]], bends: [],
-    fairway: null, green: { rx: 13, rd: 11, rot: 0, pin: [1.3, 0.1] }, path: 1, tees: [150, 138], bunkers: [], water: [] },
+    fairway: null, green: { rx: 13, rd: 11, rot: 0, pin: [1.3, 0.1] }, path: 1, tees: [150, [138, 8]], bunkers: [], water: [] },
   { n: 14, par: 4, index: 4, length: 436, name: 'Cypress', note: 'Water left off the tee, then mounds and long grass right.',
     start: [814.0, 6663.0], heading: -146, line: [[814.0, 6663.0], [757.0, 6580.0], [721.0, 6492.0], [664.0, 6368.0], [643.0, 6266.0]], bends: [],
     fairway: [191, 12], green: { rx: 13, rd: 11, rot: 0, pin: [0.7, -0.6] }, path: 1, tees: [410, 384], bunkers: [], water: [] },
   { n: 15, par: 4, index: 6, length: 418, name: 'Narrow Gate', note: 'Out through a chute of trees, turning right to a shallow green behind sand.',
     start: [643.0, 6174.0], heading: -56, line: [[643.0, 6174.0], [560.0, 6230.0], [446.0, 6326.0], [394.0, 6390.0], [376.0, 6474.0]], bends: [],
-    fairway: [201, 12], green: { rx: 13, rd: 11, rot: 0, pin: [-0.8, 0.5] }, path: 1, tees: [392, 366], bunkers: [], water: [] },
+    fairway: [201, 12], green: { rx: 13, rd: 11, rot: 0, pin: [-0.8, 0.5] }, path: 1, tees: [392, 378], bunkers: [], water: [] },
   { n: 16, par: 5, index: 10, length: 470, name: 'Dare', note: 'Reachable in two, with the lagoon hard against the right of the green.',
     start: [255.0, 6513.0], heading: 165, line: [[255.0, 6513.0], [301.0, 6337.0], [374.0, 6228.0], [436.0, 6171.0], [464.0, 6104.0]], bends: [],
-    fairway: [165, 12], green: { rx: 13, rd: 11, rot: 0, pin: [-0.6, 2.4] }, path: 1, tees: [444, 418], bunkers: [], water: [] },
+    fairway: [165, 12], green: { rx: 13, rd: 11, rot: 0, pin: [-0.6, 2.4] }, path: 1, tees: [444, [418, 9]], bunkers: [], water: [] },
   { n: 17, par: 3, index: 8, length: 124, name: 'The Island', note: 'A wedge, a green and nothing but water. Take enough club, then breathe.',
     start: [398.0, 6012.0], heading: -23, line: [[398.0, 6012.0], [350.0, 6126.0]], bends: [],
-    fairway: null, green: { rx: 13, rd: 11, rot: 0, pin: [-1.3, 0.6] }, path: 1, tees: [112, 100], bunkers: [], water: [] },
+    fairway: null, green: { rx: 13, rd: 11, rot: 0, pin: [-1.3, 0.6] }, path: 1, tees: [[112, -5.5], [101, -7.5]], bunkers: [], water: [] },
   { n: 18, par: 4, index: 2, length: 424, name: 'Lagoon Home', note: 'Water from tee to green on the left. The further right you bail out, the harder the second.',
     start: [260.0, 6119.0], heading: -12, line: [[260.0, 6119.0], [224.0, 6285.0], [167.0, 6388.0], [53.0, 6463.0]], bends: [],
-    fairway: [135, 12], green: { rx: 13, rd: 11, rot: 0, pin: [-3.9, 0.8] }, path: 1, tees: [398, 372], bunkers: [], water: [] },
+    fairway: [135, 12], green: { rx: 13, rd: 11, rot: 0, pin: [-3.9, 0.8] }, path: 1, tees: [[398, 3], [372, 1.5]], bunkers: [], water: [] },
 ];
+
+/** The lakes as they are, but for the shore by the forward tees of the seventeenth, which keeps clear of them. */
+const LAKES = WATERS.map(([kind, hole, l]): (typeof WATERS)[number] => [kind, hole, kind === 'creek' ? l : l.map((v, i) => { const k = i - (i % 2), x = l[k], d = l[k + 1]; for (const [tx, td] of [[388, 6020], [382, 6030]]) { const q = Math.hypot(x - tx, d - td); if (q < 9 && q > 0.01) return i % 2 ? td + ((d - td) * 9) / q : tx + ((x - tx) * 9) / q; } return v; })]);
 
 /** Where the water is held by a wall of upright timbers instead of a bank of grass: from, to, and how far either side. */
 const TIMBER: [number, number, number, number, number][] = [
-  [-352, 6330, -330, 6290, 34], [-60, 5895, 40, 5930, 34], [545, 6470, 505, 6400, 34], [775, 6780, 772, 6690, 34], [420, 6190, 470, 6100, 40], [350, 6126, 350, 6126, 46], [330, 6130, 298, 6136, 14], [250, 6130, 214, 6290, 62], [214, 6290, 140, 6410, 62], [140, 6410, 50, 6462, 40], [745, 6540, 700, 6400, 44],
+  [-352, 6330, -330, 6290, 34], [-60, 5895, 40, 5930, 34], [545, 6470, 505, 6400, 34], [775, 6780, 772, 6690, 34], [420, 6190, 470, 6100, 40], [350, 6126, 350, 6126, 46], [330, 6130, 298, 6136, 14], [250, 6130, 214, 6290, 62], [214, 6290, 140, 6410, 62], [140, 6410, 50, 6462, 40], [745, 6540, 700, 6400, 44], [402, 6010, 378, 6052, 24], [262, 6112, 240, 6180, 26],
 ];
 /** 1 where the water has a timber wall, 0 where it has a bank. */
 export const walled = (x: number, d: number): number => {
@@ -141,5 +144,5 @@ const grow: Plan['grow'] = ({ HOLES, POOLS, TREES, BUSHES, bushCells, onHole, gr
 let made: Course | null = null;
 /** The course, laid out the first time anybody goes there. */
 export const lagoon = (): Course => (made ??= makeCourse({
-  site: 4, holes: HOLES, box: [-560, 940, 5580, 7320], loops: [{ from: 0, to: 17, ease: 8 }], walk: 56, park: (h) => PARK[h] ?? 1, shore: () => ({ coast: [], cape: [] }), land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: SANDS, fairways: FAIRWAYS }, waters: WATERS, walls: walled, dig: 0.62, floor: litter, arch: 0.5, flag: '#1f5fa8', spans: [], grow, house: LAGOON,
+  site: 4, holes: HOLES, box: [-560, 940, 5580, 7320], loops: [{ from: 0, to: 17, ease: 8 }], walk: 56, park: (h) => PARK[h] ?? 1, shore: () => ({ coast: [], cape: [] }), land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: SANDS, fairways: FAIRWAYS }, waters: LAKES, walls: walled, dig: 0.62, floor: litter, arch: 0.5, flag: '#1f5fa8', spans: [], grow, house: LAGOON,
 }));

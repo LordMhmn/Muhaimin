@@ -61,8 +61,8 @@ export class Ambience {
   update(dt: number, a: Around, night: boolean, rain: boolean, quiet: boolean): void {
     const t = this.c.currentTime, set = (g: AudioParam, v: number, lag = 0.9) => g.setTargetAtTime(v, t, lag), place = a.place ?? 0, near = a.sea >= 900 ? 0 : 1 / (1 + (Math.max(0, a.sea) / 110) ** 2);
     // Palms rattle drily, cypress and scrub hiss low, long needles sigh.
-    if (place !== this.place) { this.place = place; set(this.tone.frequency, [2500, 1300, 980, 1700][place]); this.tone.Q.value = [0.45, 0.5, 0.75, 0.4][place]; }
-    set(this.beds.air.gain, (0.035 + Math.min(0.12, a.wind * 0.011)) * (place === 1 ? 1.15 : 1)); set(this.beds.leaves.gain, (0.004 + Math.min(0.03, a.wind * 0.003)) * (0.35 + a.trees) * [1, 0.8, 1.7, 1.1][place]);
+    if (place !== this.place) { this.place = place; set(this.tone.frequency, [2500, 1300, 980, 1700, 2100][place]); this.tone.Q.value = [0.45, 0.5, 0.75, 0.4, 0.5][place]; }
+    set(this.beds.air.gain, (0.035 + Math.min(0.12, a.wind * 0.011)) * (place === 1 ? 1.15 : 1)); set(this.beds.leaves.gain, (0.004 + Math.min(0.03, a.wind * 0.003)) * (0.35 + a.trees) * [1, 0.8, 1.7, 1.1, 1][place]);
     set(this.beds.stream.gain, 0.065 / (1 + (Math.max(0, a.water) / 7) ** 2)); set(this.beds.sea.gain, near * (place === 1 ? 0.2 : 0.13)); set(this.beds.wash.gain, near * (place === 1 ? 0.045 : 0.026));
     // Rain is made the first time it falls. The breeze, the water and a bird here and there go on beneath it.
     if (rain && !this.rain) { const g = this.rain = this.c.createGain(), s = this.c.createBufferSource(); g.gain.value = 0; s.buffer = rainfall(this.c, 7); s.loop = true; const f = this.c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 8500; s.connect(f).connect(g).connect(this.out); s.start(); }

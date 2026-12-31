@@ -30,7 +30,7 @@ export interface HoleSpec extends HoleCard {
   green: { rx: number; rd: number; rot: number; lift?: number; slope?: [number, number]; pin: [number, number] };
   bunkers: Bunker[]; /** Bunkers given where they lie in the world: x, d, half width, half depth, turn. */ sands?: [number, number, number, number, number][]; water: Water[]; /** Lakes by their outline. */ lakes?: number[][];
   /** Side of the cart path, and how far out if not the usual. */ path: 1 | -1; pathAt?: number; /** A swing outward round a cove: where, over how far, and how much. */ pathOut?: [number, number, number]; /** Where beside the hole the path from the last green joins, if not at the back tee. */ pathFrom?: number;
-  /** Forward tees, metres to the green. */ tees: [number, number];
+  /** Forward tees, metres to the green, and how far to the right of the line if not on it. */ tees: [Forward, Forward];
   /** Plays along the shore, with the sea on its left. */ shore?: true; /** Woods thicker than usual, 1 being usual, and standing closer in. */ woods?: number;
 }
 
@@ -47,6 +47,7 @@ export const GIMME = 0.9;
 export interface PathLine { pts: (Spot2 & { y: number })[] }
 /** Closest point of a strip: `u` in samples along it, `s` metres to the right of it. */
 export interface Along { strip: Strip; u: number; s: number; /** Metres from the line, also past its ends. */ off: number }
+type Forward = number | [number, number];
 export interface Pad { x: number; d: number; hd: number; level: number; hole: number; tee: 'blue' | 'white' | 'red' }
 /** Water as it lies in the world. A lake is level; a creek steps down with the land. */
 export interface Pool { kind: 'lake' | 'creek'; hole: number; pts: { x: number; d: number; r: number; y: number }[]; /** Its outline, if it is mapped. */ shape?: Shape }
@@ -276,7 +277,7 @@ function bed(t: { x: number; d: number; hd: number }): number { let y = 0; for (
 /** Ground that hid the target from a tee, taken down until it does not: from the tee, which way, how far, and the height of the eye and of the target. */
 const cuts: { x: number; d: number; s: number; c: number; far: number; y0: number; y1: number }[] = [];
 const TEES: Pad[] = HOLES.flatMap((h, i) => ([['blue', h.length], ['white', h.tees[0]], ['red', h.tees[1]]] as const).map(([tee, l]) => {
-  const a = h.length - l, p = onHole(i, a, 0); const hd = headingAt(i, a) * DEG; const t = { x: p.x, d: p.d, hd, level: 0, hole: i, tee }; t.level = bed(t); return t;
+  const [far, aside] = typeof l === 'number' ? [l, 0] : l, a = h.length - far, p = onHole(i, a, aside); const hd = headingAt(i, a) * DEG; const t = { x: p.x, d: p.d, hd, level: 0, hole: i, tee }; t.level = bed(t); return t;
 }));
 HOLES.forEach((h, i) => { // what stands between each back tee and the flag of a par three, or the landing of a good drive
   const t = TEES[i * 3], q = h.par === 3 ? PINS[i] : onHole(i, 200, 0), far = Math.hypot(q.x - t.x, q.d - t.d), s = (q.x - t.x) / far, c = (q.d - t.d) / far, y0 = t.level + 1.6, y1 = (h.par === 3 ? greens[i].level : lie(q.x, q.d)) + 1; let over = -9;
