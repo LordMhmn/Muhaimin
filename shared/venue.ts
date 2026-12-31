@@ -8,7 +8,7 @@ import {
 
 export type VenueId = 'range' | 'course';
 /** Which of the courses, in the order they were built: `SITES` in `course.ts` says what each is called. */
-export type SiteId = 0 | 1 | 2 | 3;
+export type SiteId = 0 | 1 | 2 | 3 | 4;
 export interface Stand { x: number; z: number; /** degrees, 0 looks down -z */ yaw: number }
 /** An upright box, or a post when both half sizes are zero. `r` rounds it off; `top` is how high it must be jumped. */
 export interface Solid { x: number; z: number; hx: number; hz: number; r: number; top: number; cos: number; sin: number }

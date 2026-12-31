@@ -10,7 +10,8 @@ import { canvas } from './textures';
 /**
  * The sign beside each tee, one kind to a course. Palmera: a carved hardwood board under a little palm-thatch roof. Cobble Cove: a
  * bronze plate let into a stack of beach cobbles. Magnolia National: a white painted board with an arched top between turned posts.
- * Auldhaven: an old milestone, one slab of sandstone with its shoulders cut off and the words cut into it.
+ * Auldhaven: an old milestone, one slab of sandstone with its shoulders cut off and the words cut into it. Heron Lagoon: a teal board
+ * hung between two weathered dock pilings with copper caps.
  */
 type V = [number, number, number];
 const font = (w: number, s: number, serif = false) => (serif ? `${w} ${s}px Georgia, "Times New Roman", serif` : `${w} ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`);
@@ -70,7 +71,13 @@ function cutStone(h: HoleCard): THREE.CanvasTexture {
   // A small thistle at each side of the foot.
   for (const x of [92, W - 92]) { g.save(); g.translate(x, 384); g.strokeStyle = g.fillStyle = '#3a3226'; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, 26); g.lineTo(0, 0); g.stroke(); g.beginPath(); g.ellipse(0, -3, 8.5, 8, 0, 0, 7); g.fill(); for (let i = 0; i < 7; i++) { const a = -1.57 + (i - 3) * 0.2; g.beginPath(); g.moveTo(Math.cos(a) * 7, -5 + Math.sin(a) * 6); g.lineTo(Math.cos(a) * 21, -5 + Math.sin(a) * 21); g.stroke(); } for (const k of [-1, 1]) { g.beginPath(); g.moveTo(0, 18); g.quadraticCurveTo(k * 8, 6, k * 19, 6); g.quadraticCurveTo(k * 13, 15, 0, 22); g.fill(); } g.restore(); } return done(c);
 }
-const FACES = [hardwood, bronze, painted, cutStone] as const;
+/** Cream letters on boards painted deep teal, and a heron in the shallows at the foot. */
+function lagoonBoard(h: HoleCard): THREE.CanvasTexture {
+  const [c, g] = face(), r = rng(h.n * 29 + 11), CREAM = '#f7ecd2', COPPER = '#d99a62'; for (let i = 0; i < 4; i++) { g.fillStyle = `hsl(${187 + r() * 4} ${56 + r() * 8}% ${16.5 + r() * 2}%)`; g.fillRect(0, (i * H) / 4, W, H / 4 + 1); g.fillStyle = 'rgba(2,14,17,.6)'; g.fillRect(0, (i * H) / 4 - 1, W, 2.4); } for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '4,24,28' : '96,160,160'},${0.04 + r() * 0.05})`; g.fillRect(r() * W, r() * H, 60 + r() * 260, 1 + r() * 1.4); }
+  g.strokeStyle = COPPER; g.lineWidth = 4; g.beginPath(); g.roundRect(20, 20, W - 40, H - 40, 16); g.stroke(); g.fillStyle = COPPER; g.fillRect(268, 70, 3, 172); g.fillRect(58, 276, W - 116, 3); words(g, h, (t, x, y, ink) => cut(g, t, x, y, ink, true), { serif: false, ink: CREAM, soft: '#f0c795', faint: '#d8c9a6', foot: 392, middle: false });
+  g.save(); g.translate(532, 402); g.strokeStyle = g.fillStyle = COPPER; g.lineCap = 'round'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -38); g.moveTo(8, 0); g.lineTo(7, -36); g.stroke(); g.beginPath(); g.ellipse(-3, -46, 20, 8.500, -0.34, 0, 7); g.fill(); g.lineWidth = 5; g.beginPath(); g.moveTo(12, -52); g.bezierCurveTo(29, -63, 6, -74, 17, -87); g.stroke(); g.lineWidth = 3; g.beginPath(); g.moveTo(18, -88); g.lineTo(38, -86); g.stroke(); g.lineWidth = 2.4; for (const [y, a, b] of [[2, -34, 44], [9, -20, 30]]) { g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke(); } g.restore(); return done(c);
+}
+const FACES = [hardwood, bronze, painted, cutStone, lagoonBoard] as const;
 
 const WOOD: V = [0.2, 0.095, 0.036], DARK: V = [0.1, 0.045, 0.018], WHITE: V = [0.84, 0.83, 0.78];
 /** Builds the frame into `s` and returns the lettered face, which carries its own picture. */
@@ -96,6 +103,10 @@ export function holeSign(s: Solids, site: SiteId, h: HoleCard, p: Stand, ground:
     put(new THREE.ExtrudeGeometry(slab(0.71, low, 1.36, 1.44), { depth: 0.16, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 2, curveSegments: 14 }).translate(0, 0, -0.08), [0.40, 0.345, 0.25], 0, y0);
     put(box(1.62, 0.12, 0.4), [0.36, 0.325, 0.26], 0, Math.min(foot(0), foot(-0.75), foot(0.75)) + 0.01, 0);
     up = 0.88; out = 0.1065;
+  } else if (site === 4) {
+    // Two round pilings, one a little shorter, each under a cone of copper gone brown; the board between them on two rails.
+    for (const [k, tall] of [[-0.74, 1.66], [0.74, 1.6]]) { const y = foot(k), t = 0.92 + r() * 0.2; put(cyl(0.083, 0.094, y0 + tall - y + 0.35, 18), [0.225 * t, 0.180 * t, 0.130 * t], k, (y0 + tall + y - 0.35) / 2); put(cyl(0.098, 0.098, 0.055, 18), [0.36, 0.175, 0.085], k, y0 + tall); put(cyl(0.006, 0.098, 0.075, 18), [0.42, 0.205, 0.10], k, y0 + tall + 0.065); for (const v of [0.62, 1.36]) put(cyl(0.0905, 0.0915, 0.035, 18), [0.05, 0.047, 0.043], k, y0 + v); }
+    for (const v of [0.545, 1.45]) put(new RoundedBoxGeometry(1.42, 0.066, 0.085, 2, 0.012), [0.200, 0.150, 0.100], 0, y0 + v); put(new RoundedBoxGeometry(1.29, 0.9, 0.05, 2, 0.012), [0.016, 0.075, 0.085], 0, y0 + 0.998); up = 0.998; out = 0.0265;
   } else {
     for (const k of [-0.76, 0.76]) { const y = foot(k), top = y0 + 1.62; put(box(0.1, top - y + 0.35, 0.1), WHITE, k, (top + y - 0.35) / 2); put(box(0.14, 0.035, 0.14), WHITE, k, top); put(new THREE.SphereGeometry(0.06, 18, 12), [0.04, 0.2, 0.1], k, top + 0.07); put(box(0.13, 0.16, 0.13), WHITE, k, y + 0.06); }
     // The board rises to an arch in the middle, edged in green.

@@ -2,7 +2,7 @@ import type { SiteId } from '../../shared/course';
 
 /**
  * The emblem of each club, drawn for this game: a palm before the rainforest hills and the warm sea for Palmera; beach stones
- * piled up over a cold breaking wave for Cobble Cove; a magnolia in bloom for Magnolia National; the old bridge over the burn for Auldhaven. Flat shapes that read at 40 pixels.
+ * piled up over a cold breaking wave for Cobble Cove; a magnolia in bloom for Magnolia National; the old bridge over the burn for Auldhaven; a heron in the reeds before a coral sun for Heron Lagoon. Flat shapes that read at 40 pixels.
  */
 const frond = 'M0 0C3-6 10-8 17-3 11-4 5-2 0 0Z';
 const petal = 'M0 1C-9-4-10-15 0-23 10-15 9-4 0 1Z';
@@ -23,5 +23,9 @@ const ART = [
     <clipPath id="crest-3"><path d="M14.500 7.500H65.500V44C65.500 57 54.500 67 40 72.500 25.500 67 14.500 57 14.500 44Z" /></clipPath><g clipPath="url(#crest-3)"><path d="M0 0H80V80H0Z" fill="#e9dcb8" /><circle cx="55" cy="22" r="7" fill="#f0a94a" /><path d="M0 40C18 33 34 37 48 34S72 34 80 32V80H0Z" fill="#8a9a4c" /><path d="M0 48C20 43 60 43 80 48V80H0Z" fill="#a9ad5c" />
       <path d="M12 58C22 38 58 38 68 58V64H57C55 50 25 50 23 64H12Z" fill="#6f6a60" /><path d="M12 58C22 38 58 38 68 58L64 59C56 43 24 43 16 59Z" fill="#cfc6b0" /><g stroke="#4a463f" strokeWidth="1.300">{[-58, -36, -13, 13, 36, 58].map((a) => <path key={a} d="M40 49V42.500" transform={`rotate(${a} 40 66)`} />)}</g><path d="M23 64C25 50 55 50 57 64V80H23Z" fill="#2c5c78" /><path d="M24 65q4-3 8 0t8 0 8 0 8 0M20 70q4-3 8 0t8 0 8 0 8 0 8 0" fill="none" stroke="#dfe9ea" strokeWidth="1.700" strokeLinecap="round" /></g>
     <path d="M29 34V12" stroke="#1c2947" strokeWidth="2.200" strokeLinecap="round" /><path d="M29 12 44 16.500 29 21Z" fill="#8f2530" /></>,
+  <><path d="M40 3C62 3 74 17 74 38 74 60 60 77 40 77 20 77 6 60 6 38 6 17 18 3 40 3Z" fill="#12464e" stroke="#d99a62" strokeWidth="3" />
+    <clipPath id="crest-4"><path d="M40 7.500C59 7.500 69.500 19.500 69.500 38 69.500 57.500 57 72.500 40 72.500 23 72.500 10.500 57.500 10.500 38 10.500 19.500 21 7.500 40 7.500Z" /></clipPath><g clipPath="url(#crest-4)"><path d="M0 0H80V80H0Z" fill="#f9e3bd" /><circle cx="50" cy="35" r="15" fill="#ee7f5c" /><path d="M0 50H80V80H0Z" fill="#2a8088" /><path d="M41 54H62M44 59.500H58" stroke="#f3a583" strokeWidth="2" strokeLinecap="round" />
+      <g fill="none" stroke="#12464e" strokeLinecap="round"><path d="M31 67V50M36 67V49" strokeWidth="1.800" /><path d="M41 38C50 33 37 26 42 18" strokeWidth="4" /></g><path d="M44 36C40 48 27 50 13 53 20 42 31 34 44 36Z" fill="#12464e" /><path d="M39.500 17C40 12.500 45.500 12.500 47 15.500L60 17.500 46.500 19.500C43 21.500 39.500 20.500 39.500 17Z" fill="#12464e" /><path d="M41 14.500C36 13 33 14.500 30 17.500 34 17 37 17.500 40 17.500Z" fill="#12464e" />
+      <g stroke="#0d3a34" strokeWidth="2.200" strokeLinecap="round" fill="none"><path d="M57 74C58 62 59 54 63 46M62 74C63 64 65 58 70 52M19 74C18 66 16 62 13 58" /></g></g></>,
 ] as const;
 export const Crest = ({ site }: { site: SiteId }) => <svg className="crest" viewBox="0 0 80 80" aria-hidden="true">{ART[site]}</svg>;
