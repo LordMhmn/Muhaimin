@@ -22,7 +22,7 @@ export function squares(g: THREE.BufferGeometry, cell: number): THREE.BufferGeom
   g.dispose(); return out;
 }
 /** How big those squares should be: small where trees and hills keep most of a course out of sight, large on open links, where one look takes in all eighteen holes and small ones would only mean more to draw one by one. */
-export const openCell = (site?: number): number => (site === 3 ? 260 : 60);
+export const openCell = (site?: number): number => (site === 3 ? 260 : site === 4 ? 150 : 60);
 /** The same mesh as a group of meshes, one for each square. */
 export function inSquares(m: THREE.Mesh, cell: number): THREE.Group {
   const group = new THREE.Group(); group.name = m.name; group.position.copy(m.position);

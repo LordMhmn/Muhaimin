@@ -17,7 +17,7 @@ export const SUN = live(new THREE.Vector3(-0.60, 0.50, 0.56).normalize());
 export const HAZE = new THREE.Color(0.52, 0.68, 0.80);
 export type Place = SiteId;
 export const LIGHT = {
-  hour: 'day' as Hour, sky: 'sunny' as Sky, /** Which part of the world: 0 the tropics, 1 a cold ocean coast, 2 the pine country, 3 the North Sea coast. */ place: 0 as Place,
+  hour: 'day' as Hour, sky: 'sunny' as Sky, /** Which part of the world: 0 the tropics, 1 a cold ocean coast, 2 the pine country, 3 the North Sea coast, 4 the Florida wetlands. */ place: 0 as Place,
   /** Haze looking into the sun: its colour, already scaled. */ glow: { value: live(new THREE.Vector3()) },
   /** Sparkle on water and in the air. */ glint: { value: live(new THREE.Vector3()) },
   /** How bright unlit things such as dust and spray should be, 1 by day. */ day: { value: 1 },
@@ -55,6 +55,7 @@ type Air = Partial<Omit<Look, 'sky'>> & { sky?: Partial<SkyLook> };
  * south-west over a cold ocean: a pale, silvery sky combed with high thin cloud, sea fog lying along the horizon, and the sun going
  * down over the water. Magnolia National has southern spring: a clear deep blue, a few small clouds and warm golden light.
  * Auldhaven lies far north: the sun never climbs high, the light is thin and pale gold, and wide grey-bellied clouds drive in off the sea.
+ * Heron Lagoon is flat, hot and wet: a high white sun, a sky bleached near the horizon, and thunderheads standing over the trees; at dusk everything goes coral and violet.
  */
 const AIR: Record<Place, Record<Hour, Air>> = {
   0: {
@@ -87,6 +88,15 @@ const AIR: Record<Place, Record<Hour, Air>> = {
     dusk: { sun: [-0.86, 0.22, 0.30], haze: [0.66, 0.46, 0.42], glow: [0.90, 0.46, 0.26], light: [1, 0.58, 0.36], power: 3.6, above: [0.50, 0.50, 0.80],
       sky: { zenith: [0.066, 0.115, 0.25], mid: [0.40, 0.30, 0.37], halo: [1.2, 0.52, 0.30], lit: [1.15, 0.62, 0.50], dark: [0.24, 0.21, 0.32], cirrus: [1.1, 0.56, 0.50], puffs: [0.72, -0.02], streaks: [1.5, 0.9] } },
     night: { sun: [-0.60, 0.50, 0.62], haze: [0.026, 0.032, 0.052], above: [0.33, 0.45, 0.80], fog: 0.0006, sky: { zenith: [0.0052, 0.0090, 0.025], mid: [0.0140, 0.0180, 0.038], puffs: [0.72, -0.04], streaks: [1.1, 0.6] } },
+  },
+  4: {
+    day: { sun: [-0.44, 0.70, 0.56], haze: [0.62, 0.77, 0.82], glow: [0.60, 0.55, 0.44], rays: [1, 0.90, 0.70], light: [1, 0.93, 0.79], power: 5.3, above: [0.64, 0.82, 1], below: [0.35, 0.38, 0.22], fill: 0.60, fog: 0.00058,
+      sky: { zenith: [0.060, 0.205, 0.50], mid: [0.20, 0.45, 0.70], halo: [1, 0.90, 0.70], lit: [1.46, 1.43, 1.36], dark: [0.47, 0.55, 0.66], puffs: [0.62, -0.05], streaks: [0.5, 0.3] } },
+    dawn: { sun: [0.82, 0.33, 0.46], haze: [0.90, 0.66, 0.60], glow: [0.95, 0.52, 0.34], light: [1, 0.72, 0.50], above: [0.66, 0.68, 0.94], fog: 0.0013,
+      sky: { zenith: [0.10, 0.19, 0.40], mid: [0.56, 0.45, 0.55], halo: [1.15, 0.66, 0.44], lit: [1.36, 0.88, 0.72], dark: [0.46, 0.38, 0.52], cirrus: [1.1, 0.78, 0.76], puffs: [0.62, 0], streaks: [1.2, 0.5] } },
+    dusk: { sun: [-0.82, 0.26, 0.51], haze: [0.86, 0.42, 0.38], glow: [0.98, 0.36, 0.22], glint: [1, 0.52, 0.36], light: [1, 0.50, 0.32], above: [0.56, 0.45, 0.80], below: [0.27, 0.17, 0.16],
+      sky: { zenith: [0.080, 0.075, 0.27], mid: [0.50, 0.22, 0.38], halo: [1.3, 0.44, 0.24], lit: [1.38, 0.56, 0.44], dark: [0.28, 0.18, 0.34], lining: [1.15, 0.42, 0.26], cirrus: [1.3, 0.46, 0.46], puffs: [0.62, -0.04], streaks: [1.5, 0.7] } },
+    night: { sun: [-0.44, 0.62, 0.60], haze: [0.026, 0.034, 0.054], above: [0.34, 0.47, 0.82], fog: 0.0007, sky: { zenith: [0.0050, 0.0092, 0.027], mid: [0.0150, 0.0190, 0.042], puffs: [0.62, -0.02], streaks: [0.8, 0.4] } },
   },
 };
 const placed = (l: Look, a: Air): Look => ({ ...l, ...a, sky: { ...l.sky, ...a.sky } });
@@ -128,6 +138,8 @@ const GRADES: Record<Place, Grade> = {
   2: { rich: 1.24, turn: -0.05, cool: 0, shade: [1.06, 1.01, 0.93], shine: [1.13, 1.02, 0.82], bite: 0.20 },
   // Fife: washed by the wind. Greens gone to straw and heather, blue-grey in the shade, pale gold in the light.
   3: { rich: 0.98, turn: 0.02, cool: 0.02, shade: [0.94, 0.99, 1.08], shine: [1.075, 1.02, 0.90], bite: 0.17 },
+  // Florida: hot and bright. Fresh green, water gone turquoise in the shade, coral in the light.
+  4: { rich: 1.18, turn: 0.035, cool: 0, shade: [0.92, 1.03, 1.08], shine: [1.085, 1.005, 0.935], bite: 0.10 },
 };
 export const GRADING = { uMix: { value: live(new THREE.Matrix3()) }, /** Tint of the shade, and how much contrast. */ uShade: { value: live(new THREE.Vector4()) }, uShine: { value: live(new THREE.Vector3()) } };
 /** The colours of a course; of none for the rooms of the menu and the pictures in the shop. At night it is half as strong, for the floodlights are the same everywhere. */

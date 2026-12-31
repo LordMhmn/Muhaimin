@@ -5,7 +5,7 @@ export interface Ground {
   /** Mown stripes, dark and light, and what is done to them. */ fair: string; onFair?: string; green: string; collar: string; tee: string; sand: string; /** The surface of the path. */ slab: string; /** Wet ground by fresh water. */ bank: string;
   /** The country from afar, dark and light. */ leaf: string;
 }
-export type OwnKind = 'auld';
+export type OwnKind = 'auld' | 'lagoon';
 export const GROUNDS: Record<OwnKind, Ground> = {
   // Old links turf on sand: fine and tight, bleached by the wind, with dry gold wherever it is not cut. Greens hardly greener than the fairways they run out of.
   auld: {
@@ -15,5 +15,13 @@ export const GROUNDS: Record<OwnKind, Ground> = {
     fair: 'vec3(.160,.172,.061), vec3(.182,.193,.070)', onFair: 'fair = mix(fair, vec3(.268,.228,.102) * (.8 + n1.g * .4) * detail, smoothstep(.40, .74, n2.g * .55 + n1.b * .45) * .55);',
     green: 'vec3(.176,.218,.072), vec3(.190,.234,.079)', collar: 'vec3(.164,.186,.064)', tee: 'vec3(.176,.178,.066), vec3(.194,.196,.074)', sand: 'vec3(.74,.665,.52)', slab: 'vec3(.385,.355,.300)', bank: 'vec3(.12,.115,.060)',
     leaf: 'vec3(.185,.165,.068), vec3(.440,.350,.165)',
+  },
+  // Bermuda grass in the heat: thick, bright and close, on pale shell sand; pine straw and leaf litter under the trees.
+  lagoon: {
+    rough: 'vec3(.074,.132,.030), vec3(.128,.196,.046)',
+    through: `{ float worn = smoothstep(.62, .82, n2.g * .55 + n1.r * .45); rough = mix(rough, vec3(.205,.205,.082) * (.72 + n1.g * .5) * mix(vec3(1.), detail, .7), worn * .55 * smoothstep(1., 5., s.b)); }`,
+    cut: 'vec3(.080,.148,.032), vec3(.112,.186,.043)', wild: 'mix(vec3(.190,.120,.062), vec3(.105,.122,.040), smoothstep(.36, .62, n2.r * .6 + n1.g * .4))',
+    fair: 'vec3(.096,.184,.036), vec3(.136,.232,.050)', green: 'vec3(.120,.236,.050), vec3(.140,.262,.058)', collar: 'vec3(.098,.186,.040)', tee: 'vec3(.102,.192,.038), vec3(.128,.220,.047)', sand: 'vec3(.80,.765,.66)', slab: 'vec3(.475,.440,.370)', bank: 'vec3(.085,.092,.040)',
+    leaf: 'vec3(.060,.098,.030), vec3(.135,.180,.058)',
   },
 };
