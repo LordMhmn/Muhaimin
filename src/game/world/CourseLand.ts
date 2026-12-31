@@ -124,7 +124,7 @@ const FRUSTUM = new THREE.Frustum(), M = new THREE.Matrix4(), SPHERE = new THREE
 export function buildPools({ POOLS, poolAt, plan }: Course, noise: THREE.Texture, sky: THREE.CubeTexture, time: { value: number }): THREE.Mesh {
   const pos: number[] = [], shore: number[] = [], idx: number[] = [];
   for (const p of POOLS) {
-    const creek = p.kind === 'creek', step = creek ? 0.8 : plan.site === 2 ? 1.2 : plan.site === 4 ? 1.6 : 2, big = Math.max(...p.pts.map((q) => q.r)) + 4, ids = new Map<number, number>();
+    const creek = p.kind === 'creek', step = creek ? 0.8 : plan.site === 2 ? 1.2 : 2, big = Math.max(...p.pts.map((q) => q.r)) + 4, ids = new Map<number, number>();
     const x0 = Math.min(...p.pts.map((q) => q.x)) - big, x1 = Math.max(...p.pts.map((q) => q.x)) + big, d0 = Math.min(...p.pts.map((q) => q.d)) - big, d1 = Math.max(...p.pts.map((q) => q.d)) + big, nx = Math.ceil((x1 - x0) / step);
     const at = (i: number, j: number) => {
       const key = j * (nx + 2) + i, had = ids.get(key); if (had !== undefined) return had;
@@ -137,5 +137,5 @@ export function buildPools({ POOLS, poolAt, plan }: Course, noise: THREE.Texture
     }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('shore', new THREE.Float32BufferAttribute(shore, 1)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, waterMaterial(noise, sky, time, 0.05, ...(plan.site === 2 ? [new THREE.Color(0.01, 0.036, 0.034), new THREE.Color(0.036, 0.082, 0.056)] : plan.site === 3 ? [new THREE.Color(0.022, 0.034, 0.030), new THREE.Color(0.072, 0.074, 0.046)] : plan.site === 4 ? [new THREE.Color(0.012, 0.050, 0.056), new THREE.Color(0.046, 0.108, 0.082)] : [new THREE.Color(0.015, 0.09, 0.095), new THREE.Color(0.05, 0.17, 0.13)]) as [THREE.Color, THREE.Color], plan.site === 2 ? 0.42 : plan.site === 3 ? 0.38 : plan.site === 4 ? 0.6 : 1)); (m.material as THREE.ShaderMaterial).side = THREE.DoubleSide; return m;
+  const m = new THREE.Mesh(g, waterMaterial(noise, sky, time, 0.05, ...(plan.site === 2 ? [new THREE.Color(0.01, 0.036, 0.034), new THREE.Color(0.036, 0.082, 0.056)] : plan.site === 3 ? [new THREE.Color(0.022, 0.034, 0.030), new THREE.Color(0.072, 0.074, 0.046)] : [new THREE.Color(0.015, 0.09, 0.095), new THREE.Color(0.05, 0.17, 0.13)]) as [THREE.Color, THREE.Color], plan.site === 2 ? 0.42 : plan.site === 3 ? 0.38 : 1)); (m.material as THREE.ShaderMaterial).side = THREE.DoubleSide; return m;
 }

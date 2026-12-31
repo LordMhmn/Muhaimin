@@ -7,7 +7,7 @@ import type { SiteId } from '../../../shared/venue';
  * The pair of markers on each tee, one kind to a course and none of them a ball. Palmera: a short turned teak post with a brass
  * collar and a painted cap. Cobble Cove: a flat beach cobble with a painted band round its middle. Magnolia National: a short
  * section of pine log, cut on the slant so that its painted face looks back at the player. Auldhaven: a little milestone of pale
- * sandstone with a rounded head, the colour of the tee let into its face. Heron Lagoon: a small bronze turtle, its shell painted.
+ * sandstone with a rounded head, the colour of the tee let into its face.
  */
 type V = [number, number, number];
 export const TEE_PAINT: Record<'blue' | 'white' | 'red', V> = { blue: [0.025, 0.1, 0.4], white: [0.83, 0.82, 0.77], red: [0.48, 0.028, 0.025] };
@@ -89,16 +89,6 @@ function milestone(paint: V, seed: number): THREE.BufferGeometry[] {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return [g];
 }
 
-/** A river turtle cast in bronze, thirteen centimetres long, facing the player: a smooth painted shell with a rim, its head just out, four feet flat in the grass. */
-function turtle(paint: V, seed: number): THREE.BufferGeometry[] {
-  const BRONZE: V = [0.225, 0.150, 0.070], A = 0.052, C = 0.064, H = 0.048, f = seed * 1.9, tau = Math.PI * 2;
-  const shell = (u: number, v: number): V => { const a = -v * tau, up = Math.sin(u * 1.5708) ** 0.86, w = Math.max(0, Math.cos(u * 1.5708)) ** 0.92; return [Math.cos(a) * A * w, 0.017 + up * H, Math.sin(a) * C * w * (1 + 0.04 * Math.sin(a))]; };
-  const rim = (u: number, v: number): V => { const a = -v * tau, t = u * tau, k = 0.0042 * Math.cos(t); return [Math.cos(a) * (A + 0.0025 + k), 0.017 + 0.0046 * Math.sin(t), Math.sin(a) * (C + 0.0025 + k)]; };
-  const egg = (x: number, y: number, z: number, rx: number, ry: number, rz: number, turn: number) => sheet((u, v) => { const a = -v * tau, w = Math.cos((u - 0.5) * Math.PI), p = Math.cos(a) * w * rx, q = Math.sin(a) * w * rz; return [x + p * Math.cos(turn) + q * Math.sin(turn), y + Math.sin((u - 0.5) * Math.PI) * ry, z - p * Math.sin(turn) + q * Math.cos(turn)]; }, steps(0, 1, 6), 12, (_, v, p) => times(BRONZE, foot(p[1]) * (0.94 + 0.12 * Math.sin(v * tau * 2 + f))));
-  return [sheet(shell, steps(0, 1, 9), 32, (u, v) => times(paint, (0.93 + 0.07 * u) * (u < 0.98 && Math.abs(Math.sin(v * tau * 3 + 0.5)) < 0.09 && u < 0.62 ? 0.8 : 1))), sheet(rim, steps(0, 1, 8), 32, (_, v) => times(BRONZE, 0.95 + 0.12 * Math.sin(v * tau * 5 + f))),
-    egg(0, 0.021, 0.077, 0.0135, 0.0115, 0.0195, 0), egg(0.044, 0.007, 0.048, 0.012, 0.0085, 0.021, 0.75), egg(-0.044, 0.007, 0.048, 0.012, 0.0085, 0.021, -0.75), egg(0.040, 0.006, -0.050, 0.0105, 0.0075, 0.017, 2.45), egg(-0.040, 0.006, -0.050, 0.0105, 0.0075, 0.017, -2.45)];
-}
-
-const KINDS = [teak, cobble, log, milestone, turtle] as const;
+const KINDS = [teak, cobble, log, milestone] as const;
 /** One marker standing on the ground at the origin, coloured for its tee, its face towards +z. No two of a course are quite alike. */
 export function teeMarker(site: SiteId, paint: V, seed: number): THREE.BufferGeometry { return mergeGeometries(KINDS[site](paint, seed))!; }

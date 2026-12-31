@@ -78,7 +78,6 @@ export interface Plan {
   /** Cart paths already routed, one from each tee to the next, as x and d in turn. */ lanes?: number[][];
   /** Ponds by their outline and streams by their middle and half width (x, d and r in turn), for a hole counted from nought. */ waters?: ['lake' | 'creek', number, number[]][];
   /** Metres from the middle of a hole to out of bounds, 42 if not said. */ walk?: number; /** How much the ground is forest floor, 0 to 1, where the woods are mapped. */ floor?(x: number, d: number): number; /** Rise in the middle of a bridge. */ arch?: number; /** Holes with a scoreboard behind the green. */ boards?: number[]; /** Colour of the flags. */ flag?: string;
-  /** 1 where a lake is held by an upright wall of timber, 0 where it has a bank. */ walls?(x: number, d: number): number; /** How deep the sand lies, 1.15 m if not said. */ dig?: number;
   /** Bunkers are pots: small and deep, with an upright wall of stacked turf all round and a flat floor. */ pots?: boolean; /** Footbridges away from the path: x, d, compass bearing, half length, half width. */ spans?: [number, number, number, number, number][];
   grow(g: Garden): void; house: House | null;
 }
@@ -462,11 +461,11 @@ const swell = (g: (typeof greens)[number], u: number, v: number, x: number, d: n
 function groundHeight(x: number, z: number): number { return dug(x, -z, shaped(x, z)); }
 /** Everything but the bunkers. */
 function shaped(x: number, z: number): number {
-  const d = -z; let h = base(x, d), wall = 0;
+  const d = -z; let h = base(x, d);
   const w = poolAt(x, d);
   if (w) {
     const bank = w.creek ? 5 : 10;
-    if (w.sdf < bank) { wall = plan.walls && !w.creek ? plan.walls(x, d) : 0; h = lerp(w.level + 0.35 + 0.25 * wall, h, smoothstep(0, bank, w.sdf)); h -= lerp((w.creek ? 1.1 : 2.4) * smoothstep(0.3, w.creek ? -1.6 : -5, w.sdf), 2.4 * smoothstep(-0.1, -0.5, w.sdf), wall); }
+    if (w.sdf < bank) { h = lerp(w.level + 0.35, h, smoothstep(0, bank, w.sdf)); h -= (w.creek ? 1.1 : 2.4) * smoothstep(0.3, w.creek ? -1.6 : -5, w.sdf); }
   }
   // The shore: a low bank down to a strip of sand, then the sea bed.
   const c = shoreAt(x, d); if (land) { if (c < 20) h = c > 0 ? Math.min(h, 0.05 + 0.4 * c + 0.14 * Math.max(0, c - 2.5) ** 2) : Math.min(h, 0.14 * Math.max(c, -40) - 0.1); } // a ledge of sand at the foot of every cliff
@@ -480,7 +479,7 @@ function shaped(x: number, z: number): number {
   const lawn = house ? house.levelled(x, z) : 0; if (lawn > 0) h = lerp(h, house!.ground, lawn);
   for (const g of near.green.at(x, d)) {
     const s = greenEdge(g, x, d), out = g.s ? 9 : 7, wide = greenSkirt[g.i]; if (s >= wide) continue;
-    /** Links greens run right to the lip of a burn, which keeps its walls. */ const brim = plan.pots && w?.creek ? Math.max(1 - smoothstep(0, 1, s), smoothstep(-0.1, 1.1, w.sdf)) : wall ? lerp(1, smoothstep(-0.1, 1.1, w!.sdf), wall) : 1;
+    /** Links greens run right to the lip of a burn, which keeps its walls. */ const brim = plan.pots && w?.creek ? Math.max(1 - smoothstep(0, 1, s), smoothstep(-0.1, 1.1, w.sdf)) : 1;
     const u = (x - g.x) * Math.cos(g.hd) - (d - g.d) * Math.sin(g.hd), v = (x - g.x) * Math.sin(g.hd) + (d - g.d) * Math.cos(g.hd);
     /** The slope round a green gives way to a tee or a path beside it. */ const give = Math.max(1 - smoothstep(0.4, 2, s), (pads.length ? smoothstep(0, 5, teeSdf(x, d)) : 1) * smoothstep(0.2, 4, way));
     // Falls toward the player, a little to one side, with a soft swale.
@@ -497,14 +496,12 @@ function dug(x: number, d: number, h: number): number {
   }
   for (const f of shelves.at(x, d)) { const s = f.s(x, d); if (s >= f.skirt) continue; const g = greenSdf(x, d), t = teeSdf(x, d), p = pathSdf(x, d); h = lerp(h, f.y + (x - f.x) * f.gx + (d - f.d) * f.gd, (1 - smoothstep(-0.5, f.skirt, s)) * smoothstep(0.4, 4, g) * smoothstep(0.3, 3, t) * smoothstep(1.2, 5, p)); }
   const b = bunkerSdf(x, d);
-  if (b < 1.6) { h -= (plan.dig ?? 1.15) * smoothstep(0.1, -2.4, b); h += 0.26 * smoothstep(1.6, 0.35, b) * smoothstep(-0.5, 0.2, b); }
+  if (b < 1.6) { h -= 1.15 * smoothstep(0.1, -2.4, b); h += 0.26 * smoothstep(1.6, 0.35, b) * smoothstep(-0.5, 0.2, b); }
   return h;
 }
-/** Sand beside a lake takes its level from the land, not from the bed of the lake. */
-const rimOf = (x: number, d: number) => { const w = poolAt(x, d); return w && w.sdf < 1.5 ? w.level + 0.7 : shaped(x, -d); };
 for (const b of sandShapes ? sandShapes.map(({ s }) => ({ s: s.sdf.bind(s) as Shelf['s'], x: s.x, d: s.d, r: Math.max(s.x1 - s.x0, s.d1 - s.d0) / 2 })) : SANDS.map((b) => ({ s: ((x, d) => ellipseSdf(b, x, d, 0.24)) as Shelf['s'], x: b.x, d: b.d, r: Math.max(b.rx, b.rd) }))) {
   // The lie of the land round its rim, as a plane.
-  const rim: { u: number; v: number; h: number }[] = []; for (let k = 0; k < 24; k++) { const a = k * 0.2618; let r = b.r + 3; while (r > 0.5 && b.s(b.x + Math.cos(a) * r, b.d + Math.sin(a) * r) > 0.9) r -= 0.4; const u = Math.cos(a) * r, v = Math.sin(a) * r; rim.push({ u, v, h: plan.walls ? rimOf(b.x + u, b.d + v) : shaped(b.x + u, -(b.d + v)) }); }
+  const rim: { u: number; v: number; h: number }[] = []; for (let k = 0; k < 24; k++) { const a = k * 0.2618; let r = b.r + 3; while (r > 0.5 && b.s(b.x + Math.cos(a) * r, b.d + Math.sin(a) * r) > 0.9) r -= 0.4; const u = Math.cos(a) * r, v = Math.sin(a) * r; rim.push({ u, v, h: shaped(b.x + u, -(b.d + v)) }); }
   let mu = 0, mv = 0, mh = 0; for (const p of rim) { mu += p.u / 24; mv += p.v / 24; mh += p.h / 24; } let uu = 1e-6, vv = 1e-6, uv = 0, uh = 0, vh = 0; for (const p of rim) { const u = p.u - mu, v = p.v - mv, h = p.h - mh; uu += u * u; vv += v * v; uv += u * v; uh += u * h; vh += v * h; }
   const det = uu * vv - uv * uv || 1; let gx = (uh * vv - vh * uv) / det, gd = (vh * uu - uh * uv) / det; const steep = Math.hypot(gx, gd), most = plan.pots ? 0.025 : 0.09, k = steep > most ? most / steep : 1; gx *= k; gd *= k;
   let off = 0; for (const p of rim) off = Math.max(off, Math.abs(p.h - mh - (p.u - mu) * gx - (p.v - mv) * gd)); if (off < 0.25 && !plan.pots) continue; const skirt = plan.pots ? 3 : clamp(off * 4.5, 3, 13);

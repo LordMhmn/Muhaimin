@@ -1,6 +1,6 @@
 /**
  * The courses of the game, and which holes a round is played over. Holes are numbered straight through all of them: 0 to 17 are
- * Palmera (`palmera.ts`), 18 to 35 Cobble Cove (`headland.ts`), 36 to 53 Magnolia National (`magnolia.ts`), 54 to 71 Auldhaven (`auldhaven.ts`), 72 to 89 Heron Lagoon (`lagoon.ts`). Each is a place of its own, far from the others in the same
+ * Palmera (`palmera.ts`), 18 to 35 Cobble Cove (`headland.ts`), 36 to 53 Magnolia National (`magnolia.ts`), 54 to 71 Auldhaven (`auldhaven.ts`). Each is a place of its own, far from the others in the same
  * world, so anything that asks about a spot on the ground or about a hole gets its answer from the right one.
  *
  * All but the first are only laid out when somebody asks for it.
@@ -8,7 +8,6 @@
 import { HOLES as HEADLAND_HOLES, headland } from './headland';
 import { HOLES as MAGNOLIA_HOLES, magnolia } from './magnolia';
 import { HOLES as AULD_HOLES, auldhaven } from './auldhaven';
-import { HOLES as LAGOON_HOLES, lagoon } from './lagoon';
 import type { Course, HoleCard, HoleSpec } from './layout';
 import { HOLES as PALMERA_HOLES, PALMERA } from './palmera';
 import type { Target } from './range';
@@ -17,14 +16,13 @@ import type { SiteId, Venue } from './venue';
 export { BRIDGE_HALF_WIDTH, GIMME, MARKERS, PATH_HALF, SEA, TEE_DEPTH, TEE_WIDTH, TWO_CLUBS, type Course, type HoleCard, type HoleSpec, type Pool, type Strip, type Tree } from './layout';
 export { CLUBHOUSE, PALMERA } from './palmera';
 
-export const HOLES: HoleSpec[] = [...PALMERA_HOLES, ...HEADLAND_HOLES, ...MAGNOLIA_HOLES, ...AULD_HOLES, ...LAGOON_HOLES];
+export const HOLES: HoleSpec[] = [...PALMERA_HOLES, ...HEADLAND_HOLES, ...MAGNOLIA_HOLES, ...AULD_HOLES];
 export const CARDS: HoleCard[] = HOLES;
 /** Which holes a round is played over. */
 export const ROUTES = {
   full: { name: '18 holes', first: 0, last: 17 }, front: { name: 'Mountain Nine', first: 0, last: 8 }, back: { name: 'Ocean Nine', first: 9, last: 17 },
   head: { name: 'Cobble Cove', first: 18, last: 35 }, headout: { name: 'Clifftop Nine', first: 18, last: 26 }, headin: { name: 'Headland Nine', first: 27, last: 35 },
   auld: { name: 'Auldhaven', first: 54, last: 71 }, auldout: { name: 'Outward Nine', first: 54, last: 62 }, auldin: { name: 'Homeward Nine', first: 63, last: 71 },
-  lagoon: { name: 'Heron Lagoon', first: 72, last: 89 }, lagoonout: { name: 'Lakeside Nine', first: 72, last: 80 }, lagoonin: { name: 'Island Nine', first: 81, last: 89 },
   pines: { name: 'Magnolia National', first: 36, last: 53 }, pinesout: { name: 'Pinewood Nine', first: 36, last: 44 }, pinesin: { name: 'Creekside Nine', first: 45, last: 53 },
 } as const;
 export type Route = keyof typeof ROUTES;
@@ -35,14 +33,13 @@ export const cleanRoute = (v: unknown): Route => (typeof v === 'string' && Objec
  * for Palmera the 72.2 and slope 126 that 18Birdies lists for Damai (other listings differ by up to a stroke), for Cobble Cove
  * the 75.1 and slope 145 that GolfAdvisor lists for the links it follows (others say 74.3 and 144), for Magnolia National the 78.1 and slope 137 that Golf Digest once estimated for the club it follows,
  * which has never been rated officially,
- * for Auldhaven the 73.1 and slope 132 usually given for the links it follows, for Heron Lagoon the 76.4 and slope 155 usually given for the longest tees of the course it follows.
+ * for Auldhaven the 73.1 and slope 132 usually given for the links it follows.
  */
 export const SITES = [
   { name: 'Palmera', club: 'Palmera Golf Club, Sarawak', first: 0, eighteen: 'full', nines: ['front', 'back'], rating: 36.1, slope: 126, about: 'Rainforest hills, then holes along a warm sea.' },
   { name: 'Cobble Cove', club: 'Cobble Cove Golf Links', first: 18, eighteen: 'head', nines: ['headout', 'headin'], rating: 37.55, slope: 145, about: 'Cliffs, small greens and wind off a cold ocean. Hard when it blows.' },
   { name: 'Magnolia National', club: 'Magnolia National Golf Club', first: 36, eighteen: 'pines', nines: ['pinesout', 'pinesin'], rating: 39.05, slope: 137, about: 'Tall pines, banks of azaleas and a creek that decides rounds. The longest of them all.' },
   { name: 'Auldhaven', club: 'Auldhaven Old Links, Fife', first: 54, eighteen: 'auld', nines: ['auldout', 'auldin'], rating: 36.55, slope: 132, about: 'Seven double greens, a hundred deep pots and a town at the end of it. The wind sets the par.' },
-  { name: 'Heron Lagoon', club: 'Heron Lagoon Golf Club, Florida', first: 72, eighteen: 'lagoon', nines: ['lagoonout', 'lagoonin'], rating: 38.2, slope: 155, about: 'Palms, long wastes of sand and water nearly everywhere. The seventeenth is an island.' },
 ] as const satisfies { name: string; club: string; first: number; eighteen: Route; nines: readonly Route[]; rating: number; slope: number; about: string }[];
 export type { SiteId } from './venue';
 export const siteOf = (hole: number): SiteId => Math.floor(hole / 18) as SiteId;
@@ -50,9 +47,9 @@ export const siteOn = (route: Route): SiteId => siteOf(ROUTES[route].first);
 export const isEighteen = (route: Route): boolean => ROUTES[route].last - ROUTES[route].first === 17;
 
 /** East of the first course there is nothing but sea until the second; the third lies far to the west; the newer ones are a long way north. */
-const EAST = 1900, WEST = -2200, NORTH = 3300, LAID = [() => PALMERA, headland, magnolia, auldhaven, lagoon] as const;
+const EAST = 1900, WEST = -2200, NORTH = 3300, LAID = [() => PALMERA, headland, magnolia, auldhaven] as const;
 export const courseOf = (site: SiteId): Course => LAID[site]();
-const at = (x: number, d: number) => (d > NORTH ? (x < WEST ? auldhaven() : lagoon()) : x > EAST ? headland() : x < WEST ? magnolia() : PALMERA), of = (hole: number) => courseOf(siteOf(hole));
+const at = (x: number, d: number) => (d > NORTH ? auldhaven() : x > EAST ? headland() : x < WEST ? magnolia() : PALMERA), of = (hole: number) => courseOf(siteOf(hole));
 
 export const onHole = (hole: number, a: number, s: number) => of(hole).onHole(hole % 18, a, s);
 export const placeOn = (hole: number, x: number, z: number) => of(hole).placeOn(hole % 18, x, z);

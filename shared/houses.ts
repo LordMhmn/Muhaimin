@@ -98,21 +98,11 @@ export const AULD = make({
   fittings: [on('settee', -2.35, 2.62), on('settee', 2.35, 2.62), out('perch', -6.7, 3.95), out('perch', 6.1, 3.95), out('iron', -7.4, 8.6, 0.3), out('iron', -4.0, 9.6, 0.7), out('iron', 5.0, 9.6, 0.2), out('iron', 8.3, 8.4, 0.6), out('urn', -2.75, 5.6), out('urn', 2.75, 5.6), out('urn', -2.75, 11.2), out('urn', 2.75, 11.2)],
 });
 
-/** The Loggia at Heron Lagoon: cream walls under a roof of red clay tile, an arcade of five arches along the front and a square tower with a lantern, on the rise above the first tee. */
-export const LAGOON = make({
-  x: -62, z: -6684, faces: 354, ground: 10.4, up: 0.6, low: 0.12, tee: [-84, -6740],
-  rooms: [[-10, 10, -5.5, 1.2]], deck: [[-10, 10, 1.2, 5]], terrace: [-11.5, 11.5, 5, 13], lawn: [-14.5, 14.5, -8.5, 15],
-  steps: [{ at: [-2, 2, 5, 6.4], down: 'v+' }],
-  rails: [[-9.95, 1.2, -9.95, 5], [9.95, 1.2, 9.95, 5], [-9.6, 4.8, -2.35, 4.8, 1.45], [2.35, 4.8, 9.6, 4.8, 1.45], [-2.1, 5, -2.1, 6.4, 1], [2.1, 5, 2.1, 6.4, 1], [-11.4, 5.1, -11.4, 12.9, 0.55], [11.4, 5.1, 11.4, 12.9, 0.55], [-11.4, 12.9, -2.4, 12.9, 0.55], [2.4, 12.9, 11.4, 12.9, 0.55]],
-  posts: [-10, -6, -2, 2, 6, 10].map((u): [number, number, number] => [u, 4.8, 0.3]), blocks: [],
-  fittings: [...both(on('settee', 3.4, 1.85), on('urn', 1.75, 1.75), on('recliner', 7.6, 2.4, -0.35), on('recliner', 5.9, 2.4, 0.35), out('iron', 5.0, 9.4, 0.25), out('iron', 8.6, 10.6, 0.6), out('urn', 2.95, 5.7), out('urn', 2.95, 12.1)), out('pit', 0, 10.0)],
-});
-
 /** The house of a course, for those that are drawn from here. */
-export const houseOf = (site: number): House | null => [null, COVE, PINES, AULD, LAGOON][site] ?? null;
+export const houseOf = (site: number): House | null => [null, COVE, PINES, AULD][site] ?? null;
 /** Where each clubhouse stands. */
 export const houseAt = (site: number): { x: number; z: number; ground: number } => houseOf(site) ?? first.HOUSE;
 /** Every seat of every clubhouse, by number: Palmera's come first and keep the numbers they have always had. */
-export const SEATS: Seat[] = [...first.SEATS, ...COVE.seats, ...PINES.seats, ...AULD.seats, ...LAGOON.seats];
+export const SEATS: Seat[] = [...first.SEATS, ...COVE.seats, ...PINES.seats, ...AULD.seats];
 export const SEAT_REACH = first.SEAT_REACH;
 export const cleanSeat = (n: unknown): number | null => (typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < SEATS.length ? n : null);
