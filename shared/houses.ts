@@ -1,5 +1,5 @@
 /**
- * The clubhouses of the two surveyed courses, by the same rules as Palmera's (`clubhouse.ts`): one storey on a levelled lawn beside
+ * The clubhouses of the surveyed courses, by the same rules as Palmera's (`clubhouse.ts`): one storey on a levelled lawn beside
  * the first tee, a floor to walk on, walls that hold, seats to sit in, doors closed for now. The browser draws them from these
  * numbers (`CoveHouse.ts`, `PineHouse.ts`). Each has axes of its own: `u` along the front and `v` out toward the first tee.
  */
@@ -88,11 +88,21 @@ export const PINES = make({
     out('iron', 4.5, 9.7, 0.3), out('iron', 7.2, 12.0, 0.65), out('urn', 2.6, 8.4), out('urn', 1.9, 13.4)),
 });
 
-/** The house of a course, for the two that are drawn from here. */
-export const houseOf = (site: number): House | null => (site === 1 ? COVE : site === 2 ? PINES : null);
-/** Where each clubhouse stands, all three. */
+/** The Old House at Auldhaven: grey stone right behind the first tee and the last green, with bay windows, a round turret and a clock, a porch up three steps and a paved terrace. */
+export const AULD = make({
+  x: -3864, z: -5042, faces: 270, ground: 5.6, up: 0.6, low: 0.12, tee: [-3905, -5058],
+  rooms: [[-9.5, 9.5, -5, 2]], deck: [[-3.6, 3.6, 2, 5]], terrace: [-11, 11, 5, 12], lawn: [-13.5, 13.5, -8, 13.6],
+  steps: [{ at: [-1.9, 1.9, 5, 6.35], down: 'v+' }],
+  rails: [[-3.55, 2, -3.55, 5], [3.55, 2, 3.55, 5], [-3.6, 4.95, -1.95, 4.95], [1.95, 4.95, 3.6, 4.95], [-1.95, 5, -1.95, 6.35, 1], [1.95, 5, 1.95, 6.35, 1], [-10.9, 5.1, -10.9, 11.9, 0.55], [10.9, 5.1, 10.9, 11.9, 0.55], [-10.9, 11.9, -2.2, 11.9, 0.55], [2.2, 11.9, 10.9, 11.9, 0.55]],
+  posts: [[9.5, 2, 1.75]], blocks: [[-8.3, -5.1, 2, 3.2], [5.0, 7.3, 2, 3.2]],
+  fittings: [on('settee', -2.35, 2.62), on('settee', 2.35, 2.62), out('perch', -6.7, 3.95), out('perch', 6.1, 3.95), out('iron', -7.4, 8.6, 0.3), out('iron', -4.0, 9.6, 0.7), out('iron', 5.0, 9.6, 0.2), out('iron', 8.3, 8.4, 0.6), out('urn', -2.75, 5.6), out('urn', 2.75, 5.6), out('urn', -2.75, 11.2), out('urn', 2.75, 11.2)],
+});
+
+/** The house of a course, for those that are drawn from here. */
+export const houseOf = (site: number): House | null => [null, COVE, PINES, AULD][site] ?? null;
+/** Where each clubhouse stands. */
 export const houseAt = (site: number): { x: number; z: number; ground: number } => houseOf(site) ?? first.HOUSE;
 /** Every seat of every clubhouse, by number: Palmera's come first and keep the numbers they have always had. */
-export const SEATS: Seat[] = [...first.SEATS, ...COVE.seats, ...PINES.seats];
+export const SEATS: Seat[] = [...first.SEATS, ...COVE.seats, ...PINES.seats, ...AULD.seats];
 export const SEAT_REACH = first.SEAT_REACH;
 export const cleanSeat = (n: unknown): number | null => (typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < SEATS.length ? n : null);

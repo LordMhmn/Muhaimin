@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Hour } from '../../../shared/hours';
 import type { Sky } from '../../../shared/sky';
+import type { SiteId } from '../../../shared/venue';
 
 /** A value every material holds itself, not a copy of: three copies the uniforms of its own materials with `clone`. */
 const live = <T extends { clone(): unknown }>(v: T): T => { v.clone = () => v as never; return v; };
@@ -14,9 +15,9 @@ type C3 = [number, number, number];
 export const SUN = live(new THREE.Vector3(-0.60, 0.50, 0.56).normalize());
 /** The colour the air fades to. */
 export const HAZE = new THREE.Color(0.52, 0.68, 0.80);
-export type Place = 0 | 1 | 2;
+export type Place = SiteId;
 export const LIGHT = {
-  hour: 'day' as Hour, sky: 'sunny' as Sky, /** Which part of the world: 0 the tropics, 1 a cold ocean coast, 2 the pine country. */ place: 0 as Place,
+  hour: 'day' as Hour, sky: 'sunny' as Sky, /** Which part of the world: 0 the tropics, 1 a cold ocean coast, 2 the pine country, 3 the North Sea coast. */ place: 0 as Place,
   /** Haze looking into the sun: its colour, already scaled. */ glow: { value: live(new THREE.Vector3()) },
   /** Sparkle on water and in the air. */ glint: { value: live(new THREE.Vector3()) },
   /** How bright unlit things such as dust and spray should be, 1 by day. */ day: { value: 1 },
@@ -53,6 +54,7 @@ type Air = Partial<Omit<Look, 'sky'>> & { sky?: Partial<SkyLook> };
  * The same hours in other parts of the world. Palmera has the tropics: a deep blue-green sky with towers of cloud. Cobble Cove looks
  * south-west over a cold ocean: a pale, silvery sky combed with high thin cloud, sea fog lying along the horizon, and the sun going
  * down over the water. Magnolia National has southern spring: a clear deep blue, a few small clouds and warm golden light.
+ * Auldhaven lies far north: the sun never climbs high, the light is thin and pale gold, and wide grey-bellied clouds drive in off the sea.
  */
 const AIR: Record<Place, Record<Hour, Air>> = {
   0: {
@@ -76,6 +78,15 @@ const AIR: Record<Place, Record<Hour, Air>> = {
     dusk: { sun: [-0.80, 0.27, 0.54], haze: [0.86, 0.53, 0.31], glow: [0.95, 0.50, 0.17], light: [1, 0.60, 0.29], above: [0.56, 0.48, 0.76],
       sky: { zenith: [0.060, 0.150, 0.33], mid: [0.60, 0.40, 0.29], halo: [1.3, 0.58, 0.20], lit: [1.34, 0.72, 0.42], cirrus: [1.12, 0.58, 0.38], puffs: [1.35, 0.13], streaks: [0.8, 0] } },
     night: { haze: [0.024, 0.023, 0.046], above: [0.36, 0.41, 0.76], sky: { zenith: [0.0046, 0.0052, 0.022], mid: [0.0150, 0.0115, 0.034], puffs: [1.35, 0.13], streaks: [0.4, 0] } },
+  },
+  3: {
+    day: { sun: [-0.70, 0.40, 0.58], haze: [0.66, 0.72, 0.76], glow: [0.58, 0.55, 0.46], glint: [0.96, 0.97, 0.94], rays: [0.7, 0.66, 0.54], light: [1, 0.92, 0.76], power: 4.75, above: [0.66, 0.78, 0.98], below: [0.34, 0.33, 0.22], fill: 0.62, fog: 0.00050, clouds: 0.42,
+      sky: { zenith: [0.120, 0.235, 0.435], mid: [0.285, 0.445, 0.62], halo: [0.98, 0.90, 0.70], lit: [1.22, 1.2, 1.16], dark: [0.40, 0.45, 0.52], cirrus: [0.98, 1.0, 1.03], puffs: [0.72, -0.05], streaks: [1.1, 0.7] } },
+    dawn: { sun: [0.88, 0.26, 0.30], haze: [0.72, 0.62, 0.60], glow: [0.82, 0.56, 0.40], light: [1, 0.76, 0.52], power: 4.3, above: [0.62, 0.70, 0.94], fog: 0.0010,
+      sky: { zenith: [0.125, 0.22, 0.40], mid: [0.52, 0.48, 0.55], halo: [1.1, 0.72, 0.50], lit: [1.16, 0.90, 0.76], dark: [0.38, 0.38, 0.47], cirrus: [1.05, 0.84, 0.78], puffs: [0.72, -0.02], streaks: [1.3, 0.8] } },
+    dusk: { sun: [-0.86, 0.22, 0.30], haze: [0.66, 0.46, 0.42], glow: [0.90, 0.46, 0.26], light: [1, 0.58, 0.36], power: 3.6, above: [0.50, 0.50, 0.80],
+      sky: { zenith: [0.066, 0.115, 0.25], mid: [0.40, 0.30, 0.37], halo: [1.2, 0.52, 0.30], lit: [1.15, 0.62, 0.50], dark: [0.24, 0.21, 0.32], cirrus: [1.1, 0.56, 0.50], puffs: [0.72, -0.02], streaks: [1.5, 0.9] } },
+    night: { sun: [-0.60, 0.50, 0.62], haze: [0.026, 0.032, 0.052], above: [0.33, 0.45, 0.80], fog: 0.0006, sky: { zenith: [0.0052, 0.0090, 0.025], mid: [0.0140, 0.0180, 0.038], puffs: [0.72, -0.04], streaks: [1.1, 0.6] } },
   },
 };
 const placed = (l: Look, a: Air): Look => ({ ...l, ...a, sky: { ...l.sky, ...a.sky } });
@@ -115,6 +126,8 @@ const GRADES: Record<Place, Grade> = {
   1: { rich: 1.0, turn: 0, cool: 0.10, shade: [0.95, 1.02, 1.11], shine: [1.01, 1.015, 1.005], bite: 0.06 },
   // Georgia in April: deep emerald, honey-coloured light and warm shade, like old colour film.
   2: { rich: 1.24, turn: -0.05, cool: 0, shade: [1.06, 1.01, 0.93], shine: [1.13, 1.02, 0.82], bite: 0.20 },
+  // Fife: washed by the wind. Greens gone to straw and heather, blue-grey in the shade, pale gold in the light.
+  3: { rich: 0.98, turn: 0.02, cool: 0.02, shade: [0.94, 0.99, 1.08], shine: [1.075, 1.02, 0.90], bite: 0.17 },
 };
 export const GRADING = { uMix: { value: live(new THREE.Matrix3()) }, /** Tint of the shade, and how much contrast. */ uShade: { value: live(new THREE.Vector4()) }, uShine: { value: live(new THREE.Vector3()) } };
 /** The colours of a course; of none for the rooms of the menu and the pictures in the shop. At night it is half as strong, for the floodlights are the same everywhere. */

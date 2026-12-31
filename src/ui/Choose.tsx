@@ -21,6 +21,8 @@ export function Choose({ game, site: first, pick }: { game: Game; site: SiteId; 
   // Nothing of the clubhouse can be seen behind the pictures, so it need not be drawn.
   useEffect(() => { game.covered = shown.length > 0; return () => { game.covered = false; }; }, [game, shown.length > 0]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (board || e.target instanceof HTMLInputElement || document.querySelector('.scrim')) return; if (e.key === 'ArrowRight') turn(1); else if (e.key === 'ArrowLeft') turn(-1); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); });
+  // One row to swipe, however many courses there are; the one chosen is always in sight.
+  const row = useRef<HTMLDivElement>(null); useEffect(() => { const l = row.current, b = l?.children[site] as HTMLElement | undefined; if (l && b) l.scrollTo({ left: b.offsetLeft - (l.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); }, [site]);
   const from = useRef<number | null>(null);
   return <><div className="choose" onPointerDown={(e) => { from.current = (e.target as Element).closest('button, .choose-card') ? null : e.clientX; }} onPointerUp={(e) => { const d = from.current === null ? 0 : e.clientX - from.current; from.current = null; if (Math.abs(d) > 46) { setStill(true); page(d < 0 ? 1 : -1); } }}>
     <div className="sights" aria-hidden="true">{shown.map((q) => <img key={q.key} src={q.url} alt="" draggable={false} className={`way-${q.way}`} />)}</div>
@@ -32,7 +34,7 @@ export function Choose({ game, site: first, pick }: { game: Game; site: SiteId; 
     </section>
     <div className="sight-note"><div aria-live="off"><small>Hole {now.hole}</small><b>{now.name}</b><span>Par {now.par}, {farText(now.length)}</span></div>
       <div className="sight-turn"><button type="button" aria-label="Previous picture" onClick={() => { setStill(true); page(-1); }}><Left /></button><ul>{sights.map((q, i) => <li key={q.hole}><button type="button" aria-label={`Hole ${q.hole}, ${q.name}`} aria-current={i === n % sights.length} onClick={() => { setStill(true); setN(i); }} /></li>)}</ul><button type="button" className="next" aria-label="Next picture" onClick={() => { setStill(true); page(1); }}><Left /></button></div></div>
-    <div className="choose-row" role="radiogroup" aria-label="Course">{SITES.map((c, i) => <button type="button" key={c.name} role="radio" aria-checked={site === i} onClick={() => go(i as SiteId)}><img src={sightsOf(i as SiteId)[0].small} alt="" draggable={false} /><span><Crest site={i as SiteId} /><b>{c.name}</b></span></button>)}</div>
+    <div className="choose-row" ref={row} role="radiogroup" aria-label="Course">{SITES.map((c, i) => <button type="button" key={c.name} role="radio" aria-checked={site === i} onClick={() => go(i as SiteId)}><img src={sightsOf(i as SiteId)[0].small} alt="" draggable={false} /><span><Crest site={i as SiteId} /><b>{c.name}</b></span></button>)}</div>
   </div>{board && <RecordSheet records={records} site={site} close={() => setBoard(false)} />}</>;
 }
 /** The course that was chosen, with the way back to the pictures. */

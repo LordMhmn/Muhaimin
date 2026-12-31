@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { HoleCard } from '../../../shared/course';
 import { rng } from '../../../shared/math';
-import type { Stand } from '../../../shared/venue';
+import type { SiteId, Stand } from '../../../shared/venue';
 import { farText } from '../../units';
 import { box, cyl, type Solids } from './Props';
 import { canvas } from './textures';
@@ -10,6 +10,7 @@ import { canvas } from './textures';
 /**
  * The sign beside each tee, one kind to a course. Palmera: a carved hardwood board under a little palm-thatch roof. Cobble Cove: a
  * bronze plate let into a stack of beach cobbles. Magnolia National: a white painted board with an arched top between turned posts.
+ * Auldhaven: an old milestone, one slab of sandstone with its shoulders cut off and the words cut into it.
  */
 type V = [number, number, number];
 const font = (w: number, s: number, serif = false) => (serif ? `${w} ${s}px Georgia, "Times New Roman", serif` : `${w} ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`);
@@ -25,7 +26,7 @@ function fit(g: CanvasRenderingContext2D, text: string, room: number, size: numb
   for (let s = size; s > 12; s -= 2) { g.font = `${style} ${font(weight, s, serif)}`.trim(); const m = g.measureText(text); if (Math.max(m.width, m.actualBoundingBoxLeft + m.actualBoundingBoxRight) <= room) return; }
 }
 type Put = (text: string, x: number, y: number, ink: string) => void;
-/** The same plan on all three: the number in a space of its own on the left, par over the length on the right, the name below, and the index at the foot. */
+/** The same plan on all of them: the number in a space of its own on the left, par over the length on the right, the name below, and the index at the foot. */
 function words(g: CanvasRenderingContext2D, h: HoleCard, put: Put, o: { serif: boolean; ink: string; soft: string; faint: string; foot: number; middle: boolean }): void {
   const l = 58, r = W - 58, mid = 268, right = (mid + 30 + r) / 2; g.textAlign = 'center';
   fit(g, String(h.n), mid - l - 24, 236, o.serif ? 700 : 600, o.serif); put(String(h.n), (l + mid) / 2 - 6, 236, o.ink);
@@ -59,11 +60,21 @@ function painted(h: HoleCard): THREE.CanvasTexture {
   g.save(); g.translate(W / 2, 46); g.scale(0.66, 0.66); for (let i = 0; i < 6; i++) { g.save(); g.rotate((i / 6) * Math.PI * 2); g.fillStyle = i % 2 ? '#f3e3e6' : '#fff'; g.strokeStyle = '#c98f9c'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-22, -16, -15, -42, 0, -46); g.bezierCurveTo(15, -42, 22, -16, 0, 0); g.fill(); g.stroke(); g.restore(); } g.fillStyle = '#d9a92f'; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.fill(); g.restore();
   g.save(); g.translate(0, 26); g.fillStyle = green; g.fillRect(268, 82, 2.5, 160); g.fillRect(58, 270, W - 116, 2.5); words(g, h, (t, x, y, ink) => { g.fillStyle = ink; g.fillText(t, x, y); }, { serif: true, ink: green, soft: '#2c6a48', faint: '#5d7a68', foot: 386, middle: true }); g.restore(); return done(c);
 }
-const FACES = [hardwood, bronze, painted] as const;
+/** Letters cut into sandstone and blacked in, as on a milestone. */
+function cutStone(h: HoleCard): THREE.CanvasTexture {
+  const [c, g] = face(), r = rng(h.n * 37 + 3); g.fillStyle = '#b3a68c'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '92,80,58' : '222,212,186'},${0.03 + r() * 0.07})`; g.beginPath(); g.ellipse(r() * W, r() * H, 2 + r() * 16, 1 + r() * 5, r(), 0, 7); g.fill(); }
+  for (let i = 0; i < 26; i++) { const x = r() * W, y = r() < 0.6 ? r() * 60 : H - r() * 50, q = 5 + r() * 15; g.fillStyle = r() < 0.5 ? 'rgba(196,164,70,.16)' : 'rgba(120,132,104,.2)'; for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(x + (r() - 0.5) * q * 1.6, y + (r() - 0.5) * q * 1.6, q * (0.3 + r() * 0.4), 0, 7); g.fill(); } } // lichen, clear of the words
+  g.fillStyle = 'rgba(40,34,24,.75)'; g.fillRect(268, 70, 3, 172); g.fillRect(58, 276, W - 116, 3); g.fillStyle = 'rgba(255,248,226,.5)'; g.fillRect(271, 70, 1.5, 172); g.fillRect(58, 279, W - 116, 1.5);
+  words(g, h, (t, x, y, ink) => { g.fillStyle = 'rgba(255,248,226,.62)'; g.fillText(t, x + 1.4, y + 2.2); g.fillStyle = 'rgba(30,24,16,.4)'; g.fillText(t, x - 0.8, y - 1); g.fillStyle = ink; g.fillText(t, x, y); }, { serif: true, ink: '#231e17', soft: '#3a3226', faint: '#4b4233', foot: 392, middle: true });
+  // A small thistle at each side of the foot.
+  for (const x of [92, W - 92]) { g.save(); g.translate(x, 384); g.strokeStyle = g.fillStyle = '#3a3226'; g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(0, 26); g.lineTo(0, 0); g.stroke(); g.beginPath(); g.ellipse(0, -3, 8.5, 8, 0, 0, 7); g.fill(); for (let i = 0; i < 7; i++) { const a = -1.57 + (i - 3) * 0.2; g.beginPath(); g.moveTo(Math.cos(a) * 7, -5 + Math.sin(a) * 6); g.lineTo(Math.cos(a) * 21, -5 + Math.sin(a) * 21); g.stroke(); } for (const k of [-1, 1]) { g.beginPath(); g.moveTo(0, 18); g.quadraticCurveTo(k * 8, 6, k * 19, 6); g.quadraticCurveTo(k * 13, 15, 0, 22); g.fill(); } g.restore(); } return done(c);
+}
+const FACES = [hardwood, bronze, painted, cutStone] as const;
 
 const WOOD: V = [0.2, 0.095, 0.036], DARK: V = [0.1, 0.045, 0.018], WHITE: V = [0.84, 0.83, 0.78];
 /** Builds the frame into `s` and returns the lettered face, which carries its own picture. */
-export function holeSign(s: Solids, site: 0 | 1 | 2, h: HoleCard, p: Stand, ground: (x: number, z: number) => number): THREE.Mesh {
+export function holeSign(s: Solids, site: SiteId, h: HoleCard, p: Stand, ground: (x: number, z: number) => number): THREE.Mesh {
   const ry = (-p.yaw * Math.PI) / 180, cs = Math.cos(ry), sn = Math.sin(ry), r = rng(h.n * 97 + site * 11), at = (side: number, f = 0): [number, number] => [p.x + cs * side + sn * f, p.z - sn * side + cs * f];
   const y0 = ground(p.x, p.z), foot = (side: number, f = 0) => ground(...at(side, f)), put = (g: THREE.BufferGeometry, c: V, side: number, y: number, f = 0, rx = 0, turn = 0, rz = 0) => { const [x, z] = at(side, f); if (rx || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz))); s.add(g, c, x, y, z, 0, ry + turn, 0); };
   const board: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.868), new THREE.MeshStandardMaterial({ map: FACES[site](h), roughness: site === 1 ? 0.42 : 0.62, metalness: site === 1 ? 0.35 : 0, envMapIntensity: 0.7 })); let up = 1.02, out = 0.05, back = 0;
@@ -79,6 +90,12 @@ export function holeSign(s: Solids, site: 0 | 1 | 2, h: HoleCard, p: Stand, grou
     const low = Math.min(foot(-0.7), foot(0.7), foot(0, 0.3), foot(0, -0.3)) - 0.1; let y = low, row = 0; const top = y0 + 1.42;
     while (y < top) { const w = 0.86 - row * 0.022, n = 4 + (row % 2); for (let i = 0; i < n; i++) for (const f of [-0.13, 0.13]) stone(((i + 0.5) / n - 0.5) * w * 2 * 0.86 + (r() - 0.5) * 0.04, y + 0.09, f * (1.15 - row * 0.045), 0.232 + r() * 0.04, 0.138 + r() * 0.024); y += 0.202; row++; }
     put(new RoundedBoxGeometry(1.52, 0.09, 0.52, 3, 0.035), [0.27, 0.255, 0.24], 0, y + 0.03); put(box(1.32, 0.95, 0.05), [0.09, 0.06, 0.03], 0, y0 + 0.86, 0.33, -0.14); up = 0.86; out = 0.33 + 0.0265 / Math.cos(0.14); back = -0.14;
+  } else if (site === 3) {
+    // One slab, broad at the foot, its shoulders cut at a slant and its edges worn round, on a flat stone in the turf.
+    const slab = (w: number, foot: number, side: number, peak: number) => { const b = new THREE.Shape(); b.moveTo(-w - 0.02, foot); b.lineTo(w + 0.02, foot); b.lineTo(w, side); b.lineTo(w - 0.13, peak); b.lineTo(-w + 0.13, peak); b.lineTo(-w, side); return b; }, low = Math.min(foot(-0.7), foot(0.7)) - y0 - 0.25;
+    put(new THREE.ExtrudeGeometry(slab(0.71, low, 1.36, 1.44), { depth: 0.16, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 2, curveSegments: 14 }).translate(0, 0, -0.08), [0.40, 0.345, 0.25], 0, y0);
+    put(box(1.62, 0.12, 0.4), [0.36, 0.325, 0.26], 0, Math.min(foot(0), foot(-0.75), foot(0.75)) + 0.01, 0);
+    up = 0.88; out = 0.1065;
   } else {
     for (const k of [-0.76, 0.76]) { const y = foot(k), top = y0 + 1.62; put(box(0.1, top - y + 0.35, 0.1), WHITE, k, (top + y - 0.35) / 2); put(box(0.14, 0.035, 0.14), WHITE, k, top); put(new THREE.SphereGeometry(0.06, 18, 12), [0.04, 0.2, 0.1], k, top + 0.07); put(box(0.13, 0.16, 0.13), WHITE, k, y + 0.06); }
     // The board rises to an arch in the middle, edged in green.

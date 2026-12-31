@@ -12,6 +12,8 @@ export const settled = (s: Sky | 'any', r: () => number = Math.random): Sky => (
 /** Cobble Cove: the cliffs from the 4th to the 10th, and the 17th and 18th, stand open to the ocean. */
 const HEAD = [1.05, 1.05, 1.08, 1.2, 1.18, 1.34, 1.5, 1.42, 1.38, 1.32, 1.15, 1.1, 1.12, 1.14, 1.05, 1.08, 1.34, 1.4];
 /** Magnolia National: sheltered by the pines, but the wind swirls down the valley at the creek. */
+/** Auldhaven: flat and bare from end to end, worst round the loop by the estuary, a little shelter by the town. */
+const AULD = [1.1, 1.14, 1.2, 1.22, 1.25, 1.28, 1.36, 1.4, 1.34, 1.36, 1.44, 1.32, 1.26, 1.24, 1.2, 1.18, 1.14, 1.08];
 const PINES = [1, 1.02, 0.98, 1.05, 0.96, 1, 0.92, 1, 1, 0.94, 1.08, 1.24, 1.06, 1, 1.05, 1.08, 1, 0.92];
 /** How exposed a hole is: the front nine lies between the hills, the back nine along the sea, and its last three holes out on the point catch the most. */
-export const exposed = (hole: number): number => (hole >= 36 ? PINES[hole - 36] : hole >= 18 ? HEAD[hole - 18] : hole < 9 ? 1 : 1.08 + [0, 0, 0.02, 0.04, 0.06, 0.12, 0.22, 0.3, 0.38][Math.min(8, hole - 9)]);
+export const exposed = (hole: number): number => (hole >= 54 ? AULD[hole - 54] : hole >= 36 ? PINES[hole - 36] : hole >= 18 ? HEAD[hole - 18] : hole < 9 ? 1 : 1.08 + [0, 0, 0.02, 0.04, 0.06, 0.12, 0.22, 0.3, 0.38][Math.min(8, hole - 9)]);

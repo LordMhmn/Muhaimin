@@ -6,6 +6,7 @@ import { TEAK, TRIM, mul, soft } from './Clubhouse';
 import { cobbles } from './CoveHouse';
 import { coveGrowth } from './HeadPlants';
 import { Skin } from './HouseKit';
+import { linksGrowth } from './LinksPlants';
 import { basket } from './PineHouse';
 import { pineGrowth } from './PinePlants';
 import { CREAM, STONE, Solids, box, cyl, islands } from './Props';
@@ -72,7 +73,7 @@ class Fairway {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); this.put(g, this.mat(color, grass ? this.fine : null, false));
   }
   /** The flag, and a pair of tee markers. */
-  pin(x: number, d: number, cloth: V, tee: number, site: 1 | 2, paint: V): void {
+  pin(x: number, d: number, cloth: V, tee: number, site: 1 | 2 | 3, paint: V): void {
     const p = new Solids().add(cyl(0.05, 0.05, 4.2, 8), CREAM, x, this.y(d) + 2.1, -d).add(new THREE.PlaneGeometry(1.5, 0.95), cloth, x + 0.8, this.y(d) + 3.7, -d); for (const k of [-1, 1]) p.add(teeMarker(site, paint, k + 1).scale(1.5, 1.5, 1.5), null, this.mid(tee) + k * 2.2, this.y(tee) + 0.04, -tee); this.g.add(new THREE.Mesh(p.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })));
   }
 }
@@ -137,6 +138,31 @@ function pinesPorch(g: THREE.Group, kit: OutlookKit): void {
   finish(g, p, kit, [0.6, 0.44, 0.2]); const k = pineGrowth(kit.low, kit.time); strew(g, k.azaleas[0], k.bush, [[-2.95, 8.3, 0.42, 0.44], [6.2, 8.3, 0.42, 0.44]], () => 0.57, r); strew(g, k.azaleas[1], k.bush, [[2.95, 8.3, 0.42, 0.44], [-6.2, 8.3, 0.42, 0.44]], () => 0.57, r);
 }
 
-const HOLES = [palmeraHole, coveHole, pinesHole], PORCHES = [palmeraPorch, covePorch, pinesPorch];
+
+/** Auldhaven: bare rolling links as wide as the eye goes, a burn before the green, whins in flower, the sea to the right of it and the old town far to the left. */
+function auldHole(g: THREE.Group, kit: OutlookKit): void {
+  const r = rng(1754), step = smoothstep, fall = (d: number) => -0.42 - 1.9 * step(8, 46, d) + 2.6 * step(84, 126, d), mid = (d: number) => 1.2 + 3.4 * step(20, 110, d), f = new Fairway(g, kit, fall, mid), edge = (d: number) => 74 + 9 * Math.sin(d * 0.045) + 5 * Math.sin(d * 0.11);
+  const swell = (x: number, d: number) => { const a = Math.abs(x - mid(d)), shore = step(edge(d) - 26, edge(d), x); return step(4, 24, a) * (1.5 * fbm2(x * 0.045 + 2, d * 0.05, 3) + 0.5) * (1 - shore) + step(edge(d) - 34, edge(d) - 14, x) * (1 - step(edge(d) - 12, edge(d), x)) * (1.3 + 1.2 * fbm2(x * 0.09, d * 0.07, 2)) - shore * 3.4; }, y = (x: number, d: number) => f.y(d) + swell(x, d);
+  f.land(() => -240, edge, swell, (x, d) => { const wide = Math.abs(x - mid(d)), hay = clamp(step(13, 26, wide) * 0.9 + step(-0.1, 0.25, fbm2(x * 0.06 + 9, d * 0.05, 3)) * step(8, 15, wide) * 0.7, 0, 1), sand = step(edge(d) - 13, edge(d) - 4, x); return [0.56 + hay * 0.4 + sand * 0.35, 0.60 + hay * 0.2 + sand * 0.3, 0.32 + hay * 0.13 + sand * 0.45]; });
+  f.strip(12, 18, (t) => shaped(t, 2.6, 3.3), 0.02, 0xd3d392); f.strip(24, 108, (t) => shaped(t, 6, 15), 0.02, 0xc9c884); const gx = mid(124); f.round(gx, 124, 15, 7, 0xc6c77f, 0.03); f.round(gx, 124, 13, 5.6, 0xdde29c, 0.045); f.pin(gx + 2.4, 124, [0.86, 0.85, 0.8], 15, 3, TEE_PAINT.blue);
+  // Pot bunkers: a dark wall of turf standing over a little sand.
+  const wall = new Solids(); for (const [x, d, a] of [[gx - 10, 114.5, 2.3], [gx + 9, 113.5, 2.1], [mid(66) - 9, 66, 2.2], [mid(80) + 11, 81, 2.3]]) { f.round(x, d, a, a * 0.8, 0xf0e2be, 0.05, false, 0.05); wall.add(new THREE.CylinderGeometry(a * 1.02, a, 0.72, 28, 1, true, Math.PI * 0.62, Math.PI * 0.76).scale(1, 1, 0.82), [0.17, 0.16, 0.07], x, f.y(d) + 0.36, -d); }
+  // The burn, between straight walls of stone, with the old bridge over it.
+  { const d0 = 104, wy = f.y(d0) - 0.02; const water = new THREE.Mesh(new THREE.PlaneGeometry(120, 2.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x31525c, roughness: 0.16, envMapIntensity: 1 })); water.position.set(gx + 4, wy + 0.05, -d0); g.add(water); for (const k of [-1, 1]) for (let i = 0; i < 80; i++) wall.add(box(1.46, 0.36, 0.34), mul([0.42, 0.38, 0.31], 0.8 + r() * 0.35), gx - 55 + i * 1.5, wy + 0.16, -d0 + k * 1.45); const x = gx - 5; for (let i = 0; i < 15; i++) { const v = (i / 14) * 2 - 1, h = 1.15 * (1 - v * v); wall.add(box(1.7, 0.42, 0.42), mul([0.46, 0.42, 0.34], 0.82 + r() * 0.3), x, wy + 0.32 + h * 0.95, -d0 + v * 2.7, 0, 0, 0); for (const s of [-1, 1]) wall.add(box(0.26, 0.42, 0.42), mul([0.5, 0.46, 0.38], 0.82 + r() * 0.3), x + s * 0.85, wy + 0.6 + h * 0.95, -d0 + v * 2.7); } }
+  // The town, far off on the left: gables, a steeple, a square tower and a dome.
+  { const at = (x: number, d: number, w: number, h: number, t: number, c: V) => { const b = -1; wall.add(box(w, h, t), c, x, b + h / 2, -d); const roof = new THREE.CylinderGeometry(0.01, Math.hypot(t, t) / 2, h * 0.32, 4, 1).rotateY(Math.PI / 4).scale(w / t, 1, 1); wall.add(roof, [0.1, 0.11, 0.125], x, b + h * 1.16, -d); }; for (let i = 0; i < 24; i++) { const k = 0.8 + r() * 0.4; at(-64 - i * 5.4 - r() * 2, 150 + (i % 3) * 9 - i * 0.6, 5.4 + r() * 2.4, 7.5 + r() * 4, 7, mul(i % 7 === 3 ? [0.34, 0.2, 0.15] : [0.36, 0.33, 0.285], k)); } wall.add(box(4.4, 17, 4.4), [0.31, 0.29, 0.25], -104, 7, -176); wall.add(new THREE.ConeGeometry(2.7, 16, 8), [0.24, 0.235, 0.22], -104, 23.4, -176); wall.add(box(4.2, 23, 4.2), [0.38, 0.35, 0.29], -142, 10, -178); wall.add(new THREE.SphereGeometry(3, 18, 10, 0, 6.2832, 0, 1.5708), [0.15, 0.25, 0.22], -76, 12.5, -158); wall.add(cyl(2.9, 2.9, 14, 18), [0.33, 0.185, 0.135], -76, 5.5, -158); }
+  g.add(new THREE.Mesh(wall.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, envMapIntensity: 0.4, side: THREE.DoubleSide })));
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 5000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a6677, roughness: 0.26, metalness: 0.1, envMapIntensity: 0.85 })); sea.position.set(0, -4, -2480); const hills = bayHills(); hills.position.set(1500, -7, -7600); hills.scale.y = 0.45; g.add(sea, hills);
+  const k = linksGrowth(kit.low, kit.time), lists: [number, number, number, number][][] = [[], [], [], [], []]; for (let i = 0; i < (kit.low ? 420 : 1100); i++) { const d = 20 + r() * 150, side = r() < 0.6 ? -1 : 1, x = mid(d) + side * (15 + r() ** 1.5 * 78); if (x > edge(d) - 8 || Math.abs(d - 104) < 4) continue; const far = 1 + d * 0.006, n = fbm2(x * 0.05 + 5, d * 0.05, 3), dune = x > edge(d) - 34, kind = dune ? 3 : n > 0.12 ? (r() < 0.66 ? 0 : 1) : n > 0.02 ? 2 : 4, s = (kind < 2 ? 1.1 + r() * 0.9 : 0.75 + r() * 0.4) * far; lists[kind].push([x, d, s, s * (kind < 2 ? 0.85 : 0.95)]); }
+  [k.whin, k.green, k.heather, k.marram, k.hay].forEach((shape, i) => strew(g, shape, k.bush, lists[i], y, r));
+}
+/** Its porch: flags underfoot, plain stone columns, an iron rail and troughs of heather. */
+function auldPorch(g: THREE.Group, kit: OutlookKit): void {
+  const p = new Solids(), r = rng(19), ASHLAR: V = [0.5, 0.465, 0.395], IRON: V = [0.035, 0.038, 0.042], PLASTER: V = [0.8, 0.785, 0.73]; p.add(box(17, 0.4, 13), mul(ASHLAR, 0.5), 0, -0.235, -3.2); for (let j = 0, z = -9.7; z < 3.2; j++) { const w = Math.min([1.1, 0.8, 0.95][j % 3], 3.3 - z); for (let x = -8.5 - (j % 2) * 0.6; x < 8.5;) { const l = 1 + r() * 0.75; p.add(box(l - 0.02, 0.035, w - 0.02), mul(ASHLAR, 0.78 + r() * 0.24), x + l / 2, -0.018, z + w / 2); x += l; } z += w; }
+  for (const x of [-6.9, -2.3, 2.3, 6.9]) { p.add(soft(0.62, 0.18, 0.62, 0.02), ASHLAR, x, 0.09, -8.9); p.add(cyl(0.26, 0.28, 0.1, 28), ASHLAR, x, 0.23, -8.9); p.add(cyl(0.2, 0.235, 2.6, 28), mul(ASHLAR, 1.05), x, 1.58, -8.9); p.add(cyl(0.28, 0.21, 0.12, 28), ASHLAR, x, 2.94, -8.9); p.add(soft(0.6, 0.1, 0.6, 0.02), ASHLAR, x, 3.05, -8.9); } p.add(soft(16.4, 0.32, 0.46, 0.02), ASHLAR, 0, 3.25, -8.9); p.add(box(16.6, 0.05, 12.4), PLASTER, 0, 3.43, -3.3); for (let x = -6.9; x < 7; x += 2.3) p.add(soft(0.2, 0.13, 12, 0.02), mul(PLASTER, 0.95), x, 3.36, -3.1);
+  for (const k of [-1, 1]) { p.add(soft(4.1, 0.045, 0.065, 0.014), IRON, k * 4.6, 0.96, -8.9); p.add(box(4.1, 0.025, 0.03), IRON, k * 4.6, 0.12, -8.9); for (let i = 0; i < 31; i++) p.add(cyl(0.0085, 0.0085, 0.84, 6), IRON, k * 4.6 - 1.98 + i * 0.132, 0.54, -8.9); for (const x of [3.45, 5.75]) { p.add(soft(1.1, 0.4, 0.44, 0.03), mul(ASHLAR, 0.9), k * x, 0.2, -8.42); p.add(box(0.94, 0.03, 0.3), [0.07, 0.05, 0.035], k * x, 0.392, -8.42); } }
+  finish(g, p, kit, IRON); const k = linksGrowth(kit.low, kit.time), up = () => 0.43; for (const [shape, xs, s] of [[k.heather, [-6.05, -5.45, -3.7, 3.2, 3.7, 5.5], 0.4], [k.hay, [-5.75, 3.45, 6.0], 0.42], [k.heather, [-3.2, 5.95], 0.34]] as const) strew(g, shape, k.bush, xs.map((x) => [x, 8.42, s, s]), up, r);
+}
+const HOLES = [palmeraHole, coveHole, pinesHole, auldHole], PORCHES = [palmeraPorch, covePorch, pinesPorch, auldPorch];
 export const outlook = (site: SiteId, kit: OutlookKit): THREE.Group => { const g = new THREE.Group(); HOLES[site](g, kit); return g; };
 export const porch = (site: SiteId, kit: OutlookKit): THREE.Group => { const g = new THREE.Group(); PORCHES[site](g, kit); return g; };

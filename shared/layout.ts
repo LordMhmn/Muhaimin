@@ -11,7 +11,7 @@ import { DEG, clamp, fbm2, lerp, noise2, smoothstep, type Vec3 } from './math';
 import { shape, type Shape } from './shape';
 import type { Survey } from './survey';
 import { ellipseSdf, type Bush, type Ellipse, type Palm, type Spot2, type Surface, type Target } from './range';
-import { Cells, box, clearance, post, type Solid, type Stand, type Venue } from './venue';
+import { Cells, box, clearance, post, type SiteId, type Solid, type Stand, type Venue } from './venue';
 
 export interface HoleCard { n: number; par: number; index: number; length: number; name: string; note: string }
 export interface Bunker { a: number; s: number; rx: number; rd: number; rot?: number }
@@ -51,7 +51,7 @@ export interface Pad { x: number; d: number; hd: number; level: number; hole: nu
 /** Water as it lies in the world. A lake is level; a creek steps down with the land. */
 export interface Pool { kind: 'lake' | 'creek'; hole: number; pts: { x: number; d: number; r: number; y: number }[]; /** Its outline, if it is mapped. */ shape?: Shape }
 /** Wooden bridges wherever a path meets water. */
-export interface Bridge { x: number; d: number; hd: number; half: number; y0: number; y1: number }
+export interface Bridge { x: number; d: number; hd: number; half: number; y0: number; y1: number; /** Half its width, if it is a footbridge of its own and not on the cart path. */ foot?: number }
 export type Tree = Palm;
 export interface Near { strip: number; from: number; to: number }
 
@@ -65,7 +65,7 @@ export interface Garden {
 /** The clubhouse as the ground knows it. */
 export interface House { x: number; d: number; level: number; ground: number; solids: Solid[]; levelled(x: number, z: number): number; inView(x: number, z: number): boolean; floor(x: number, z: number): number | null; /** Whether something `r` wide here is in its way. */ clears?(x: number, z: number, r: number): boolean }
 export interface Plan {
-  /** Which of the courses this is. */ site: 0 | 1 | 2;
+  /** Which of the courses this is. */ site: SiteId;
   holes: HoleSpec[]; /** The part of the world the holes cover: x0, x1, d0, d1. */ box: [number, number, number, number];
   /** Holes that make a round trip, with one cart path right round them, and how much that path is smoothed at the end. */ loops: { from: number; to: number; ease: number }[];
   /** A short way between the first two loops. */ across?(a: PathLine[], b: PathLine[]): PathLine; pathSide?: number; /** How far the path stays from the edge of the land. */ keepOff?: number;
@@ -78,8 +78,11 @@ export interface Plan {
   /** Cart paths already routed, one from each tee to the next, as x and d in turn. */ lanes?: number[][];
   /** Ponds by their outline and streams by their middle and half width (x, d and r in turn), for a hole counted from nought. */ waters?: ['lake' | 'creek', number, number[]][];
   /** Metres from the middle of a hole to out of bounds, 42 if not said. */ walk?: number; /** How much the ground is forest floor, 0 to 1, where the woods are mapped. */ floor?(x: number, d: number): number; /** Rise in the middle of a bridge. */ arch?: number; /** Holes with a scoreboard behind the green. */ boards?: number[]; /** Colour of the flags. */ flag?: string;
+  /** Bunkers are pots: small and deep, with an upright wall of stacked turf all round and a flat floor. */ pots?: boolean; /** Footbridges away from the path: x, d, compass bearing, half length, half width. */ spans?: [number, number, number, number, number][];
   grow(g: Garden): void; house: House | null;
 }
+/** How deep a pot bunker is, and how far in from its edge its wall ends. A small one is shallower, so that there is a floor to stand on. */
+export const POT = { deep: 1.3, wall: 0.5 };
 export type Course = ReturnType<typeof makeCourse>;
 
 // ---------------------------------------------------------------- centre lines
@@ -476,15 +479,21 @@ function shaped(x: number, z: number): number {
   const lawn = house ? house.levelled(x, z) : 0; if (lawn > 0) h = lerp(h, house!.ground, lawn);
   for (const g of near.green.at(x, d)) {
     const s = greenEdge(g, x, d), out = g.s ? 9 : 7, wide = greenSkirt[g.i]; if (s >= wide) continue;
+    /** Links greens run right to the lip of a burn, which keeps its walls. */ const brim = plan.pots && w?.creek ? Math.max(1 - smoothstep(0, 1, s), smoothstep(-0.1, 1.1, w.sdf)) : 1;
     const u = (x - g.x) * Math.cos(g.hd) - (d - g.d) * Math.sin(g.hd), v = (x - g.x) * Math.sin(g.hd) + (d - g.d) * Math.cos(g.hd);
     /** The slope round a green gives way to a tee or a path beside it. */ const give = Math.max(1 - smoothstep(0.4, 2, s), (pads.length ? smoothstep(0, 5, teeSdf(x, d)) : 1) * smoothstep(0.2, 4, way));
     // Falls toward the player, a little to one side, with a soft swale.
-    h = lerp(g.level + (v * FALLS[g.i][0] - u * FALLS[g.i][1]) * 0.01 + (g.s ? swell(g, u, v, x, d) : noise2(x * 0.11 + g.i * 5, d * 0.11) * 0.075), h, 1 - Math.max(1 - smoothstep(0.4, out, s), (1 - smoothstep(0.4, wide, s)) * dry) * give);
+    h = lerp(g.level + (v * FALLS[g.i][0] - u * FALLS[g.i][1]) * 0.01 + (g.s ? swell(g, u, v, x, d) : noise2(x * 0.11 + g.i * 5, d * 0.11) * 0.075), h, 1 - Math.max(1 - smoothstep(0.4, out, s), (1 - smoothstep(0.4, wide, s)) * dry) * give * brim);
     if (land && way < 4) h = lerp(h, bench, (1 - smoothstep(0.3, 4, way)) * pad * smoothstep(1, 3, s));
   }
   return h;
 }
 function dug(x: number, d: number, h: number): number {
+  if (plan.pots) { // the floor of a pot is one flat piece, whatever lies round it
+    let own: Shelf | null = null; for (const f of shelves.at(x, d)) { const s = f.s(x, d); if (s < 0) own = f; else if (s < f.skirt) h = lerp(h, f.y + (x - f.x) * f.gx + (d - f.d) * f.gd, (1 - smoothstep(0, f.skirt, s)) * smoothstep(0.4, 4, greenSdf(x, d)) * smoothstep(0.3, 3, teeSdf(x, d)) * smoothstep(1.2, 5, pathSdf(x, d))); }
+    if (own) { const s = own.s(x, d), k = smoothstep(0, -POT.wall, s); return lerp(h, own.y + (x - own.x) * own.gx + (d - own.d) * own.gd, k) - (POT.deep - 0.32 * clamp((s + 2.3) / 1.8, 0, 1) ** 2) * k; }
+    const b = bunkerSdf(x, d); return b < 1.4 ? h + 0.1 * smoothstep(1.4, 0.4, b) : h;
+  }
   for (const f of shelves.at(x, d)) { const s = f.s(x, d); if (s >= f.skirt) continue; const g = greenSdf(x, d), t = teeSdf(x, d), p = pathSdf(x, d); h = lerp(h, f.y + (x - f.x) * f.gx + (d - f.d) * f.gd, (1 - smoothstep(-0.5, f.skirt, s)) * smoothstep(0.4, 4, g) * smoothstep(0.3, 3, t) * smoothstep(1.2, 5, p)); }
   const b = bunkerSdf(x, d);
   if (b < 1.6) { h -= 1.15 * smoothstep(0.1, -2.4, b); h += 0.26 * smoothstep(1.6, 0.35, b) * smoothstep(-0.5, 0.2, b); }
@@ -494,8 +503,8 @@ for (const b of sandShapes ? sandShapes.map(({ s }) => ({ s: s.sdf.bind(s) as Sh
   // The lie of the land round its rim, as a plane.
   const rim: { u: number; v: number; h: number }[] = []; for (let k = 0; k < 24; k++) { const a = k * 0.2618; let r = b.r + 3; while (r > 0.5 && b.s(b.x + Math.cos(a) * r, b.d + Math.sin(a) * r) > 0.9) r -= 0.4; const u = Math.cos(a) * r, v = Math.sin(a) * r; rim.push({ u, v, h: shaped(b.x + u, -(b.d + v)) }); }
   let mu = 0, mv = 0, mh = 0; for (const p of rim) { mu += p.u / 24; mv += p.v / 24; mh += p.h / 24; } let uu = 1e-6, vv = 1e-6, uv = 0, uh = 0, vh = 0; for (const p of rim) { const u = p.u - mu, v = p.v - mv, h = p.h - mh; uu += u * u; vv += v * v; uv += u * v; uh += u * h; vh += v * h; }
-  const det = uu * vv - uv * uv || 1; let gx = (uh * vv - vh * uv) / det, gd = (vh * uu - uh * uv) / det; const steep = Math.hypot(gx, gd), k = steep > 0.09 ? 0.09 / steep : 1; gx *= k; gd *= k;
-  let off = 0; for (const p of rim) off = Math.max(off, Math.abs(p.h - mh - (p.u - mu) * gx - (p.v - mv) * gd)); if (off < 0.25) continue; const skirt = clamp(off * 4.5, 3, 13);
+  const det = uu * vv - uv * uv || 1; let gx = (uh * vv - vh * uv) / det, gd = (vh * uu - uh * uv) / det; const steep = Math.hypot(gx, gd), most = plan.pots ? 0.025 : 0.09, k = steep > most ? most / steep : 1; gx *= k; gd *= k;
+  let off = 0; for (const p of rim) off = Math.max(off, Math.abs(p.h - mh - (p.u - mu) * gx - (p.v - mv) * gd)); if (off < 0.25 && !plan.pots) continue; const skirt = plan.pots ? 3 : clamp(off * 4.5, 3, 13);
   shelves.add({ s: b.s, x: b.x + mu, d: b.d + mv, y: mh, gx, gd, skirt }, b.x, b.d, b.r + skirt + 1);
 }
 function groundNormal(x: number, z: number): Vec3 {
@@ -532,10 +541,11 @@ for (const l of PATHS) {
     }
   });
 }
+for (const [x, d, hd, half, foot] of plan.spans ?? []) { const s = Math.sin(hd * DEG) * half, c = Math.cos(hd * DEG) * half; BRIDGES.push({ x, d, hd: hd * DEG, half, foot, y0: groundHeight(x - s, c - d) + 0.04, y1: groundHeight(x + s, -c - d) + 0.04 }); }
 for (const b of BRIDGES) near.bridge.add(b, b.x, b.d, b.half + 3);
 const onBridge = (b: Bridge, x: number, d: number): number | null => {
   const s = Math.sin(b.hd), c = Math.cos(b.hd), v = (x - b.x) * s + (d - b.d) * c, u = (x - b.x) * c - (d - b.d) * s;
-  return Math.abs(v) <= b.half && Math.abs(u) <= BRIDGE_HALF_WIDTH ? lerp(b.y0, b.y1, (v + b.half) / (2 * b.half)) + (plan.arch ?? 0.28) * Math.max(0, 1 - (v / b.half) ** 2) : null;
+  return Math.abs(v) <= b.half && Math.abs(u) <= (b.foot ?? BRIDGE_HALF_WIDTH) ? lerp(b.y0, b.y1, (v + b.half) / (2 * b.half)) + (plan.arch ?? 0.28) * Math.max(0, 1 - (v / b.half) ** 2) : null;
 };
 
 // ---------------------------------------------------------------- the forest
@@ -608,11 +618,11 @@ const FLOODS: Flood[] = [];
     };
     mast(-4, -h.path || 1, TEE_WIDTH + 3, [16, 0]);
     for (const s of [-1, 1]) mast(L - 13, s, 17, [L + 1, 0]);
-    if (plan.site === 2 && h.par === 5) for (const s of [-1, 1]) mast(L - 30, s, 14, [L - 14, 0]);
-    let side: number = h.path || 1; for (let a = 44; a < L - 42; a += 44) { if (!mast(a, side, wide + 2.4, [a + 12, 0])) { if (!mast(a, -side, wide + 2.4, [a + 12, 0]) && plan.site === 2) for (const [da, s] of [[14, side], [-14, side], [14, -side], [-14, -side]]) if (mast(a + da, s, wide + 2.4, [a + (da > 0 ? -2 : 10), 0])) break; } side = -side; }
+    if (plan.site >= 2 && h.par === 5) for (const s of [-1, 1]) mast(L - 30, s, 14, [L - 14, 0]);
+    let side: number = h.path || 1; for (let a = 44; a < L - 42; a += 44) { if (!mast(a, side, wide + 2.4, [a + 12, 0])) { if (!mast(a, -side, wide + 2.4, [a + 12, 0]) && plan.site >= 2) for (const [da, s] of [[14, side], [-14, side], [14, -side], [-14, -side]]) if (mast(a + da, s, wide + 2.4, [a + (da > 0 ? -2 : 10), 0])) break; } side = -side; }
   });
 }
-if (plan.site === 2) HOLES.forEach((h, i) => { // whatever the pines left in the dark gets a mast of its own
+if (plan.site >= 2) HOLES.forEach((h, i) => { // whatever the pines left in the dark gets a mast of its own
   for (let a = 0; a <= h.length; a += 8) { const p = onHole(i, a, 0); if (litAt(FLOODS, p.x, -p.d) > 0.11) continue; let best: { x: number; d: number } | null = null, m = 40;
     for (let r = 9; r < 40 && !best; r += 1) for (let k = 0; k < 32; k++) { const x = p.x + Math.cos(k * 0.196) * r, d = p.d + Math.sin(k * 0.196) * r, w = poolAt(x, d); if (r < m && fairwaySdf(x, d) > 1 && greenSdf(x, d) > 4 && teeSdf(x, d) > 2.6 && bunkerSdf(x, d) > 1 && pathSdf(x, d) > 1 && (!w || w.sdf > 1.4) && !TREES.some((t) => Math.hypot(t.x - x, t.z + d) < 1.4)) { m = r; best = { x, d }; } }
     if (!best) { const near = [...FLOODS].sort((a, b) => Math.hypot(a.x - p.x, a.z + p.d) - Math.hypot(b.x - p.x, b.z + p.d)); for (const f of near.slice(0, 2)) f.far = 1.5; } else FLOODS.push({ x: best.x, z: -best.d, y: groundHeight(best.x, -best.d), h: 15, yaw: Math.atan2(p.x - best.x, p.d - best.d) / DEG }); } });
@@ -685,7 +695,7 @@ function upTop(hole: number, x: number, z: number): { x: number; z: number } | n
 }
 
 const COURSE: Venue = {
-  floods: FLOODS, id: 'course', site: plan.site, wade: (x, z) => { const w = poolAt(x, -z); return !!w && w.sdf < 0.5; }, height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: waterLevelAt,
+  floods: FLOODS, id: 'course', site: plan.site, wade: (x, z) => { const w = poolAt(x, -z); return !!w && w.sdf < 0.5; }, raked: plan.pots ? (x, z) => bunkerSdf(x, -z) > -2.3 : undefined, height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: waterLevelAt,
   trunks: TREES, trunksNear: (x, z) => near.trunk.at(x, z), bushesNear: (x, z) => bushCells.at(x, -z),
   bush: (x, z) => bushCells.at(x, -z).some((b) => inBush(b, x, z)),
   cupNear: (x, z) => { for (const p of PINS) if (Math.abs(p.x - x) < 1 && Math.abs(-p.d - z) < 1) return { x: p.x, z: -p.d }; return null; },

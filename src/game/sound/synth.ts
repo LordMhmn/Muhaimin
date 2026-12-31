@@ -6,7 +6,7 @@
 import { rng } from '../../../shared/math';
 
 export type SoundName = 'driver' | 'wood' | 'iron' | 'wedge' | 'putter' | 'dull' | 'turf' | 'whoosh' | 'thud' | 'firm' | 'sand' | 'blast' | 'hardcourt' | 'trunk' | 'leaves' | 'bush' | 'splash' | 'cup' | 'stepGrass' | 'stepHard' | 'stepSand' | 'stepWater'
-  | 'clap' | 'coin' | 'cheer' | 'aww' | 'grunt' | 'slam' | 'rake' | 'snip' | 'page' | 'pencil' | 'beep' | 'bump' | 'rattle' | 'relay' | 'creak' | 'shama' | 'thrush' | 'wren' | 'buoy'
+  | 'clap' | 'coin' | 'cheer' | 'aww' | 'grunt' | 'slam' | 'rake' | 'snip' | 'page' | 'pencil' | 'beep' | 'bump' | 'rattle' | 'relay' | 'creak' | 'shama' | 'thrush' | 'wren' | 'buoy' | 'lark' | 'curlew' | 'piper'
   | 'hornbill' | 'wings' | 'bulbul' | 'barbet' | 'robin' | 'dove' | 'gibbon' | 'cicada' | 'frog' | 'egret' | 'sealion' | 'gull' | 'sparrow' | 'quail' | 'jay' | 'cricket' | 'cardinal' | 'mockingbird' | 'bluebird' | 'woodpecker' | 'katydid' | 'bullfrog' | 'goose' | 'squirrel';
 
 type Mode = [hz: number, seconds: number, gain: number];
@@ -178,6 +178,12 @@ export function make(name: SoundName, sr: number, take = 0): Float32Array {
     // Shama: rich, unhurried flute phrases. Wood thrush: three rising notes and a soft trill, two throats at once. Canyon wren: clear notes tumbling down the scale.
     case 'shama': { const t = T(2.6); let at = 0; const scale = [1480, 1660, 1975, 2215, 2490, 2960]; for (let i = 0; at < 2.0; i++) { const f = scale[Math.floor(t.rand(0, 6))] * j, s = t.rand(0.12, 0.34); t.glide(at, s, f * (i % 3 ? 1 : 0.94), f * t.rand(0.94, 1.09), t.rand(0.55, 0.95), { rise: 0.035, fall: s * 0.55, wob: 0.006, rate: 7 }); at += s + t.rand(0.03, 0.13); } return t.done(0.24); }
     case 'thrush': { const t = T(1.9), k = [1, 1.12, 0.94, 1.06][take % 4]; let at = 0; for (const [f, s] of [[1760, 0.13], [2350, 0.17], [2090, 0.24]]) { t.glide(at, s, f * k * 0.985, f * k, 0.85, { rise: 0.03, fall: s * 0.6 }); at += s + 0.045; } for (const [f, g] of [[3520, 0.5], [2640, 0.35]]) t.glide(at, 0.6, f * k, f * k * 0.99, g, { rise: 0.05, fall: 0.42, wob: 0.035, rate: 31 }); return t.done(0.22); }
+    // A skylark never stops for breath: a long run of trills and quick little slides, each figure said a few times over.
+    case 'lark': { const t = T(4.2); let at = 0; while (at < 3.7) { const f = t.rand(2700, 4600) * j, g = f * t.rand(0.78, 1.24), s = t.rand(0.035, 0.075), n = 3 + Math.floor(t.rand(0, 6)), loud = t.rand(0.5, 0.9); for (let i = 0; i < n && at < 3.8; i++) { t.glide(at, s, f, g, loud * Math.min(1, 0.4 + at), { rise: 0.01, fall: s * 0.5 }); at += s + 0.018; } } return t.done(0.2); }
+    // A curlew: two or three slow rising whistles, then a bubbling one that climbs.
+    case 'curlew': { const t = T(2.6); let at = 0; for (let i = 0; i < 2 + (take % 2); i++) { t.glide(at, 0.42, 1180 * j, 1990 * j, 0.75, { rise: 0.09, fall: 0.12 }); at += 0.52; } for (let i = 0; i < 7; i++) { const f = (1700 + i * 60) * j; t.glide(at, 0.085, f, f * 1.18, 0.6 * (1 - i * 0.09), { rise: 0.02, fall: 0.04 }); at += 0.1; } return t.done(0.24); }
+    // An oystercatcher going up: thin, quick, piping.
+    case 'piper': { const t = T(1.5); let at = 0; for (let i = 0; i < 5 + (take % 3); i++) { t.glide(at, 0.1, 2350 * j, 3150 * j, 0.85 - i * 0.07, { rise: 0.012, fall: 0.05 }); at += 0.155 + i * 0.008; } return t.done(0.26); }
     case 'wren': { const t = T(3); let at = 0; for (let i = 0; i < 11; i++) { const f = 4300 * 0.905 ** i * j, s = 0.11 + i * 0.011; t.glide(at, s, f * 1.06, f * 0.93, 0.85 - i * 0.03, { rise: 0.016, fall: s * 0.55 }); at += s + 0.05 + i * 0.007; } return t.done(0.22); }
     // A bell buoy, turned over by the swell: never quite in time.
     case 'buoy': { const t = T(4.4); let at = 0.05; for (let i = 0; i < 2 + (take % 2); i++) { t.ring(at, [[523, 3.2, 0.5], [627, 2.5, 0.34], [1046, 1.8, 0.24], [1570, 0.9, 0.12], [262, 3, 0.26], [2210, 0.4, 0.05]], i ? t.rand(0.4, 0.75) : 1, 0.004); at += t.rand(0.55, 1.1); } return t.done(0.24); }

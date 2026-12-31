@@ -30,6 +30,8 @@ export class Skin {
   private pos: number[] = []; private uv: number[] = [];
   /** A flat outline; `along` is the way the courses run and `up` across them. */
   face(p: V[], along: V, up: V): this { const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; for (let i = 1; i + 1 < p.length; i++) for (const q of [p[0], p[i], p[i + 1]]) { this.pos.push(...q); this.uv.push(dot(q, along), dot(q, up)); } return this; }
+  /** Any outline with places in the picture of its own, in metres. */
+  quad(p: V[], at: [number, number][]): this { for (let i = 1; i + 1 < p.length; i++) for (const k of [0, i, i + 1]) { this.pos.push(...p[k]); this.uv.push(...at[k]); } return this; }
   /** The sides, and the top if wanted, of a block: u, v and height from and to. */
   block(a: number, b: number, c: number, d: number, y: number, Y: number, top = false): this {
     for (const v of [c, d]) this.face([[a, y, v], [b, y, v], [b, Y, v], [a, Y, v]], [1, 0, 0], [0, 1, 0]); for (const u of [a, b]) this.face([[u, y, c], [u, y, d], [u, Y, d], [u, Y, c]], [0, 0, 1], [0, 1, 0]);

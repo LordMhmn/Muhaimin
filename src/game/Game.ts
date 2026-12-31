@@ -54,6 +54,7 @@ import { Staff } from './world/Staff';
 import { Wildlife, type Animals } from './world/Wildlife';
 import { HeadLife } from './world/HeadLife';
 import { postScores } from './world/ScoreBoard';
+import { LinksLife } from './world/LinksLife';
 import { PineLife } from './world/PineLife';
 import type { Around } from './sound/Audio';
 import { Post } from './Post';
@@ -361,7 +362,7 @@ export class Game {
     const route = id === 'course' ? this.round?.route ?? getState().route : undefined, tell = (progress: number, label: string) => setState({ screen: 'loading', loading: { progress, label, route } });
     if (this.world !== this.lounge && this.world?.venue === here.venue) { await this.stockUp(tell, 0); return; }
     if (this.out?.venue === here.venue) { const { hour, sky } = getState(); this.out.scene.add(this.stage); this.world = this.out; this.out.setHour(hour, sky, true); this.nightfall(); if (await this.stockUp(tell, 0)) this.warm(); return; }
-    tell(0.02, here.venue.site === 1 ? 'Heading for the cliffs' : here.venue.site === 2 ? 'Heading for the pines' : id === 'course' ? 'Heading for the hills' : 'Warming up'); await new Promise((r) => setTimeout(r, 0));
+    tell(0.02, here.venue.site === 1 ? 'Heading for the cliffs' : here.venue.site === 2 ? 'Heading for the pines' : here.venue.site === 3 ? 'Heading for the links' : id === 'course' ? 'Heading for the hills' : 'Warming up'); await new Promise((r) => setTimeout(r, 0));
     this.pack(); this.wipe(); await this.construct((progress, label) => tell(progress * 0.62, label), tell);
   }
   /** The nine that is about to be played, first hole first. */
@@ -375,7 +376,7 @@ export class Game {
   }
   private async construct(progress: (f: number, label: string) => void, after = progress): Promise<void> {
     const world = new World(this.renderer, this.quality, here.venue, this.kit); await world.build(progress);
-    this.staff = new Staff(here.venue, this.quality.avatarShadows, this.audio); postScores(getState().roster); this.wild = here.venue.site === 2 ? new PineLife(here.venue, this.audio, this.quality.level === 'low') : here.venue.site ? new HeadLife(here.venue, this.audio, this.quality.level === 'low') : new Wildlife(here.venue, this.audio, this.quality.level === 'low');
+    this.staff = new Staff(here.venue, this.quality.avatarShadows, this.audio); postScores(getState().roster); this.wild = here.venue.site === 3 ? new LinksLife(here.venue, this.audio, this.quality.level === 'low') : here.venue.site === 2 ? new PineLife(here.venue, this.audio, this.quality.level === 'low') : here.venue.site ? new HeadLife(here.venue, this.audio, this.quality.level === 'low') : new Wildlife(here.venue, this.audio, this.quality.level === 'low');
     world.scene.add(this.stage, this.staff.group, this.wild.group); this.world = this.out = world; this.nightfall();
     if (!this.regrading) { const p = here.venue.start(this.bay, this.round ? ROUTES[this.round.route].first : 0); this.cam.position.set(p.x, here.venue.height(p.x, p.z) + 1.7, p.z); this.cam.rotation.set(-0.1, -p.yaw * DEG, 0); this.cam.updateMatrixWorld(); } world.settle(this.cam);
     await this.stockUp(after, after === progress ? 0.92 : 0.62); if (this.disposed) return; after(0.97, 'Setting the flags'); await new Promise((r) => setTimeout(r, 0)); world.settle(this.cam);
@@ -1756,6 +1757,7 @@ export class Game {
   pinSpot(): Spot { const t = pinOf(this.round?.hole ?? 0); return { x: t.x, z: -t.d }; }
 
   /** Read-only numbers for the automated tests. */
+  /** The ground being played on, for the tests. */ get venue() { return here.venue; }
   stats() {
     const i = this.renderer.info, seen = this.post?.drawn ?? i.render;
     return {

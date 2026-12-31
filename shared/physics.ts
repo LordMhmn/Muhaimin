@@ -25,6 +25,7 @@ export const CALM: Environment = { airDensity: 1.19, wind: { x: 0, y: 0, z: 0 } 
 
 /** Everything the ball can touch. A future golf hole only has to supply another one of these. */
 export interface Ground {
+  /** Sand raked up smooth against the wall of a pot bunker: a ball that comes to it runs back to the middle. */ raked?(x: number, z: number): boolean;
   height(x: number, z: number): number;
   normal(x: number, z: number): Vec3;
   surface(x: number, z: number): Surface;
@@ -282,8 +283,8 @@ export class BallSim {
     const gx = G * n.y * n.x * (5 / 7), gz = G * n.y * n.z * (5 / 7);
     v.x += gx * STEP; v.z += gz * STEP;
     const s = Math.hypot(v.x, v.z);
-    const brake = props.roll * G * STEP;
-    if (s <= brake || (s < 0.05 && Math.hypot(gx, gz) < props.roll * G)) { this.settle(); return; }
+    const hold = surface === 'sand' && this.ground.raked?.(p.x, p.z) ? 0.1 : props.roll, brake = hold * G * STEP;
+    if (s <= brake || (s < 0.05 && Math.hypot(gx, gz) < hold * G)) { this.settle(); return; }
     const f = (s - brake) / s;
     v.x *= f; v.z *= f;
     if (slip <= 0.05) { w.x = v.z / R; w.z = -v.x / R; }

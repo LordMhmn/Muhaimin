@@ -7,12 +7,14 @@ import {
 } from './range';
 
 export type VenueId = 'range' | 'course';
+/** Which of the courses, in the order they were built: `SITES` in `course.ts` says what each is called. */
+export type SiteId = 0 | 1 | 2 | 3;
 export interface Stand { x: number; z: number; /** degrees, 0 looks down -z */ yaw: number }
 /** An upright box, or a post when both half sizes are zero. `r` rounds it off; `top` is how high it must be jumped. */
 export interface Solid { x: number; z: number; hx: number; hz: number; r: number; top: number; cos: number; sin: number }
 
 export interface Venue extends Ground {
-  id: VenueId; /** Which course it is, where there is a choice. */ site?: 0 | 1 | 2;
+  id: VenueId; /** Which course it is, where there is a choice. */ site?: SiteId;
   targets: Target[];
   greenSdf(x: number, d: number): number;
   bunkerSdf(x: number, d: number): number;

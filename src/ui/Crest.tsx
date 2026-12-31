@@ -2,7 +2,7 @@ import type { SiteId } from '../../shared/course';
 
 /**
  * The emblem of each club, drawn for this game: a palm before the rainforest hills and the warm sea for Palmera; beach stones
- * piled up over a cold breaking wave for Cobble Cove; a magnolia in bloom for Magnolia National. Flat shapes that read at 40 pixels.
+ * piled up over a cold breaking wave for Cobble Cove; a magnolia in bloom for Magnolia National; the old bridge over the burn for Auldhaven. Flat shapes that read at 40 pixels.
  */
 const frond = 'M0 0C3-6 10-8 17-3 11-4 5-2 0 0Z';
 const petal = 'M0 1C-9-4-10-15 0-23 10-15 9-4 0 1Z';
@@ -19,5 +19,9 @@ const ART = [
     <g transform="translate(40 42)"><g fill="#4f9150">{[-118, 118, 180].map((a) => <path key={a} d="M0-8C-7-16-6-26 0-32 6-26 7-16 0-8Z" transform={`rotate(${a})`} />)}</g>
       <g fill="#f6dfe0" stroke="#c98a98" strokeWidth="1.100">{[-72, 72, -144, 144, 0].map((a) => <path key={a} d={petal} transform={`rotate(${a}) scale(1.120)`} />)}</g><g fill="#fffaf2" stroke="#d9a5ae" strokeWidth="1">{[-108, 108, 180, -36, 36].map((a) => <path key={a} d={petal} transform={`rotate(${a}) scale(.74)`} />)}</g>
       <circle r="5.400" fill="#d99a2b" /><g fill="#8a4a2c">{[0, 60, 120, 180, 240, 300].map((a) => <circle key={a} cy="-3" r="1" transform={`rotate(${a})`} />)}</g></g></>,
+  <><path d="M40 3H70V44C70 60 57 71 40 77 23 71 10 60 10 44V3Z" fill="#1c2947" stroke="#d8c08a" strokeWidth="3" strokeLinejoin="round" />
+    <clipPath id="crest-3"><path d="M14.500 7.500H65.500V44C65.500 57 54.500 67 40 72.500 25.500 67 14.500 57 14.500 44Z" /></clipPath><g clipPath="url(#crest-3)"><path d="M0 0H80V80H0Z" fill="#e9dcb8" /><circle cx="55" cy="22" r="7" fill="#f0a94a" /><path d="M0 40C18 33 34 37 48 34S72 34 80 32V80H0Z" fill="#8a9a4c" /><path d="M0 48C20 43 60 43 80 48V80H0Z" fill="#a9ad5c" />
+      <path d="M12 58C22 38 58 38 68 58V64H57C55 50 25 50 23 64H12Z" fill="#6f6a60" /><path d="M12 58C22 38 58 38 68 58L64 59C56 43 24 43 16 59Z" fill="#cfc6b0" /><g stroke="#4a463f" strokeWidth="1.300">{[-58, -36, -13, 13, 36, 58].map((a) => <path key={a} d="M40 49V42.500" transform={`rotate(${a} 40 66)`} />)}</g><path d="M23 64C25 50 55 50 57 64V80H23Z" fill="#2c5c78" /><path d="M24 65q4-3 8 0t8 0 8 0 8 0M20 70q4-3 8 0t8 0 8 0 8 0 8 0" fill="none" stroke="#dfe9ea" strokeWidth="1.700" strokeLinecap="round" /></g>
+    <path d="M29 34V12" stroke="#1c2947" strokeWidth="2.200" strokeLinecap="round" /><path d="M29 12 44 16.500 29 21Z" fill="#8f2530" /></>,
 ] as const;
 export const Crest = ({ site }: { site: SiteId }) => <svg className="crest" viewBox="0 0 80 80" aria-hidden="true">{ART[site]}</svg>;

@@ -49,7 +49,7 @@ export class Land {
     const ring: number[] = []; for (let i = 0; i < N; i++) ring.push(i); for (let j = 0; j < N; j++) ring.push(j * row + N); for (let i = N; i > 0; i--) ring.push(N * row + i); for (let j = N; j > 0; j--) ring.push(j * row);
     const base = row * row; ring.forEach((a, k) => { const m = (k + 1) % ring.length; idx.push(a, base + k, ring[m], ring[m], base + k, base + m); });
     this.ring = ring; this.index = new THREE.BufferAttribute(new Uint16Array(idx), 1);
-    const [x0, x1, d0, d1] = c.plan.site === 2 ? [-6144, -1536, -2048, 2560] : c.plan.site ? [1536, 6144, -2048, 2560] : [-1024, 2560, -1536, 2048]; for (let x = x0; x < x1; x += 512) for (let d = d0; d < d1; d += 512) this.roots.push(this.node(x, d, 512));
+    const [x0, x1, d0, d1] = c.plan.site > 2 ? [Math.floor((c.plan.box[0] - 1400) / 512) * 512, Math.ceil((c.plan.box[1] + 1400) / 512) * 512, Math.floor((c.plan.box[2] - 1100) / 512) * 512, Math.ceil((c.plan.box[3] + 1100) / 512) * 512] : c.plan.site === 2 ? [-6144, -1536, -2048, 2560] : c.plan.site ? [1536, 6144, -2048, 2560] : [-1024, 2560, -1536, 2048]; for (let x = x0; x < x1; x += 512) for (let d = d0; d < d1; d += 512) this.roots.push(this.node(x, d, 512));
   }
   private ring: number[];
   private node(x: number, d: number, size: number): Node { return { x, d, size, mesh: null, kids: null, low: -20, high: 60, used: 0, empty: false }; }
@@ -137,5 +137,5 @@ export function buildPools({ POOLS, poolAt, plan }: Course, noise: THREE.Texture
     }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('shore', new THREE.Float32BufferAttribute(shore, 1)); g.setIndex(idx);
-  const m = new THREE.Mesh(g, waterMaterial(noise, sky, time, 0.05, ...(plan.site === 2 ? [new THREE.Color(0.01, 0.036, 0.034), new THREE.Color(0.036, 0.082, 0.056)] : [new THREE.Color(0.015, 0.09, 0.095), new THREE.Color(0.05, 0.17, 0.13)]) as [THREE.Color, THREE.Color], plan.site === 2 ? 0.42 : 1)); (m.material as THREE.ShaderMaterial).side = THREE.DoubleSide; return m;
+  const m = new THREE.Mesh(g, waterMaterial(noise, sky, time, 0.05, ...(plan.site === 2 ? [new THREE.Color(0.01, 0.036, 0.034), new THREE.Color(0.036, 0.082, 0.056)] : plan.site === 3 ? [new THREE.Color(0.022, 0.034, 0.030), new THREE.Color(0.072, 0.074, 0.046)] : [new THREE.Color(0.015, 0.09, 0.095), new THREE.Color(0.05, 0.17, 0.13)]) as [THREE.Color, THREE.Color], plan.site === 2 ? 0.42 : plan.site === 3 ? 0.38 : 1)); (m.material as THREE.ShaderMaterial).side = THREE.DoubleSide; return m;
 }

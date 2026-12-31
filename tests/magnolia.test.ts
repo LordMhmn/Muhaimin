@@ -11,8 +11,8 @@ const land = courseOf(2), v = venueOf('course', 'pines'), N = Array.from({ lengt
 
 describe('Magnolia National', () => {
   it('follows the card of the course it is modelled on, under a name and hole names of its own', () => {
-    expect(cardOf('pines')).toMatchObject({ first: 36, last: 53, par: 72 }); expect(CARDS.slice(36).map((h) => h.par)).toEqual([4, 5, 4, 3, 4, 3, 4, 5, 4, 4, 4, 3, 5, 4, 5, 3, 4, 4]);
-    expect([...CARDS.slice(36).map((h) => h.index)].sort((a, b) => a - b)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1)); expect(JSON.stringify([SITES[2], CARDS.slice(36)])).not.toMatch(/augusta|masters|amen corner|golden bell/i); expect(siteOn('pinesin')).toBe(2); expect(v.site).toBe(2);
+    expect(cardOf('pines')).toMatchObject({ first: 36, last: 53, par: 72 }); expect(CARDS.slice(36, 54).map((h) => h.par)).toEqual([4, 5, 4, 3, 4, 3, 4, 5, 4, 4, 4, 3, 5, 4, 5, 3, 4, 4]);
+    expect([...CARDS.slice(36, 54).map((h) => h.index)].sort((a, b) => a - b)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1)); expect(JSON.stringify([SITES[2], CARDS.slice(36, 54)])).not.toMatch(/augusta|masters|amen corner|golden bell/i); expect(siteOn('pinesin')).toBe(2); expect(v.site).toBe(2);
   });
   it('is as long on the ground as on the card, give or take a corner', () => { for (const i of N) { let l = 0; const n = CARDS[i].length; for (let a = 0; a < n; a += 2) { const p = onHole(i, a, 0), q = onHole(i, Math.min(a + 2, n), 0); l += Math.hypot(p.x - q.x, p.d - q.d); } expect(Math.abs(l / n - 1), `hole ${i - 35}`).toBeLessThan(0.05); } });
   it('has level tees clear of the water, flags on greens, and trees off the playing ground', () => {
@@ -37,7 +37,7 @@ describe('Magnolia National', () => {
   it('gives a playable lie for a ball lost anywhere near a hole', () => { for (const i of N) for (let a = 0; a < CARDS[i].length; a += 17) for (const s of [-50, -24, -10, 0, 12, 26, 50]) { const p = onHole(i, a, s), l = fairLie(i, p.x, -p.d); expect(surfaceAt(l.x, l.z)).not.toBe('water'); } });
 });
 
-describe.each([[0, 'full', 0.155], [1, 'head', 0.155], [2, 'pines', 0.155]] as const)('The cart path of course %i', (site, route, most) => {
+describe.each([[0, 'full', 0.155], [1, 'head', 0.155], [2, 'pines', 0.155], [3, 'auld', 0.155]] as const)('The cart path of course %i', (site, route, most) => {
   const c = courseOf(site), on = venueOf('course', route);
   it('climbs gently, lies level from side to side, and keeps off sand, greens, tees and water', () => {
     for (const p of c.PATHS) for (let k = 6; k < p.pts.length; k++) {

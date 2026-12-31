@@ -21,7 +21,7 @@ export const loudness = (v: number) => 0.5 * Math.min(1, Math.max(0, v)) ** 3;
 /** 1 beside you, fading to nothing at `reach`. */
 export const nearness = (dist: number, reach?: number) => (reach ? Math.max(0, 1 - dist / reach) ** 2 : 1);
 /** Sounds of the place rather than of the game, the people working in it included. */
-const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret', 'sealion', 'gull', 'sparrow', 'quail', 'jay', 'cricket', 'cardinal', 'mockingbird', 'bluebird', 'woodpecker', 'katydid', 'bullfrog', 'goose', 'squirrel', 'shama', 'thrush', 'wren', 'buoy', 'rake', 'snip']);
+const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret', 'sealion', 'gull', 'sparrow', 'quail', 'jay', 'cricket', 'cardinal', 'mockingbird', 'bluebird', 'woodpecker', 'katydid', 'bullfrog', 'goose', 'squirrel', 'shama', 'thrush', 'wren', 'buoy', 'lark', 'curlew', 'piper', 'rake', 'snip']);
 /** Club on ball, the moment the game is about. */
 const HITS = new Set<SoundName>(['driver', 'wood', 'iron', 'wedge', 'putter', 'dull', 'turf', 'blast']);
 /** How loud everything else is beside a clean hit. */

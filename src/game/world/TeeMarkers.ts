@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rng } from '../../../shared/math';
+import type { SiteId } from '../../../shared/venue';
 
 /**
  * The pair of markers on each tee, one kind to a course and none of them a ball. Palmera: a short turned teak post with a brass
  * collar and a painted cap. Cobble Cove: a flat beach cobble with a painted band round its middle. Magnolia National: a short
- * section of pine log, cut on the slant so that its painted face looks back at the player.
+ * section of pine log, cut on the slant so that its painted face looks back at the player. Auldhaven: a little milestone of pale
+ * sandstone with a rounded head, the colour of the tee let into its face.
  */
 type V = [number, number, number];
 export const TEE_PAINT: Record<'blue' | 'white' | 'red', V> = { blue: [0.025, 0.1, 0.4], white: [0.83, 0.82, 0.77], red: [0.48, 0.028, 0.025] };
@@ -71,6 +73,22 @@ function log(paint: V, seed: number): THREE.BufferGeometry[] {
   ];
 }
 
-const KINDS = [teak, cobble, log] as const;
+function milestone(paint: V, seed: number): THREE.BufferGeometry[] {
+  const f = seed * 2.3, W = 0.052, T = 0.026, LOW = -0.05, SHOULDER = 0.098, N = 14, stone: V = [0.42, 0.375, 0.295];
+  /** The outline, up one side, over the round head and down the other, drawn in by `k`. */
+  const line = (k: number): [number, number][] => [[-(W - k), LOW], [-(W - k), SHOULDER], ...Array.from({ length: N + 1 }, (_, i): [number, number] => { const a = Math.PI * (1 - i / N); return [Math.cos(a) * (W - k), SHOULDER + Math.sin(a) * (W - k)]; }), [W - k, SHOULDER], [W - k, LOW]];
+  const grain = (x: number, y: number, z: number) => foot(y) * (0.94 + 0.07 * Math.sin(x * 160 + f) * Math.sin(y * 120 + f * 2) + 0.05 * Math.sin(z * 300 + y * 210 + f));
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], tri = (a: V, b: V, c: V, n: V, tone: V, plain = false) => { for (const p of [a, b, c]) { pos.push(...p); nor.push(...n); col.push(...(plain ? times(tone, foot(p[1])) : times(tone, grain(...p)))); } };
+  const at = (p: [number, number], z: number): V => [p[0], p[1], z], unit = (x: number, y: number, z: number): V => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };
+  const band = (a: [number, number][], za: number, b: [number, number][], zb: number, nz: number, tone: V, plain = false) => { for (let i = 0; i + 1 < a.length; i++) { const dx = a[i + 1][0] - a[i][0], dy = a[i + 1][1] - a[i][1], l = Math.hypot(dx, dy); if (l < 1e-6) continue; const n = unit((-dy / l) * Math.sqrt(1 - nz * nz), (dx / l) * Math.sqrt(1 - nz * nz), nz); const p = at(a[i], za), q = at(a[i + 1], za), s = at(b[i + 1], zb), t = at(b[i], zb); tri(p, s, q, n, tone, plain); tri(p, t, s, n, tone, plain); } };
+  const fill = (a: [number, number][], z: number, nz: number, tone: V, plain = false) => { for (let i = 1; i + 1 < a.length; i++) { const o = at(a[0], z), p = at(a[i], z), q = at(a[i + 1], z); if (nz > 0) tri(o, q, p, [0, 0, nz], tone, plain); else tri(o, p, q, [0, 0, nz], tone, plain); } };
+  const E = 0.0045, outer = line(0), worn = line(E), rim = line(0.011), set: [number, number][] = line(0.012).map(([x, y]) => [x, Math.max(y, 0.028)]);
+  band(outer, T - E, outer, -T + E, 0, stone); band(worn, T, outer, T - E, 0.72, times(stone, 1.06)); band(outer, -T + E, worn, -T, -0.72, stone); fill(worn, -T, -1, stone);
+  // Its face, with the painted panel sunk three millimetres into it.
+  band(rim, T, worn, T, 1, times(stone, 1.04)); fill(rim, T - 0.0002, 1, times(stone, 1.0)); fill(set, T + 0.0008, 1, times(paint, 1), true);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return [g];
+}
+
+const KINDS = [teak, cobble, log, milestone] as const;
 /** One marker standing on the ground at the origin, coloured for its tee, its face towards +z. No two of a course are quite alike. */
-export function teeMarker(site: 0 | 1 | 2, paint: V, seed: number): THREE.BufferGeometry { return mergeGeometries(KINDS[site](paint, seed))!; }
+export function teeMarker(site: SiteId, paint: V, seed: number): THREE.BufferGeometry { return mergeGeometries(KINDS[site](paint, seed))!; }
