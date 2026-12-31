@@ -40,14 +40,14 @@ export class Replay {
     a.anim.s = lerp(s0, s1, f); a.anim.open = lerp(o0, o1, f);
     if (!this.struck && this.t >= 0) {
       this.struck = true; this.ball.visible = this.tee.visible = false;
-      this.flight = new Flight(this.group, k.launch, k.origin, '#ffd873', 2.6 * (height / 720), (e) => this.effects.ball(e), weather(k.wind), undefined, ballOf(this.stuff));
+      this.flight = new Flight(this.group, k.launch, k.origin, '#ffb52b', 3.8 * (height / 720), (e) => this.effects.ball(e), weather(k.wind), undefined, ballOf(this.stuff));
       if (!k.putt) this.effects.strike({ ...k.origin, y: floorOf(k.origin.x, k.origin.z) }, [Math.sin(k.path * DEG), -Math.cos(k.path * DEG)], k.peg > 0.03, k.power);
     }
-    if (this.flight) { this.flight.update(dt, this.drone.cam, this.res); this.drone.fly(dt, this.flight.position, this.flight.finished); }
+    if (this.flight) { this.flight.update(dt, this.res); this.drone.fly(dt, this.flight.position, this.flight.finished); }
     a.update(dt, this.drone.cam); this.effects.update(dt, height / (2 * Math.tan((this.drone.cam.fov * DEG) / 2)));
     return this.drone.stopped < LINGER;
   }
   /** Size the ball for the picture about to be taken. */
-  focus(): void { this.flight?.seenBy(this.drone.cam, this.res); }
+  focus(): void { this.flight?.seenBy(this.res); }
   clear(): void { this.flight?.dispose(); this.flight = null; this.take = null; this.group.visible = false; }
 }

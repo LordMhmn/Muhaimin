@@ -34,7 +34,7 @@ import { ask, flush, keep, lookOf } from '../net/account';
 import { meetGolfer } from '../net/golfers';
 import { AimGuide, PlaceMarker } from './AimGuide';
 import { Avatar, strideLength, type Gait } from './Avatar';
-import { Flight, LandedBalls, ballSize, dyeBall, dyeTee, makeBall, shineBalls, teePeg } from './BallView';
+import { Flight, LandedBalls, dyeBall, dyeTee, makeBall, shineBalls, teePeg } from './BallView';
 import { BallCam, LINGER, type CamState } from './BallCam';
 import { CameraRig, SCOPE_MAX, SCOPE_MIN } from './CameraRig';
 import { Divots, divotSize } from './Divots';
@@ -781,7 +781,7 @@ export class Game {
     this.audio.strike(kind, grade.power, null, grade.quality, this.sandy(shot.origin)); this.applause(shot.card, shot.origin, () => this.me);
     this.turf(shot.card.club, shot.origin, shot.aim + swing.path * this.rig.side, grade.power);
     this.ball.visible = this.tee.visible = this.contact.visible = false;
-    const f = this.launch(shot.launch, shot.origin, '#ffd873', 2.6, shot.wind, undefined, ballOf(getState().profile.stuff));
+    const f = this.launch(shot.launch, shot.origin, '#ffb52b', 4, shot.wind, undefined, ballOf(getState().profile.stuff));
     shot.flight = f; this.up = shot; this.grid.hide();
     if (getState().settings.clip) { this.dropClip(); this.ballCam.strike({ origin: { ...shot.origin }, aim: shot.aim, putt: shot.card.club === 'PT', side: this.rig.side, launch: shot.launch, wind: shot.wind, club: shot.card.club, peg: pegAt(here.venue, shot.origin.x, shot.origin.z, shot.card.club), power: grade.power, path: shot.aim + swing.path * this.rig.side, cart: this.cartModel.visible && this.cartModel.fader.value >= 1 ? { at: this.cartModel.position.clone(), turn: this.cartModel.quaternion.toArray() } : null }); } else this.closeClip();
     f.onRest = () => this.settled(shot);
@@ -956,7 +956,7 @@ export class Game {
     const origin = ballAt(here.venue, s.from.x, s.from.z, s.club);
     const go = (skip: number) => {
       r.aloft?.release();
-      const f = this.launch(s.grade.launch, origin, r.state.outfit.shirt, 2.4, s.wind, s.round ? r.ball : undefined, ballOf(r.state.stuff)); // on the course they have the one ball, which stays where it stops
+      const f = this.launch(s.grade.launch, origin, r.state.outfit.shirt, 3.6, s.wind, s.round ? r.ball : undefined, ballOf(r.state.stuff)); // on the course they have the one ball, which stays where it stops
       if (skip > 0) f.fastForward(skip * FLIGHT_PACE);
       r.flight = f; r.aloft = s.round ? f : null; r.gone = true; this.placeRemoteBall(r);
       f.onRest = () => {
@@ -1001,10 +1001,10 @@ export class Game {
     const o = r.state.round, mine = this.round; if (!o || o.done || !o.strokes || r.hitting || r.flight || r.state.gone) return null;
     return mine && !mine.done && Math.hypot(mine.lie.x - o.lie.x, mine.lie.z - o.lie.z) < 0.15 ? null : r.rest && Math.hypot(r.rest.x - o.lie.x, r.rest.z - o.lie.z) < MOVED ? r.rest : o.lie;
   }
-  /** True size up close, a speck that can still be seen from far off: the same rule as in the air, so a ball coming to rest does not change. */
+  /** Always its true size, like the ball in the air. Its marker shows where it lies. */
   private sizeRemoteBall(r: Remote): void {
     if (!r.ball.visible || (r.aloft && this.flights.has(r.aloft))) return;
-    const b = r.ball.position, k = ballSize(b, this.cam, this.res); r.ball.scale.setScalar(k); b.y = Math.max(r.sits, groundHeight(b.x, b.z) + BALL_RADIUS * k * 0.9);
+    const b = r.ball.position; b.y = Math.max(r.sits, groundHeight(b.x, b.z) + BALL_RADIUS * 0.9);
   }
   /** Put another player where they are: over their ball, or walking smoothly toward their latest position. */
   private poseRemote(r: Remote, dt: number): void {
@@ -1469,7 +1469,7 @@ export class Game {
         if (live !== this.lastLive) { this.lastLive = live; this.onLive?.(live); }
       }
     }
-    for (const f of this.flights) if (!f.update(dt, this.cam, this.res)) { f.dispose(); this.flights.delete(f); }
+    for (const f of this.flights) if (!f.update(dt, this.res)) { f.dispose(); this.flights.delete(f); }
     for (const r of this.remotes.values()) {
       { const on = r.gone || r.flight || !r.state.ball ? this.lying(r) : null; if (r.lies !== (on ? `${on.x}|${on.z}` : '')) this.placeRemoteBall(r); }
       if (r.released && this.clock > r.holdTill) { r.released = false; r.state.ball = null; this.placeRemoteBall(r); }
@@ -1569,9 +1569,9 @@ export class Game {
     const h = Math.min(this.res.y, CLIP.h, Math.floor((this.res.x * 9) / 16)), w = Math.round((h * 16) / 9); this.shootAir(w, h); r.maker.add(this.canvas, r.t, [0, this.res.y - h, w, h]); this.showFrame(0, this.res.y - h, w, h);
   }
   private shootAir(w: number, h: number, land = 4): void {
-    const back = this.unseen(), { cam } = this.flyer, size = new THREE.Vector2(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); for (const f of this.flights) f.seenBy(cam, size);
+    const back = this.unseen(), { cam } = this.flyer, size = new THREE.Vector2(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); for (const f of this.flights) f.seenBy(size);
     const p = this.flyer.focus(LOOK), far = Math.hypot(p.x - this.me.x, p.z - this.me.z) > 14, sun = far ? this.world.shine() : null; if (sun) this.world.light(p.x, p.z);
-    this.expose(cam, w, h, far, land, true); if (sun) this.world.shine(sun); for (const f of this.flights) f.seenBy(this.cam, this.res); back();
+    this.expose(cam, w, h, far, land, true); if (sun) this.world.shine(sun); for (const f of this.flights) f.seenBy(this.res); back();
   }
   /** While the player flies it, what they see is what it films. */
   private keepFrame(): void {
@@ -1611,9 +1611,9 @@ export class Game {
   private get privately(): THREE.Object3D[] { return [this.view, this.book, this.marker.mesh, this.ping.group, this.lieMark.group, this.pinMark.group, this.goalMark.group, this.grid.group, ...this.guide.parts]; }
   private shootLive(w: number, h: number): void {
     const shown = this.privately.map((o) => [o, o.visible] as const), b = this.body, seen = b?.visible, part = b?.shown, f = this.up?.flight ?? this.lingering; for (const [o] of shown) o.visible = false;
-    if (b) { b.visible = true; b.show('all'); b.tag(false); } f?.seenBy(this.ballCam.drone.cam, this.ballCam.size); this.names(this.ballCam.drone.cam); const back = this.tuck();
+    if (b) { b.visible = true; b.show('all'); b.tag(false); } f?.seenBy(this.ballCam.size); this.names(this.ballCam.drone.cam); const back = this.tuck();
     this.expose(this.ballCam.drone.cam, w, h, false); back(); this.names(this.cam);
-    f?.seenBy(this.cam, this.res); for (const [o, on] of shown) o.visible = on; if (b) { b.visible = seen!; b.show(part!); b.tag(true); }
+    f?.seenBy(this.res); for (const [o, on] of shown) o.visible = on; if (b) { b.visible = seen!; b.show(part!); b.tag(true); }
   }
   /** Names over heads are sized for one camera at a time. */
   private names(cam: THREE.PerspectiveCamera): void { for (const r of this.remotes.values()) r.avatar.sizeTag(cam); }

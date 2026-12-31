@@ -776,6 +776,14 @@ const scenarios = {
       asleep = true; const n = await (await b.newContext({ viewport: { width: 390, height: 844 } })).newPage(); await n.goto(`http://localhost:${door}/?room=WXYZ`); await green(n); await sleep(1500); await n.screenshot({ path: `${OUT}/asleep-door.png` }); asleep = false; await menu(n); check(n.url() === `${url}?room=WXYZ`, 'the front door leads a newcomer to the game, room and all');
     } finally { host.close(); host.closeAllConnections(); porch.close(); porch.closeAllConnections(); server.kill(); }
   },
+  /** The ball never grows with distance; its trail reaches right up to it instead. */
+  async trail(b, port) {
+    const p = await open(b, port, { venue: 'course' }); await begin(p, 'Just me', 'Play alone'); await skipIntro(p); await p.keyboard.press('g'); await sleep(400); await p.keyboard.press('f'); await until(p, (x) => x.mode === 'ball' && x.down > 0.98, 'over the ball'); await p.evaluate(() => window.__game.setClub('DR'));
+    await swing(p); await until(p, (s) => s.phase === 'flight', 'flight'); await p.waitForFunction(() => { const f = [...window.__game.flights][0]; return f && f.sim.t > 1.2; }, null, { timeout: 45000 });
+    const s = await p.evaluate(() => { const f = [...window.__game.flights][0], t = f.tracer, n = t.uniforms.uCount.value, i = (n - 1) * 6, q = f.position; return { scale: f.ball.scale.x, off: Math.hypot(t.pos[i] - q.x, t.pos[i + 1] - q.y, t.pos[i + 2] - q.z), n, away: window.__game.cam.position.distanceTo(q) }; });
+    check(s.away > 40 && s.scale === 1, `${s.away.toFixed(0)} m away the ball is drawn its true size`); check(s.off < 0.05 && s.n > 20, 'and the trail reaches it'); await p.screenshot({ path: `${OUT}/trail.png` });
+    await until(p, (x) => x.phase !== 'flight', 'down'); check(await p.evaluate(() => [...window.__game.flights].every((f) => f.ball.scale.x === 1)), 'as it is on the ground'); check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
   async reconnect(b, port) {
     const own = port + 50; let server = await startServer(own);
     const p = await open(b, own); await p.click('text=Play on the public range'); await toBall(p); await p.waitForSelector('.room');
