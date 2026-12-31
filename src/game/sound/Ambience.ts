@@ -25,6 +25,8 @@ const PLACES: { day: Hours; night: Hours }[] = [
   { day: { rest: [9, 19], voices: [bird('mockingbird', 4, [1, 2], 0.34), bird('wren', 3, [1, 2], 0.32), { ...bird('cardinal', 2, [1, 2], 0.3) }, { ...bird('egret', 1, [1, 1], 0.2), from: 40, to: 90, water: 60 }] }, night: { rest: [6, 13], voices: [{ ...bird('frog', 4, [1, 3], 0.24, [2, 4]), from: 12, to: 34, water: 50 }, { ...bird('cricket', 4, [2, 3], 0.2), from: 14, to: 45 }, { ...bird('bullfrog', 2, [1, 2], 0.26, [3, 6]), from: 12, to: 30, water: 50 }] } },
   // Dry pine woods: a bobwhite calling from the wiregrass, a woodpecker at work, a jay. At night crickets, and a katydid.
   { day: { rest: [9, 19], voices: [{ ...bird('quail', 4, [1, 2], 0.3), from: 34, to: 90 }, { ...bird('woodpecker', 3, [1, 2], 0.24), from: 40, to: 90 }, bird('bluebird', 3, [1, 2], 0.32), bird('jay', 1, [1, 1], 0.22)] }, night: { rest: [7, 14], voices: [{ ...bird('cricket', 4, [2, 3], 0.22), from: 14, to: 45 }, { ...bird('katydid', 2, [1, 2], 0.16), from: 18, to: 50 }] } },
+  // Open hills over the valley: a sparrow in the fescue, crows, and now and then a train a long way off. At night crickets, a katydid, and the train.
+  { day: { rest: [9, 20], voices: [bird('sparrow', 4, [1, 2], 0.3), bird('robin', 3, [1, 2], 0.3), { ...bird('crow', 2, [1, 1], 0.2), from: 60, to: 120 }, { ...bird('train', 1, [1, 1], 0.2), from: 300, to: 420, carry: 200 }] }, night: { rest: [8, 16], voices: [{ ...bird('cricket', 5, [2, 3], 0.22), from: 14, to: 45 }, { ...bird('katydid', 2, [1, 2], 0.15), from: 18, to: 50 }, { ...bird('train', 1, [1, 1], 0.18), from: 300, to: 420, carry: 200 }] } },
 ];
 /** The voices that can be heard here and now. */
 export const heard = (a: Around, night: boolean): Voice[] => PLACES[a.place ?? 0][night ? 'night' : 'day'].voices.filter((v) => (v.water === undefined || a.water < v.water) && (v.sea === undefined || a.sea < v.sea));
@@ -63,8 +65,8 @@ export class Ambience {
   update(dt: number, a: Around, night: boolean, rain: boolean, quiet: boolean): void {
     const t = this.c.currentTime, set = (g: AudioParam, v: number, lag = 0.9) => g.setTargetAtTime(v, t, lag), place = a.place ?? 0, near = a.sea >= 900 ? 0 : 1 / (1 + (Math.max(0, a.sea) / 110) ** 2);
     // Palms rattle drily, cypress and scrub hiss low, long needles sigh.
-    if (place !== this.place) { this.place = place; set(this.tone.frequency, [2500, 1300, 980, 1700, 2100, 1120][place]); this.tone.Q.value = [0.45, 0.5, 0.75, 0.4, 0.5, 0.7][place]; }
-    set(this.beds.air.gain, (0.035 + Math.min(0.12, a.wind * 0.011)) * (place === 1 ? 1.15 : 1)); set(this.beds.leaves.gain, (0.004 + Math.min(0.03, a.wind * 0.003)) * (0.35 + a.trees) * [1, 0.8, 1.7, 1.1, 1, 1.6][place]);
+    if (place !== this.place) { this.place = place; set(this.tone.frequency, [2500, 1300, 980, 1700, 2100, 1120, 1450][place]); this.tone.Q.value = [0.45, 0.5, 0.75, 0.4, 0.5, 0.7, 0.45][place]; }
+    set(this.beds.air.gain, (0.035 + Math.min(0.12, a.wind * 0.011)) * (place === 1 ? 1.15 : 1)); set(this.beds.leaves.gain, (0.004 + Math.min(0.03, a.wind * 0.003)) * (0.35 + a.trees) * [1, 0.8, 1.7, 1.1, 1, 1.6, 0.9][place]);
     set(this.beds.stream.gain, 0.065 / (1 + (Math.max(0, a.water) / 7) ** 2)); set(this.beds.sea.gain, near * (place === 1 ? 0.2 : 0.13)); set(this.beds.wash.gain, near * (place === 1 ? 0.045 : 0.026));
     // Rain is made the first time it falls. The breeze, the water and a bird here and there go on beneath it.
     if (rain && !this.rain) { const g = this.rain = this.c.createGain(), s = this.c.createBufferSource(); g.gain.value = 0; s.buffer = rainfall(this.c, 7); s.loop = true; const f = this.c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 8500; s.connect(f).connect(g).connect(this.out); s.start(); }

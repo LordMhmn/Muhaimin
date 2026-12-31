@@ -14,6 +14,7 @@ const INK = [
   { wood: [126, 128, 66], rough: [184, 172, 108], fair: [172, 182, 104], green: [196, 214, 130], sand: [246, 236, 208], sea: [88, 122, 140], path: [206, 200, 188] },
   { wood: [64, 104, 56], rough: [112, 160, 82], fair: [142, 196, 92], green: [192, 228, 132], sand: [250, 242, 218], sea: [70, 134, 150], path: [222, 208, 180] },
   { wood: [122, 118, 66], rough: [216, 190, 140], fair: [146, 176, 94], green: [188, 216, 126], sand: [250, 238, 208], sea: [96, 118, 112], path: [184, 150, 112] },
+  { wood: [92, 112, 64], rough: [186, 172, 112], fair: [112, 158, 84], green: [180, 214, 124], sand: [246, 239, 220], sea: [84, 112, 126], path: [150, 150, 148] },
 ] as const;
 interface Sheet { canvas: HTMLCanvasElement; /** The same, a quarter turn clockwise: a long course fills a wide screen that way. */ lying: HTMLCanvasElement; x0: number; d1: number; w: number; h: number }
 const sheets = new WeakMap<object, Sheet>();

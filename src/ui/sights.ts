@@ -2,7 +2,7 @@
 import { CARDS, SITES, type SiteId } from '../../shared/course';
 
 /** The holes to show, by their number on the card. */
-const SHOWN: readonly (readonly number[])[] = [[17, 5, 3, 18, 12, 15], [18, 7, 4, 5, 8, 10], [13, 12, 16, 11, 15, 1], [18, 17, 14, 11, 5, 1], [17, 18, 13, 16, 12, 2], [2, 18, 9, 5, 16, 14]];
+const SHOWN: readonly (readonly number[])[] = [[17, 5, 3, 18, 12, 15], [18, 7, 4, 5, 8, 10], [13, 12, 16, 11, 15, 1], [18, 17, 14, 11, 5, 1], [17, 18, 13, 16, 12, 2], [2, 18, 9, 5, 16, 14], [3, 18, 4, 8, 15, 1]];
 const pics = import.meta.glob<string>('../assets/sights/*-s.webp', { eager: true, query: '?url', import: 'default' }), MID = import.meta.glob<string>('../assets/sights/*-m.webp', { eager: true, query: '?url', import: 'default' });
 /** The preview is one file, so it makes do without the largest. */
 const LARGE: Record<string, string> = import.meta.env.VITE_SOLO === '1' ? {} : import.meta.glob<string>('../assets/sights/*-l.webp', { eager: true, query: '?url', import: 'default' });

@@ -2,7 +2,7 @@ import type { SiteId } from '../../shared/course';
 
 /**
  * The emblem of each club, drawn for this game: a palm before the rainforest hills and the warm sea for Palmera; beach stones
- * piled up over a cold breaking wave for Cobble Cove; a magnolia in bloom for Magnolia National; the old bridge over the burn for Auldhaven; a heron in the reeds before a coral sun for Heron Lagoon; a pine cone on a spray of long needles for Longleaf Sands. Flat shapes that read at 40 pixels.
+ * piled up over a cold breaking wave for Cobble Cove; a magnolia in bloom for Magnolia National; the old bridge over the burn for Auldhaven; a heron in the reeds before a coral sun for Heron Lagoon; a pine cone on a spray of long needles for Longleaf Sands; a red flag over the bunker with the ridges in it for Steelmoor. Flat shapes that read at 40 pixels.
  */
 const frond = 'M0 0C3-6 10-8 17-3 11-4 5-2 0 0Z';
 const petal = 'M0 1C-9-4-10-15 0-23 10-15 9-4 0 1Z';
@@ -30,5 +30,8 @@ const ART = [
   <><path d="M14 4H66Q76 4 76 14V66Q76 76 66 76H14Q4 76 4 66V14Q4 4 14 4Z" fill="#f1e6ca" stroke="#22432f" strokeWidth="4" />
     <path d="M11 62Q26 55 40 58T69 55V65Q69 69 65 69H15Q11 69 11 65Z" fill="#dcb477" /><g fill="none" stroke="#2f6a45" strokeWidth="2" strokeLinecap="round">{[-78, -66, -54, -42, -30, 30, 42, 54, 66, 78].map((a) => <path key={a} d="M0 0Q2-18 0-33" transform={`translate(40 26) rotate(${a}) translate(0 -2)`} />)}{[-112, -98, 98, 112].map((a) => <path key={a} d="M0 0Q2-16 0-27" transform={`translate(40 26) rotate(${a})`} />)}</g>
     <path d="M40 22C52 26 55 38 52 47 50 55 45 60 40 63 35 60 30 55 28 47 25 38 28 26 40 22Z" fill="#6b3a1c" /><g fill="#a3602f">{[[40, 27, 5], [34, 33, 5.4], [46, 33, 5.4], [40, 38, 6], [31.500, 41, 4.600], [48.500, 41, 4.600], [35, 46, 5.4], [45, 46, 5.4], [40, 52, 5], [40, 58, 3.4]].map(([x, y, w]) => <path key={`${x}-${y}`} d={`M${x - w} ${y}Q${x} ${y - 5.500} ${x + w} ${y}Q${x} ${y + 4.500} ${x - w} ${y}Z`} />)}</g><path d="M40 22V11" stroke="#6b3a1c" strokeWidth="4" strokeLinecap="round" /></>,
+  <><path d="M40 3 74 13V41Q74 65 40 77 6 65 6 41V13Z" fill="#17191d" stroke="#d8b064" strokeWidth="4" strokeLinejoin="round" />
+    <path d="M12 40Q26 32 40 34T68 37V42Q68 61 40 71 12 61 12 42Z" fill="#4f7a3c" /><path d="M19 47Q24 39 40 40 57 38 61 46 60 58 40 64 21 58 19 47Z" fill="#ecdcae" /><g fill="#6f8f42" stroke="#4c6b2f" strokeWidth=".8">{[25, 32.500, 40, 47.500, 55].map((x, i) => <ellipse key={x} cx={x} cy={i % 4 ? 50.500 : 48.500} rx="2.500" ry={i % 4 ? 8 : 5.5} />)}</g>
+    <path d="M40 37V13" stroke="#f2e6c8" strokeWidth="2.600" strokeLinecap="round" /><path d="M41 13Q50 10 58 14 56 18 59 23 50 20 41 24Z" fill="#c8323a" /></>,
 ] as const;
 export const Crest = ({ site }: { site: SiteId }) => <svg className="crest" viewBox="0 0 80 80" aria-hidden="true">{ART[site]}</svg>;

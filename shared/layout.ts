@@ -81,6 +81,7 @@ export interface Plan {
   /** Metres from the middle of a hole to out of bounds, 42 if not said. */ walk?: number; /** How much the ground is forest floor, 0 to 1, where the woods are mapped. */ floor?(x: number, d: number): number; /** Rise in the middle of a bridge. */ arch?: number; /** Holes with a scoreboard behind the green. */ boards?: number[]; /** Colour of the flags. */ flag?: string;
   /** 1 where a lake is held by an upright wall of timber, 0 where it has a bank. */ walls?(x: number, d: number): number; /** How deep the sand lies, 1.15 m if not said. */ dig?: number;
   /** Bunkers are pots: small and deep, with an upright wall of stacked turf all round and a flat floor. */ pots?: boolean; /** Footbridges away from the path: x, d, compass bearing, half length, half width. */ spans?: [number, number, number, number, number][];
+  /** Bridges that carry the cart path over dry land, a railway say: x, d, compass bearing, half length. */ crossings?: [number, number, number, number][]; /** Land inside the course that is out of bounds: metres in from its edge, negative outside. */ shut?(x: number, d: number): number;
   grow(g: Garden): void; house: House | null;
 }
 /** How deep a pot bunker is, and how far in from its edge its wall ends. A small one is shallower, so that there is a floor to stand on. */
@@ -309,11 +310,15 @@ const padSdf = (t: Pad, x: number, d: number) => {
  * It is graded too: `y` is its own height, level from side to side and smooth along its length.
  */
 
+/** How far off the line of a bridge, and how far along it from its middle. */
+const across = ([x, d, hd]: readonly number[], px: number, pd: number): [number, number] => { const s = Math.sin(hd * DEG), c = Math.cos(hd * DEG); return [(px - x) * c - (pd - d) * s, (px - x) * s + (pd - d) * c]; };
+/** Whether the path is up on a bridge here, with nothing of it on the ground below. */
+const aloft = (x: number, d: number, more = 0) => (plan.crossings ?? []).some((c) => { const [u, v] = across(c, x, d); return Math.abs(u) < 5 && Math.abs(v) < c[3] + more; });
 const CLIMB = 0.14;
 /** Gives the line its height, smooth along its length, and cuts it into one piece per hole. */
 function grade(p: Spot2[], from: number[]): PathLine[] {
   const n = p.length;
-  let y = p.map((q) => base(q.x, q.d)); const mate = plan.lanes ? p.map((q, i) => { let b = -1, m = 25; for (let j = 0; j < n; j++) { const o = p[j], u = o.x - q.x; if (u > 5 || u < -5) continue; const w = o.d - q.d, e = u * u + w * w; if (e >= m || Math.min(Math.abs(i - j), n - Math.abs(i - j)) < 6) continue; m = e; b = j; } return b; }) : [];
+  let y = p.map((q) => { for (const c of plan.crossings ?? []) { const [u, v] = across(c, q.x, q.d); if (Math.abs(u) < 5 && Math.abs(v) < c[3]) { const s = Math.sin(c[2] * DEG) * c[3], k = Math.cos(c[2] * DEG) * c[3]; return lerp(base(c[0] - s, c[1] - k), base(c[0] + s, c[1] + k), (v / c[3] + 1) / 2); } } return base(q.x, q.d); }); const mate = plan.lanes ? p.map((q, i) => { let b = -1, m = 25; for (let j = 0; j < n; j++) { const o = p[j], u = o.x - q.x; if (u > 5 || u < -5) continue; const w = o.d - q.d, e = u * u + w * w; if (e >= m || Math.min(Math.abs(i - j), n - Math.abs(i - j)) < 6) continue; m = e; b = j; } return b; }) : [];
   for (let k = 0; k < 24; k++) { y = y.map((v, i) => (y[(i + n - 1) % n] + v + y[(i + 1) % n]) / 3); if (mate.length) y = y.map((v, i) => (mate[i] < 0 ? v : (v + y[mate[i]]) / 2)); } // where the way out and the way back share the road, they share its height
   // Hills too steep for a cart are eased: the crest is cut and the foot filled until no stretch climbs more than one in seven.
   for (let k = 0; k < 600; k++) { let over = false; for (let i = 0; i < n; i++) { const j = (i + 1) % n, l = Math.hypot(p[j].x - p[i].x, p[j].d - p[i].d) * CLIMB, e = y[j] - y[i]; if (Math.abs(e) > l + 0.002) { const c = (e - Math.sign(e) * l) / 2; y[i] += c; y[j] -= c; over = true; } } if (!over) break; }
@@ -356,7 +361,7 @@ const greenEdge = (g: (typeof greens)[number], x: number, d: number) => (g.s ? g
 for (const t of TEES) near.tee.add(t, t.x, t.d, 26);
 if (!sandShapes) for (const b of SANDS) near.sand.add(b, b.x, b.d, Math.max(b.rx, b.rd) + 15);
 for (const pool of POOLS) for (let k = 0; k < pool.pts.length - 1; k++) { const p = pool.pts[k], q = pool.pts[k + 1]; near.pool.add({ pool, k }, (p.x + q.x) / 2, (p.d + q.d) / 2, Math.hypot(p.x - q.x, p.d - q.d) / 2 + Math.max(p.r, q.r) + 14); }
-for (const l of PATHS) for (let k = 0; k < l.pts.length - 1; k++) { const p = l.pts[k], q = l.pts[k + 1]; near.path.add([p, q], (p.x + q.x) / 2, (p.d + q.d) / 2, Math.hypot(p.x - q.x, p.d - q.d) / 2 + (land ? 13 : 8)); }
+for (const l of PATHS) for (let k = 0; k < l.pts.length - 1; k++) { const p = l.pts[k], q = l.pts[k + 1]; if (plan.crossings && aloft((p.x + q.x) / 2, (p.d + q.d) / 2)) continue; near.path.add([p, q], (p.x + q.x) / 2, (p.d + q.d) / 2, Math.hypot(p.x - q.x, p.d - q.d) / 2 + (land ? 13 : 8)); }
 
 const FAR = 14;
 function greenSdf(x: number, d: number): number { let m = FAR; for (const g of near.green.at(x, d)) m = Math.min(m, greenEdge(g, x, d)); return m; }
@@ -396,6 +401,8 @@ function fairwaySdf(x: number, d: number): number {
   return m < 12 && plan.site ? Math.max(m, wildSide(x, d)) : m;
 }
 /** What the turf needs to know from the closest hole, for the price of one search. */
+/** Closed land takes back what the holes beside it would claim; the bridges over it stay open. */
+const closed = (x: number, d: number) => { const s = plan.shut ? plan.shut(x, d) : -99; return s > -30 && !(plan.crossings ?? []).some((c) => { const [u, v] = across(c, x, d); return Math.abs(u) < BRIDGE_HALF_WIDTH && Math.abs(v) < c[3] + 4; }) ? s : -99; };
 function layout(x: number, d: number): { fairway: number; edge: number; across: number } {
   let f = FAR, e = Infinity, m = Infinity, s = 0;
   for (const n of cellAt(x, d)) {
@@ -405,14 +412,14 @@ function layout(x: number, d: number): { fairway: number; edge: number; across: 
   if (mown) f = mownSdf(x, d);
   if (f < 12 && plan.site) f = Math.max(f, wildSide(x, d));
   if (plan.lanes && e > -5) { const w = pathSdf(x, d); if (w < FAR) e = Math.min(e, w - 6); }
-  return { fairway: f, edge: Math.min(e, away(x, d) - 34), across: s };
+  return { fairway: f, edge: Math.max(Math.min(e, away(x, d) - 34), closed(x, d)), across: s };
 }
 /** Metres beyond the playable corridor of the closest hole or path; negative inside. */
 function edgeOf(x: number, d: number): number {
   let m = Infinity;
   for (const n of cellAt(x, d)) { const r = along(n, x, d); m = Math.min(m, r.off - r.strip.walk); }
   if (plan.lanes && m > -5) { const w = pathSdf(x, d); if (w < FAR) m = Math.min(m, w - 6); } // the road between holes is part of the course
-  return Math.min(m, away(x, d) - 34);
+  return Math.max(Math.min(m, away(x, d) - 34), closed(x, d));
 }
 
 // ---------------------------------------------------------------- the land
@@ -546,6 +553,7 @@ for (const l of PATHS) {
   });
 }
 for (const [x, d, hd, half, foot] of plan.spans ?? []) { const s = Math.sin(hd * DEG) * half, c = Math.cos(hd * DEG) * half; BRIDGES.push({ x, d, hd: hd * DEG, half, foot, y0: groundHeight(x - s, c - d) + 0.04, y1: groundHeight(x + s, -c - d) + 0.04 }); }
+for (const [x, d, hd, half] of plan.crossings ?? []) { const s = Math.sin(hd * DEG) * (half + 0.4), c = Math.cos(hd * DEG) * (half + 0.4); BRIDGES.push({ x, d, hd: hd * DEG, half, y0: groundHeight(x - s, c - d) + 0.03, y1: groundHeight(x + s, -c - d) + 0.03 }); }
 for (const b of BRIDGES) near.bridge.add(b, b.x, b.d, b.half + 3);
 const onBridge = (b: Bridge, x: number, d: number): number | null => {
   const s = Math.sin(b.hd), c = Math.cos(b.hd), v = (x - b.x) * s + (d - b.d) * c, u = (x - b.x) * c - (d - b.d) * s;

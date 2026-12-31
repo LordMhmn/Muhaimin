@@ -8,7 +8,7 @@ import type { SiteId } from '../../../shared/venue';
  * collar and a painted cap. Cobble Cove: a flat beach cobble with a painted band round its middle. Magnolia National: a short
  * section of pine log, cut on the slant so that its painted face looks back at the player. Auldhaven: a little milestone of pale
  * sandstone with a rounded head, the colour of the tee let into its face. Heron Lagoon: a small bronze turtle, its shell painted. Longleaf Sands: a clay turpentine cup turned
- * upside down, as the pine woods were once full of, painted above its bare rim.
+ * upside down, as the pine woods were once full of, painted above its bare rim. Steelmoor: a hand's length of old railway line standing on its foot, the head of it painted.
  */
 type V = [number, number, number];
 export const TEE_PAINT: Record<'blue' | 'white' | 'red', V> = { blue: [0.025, 0.1, 0.4], white: [0.83, 0.82, 0.77], red: [0.48, 0.028, 0.025] };
@@ -107,6 +107,18 @@ function cup(paint: V, seed: number): THREE.BufferGeometry[] {
   return [run([[0.0565, -0.03], [0.0575, 0.022]], clay), run([[0.0575, 0.022], [0.0545, 0.0265]], clay), run([[0.0545, 0.0265], [0.0505, 0.0275]], clay), run([[0.0505, 0.0275], [0.0495, 0.033]], clay), run([[0.0495, 0.033], [0.0395, 0.1]], coat(1)), run([[0.0395, 0.1], [0.0372, 0.1045], [0.0335, 0.1062]], coat(1)), run([[0.0335, 0.1062], [0.0185, 0.1066]], coat(0.98)), run([[0.0185, 0.1066], [0.0165, 0.1046]], clay), run([[0.0165, 0.1046], [0.0002, 0.1044]], clay)];
 }
 
-const KINDS = [teak, cobble, log, milestone, turtle, cup] as const;
+/** A piece sawn off a light rail, twelve centimetres long: a broad foot, a thin web, and the head painted. The saw left its ends bright. */
+function rail(paint: V, seed: number): THREE.BufferGeometry[] {
+  const f = seed * 1.7, IRON: V = [0.105, 0.078, 0.062], CUT: V = [0.30, 0.295, 0.285], L = 0.06, half: [number, number][] = [[0.045, -0.03], [0.045, 0.0085], [0.0435, 0.0105], [0.013, 0.0165], [0.0068, 0.0225], [0.0062, 0.05], [0.0085, 0.0565], [0.0205, 0.0615], [0.0222, 0.0635], [0.0222, 0.0795], [0.0195, 0.0845], [0.0125, 0.0865], [0, 0.087]], ring = [...half, ...half.slice(0, -1).reverse().map(([x, y]): [number, number] => [-x, y])], HEAD = 0.0605;
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], tri = (p: V[], n: V[], c: V[]) => { for (let i = 0; i < 3; i++) { pos.push(...p[i]); nor.push(...n[i]); col.push(...c[i]); } }, tone = (x: number, y: number, z: number): V => (y > HEAD ? times(paint, 0.97 + 0.03 * Math.sin(z * 90 + f)) : times(IRON, foot(y) * (0.9 + 0.16 * Math.sin(z * 120 + x * 260 + f) * Math.sin(y * 190 + f * 2))));
+  // Its length runs away from the player; the corners along it are rounded by the light alone.
+  const N = ring.length, side = (i: number): V => { const a = ring[Math.max(0, i - 1)], b = ring[Math.min(N - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); return [dy / l, -dx / l, 0]; };
+  for (let i = 0; i + 1 < N; i++) { const a = ring[i], b = ring[i + 1], sharp = Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.02 || a[1] < 0.02, dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), flat: V = [dy / l, -dx / l, 0], n0 = sharp ? flat : side(i), n1 = sharp ? flat : side(i + 1); for (let k = 0; k < 6; k++) { const z0 = -L + (2 * L * k) / 6, z1 = -L + (2 * L * (k + 1)) / 6, A: V = [...a, z0], B: V = [...b, z0], C: V = [...b, z1], D: V = [...a, z1]; const mid = (p: V): V => tone(p[0], i >= 7 && i < N - 8 ? Math.max(p[1], HEAD + 0.001) : Math.min(p[1], HEAD - 0.001), p[2]); tri([A, B, C], [n0, n1, n1], [mid(A), mid(B), mid(C)]); tri([A, C, D], [n0, n1, n0], [mid(A), mid(C), mid(D)]); } }
+  // The cut ends: bare steel to the neck, paint on the head.
+  for (const [part, painted] of [[half.slice(0, 7), false], [half.slice(6), true]] as const) { const out = [...part, ...part.filter(([x]) => x > 0).reverse().map(([x, y]): [number, number] => [-x, y])], face = new THREE.ShapeGeometry(new THREE.Shape(out.map(([x, y]) => new THREE.Vector2(x, y)))).toNonIndexed(), q = face.attributes.position; for (const k of [1, -1]) for (let i = 0; i < q.count; i += 3) { const p = [0, 1, 2].map((e): V => [q.getX(i + e), q.getY(i + e), k * L]); if (k < 0) p.reverse(); tri(p, [[0, 0, k], [0, 0, k], [0, 0, k]], p.map((v) => (painted ? paint : times(CUT, foot(v[1]) * (0.95 + 0.06 * Math.sin(v[0] * 900 + f)))))); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return [g];
+}
+
+const KINDS = [teak, cobble, log, milestone, turtle, cup, rail] as const;
 /** One marker standing on the ground at the origin, coloured for its tee, its face towards +z. No two of a course are quite alike. */
 export function teeMarker(site: SiteId, paint: V, seed: number): THREE.BufferGeometry { return mergeGeometries(KINDS[site](paint, seed))!; }

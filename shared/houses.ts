@@ -118,11 +118,21 @@ export const LONGLEAF = make({
   fittings: [...both(on('rocker', 3.6, 3.5), on('stand', 4.4, 3.6), on('rocker', 5.2, 3.5), on('rocker', 7.3, 3.5), on('stand', 8.1, 3.6), on('rocker', 8.9, 3.5), on('settee', 5.6, 1.85), on('urn', 1.75, 1.75), out('square', 5.2, 8.1, 0.3), out('square', 8.4, 9.4, 0.75), out('urn', 3.0, 5.4)), out('pit', 0, 9.0)],
 });
 
+/** The Gables at Steelmoor: black timber and cream plaster over dark red brick, two big gables with a porch between them and tall chimneys, at the top of the hill behind the ninth green. */
+export const STEELMOOR = make({
+  x: -152, z: 6266, faces: 84, ground: 65.6, up: 0.6, low: 0.12, tee: [-90, 6333],
+  rooms: [[-11, -4.6, -5.4, 3.4], [-4.6, 4.6, -5.4, 0.8], [4.6, 11, -5.4, 3.4]], deck: [[-4.6, 4.6, 0.8, 4.4]], terrace: [-11.8, 11.8, 4.4, 11.6], lawn: [-14, 14, -8.4, 13.2],
+  steps: [{ at: [-2.1, 2.1, 4.4, 5.8], down: 'v+' }],
+  rails: [[-4.5, 3.4, -4.5, 4.3], [4.5, 3.4, 4.5, 4.3], [-4.5, 4.25, -2.2, 4.25], [2.2, 4.25, 4.5, 4.25], [-2.2, 4.4, -2.2, 5.8, 1], [2.2, 4.4, 2.2, 5.8, 1], [-11.7, 4.5, -11.7, 11.5, 0.55], [11.7, 4.5, 11.7, 11.5, 0.55], [-11.7, 11.5, -2.4, 11.5, 0.55], [2.4, 11.5, 11.7, 11.5, 0.55]],
+  posts: [-4.4, -2.25, 2.25, 4.4].map((u): [number, number, number] => [u, 4.2, 0.17]), blocks: [[-12.1, -10.9, -2.6, -0.6], [10.9, 12.1, -2.6, -0.6], [-9.9, -5.7, 3.4, 4.35], [5.7, 9.9, 3.4, 4.35]],
+  fittings: [...both(on('settee', 2.9, 1.5), on('rocker', 3.4, 3.25, -0.2), on('urn', 1.55, 1.25), out('square', 5.4, 8.0, 0.3), out('square', 9.0, 8.9, 0.75), out('perch', 7.8, 5.0), out('urn', 2.95, 5.2), out('urn', 2.95, 10.7)), out('pit', 0, 8.8)],
+});
+
 /** The house of a course, for those that are drawn from here. */
-export const houseOf = (site: number): House | null => [null, COVE, PINES, AULD, LAGOON, LONGLEAF][site] ?? null;
+export const houseOf = (site: number): House | null => [null, COVE, PINES, AULD, LAGOON, LONGLEAF, STEELMOOR][site] ?? null;
 /** Where each clubhouse stands. */
 export const houseAt = (site: number): { x: number; z: number; ground: number } => houseOf(site) ?? first.HOUSE;
 /** Every seat of every clubhouse, by number: Palmera's come first and keep the numbers they have always had. */
-export const SEATS: Seat[] = [...first.SEATS, ...COVE.seats, ...PINES.seats, ...AULD.seats, ...LAGOON.seats, ...LONGLEAF.seats];
+export const SEATS: Seat[] = [...first.SEATS, ...COVE.seats, ...PINES.seats, ...AULD.seats, ...LAGOON.seats, ...LONGLEAF.seats, ...STEELMOOR.seats];
 export const SEAT_REACH = first.SEAT_REACH;
 export const cleanSeat = (n: unknown): number | null => (typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < SEATS.length ? n : null);

@@ -30,6 +30,9 @@ import { bulkheads } from './Bulkheads';
 import { buildLagoon } from './LagoonHouse';
 import { buildLongleaf } from './LongleafHouse';
 import { longleafPlants } from './LongleafPlants';
+import { railLine } from './RailLine';
+import { buildSteelmoor } from './SteelHouse';
+import { steelPlants } from './SteelPlants';
 import { lagoonPlants } from './LagoonPlants';
 import { burnBridge } from './BurnBridge';
 import { linksPlants } from './LinksPlants';
@@ -96,7 +99,7 @@ function props({ BOARDS, BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight
     const z = -t.d, y = groundHeight(t.x, z), h = t.stick;
     // Striped stick, standing on the floor of the hole.
     s.add(cyl(0.011, 0.011, HOLE_DEPTH, 8), [0.6, 0.59, 0.55], t.x, y - HOLE_DEPTH / 2, z);
-    for (let k = 0; k < 5; k++) s.add(cyl(0.011, 0.011, h / 5, 8), plan.site === 2 ? [0.86, 0.68, 0.1] : plan.site === 3 ? (k ? [0.83, 0.72, 0.14] : [0.1, 0.1, 0.1]) : plan.site === 4 ? [0.87, 0.80, 0.52] : plan.site === 5 ? [0.88, 0.86, 0.78] : k % 2 ? [0.72, 0.09, 0.06] : [0.86, 0.85, 0.8], t.x, y + (k + 0.5) * (h / 5), z);
+    for (let k = 0; k < 5; k++) s.add(cyl(0.011, 0.011, h / 5, 8), plan.site === 2 ? [0.86, 0.68, 0.1] : plan.site === 3 ? (k ? [0.83, 0.72, 0.14] : [0.1, 0.1, 0.1]) : plan.site === 4 ? [0.87, 0.80, 0.52] : plan.site === 5 ? [0.88, 0.86, 0.78] : plan.site === 6 ? (k % 2 ? [0.86, 0.85, 0.80] : [0.045, 0.045, 0.05]) : k % 2 ? [0.72, 0.09, 0.06] : [0.86, 0.85, 0.8], t.x, y + (k + 0.5) * (h / 5), z);
     const g = new THREE.PlaneGeometry(0.62, 0.42, 10, 1).translate(0.31, 0, 0), f = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: t.color, side: THREE.DoubleSide }));
     f.position.set(t.x, y + h - 0.23, z); f.userData.base = Float32Array.from(g.attributes.position.array); f.userData.width = 0.62; flags.push(f); group.add(f);
   });
@@ -105,7 +108,7 @@ function props({ BOARDS, BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight
   scoreBoards(group, s, BOARDS, HOLES, plan.site * 18, groundHeight);
   for (const b of plan.site === 2 ? BRIDGES : []) stoneBridge(s, b, plan.arch!, (x, d) => groundHeight(x, -d));
   if (plan.site === 3) for (const b of BRIDGES) group.add(burnBridge(b, plan.arch!, (x, d) => groundHeight(x, -d), b.foot ?? BRIDGE_HALF_WIDTH, fine));
-  for (const b of plan.site === 2 || plan.site === 3 ? [] : BRIDGES) {
+  for (const b of plan.site === 2 || plan.site === 3 ? [] : BRIDGES.filter((o) => o.half < 20)) {
     const n = Math.ceil((b.half * 2) / 0.24), hump = (v: number) => b.y0 + ((b.y1 - b.y0) * (v + b.half)) / (2 * b.half) + 0.28 * (1 - (v / b.half) ** 2), at = (v: number, u: number): [number, number] => [b.x + Math.sin(b.hd) * v + Math.cos(b.hd) * u, -(b.d + Math.cos(b.hd) * v - Math.sin(b.hd) * u)];
     for (let k = 0; k < n; k++) { const v = -b.half + ((k + 0.5) / n) * b.half * 2, [x, z] = at(v, 0), t = 0.8 + ((k * 37) % 10) * 0.04; s.add(box(BRIDGE_HALF_WIDTH * 2, 0.07, 0.215), [0.34 * t, 0.215 * t, 0.12 * t], x, hump(v) - 0.035, z, 0, -b.hd); }
     for (const u of [-1, 1]) {
@@ -144,22 +147,22 @@ export function cups({ PINS, groundHeight }: Pick<Course, 'PINS' | 'groundHeight
 
 /** One course, both its nines, and the country round them. */
 export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit: { sky: { cube: THREE.CubeTexture }; grass: { map: THREE.Texture; mean: THREE.Color }; noise: THREE.Texture }, time: { value: number }, progress: (f: number, label: string) => void, course: Course): Promise<CourseScene> {
-  const head = course.plan.site === 1, pines = course.plan.site === 2, auld = course.plan.site === 3, lagoon = course.plan.site === 4, sands = course.plan.site === 5, kind = head ? 'links' : pines ? 'pines' : auld ? 'auld' : lagoon ? 'lagoon' : sands ? 'sands' : 'hills', AREA = areaOf(course), { PINS } = course;
+  const head = course.plan.site === 1, pines = course.plan.site === 2, auld = course.plan.site === 3, lagoon = course.plan.site === 4, sands = course.plan.site === 5, steel = course.plan.site === 6, kind = head ? 'links' : pines ? 'pines' : auld ? 'auld' : lagoon ? 'lagoon' : sands ? 'sands' : steel ? 'steel' : 'hills', AREA = areaOf(course), { PINS } = course;
   const pause = () => new Promise<void>((r) => setTimeout(r, 0)), group = new THREE.Group(), shadow: TreeShadow = { texture: { value: null }, matrix: { value: new THREE.Matrix4() } };
   progress(0.25, 'Mowing eighteen fairways'); await pause();
   const maps = await courseMaps(course, q.level === 'low' ? 1.8 : 1.25, async (f) => { progress(0.25 + f * 0.4, 'Mowing eighteen fairways'); await pause(); });
   const cup = { value: new THREE.Vector3(0, 0, HOLE_RADIUS) }, land = new Land(course, q, turf(kit.grass, kit.noise, shadow, maps, undefined, kind, course.plan.pots ? 'open' : undefined), turf(kit.grass, kit.noise, shadow, maps, cup, kind, course.plan.pots ? 'open' : undefined));
   /** Only the hole nearest the eye is ever close enough to see into. */
   const look = (cam: THREE.Camera) => { let best = Infinity; for (const p of PINS) { const d = (p.x - cam.position.x) ** 2 + (p.d + cam.position.z) ** 2; if (d < best) { best = d; cup.value.x = p.x; cup.value.y = -p.d; } } }; group.add(land.group); if (course.plan.pots) { const pots = potBunkers(course, turf(kit.grass, kit.noise, shadow, maps, undefined, kind, 'lip'), turf(kit.grass, kit.noise, shadow, maps, undefined, kind, 'floor'), q.level === 'low'); rooted(pots); group.add(pots); }
-  progress(0.68, head ? 'Bending the cypresses' : pines ? 'Waking the azaleas' : auld ? 'Setting the whins alight' : lagoon ? 'Hanging moss on the oaks' : sands ? 'Raking up the pine straw' : 'Growing the rainforest'); await pause();
-  const forest = head ? headPlants(course, AREA, q, time) : pines ? pinePlants(course, AREA, q, time) : auld ? linksPlants(course, AREA, q, time) : lagoon ? lagoonPlants(course, AREA, q, time) : sands ? longleafPlants(course, AREA, q, time) : plants(course, q, time); group.add(forest.group);
+  progress(0.68, head ? 'Bending the cypresses' : pines ? 'Waking the azaleas' : auld ? 'Setting the whins alight' : lagoon ? 'Hanging moss on the oaks' : sands ? 'Raking up the pine straw' : steel ? 'Letting the fescue grow' : 'Growing the rainforest'); await pause();
+  const forest = head ? headPlants(course, AREA, q, time) : pines ? pinePlants(course, AREA, q, time) : auld ? linksPlants(course, AREA, q, time) : lagoon ? lagoonPlants(course, AREA, q, time) : sands ? longleafPlants(course, AREA, q, time) : steel ? steelPlants(course, AREA, q, time) : plants(course, q, time); group.add(forest.group);
   progress(0.8, 'Letting the sun through'); await pause();
-  const house = head ? buildCove(q.level, course) : pines ? buildPines(q.level, course) : auld ? buildAuld(q.level, course) : lagoon ? buildLagoon(q.level, course) : sands ? buildLongleaf(q.level, course) : buildClubhouse(q.level); group.add(house.group); const town = auld ? auldTown(course, q.level) : null; if (town) { rooted(town.group); group.add(town.group); }
+  const house = head ? buildCove(q.level, course) : pines ? buildPines(q.level, course) : auld ? buildAuld(q.level, course) : lagoon ? buildLagoon(q.level, course) : sands ? buildLongleaf(q.level, course) : steel ? buildSteelmoor(q.level, course) : buildClubhouse(q.level); group.add(house.group); const town = auld ? auldTown(course, q.level) : null; if (town) { rooted(town.group); group.add(town.group); }
   const holes = cups(course), pits = inSquares(holes, openCell(course.plan.site)); group.add(pits);
   const shine = () => { (holes.material as THREE.MeshBasicMaterial).color.setScalar(0.25 + 0.75 * LIGHT.day.value); house.shine(); town?.shine(); const all = forest.everything(); all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 3, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
-  progress(0.88, head || auld ? 'Letting the tide in' : pines || sands ? 'Filling the ponds' : 'Filling the lakes'); await pause();
-  const low = q.level === 'low', p = props(course, !low), wet = [inSquares(buildPools(course, kit.noise, kit.sky.cube, time), 120), ...(pines || lagoon || sands ? [] : [head ? buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(0, course.capeSdf(x, -z)) / 260, { x: 3900, z: 260, rings: low ? 70 : 110, seg: low ? 160 : 260, deep: new THREE.Color(0.006, 0.07, 0.15), shallow: new THREE.Color(0.045, 0.27, 0.28) }) : auld ? buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(0, -course.shoreAt(x, -z)) / 210, { x: -4560, z: -6000, rings: low ? 80 : 120, seg: low ? 180 : 280, deep: new THREE.Color(0.018, 0.062, 0.088), shallow: new THREE.Color(0.115, 0.165, 0.135) }) : buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(course, x, -z) / 420)])]; group.add(p.group, ...wet);
-  const boats = course.plan.site ? null : buildBoats(q.level); if (boats) { group.add(boats.group); boats.update(0); } else if (head) group.add(rooted(rocks(course, q.level)), rooted(bayHills())); if (lagoon) { const timber = bulkheads(course, low); rooted(timber); group.add(timber); } for (const o of [land.group, forest.group, pits, p.group, ...wet]) rooted(o);
+  progress(0.88, head || auld ? 'Letting the tide in' : pines || sands ? 'Filling the ponds' : steel ? 'Coupling up the coal wagons' : 'Filling the lakes'); await pause();
+  const low = q.level === 'low', p = props(course, !low), wet = [inSquares(buildPools(course, kit.noise, kit.sky.cube, time), 120), ...(pines || lagoon || sands || steel ? [] : [head ? buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(0, course.capeSdf(x, -z)) / 260, { x: 3900, z: 260, rings: low ? 70 : 110, seg: low ? 160 : 260, deep: new THREE.Color(0.006, 0.07, 0.15), shallow: new THREE.Color(0.045, 0.27, 0.28) }) : auld ? buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(0, -course.shoreAt(x, -z)) / 210, { x: -4560, z: -6000, rings: low ? 80 : 120, seg: low ? 180 : 280, deep: new THREE.Color(0.018, 0.062, 0.088), shallow: new THREE.Color(0.115, 0.165, 0.135) }) : buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(course, x, -z) / 420)])]; group.add(p.group, ...wet);
+  const boats = course.plan.site ? null : buildBoats(q.level); if (boats) { group.add(boats.group); boats.update(0); } else if (head) group.add(rooted(rocks(course, q.level)), rooted(bayHills())); if (steel) { const rails = railLine(course, low); rooted(rails); group.add(rails); } if (lagoon) { const timber = bulkheads(course, low); rooted(timber); group.add(timber); } for (const o of [land.group, forest.group, pits, p.group, ...wet]) rooted(o);
   let behind = false; const stocked = new Set<number>(); let job: { hole: number; steps: Generator<number>; f: number } | null = null;
   const spare = { low: 2, medium: 3, high: 4 }[q.level];
   return {

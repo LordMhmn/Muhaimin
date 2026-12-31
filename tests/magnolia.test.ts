@@ -37,11 +37,11 @@ describe('Magnolia National', () => {
   it('gives a playable lie for a ball lost anywhere near a hole', () => { for (const i of N) for (let a = 0; a < CARDS[i].length; a += 17) for (const s of [-50, -24, -10, 0, 12, 26, 50]) { const p = onHole(i, a, s), l = fairLie(i, p.x, -p.d); expect(surfaceAt(l.x, l.z)).not.toBe('water'); } });
 });
 
-describe.each([[0, 'full', 0.155], [1, 'head', 0.155], [2, 'pines', 0.155], [3, 'auld', 0.155], [4, 'lagoon', 0.155], [5, 'sands', 0.155]] as const)('The cart path of course %i', (site, route, most) => {
+describe.each([[0, 'full', 0.155], [1, 'head', 0.155], [2, 'pines', 0.155], [3, 'auld', 0.155], [4, 'lagoon', 0.155], [5, 'sands', 0.155], [6, 'steel', 0.155]] as const)('The cart path of course %i', (site, route, most) => {
   const c = courseOf(site), on = venueOf('course', route);
   it('climbs gently, lies level from side to side, and keeps off sand, greens, tees and water', () => {
     for (const p of c.PATHS) for (let k = 6; k < p.pts.length; k++) {
-      const a = p.pts[k - 6], b = p.pts[k], l = Math.hypot(b.x - a.x, b.d - a.d); if (l < 4 || c.BRIDGES.some((g) => Math.hypot(g.x - b.x, g.d - b.d) < g.half + 6)) continue; const at = `${b.x.toFixed(0)},${b.d.toFixed(0)}`, climb = Math.abs(c.groundHeight(b.x, -b.d) - c.groundHeight(a.x, -a.d)) / l; expect(climb, `climb at ${at}`).toBeLessThan(most);
+      const a = p.pts[k - 6], b = p.pts[k], l = Math.hypot(b.x - a.x, b.d - a.d); if (l < 4 || c.BRIDGES.some((g) => [a, b].some((q) => Math.hypot(g.x - q.x, g.d - q.d) < g.half + 6))) continue; const at = `${b.x.toFixed(0)},${b.d.toFixed(0)}`, climb = Math.abs(c.groundHeight(b.x, -b.d) - c.groundHeight(a.x, -a.d)) / l; expect(climb, `climb at ${at}`).toBeLessThan(most);
       const nx = (b.d - a.d) / l, nd = -(b.x - a.x) / l, tilt = Math.abs(c.groundHeight(b.x + nx, -(b.d + nd)) - c.groundHeight(b.x - nx, -(b.d - nd))) / 2; expect(tilt, `tilt at ${at}`).toBeLessThan(0.13);
       expect(['sand', 'green', 'tee', 'water'], at).not.toContain(on.surface(b.x, -b.d));
     }

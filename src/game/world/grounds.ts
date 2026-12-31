@@ -5,7 +5,7 @@ export interface Ground {
   /** Mown stripes, dark and light, and what is done to them. */ fair: string; onFair?: string; green: string; collar: string; tee: string; sand: string; /** The surface of the path. */ slab: string; /** Wet ground by fresh water. */ bank: string;
   /** The country from afar, dark and light. */ leaf: string;
 }
-export type OwnKind = 'auld' | 'lagoon' | 'sands';
+export type OwnKind = 'auld' | 'lagoon' | 'sands' | 'steel';
 export const GROUNDS: Record<OwnKind, Ground> = {
   // Old links turf on sand: fine and tight, bleached by the wind, with dry gold wherever it is not cut. Greens hardly greener than the fairways they run out of.
   auld: {
@@ -32,5 +32,13 @@ export const GROUNDS: Record<OwnKind, Ground> = {
     fair: 'vec3(.128,.186,.052), vec3(.150,.210,.060)', onFair: 'fair = mix(fair, vec3(.255,.232,.100) * (.8 + n1.g * .4) * detail, max(smoothstep(-3.4, .4, s.b + (n1.r - .5) * 3.) * .75, smoothstep(.46, .78, n2.g * .55 + n1.b * .45) * .3));',
     green: 'vec3(.132,.226,.062), vec3(.150,.248,.070)', collar: 'vec3(.128,.186,.052)', tee: 'vec3(.134,.192,.054), vec3(.152,.212,.062)', sand: 'vec3(.84,.745,.585)', slab: 'vec3(.455,.375,.275)', bank: 'vec3(.120,.100,.048)',
     leaf: 'vec3(.085,.100,.036), vec3(.235,.185,.080)',
+  },
+  // Hill turf at the end of summer: rough cut thick, dark and lush, running up into fescue left to stand and gone to straw. Greens shaved so close that they shine.
+  steel: {
+    rough: 'vec3(.052,.098,.026), vec3(.092,.150,.038)',
+    through: `{ float hay = smoothstep(.36, .62, n2.g * .55 + n1.r * .45) * smoothstep(4., 9., s.b); rough = mix(rough, vec3(.400,.310,.145) * (.62 + n1.g * .76) * mix(vec3(1.), detail, .85), hay * .55); float worn = smoothstep(.66, .84, n2.r * .5 + n1.b * .5); rough = mix(rough, vec3(.150,.165,.062) * (.72 + n1.g * .5) * mix(vec3(1.), detail, .7), worn * .5); }`,
+    cut: 'vec3(.064,.120,.030), vec3(.090,.152,.038)', wild: 'mix(vec3(.135,.140,.052), vec3(.400,.315,.155), smoothstep(.36, .68, n2.r * .55 + n1.g * .45)) * mix(vec3(1.), detail, .95)',
+    fair: 'vec3(.086,.168,.040), vec3(.124,.214,.054)', green: 'vec3(.128,.232,.066), vec3(.146,.256,.075)', collar: 'vec3(.090,.172,.044)', tee: 'vec3(.092,.174,.044), vec3(.116,.202,.052)', sand: 'vec3(.83,.745,.60)', slab: 'vec3(.350,.345,.335)', bank: 'vec3(.080,.088,.042)',
+    leaf: 'vec3(.062,.090,.030), vec3(.200,.205,.082)',
   },
 };

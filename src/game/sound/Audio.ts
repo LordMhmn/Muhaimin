@@ -9,7 +9,7 @@ import crowd from '../../assets/cheer.mp3';
 
 export interface At { x: number; z: number }
 interface Play { gain?: number; at?: At | null; rate?: number; delay?: number; /** How much of the open air comes back. */ air?: number; /** Distance at which it has halved. */ carry?: number; /** Distance beyond which it cannot be heard at all: people nearby, not across the course. */ reach?: number }
-const TAKES: Partial<Record<SoundName, number>> = { blast: 3, cup: 3, wood: 3, iron: 4, driver: 3, wedge: 3, clap: 7, stepGrass: 6, stepHard: 5, stepSand: 4, stepWater: 3, thud: 4, leaves: 3, bush: 4, bulbul: 5, robin: 5, cheer: 4, aww: 3, splash: 4, sand: 4, trunk: 3, grunt: 4, slam: 3, wings: 3, rake: 3, snip: 3, putter: 3, frog: 3, sealion: 4, gull: 4, sparrow: 3, jay: 2, cardinal: 4, mockingbird: 4, goose: 3, shama: 5, thrush: 4, wren: 2, buoy: 3, creak: 3, rattle: 3, turf: 3 };
+const TAKES: Partial<Record<SoundName, number>> = { blast: 3, cup: 3, wood: 3, iron: 4, driver: 3, wedge: 3, clap: 7, stepGrass: 6, stepHard: 5, stepSand: 4, stepWater: 3, thud: 4, leaves: 3, bush: 4, bulbul: 5, robin: 5, cheer: 4, aww: 3, splash: 4, sand: 4, trunk: 3, grunt: 4, slam: 3, wings: 3, rake: 3, snip: 3, putter: 3, frog: 3, sealion: 4, gull: 4, sparrow: 3, jay: 2, cardinal: 4, mockingbird: 4, goose: 3, crow: 4, shama: 5, thrush: 4, wren: 2, buoy: 3, creak: 3, rattle: 3, turf: 3 };
 /** Which sounds are ready the moment play starts; the rest are made the first time they are heard, or in spare moments. */
 const FIRST: SoundName[] = ['iron', 'driver', 'wood', 'wedge', 'putter', 'whoosh', 'thud', 'firm', 'turf', 'stepGrass', 'clap'];
 const LATER: SoundName[] = ['dull', 'sand', 'blast', 'bush', 'leaves', 'trunk', 'splash', 'cup', 'stepHard', 'stepSand', 'hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'cicada', 'frog', 'gibbon', 'shama', 'relay', 'creak', 'cheer', 'aww', 'slam', 'grunt'];
@@ -21,7 +21,7 @@ export const loudness = (v: number) => 0.5 * Math.min(1, Math.max(0, v)) ** 3;
 /** 1 beside you, fading to nothing at `reach`. */
 export const nearness = (dist: number, reach?: number) => (reach ? Math.max(0, 1 - dist / reach) ** 2 : 1);
 /** Sounds of the place rather than of the game, the people working in it included. */
-const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret', 'sealion', 'gull', 'sparrow', 'quail', 'jay', 'cricket', 'cardinal', 'mockingbird', 'bluebird', 'woodpecker', 'katydid', 'bullfrog', 'goose', 'squirrel', 'shama', 'thrush', 'wren', 'buoy', 'lark', 'curlew', 'piper', 'rake', 'snip']);
+const NATURE = new Set<SoundName>(['hornbill', 'wings', 'bulbul', 'barbet', 'robin', 'dove', 'gibbon', 'cicada', 'frog', 'egret', 'sealion', 'gull', 'sparrow', 'quail', 'jay', 'cricket', 'cardinal', 'mockingbird', 'bluebird', 'woodpecker', 'katydid', 'bullfrog', 'goose', 'squirrel', 'crow', 'train', 'shama', 'thrush', 'wren', 'buoy', 'lark', 'curlew', 'piper', 'rake', 'snip']);
 /** Club on ball, the moment the game is about. */
 const HITS = new Set<SoundName>(['driver', 'wood', 'iron', 'wedge', 'putter', 'dull', 'turf', 'blast']);
 /** How loud everything else is beside a clean hit. */

@@ -7,7 +7,7 @@ import { rng } from '../../../shared/math';
 
 export type SoundName = 'driver' | 'wood' | 'iron' | 'wedge' | 'putter' | 'dull' | 'turf' | 'whoosh' | 'thud' | 'firm' | 'sand' | 'blast' | 'hardcourt' | 'trunk' | 'leaves' | 'bush' | 'splash' | 'cup' | 'stepGrass' | 'stepHard' | 'stepSand' | 'stepWater'
   | 'clap' | 'coin' | 'cheer' | 'aww' | 'grunt' | 'slam' | 'rake' | 'snip' | 'page' | 'pencil' | 'beep' | 'bump' | 'rattle' | 'relay' | 'creak' | 'shama' | 'thrush' | 'wren' | 'buoy' | 'lark' | 'curlew' | 'piper'
-  | 'hornbill' | 'wings' | 'bulbul' | 'barbet' | 'robin' | 'dove' | 'gibbon' | 'cicada' | 'frog' | 'egret' | 'sealion' | 'gull' | 'sparrow' | 'quail' | 'jay' | 'cricket' | 'cardinal' | 'mockingbird' | 'bluebird' | 'woodpecker' | 'katydid' | 'bullfrog' | 'goose' | 'squirrel';
+  | 'hornbill' | 'wings' | 'bulbul' | 'barbet' | 'robin' | 'dove' | 'gibbon' | 'cicada' | 'frog' | 'egret' | 'sealion' | 'gull' | 'sparrow' | 'quail' | 'jay' | 'cricket' | 'cardinal' | 'mockingbird' | 'bluebird' | 'woodpecker' | 'katydid' | 'bullfrog' | 'goose' | 'squirrel' | 'crow' | 'train';
 
 type Mode = [hz: number, seconds: number, gain: number];
 class Tape {
@@ -174,6 +174,9 @@ export function make(name: SoundName, sr: number, take = 0): Float32Array {
     case 'katydid': { const t = T(1.5); for (let i = 0; i < 3; i++) t.air(i * 0.32, 0.2, 5200, 5600, 4, 0.8, { rise: 0.02, rough: 0.8 }); return t.done(0.12); }
     case 'bullfrog': { const t = T(1.5); for (let i = 0; i < 2; i++) t.glide(i * 0.68, 0.52, 118 * j, 104 * j, 1, { rise: 0.06, fall: 0.16, buzz: 1, wob: 0.03, rate: 24 }).air(i * 0.68, 0.5, 420, 330, 3, 0.35, { rise: 0.06 }); return t.done(0.34); }
     case 'goose': { const t = T(1.7); let at = 0; for (let i = 0; i < 3 + (take % 2); i++) { const s = t.rand(0.13, 0.2); t.glide(at, s, 390 * j, 610 * j, 0.9, { rise: 0.02, fall: 0.05, buzz: 0.95, wob: 0.03, rate: 40 }).air(at, s, 1300, 1700, 2, 0.35, { rise: 0.02 }); at += s + t.rand(0.1, 0.22); } return t.done(0.42, 1.2); }
+    // A crow: hoarse and flat, three or four times. A train far down the valley: five notes of its horn at once, long, long, short, long.
+    case 'crow': { const t = T(2.2); let at = 0; for (let i = 0; i < 3 + (take % 2); i++) { const s = t.rand(0.2, 0.28); t.glide(at, s, 620 * j, 500 * j, 0.8, { rise: 0.02, fall: 0.06, buzz: 1, wob: 0.05, rate: 62 }).air(at, s, 1500, 1200, 1.6, 0.6, { rise: 0.02 }); at += s + t.rand(0.14, 0.24); } return t.done(0.3, 1.2); }
+    case 'train': { const t = T(8.4); for (const [at, s] of [[0, 2.1], [2.7, 2.1], [5.4, 0.55], [6.3, 1.9]]) for (const [f, g] of [[311, 0.9], [370, 0.8], [415, 0.7], [494, 0.6], [622, 0.45]]) t.glide(at, s, f * 0.985, f, g, { rise: 0.16, fall: 0.32, buzz: 0.35, wob: 0.004, rate: 5 }); return t.done(0.2, 1.3); }
     case 'squirrel': { const t = T(1.2); for (let i = 0; i < 7; i++) t.glide(i * 0.13, 0.06, 1500 * j, 1050 * j, 0.7, { rise: 0.006, buzz: 0.9, wob: 0.05, rate: 90 }).air(i * 0.13, 0.05, 3000, 2000, 1.4, 0.4); return t.done(0.2); }
     // Shama: rich, unhurried flute phrases. Wood thrush: three rising notes and a soft trill, two throats at once. Canyon wren: clear notes tumbling down the scale.
     case 'shama': { const t = T(2.6); let at = 0; const scale = [1480, 1660, 1975, 2215, 2490, 2960]; for (let i = 0; at < 2.0; i++) { const f = scale[Math.floor(t.rand(0, 6))] * j, s = t.rand(0.12, 0.34); t.glide(at, s, f * (i % 3 ? 1 : 0.94), f * t.rand(0.94, 1.09), t.rand(0.55, 0.95), { rise: 0.035, fall: s * 0.55, wob: 0.006, rate: 7 }); at += s + t.rand(0.03, 0.13); } return t.done(0.24); }

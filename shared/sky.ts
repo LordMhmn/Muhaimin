@@ -20,4 +20,6 @@ const LAGOON = [1, 1.06, 1, 1.02, 1.04, 0.95, 1.08, 1, 0.96, 1.04, 1.06, 1, 1.12
 const SANDS = [1, 0.98, 0.96, 0.94, 1, 0.94, 0.98, 1.02, 0.96, 1, 0.98, 1, 1.04, 1.02, 0.98, 1.06, 1, 1.04];
 const PINES = [1, 1.02, 0.98, 1.05, 0.96, 1, 0.92, 1, 1, 0.94, 1.08, 1.24, 1.06, 1, 1.05, 1.08, 1, 0.92];
 /** How exposed a hole is: the front nine lies between the hills, the back nine along the sea, and its last three holes out on the point catch the most. */
-export const exposed = (hole: number): number => (hole >= 90 ? SANDS[hole - 90] : hole >= 72 ? LAGOON[hole - 72] : hole >= 54 ? AULD[hole - 54] : hole >= 36 ? PINES[hole - 36] : hole >= 18 ? HEAD[hole - 18] : hole < 9 ? 1 : 1.08 + [0, 0, 0.02, 0.04, 0.06, 0.12, 0.22, 0.3, 0.38][Math.min(8, hole - 9)]);
+/** Steelmoor: bare hilltops, so the wind gets at every hole. */
+const STEEL = [1.02, 1.04, 1.1, 1.08, 1.04, 1.04, 1.02, 1.02, 1.08, 1.08, 1.02, 1.08, 1, 1.08, 1.12, 1.1, 1.08, 1.12];
+export const exposed = (hole: number): number => (hole >= 108 ? STEEL[hole - 108] : hole >= 90 ? SANDS[hole - 90] : hole >= 72 ? LAGOON[hole - 72] : hole >= 54 ? AULD[hole - 54] : hole >= 36 ? PINES[hole - 36] : hole >= 18 ? HEAD[hole - 18] : hole < 9 ? 1 : 1.08 + [0, 0, 0.02, 0.04, 0.06, 0.12, 0.22, 0.3, 0.38][Math.min(8, hole - 9)]);

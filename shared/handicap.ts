@@ -7,7 +7,7 @@ import { CARDS, ROUTES, cardOf } from './course';
 import { MAX_HANDICAP, courseHandicap, strokesGiven } from './round';
 
 /** Every nine there is, in the order their holes are numbered. */
-export const NINES = ['front', 'back', 'headout', 'headin', 'pinesout', 'pinesin', 'auldout', 'auldin', 'lagoonout', 'lagoonin', 'sandsout', 'sandsin'] as const;
+export const NINES = ['front', 'back', 'headout', 'headin', 'pinesout', 'pinesin', 'auldout', 'auldin', 'lagoonout', 'lagoonin', 'sandsout', 'sandsin', 'steelout', 'steelin'] as const;
 export type Nine = (typeof NINES)[number];
 /** A finished nine, as it is kept. A round of eighteen is kept as its two nines. */
 export interface PlayedRound { id: string; at: number; /** Missing on those from before the back nine opened: they are all front. */ nine?: Nine; scores: number[]; /** Score differential over nine holes. */ diff: number; /** Others in the group. */ with: string[]; /** Handicap index it was played off. */ index: number | null }

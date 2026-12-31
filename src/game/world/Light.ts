@@ -57,6 +57,7 @@ type Air = Partial<Omit<Look, 'sky'>> & { sky?: Partial<SkyLook> };
  * Auldhaven lies far north: the sun never climbs high, the light is thin and pale gold, and wide grey-bellied clouds drive in off the sea.
  * Heron Lagoon is flat, hot and wet: a high white sun, a sky bleached near the horizon, and thunderheads standing over the trees; at dusk everything goes coral and violet.
  * Longleaf Sands is dry upland air in the fall: a soft clear blue, hardly a cloud, and long amber light that comes in low between the trunks.
+ * Steelmoor has the first cool days after summer: washed blue air, ragged white cloud with streaks over it, and a red sun at the end of the day.
  */
 const AIR: Record<Place, Record<Hour, Air>> = {
   0: {
@@ -108,6 +109,16 @@ const AIR: Record<Place, Record<Hour, Air>> = {
       sky: { zenith: [0.075, 0.115, 0.28], mid: [0.60, 0.34, 0.28], halo: [1.35, 0.52, 0.17], lit: [1.32, 0.66, 0.40], cirrus: [1.35, 0.54, 0.34], puffs: [1, 0.6], streaks: [2.3, 1.1] } },
     night: { sun: [0.50, 0.58, 0.64], haze: [0.028, 0.026, 0.042], above: [0.38, 0.42, 0.74], fog: 0.0006, sky: { zenith: [0.0050, 0.0060, 0.020], mid: [0.0165, 0.0135, 0.032], puffs: [1, 0.6], streaks: [1.2, 0.6] } },
   },
+  6: {
+    day: { sun: [-0.66, 0.44, 0.52], haze: [0.60, 0.69, 0.78], glow: [0.62, 0.56, 0.46], rays: [0.42, 0.38, 0.30], light: [1, 0.92, 0.77], power: 5.0, above: [0.66, 0.74, 0.88], below: [0.34, 0.33, 0.21], fill: 0.58, fog: 0.00046, clouds: 0.36,
+      sky: { zenith: [0.052, 0.155, 0.40], mid: [0.185, 0.37, 0.62], halo: [1, 0.90, 0.70], lit: [1.30, 1.27, 1.22], dark: [0.42, 0.48, 0.58], cirrus: [1.0, 1.02, 1.04], puffs: [1.12, 0.03], streaks: [1.0, 1.4] } },
+    dawn: { sun: [0.84, 0.30, 0.45], haze: [0.72, 0.62, 0.64], glow: [0.86, 0.52, 0.34], light: [1, 0.74, 0.50], power: 4.5, above: [0.60, 0.69, 0.98], fog: 0.0012,
+      sky: { zenith: [0.090, 0.175, 0.38], mid: [0.46, 0.42, 0.54], halo: [1.12, 0.68, 0.44], lit: [1.22, 0.88, 0.74], dark: [0.38, 0.38, 0.50], cirrus: [1.08, 0.80, 0.74], puffs: [1.12, 0.08], streaks: [1.4, 1.5] } },
+    // The sun goes down red behind the hills, as it does over a town with furnaces.
+    dusk: { sun: [-0.84, 0.23, 0.49], haze: [0.70, 0.38, 0.30], glow: [1.0, 0.36, 0.14], light: [1, 0.51, 0.27], power: 3.8, above: [0.50, 0.47, 0.68], below: [0.27, 0.18, 0.14],
+      sky: { zenith: [0.048, 0.080, 0.23], mid: [0.50, 0.245, 0.20], halo: [1.4, 0.44, 0.15], lit: [1.28, 0.54, 0.36], dark: [0.22, 0.17, 0.29], cirrus: [1.35, 0.46, 0.34], puffs: [1.12, 0.05], streaks: [1.8, 1.5] } },
+    night: { sun: [-0.60, 0.54, 0.60], haze: [0.026, 0.028, 0.048], above: [0.34, 0.43, 0.82], fog: 0.0006, sky: { zenith: [0.0044, 0.0068, 0.023], mid: [0.0170, 0.0145, 0.034], puffs: [1.12, 0.03], streaks: [1.0, 0.8] } },
+  },
 };
 const placed = (l: Look, a: Air): Look => ({ ...l, ...a, sky: { ...l.sky, ...a.sky } });
 /** What the weather does to the light: how much of the sky is covered, what is left of the sun, how much thicker the air is, and how dark the cloud. */
@@ -152,6 +163,8 @@ const GRADES: Record<Place, Grade> = {
   4: { rich: 1.18, turn: 0.035, cool: 0, shade: [0.92, 1.03, 1.08], shine: [1.085, 1.005, 0.935], bite: 0.10 },
   // The Carolina sandhills in the fall: russet and buff, green only where it is mown, amber in the light and brown in the shade.
   5: { rich: 1.08, turn: 0.07, cool: 0, shade: [1.05, 0.995, 0.955], shine: [1.10, 1.01, 0.86], bite: 0.15 },
+  // Pennsylvania in September: clear and cool. Dark green turf against pale straw, steel-blue in the shade and clean white in the light.
+  6: { rich: 1.10, turn: 0, cool: 0.03, shade: [0.965, 0.99, 1.045], shine: [1.045, 1.015, 0.955], bite: 0.21 },
 };
 export const GRADING = { uMix: { value: live(new THREE.Matrix3()) }, /** Tint of the shade, and how much contrast. */ uShade: { value: live(new THREE.Vector4()) }, uShine: { value: live(new THREE.Vector3()) } };
 /** The colours of a course; of none for the rooms of the menu and the pictures in the shop. At night it is half as strong, for the floodlights are the same everywhere. */
