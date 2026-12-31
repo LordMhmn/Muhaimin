@@ -13,7 +13,7 @@ import { Solids, WOOD, WOOD_DARK, box, cyl, islands, type Props } from './Props'
 import { LIGHT, SUN } from './Light';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
 import { turf, type CourseMaps, type TreeShadow } from './Terrain';
-import { inSquares } from './split';
+import { inSquares, openCell } from './split';
 import { rooted } from '../still';
 import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddlePlant, palmCrown, shrub as bushShape, solid, treeMaterial } from './Vegetation';
 import { buildSea } from './Water';
@@ -113,7 +113,7 @@ function props({ BOARDS, BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight
   }
   // White stakes mark out of bounds.
   HOLES.forEach((h, i) => { for (let a = 10; a < h.length; a += 24) for (const side of [-1, 1]) { const p = onHole(i, a, side * ((plan.walk ?? 42) - 0.4)); if (Math.abs(edgeOf(p.x, p.d) + 0.4) < 0.3 && surfaceAt(p.x, -p.d) !== 'water') s.add(box(0.06, 1, 0.06), [0.86, 0.86, 0.84], p.x, groundHeight(p.x, -p.d) + 0.4, -p.d); } });
-  const solids = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMapIntensity: 0.55, side: THREE.DoubleSide })); solids.castShadow = solids.receiveShadow = true; group.add(inSquares(solids, 60));
+  const solids = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMapIntensity: 0.55, side: THREE.DoubleSide })); solids.castShadow = solids.receiveShadow = true; group.add(inSquares(solids, openCell(plan.site)));
   if (!plan.site) { const far = islands(); far.position.y = SEA - SEA_LEVEL; group.add(far); }
   return { group, flags };
 }
@@ -150,7 +150,7 @@ export async function buildCourse(renderer: THREE.WebGLRenderer, q: Quality, kit
   const forest = head ? headPlants(course, AREA, q, time) : pines ? pinePlants(course, AREA, q, time) : auld ? linksPlants(course, AREA, q, time) : plants(course, q, time); group.add(forest.group);
   progress(0.8, 'Letting the sun through'); await pause();
   const house = head ? buildCove(q.level, course) : pines ? buildPines(q.level, course) : auld ? buildAuld(q.level, course) : buildClubhouse(q.level); group.add(house.group); const town = auld ? auldTown(course, q.level) : null; if (town) { rooted(town.group); group.add(town.group); }
-  const holes = cups(course), pits = inSquares(holes, 60); group.add(pits);
+  const holes = cups(course), pits = inSquares(holes, openCell(course.plan.site)); group.add(pits);
   const shine = () => { (holes.material as THREE.MeshBasicMaterial).color.setScalar(0.25 + 0.75 * LIGHT.day.value); house.shine(); town?.shine(); const all = forest.everything(); all.add(house.shade); bakeTreeShadow(renderer, all, q.treeShadow * 3, shadow, { x: [AREA.x0, AREA.x1], y: [0, 60], z: [-AREA.d1, -AREA.d0] }); all.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); }); }; shine();
   progress(0.88, head || auld ? 'Letting the tide in' : pines ? 'Filling the ponds' : 'Filling the lakes'); await pause();
   const low = q.level === 'low', p = props(course, !low), wet = [inSquares(buildPools(course, kit.noise, kit.sky.cube, time), 120), ...(pines ? [] : [head ? buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(0, course.capeSdf(x, -z)) / 260, { x: 3900, z: 260, rings: low ? 70 : 110, seg: low ? 160 : 260, deep: new THREE.Color(0.006, 0.07, 0.15), shallow: new THREE.Color(0.045, 0.27, 0.28) }) : auld ? buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => Math.max(0, -course.shoreAt(x, -z)) / 210, { x: -4560, z: -6000, rings: low ? 80 : 120, seg: low ? 180 : 280, deep: new THREE.Color(0.018, 0.062, 0.088), shallow: new THREE.Color(0.115, 0.165, 0.135) }) : buildSea(kit.noise, kit.sky.cube, time, SEA, (x, z) => shelf(course, x, -z) / 420)])]; group.add(p.group, ...wet);

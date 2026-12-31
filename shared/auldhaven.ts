@@ -96,9 +96,9 @@ export function whinAt(x: number, d: number): number { open(); let m = 15; for (
 const PARK: Record<number, number> = { 0: 1, 9: -1 };
 /** Whins in flower, whins without, heather, marram, long fescue, and dock and thistle: `kind` 0 to 5. */
 const grow: Plan['grow'] = ({ HOLES, POOLS, BUSHES, bushCells, onHole, groundHeight, greenSdf, teeSdf, bunkerSdf, pathSdf, fairwaySdf, poolAt, edgeOf, shoreAt }) => {
-  open(); const r = rng(18735), bays = [0, 9].flatMap((h) => Array.from({ length: 10 }, (_, i) => onHole(h, -20 + i * 3.2, 11 * PARK[h])));
+  open(); const r = rng(18735), bays = [0, 9].flatMap((h) => Array.from({ length: 10 }, (_, i) => onHole(h, -20 + i * 3.2, 11 * PARK[h]))), /** Nothing tall in the line of a drive. */ lines = HOLES.flatMap((_, h) => Array.from({ length: 24 }, (_, i) => onHole(h, -4 + i * 4, 0)));
   const shrub = (x: number, d: number, kind: Bush['kind'], s: number, gap = 0) => {
-    const wide = kind < 3; if (bays.some((b) => Math.hypot(b.x - x, b.d - d) < 2.2 + s) || greenSdf(x, d) < (wide ? 5 : 3.2) || teeSdf(x, d) < 2.6 || bunkerSdf(x, d) < (wide ? 2 : 0.9) || pathSdf(x, d) < 0.9 + s * 0.6 || fairwaySdf(x, d) < (wide ? 3 : 1.6) || edgeOf(x, d) > 40) return;
+    const wide = kind < 3; if (kind !== 2 && lines.some((b) => Math.hypot(b.x - x, b.d - d) < 7)) return; if (bays.some((b) => Math.hypot(b.x - x, b.d - d) < 2.2 + s) || greenSdf(x, d) < (wide ? 5 : 3.2) || teeSdf(x, d) < 2.6 || bunkerSdf(x, d) < (wide ? 2 : 0.9) || pathSdf(x, d) < 0.9 + s * 0.6 || fairwaySdf(x, d) < (wide ? 3 : 1.6) || edgeOf(x, d) > 40) return;
     const w = poolAt(x, d); if (w && w.sdf < 0.8) return; if (gap && bushCells.at(x, d).some((b) => (b.x - x) ** 2 + (b.z + d) ** 2 < (gap * (b.s + s)) ** 2)) return;
     const y = groundHeight(x, -d); if (y < 2.4) return; const b: Bush = { x, z: -d, y: y - 0.04, s, h: s * [0.95, 1, 0.42, 0.95, 0.8, 0.7][kind] * (0.85 + r() * 0.35), kind, turn: r() * 6.28, tint: r() }; BUSHES.push(b); bushCells.add(b, x, d, s + 0.3);
   };

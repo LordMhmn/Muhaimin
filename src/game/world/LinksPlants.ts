@@ -69,7 +69,7 @@ export function linksPlants(course: Course, area: Area, q: Quality, time: { valu
   const near = { low: 26, medium: 38, high: 55 }[q.level], reach = { low: 100, medium: 180, high: 270 }[q.level], made = shapes(low);
   const lump = (i: number) => blobs(171 + i, 'bush', ...FAR[i]!);
   return new Scatter([
-    ...made.map(([a, b], i): PlantKind => ({ near: a, far: b, material: bush, plants: lists[i], detail: near * 0.7, reach: i < 2 ? reach * 2.4 : i === 2 ? reach * 1.2 : reach, shades: false, last: FAR[i] ? { shape: lump(i), beyond: { low: 17, medium: 44, high: 120 }[q.level] } : undefined })),
+    ...made.map(([a, b], i): PlantKind => ({ near: a, far: b, material: bush, plants: lists[i], detail: near * 0.7, reach: i < 2 ? reach * 2.4 : i === 2 ? reach * 1.2 : reach, shades: false, last: FAR[i] ? { shape: lump(i), beyond: { low: 42, medium: 60, high: 120 }[q.level] } : undefined })),
     ...[0, 1].map((i): PlantKind => ({ near: made[i][1], far: made[i][1], material: bush, plants: lists[6 + i], detail: 0, reach: 1500, shades: false, last: { shape: lump(i), beyond: { low: 45, medium: 110, high: 260 }[q.level] } })),
   ]);
 }
