@@ -101,7 +101,7 @@ export const AULD = make({
 /** The Loggia at Heron Lagoon: cream walls under a roof of red clay tile, an arcade of five arches along the front and a square tower with a lantern, on the rise above the first tee. */
 export const LAGOON = make({
   x: -62, z: -6684, faces: 354, ground: 10.4, up: 0.6, low: 0.12, tee: [-84, -6740],
-  rooms: [[-10, 10, -5.5, 1.2]], deck: [[-10, 10, 1.2, 5]], terrace: [-11.5, 11.5, 5, 13], lawn: [-14.5, 14.5, -8.5, 15],
+  rooms: [[-10, 10, -5.5, 1.2]], deck: [[-10, 10, 1.2, 5]], terrace: [-11.5, 11.5, 5, 13], lawn: [-13, 14.5, -8.5, 14],
   steps: [{ at: [-2, 2, 5, 6.4], down: 'v+' }],
   rails: [[-9.95, 1.2, -9.95, 5], [9.95, 1.2, 9.95, 5], [-9.6, 4.8, -2.35, 4.8, 1.45], [2.35, 4.8, 9.6, 4.8, 1.45], [-2.1, 5, -2.1, 6.4, 1], [2.1, 5, 2.1, 6.4, 1], [-11.4, 5.1, -11.4, 12.9, 0.55], [11.4, 5.1, 11.4, 12.9, 0.55], [-11.4, 12.9, -2.4, 12.9, 0.55], [2.4, 12.9, 11.4, 12.9, 0.55]],
   posts: [-10, -6, -2, 2, 6, 10].map((u): [number, number, number] => [u, 4.8, 0.3]), blocks: [],
