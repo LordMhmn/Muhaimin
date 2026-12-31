@@ -186,7 +186,7 @@ export type Cell = [number, number, number, number];
  * A broadleaf crown: limbs reaching out from the trunk to separate clouds of foliage with gaps of sky between them.
  * Unit radius; the trunk comes up through the origin and ends near y = 0.5.
  */
-export function broadleaf(seed: number, form: TreeForm, cards: number, size: number, base: V, tipC: V, coarse = false, own?: { clouds: Cloud[]; cell: Cell; bark: V; thick: number; /** How far below the crown its limbs fork off the trunk. */ fork?: number; /** For far off: no limbs. */ bare?: boolean }): THREE.BufferGeometry {
+export function broadleaf(seed: number, form: TreeForm, cards: number, size: number, base: V, tipC: V, coarse = false, own?: { clouds: Cloud[]; cell: Cell; bark: V; thick: number; /** How far below the crown its limbs fork off the trunk. */ fork?: number; /** For far off: no limbs. */ bare?: boolean; /** How big the dark inside of a cloud is, where one can see through the leaves. */ heart?: number }): THREE.BufferGeometry {
   const r = rng(seed), clouds: { c: V; w: number; h: number }[] = [], add = (x: number, y: number, z: number, w: number, h: number) => clouds.push({ c: [x, y, z], w, h });
   const round = (n: number, d: number, y: number, w: number, h: number, wob = 0.12) => { const o = r() * 6.28; for (let i = 0; i < n; i++) { const a = o + (i / n) * 6.28 + (r() - 0.5) * 0.5, k = d * (0.86 + r() * 0.28); add(Math.cos(a) * k, y + (r() - 0.5) * wob * 2, Math.sin(a) * k, w * (0.85 + r() * 0.3), h * (0.85 + r() * 0.3)); } };
   if (own) for (const c of own.clouds) add(...c);
@@ -199,8 +199,8 @@ export function broadleaf(seed: number, form: TreeForm, cards: number, size: num
   let area = 0; for (const k of clouds) area += k.w * (k.w + k.h * 1.5);
   for (const { c, w, h } of clouds) {
     // The dark inside of the cloud, well within the leaves.
-    const core = own ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 0), p = core.attributes.position, inside = mul(base, 0.4 * light(c[1]) + 0.1), fat = own ? 0.6 : 0.5;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); vert([c[0] + x * w * fat, c[1] + (y * 0.36 + 0.12) * h, c[2] + z * w * fat], norm(x * 0.6, y * 0.6 + 0.5, z * 0.6), inside, -1, -1); }
+    const core = own ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 0), p = core.attributes.position, inside = mul(base, 0.4 * light(c[1]) + 0.1), fat = own ? 0.6 * (own.heart ?? 1) : 0.5, thickly = own?.heart ?? 1;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); vert([c[0] + x * w * fat, c[1] + (y * 0.36 * thickly + 0.12) * h, c[2] + z * w * fat], norm(x * 0.6, y * 0.6 + 0.5, z * 0.6), inside, -1, -1); }
     const hue = 0.2 + r() * 0.6, n = Math.max(own?.bare ? 3 : 4, Math.round((cards * w * (w + h * 1.5)) / area));
     for (let i = 0; i < n; i++) {
       // Spread evenly, most of them on top and round the rim.

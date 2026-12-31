@@ -37,7 +37,7 @@ describe('Magnolia National', () => {
   it('gives a playable lie for a ball lost anywhere near a hole', () => { for (const i of N) for (let a = 0; a < CARDS[i].length; a += 17) for (const s of [-50, -24, -10, 0, 12, 26, 50]) { const p = onHole(i, a, s), l = fairLie(i, p.x, -p.d); expect(surfaceAt(l.x, l.z)).not.toBe('water'); } });
 });
 
-describe.each([[0, 'full', 0.155], [1, 'head', 0.155], [2, 'pines', 0.155], [3, 'auld', 0.155], [4, 'lagoon', 0.155]] as const)('The cart path of course %i', (site, route, most) => {
+describe.each([[0, 'full', 0.155], [1, 'head', 0.155], [2, 'pines', 0.155], [3, 'auld', 0.155], [4, 'lagoon', 0.155], [5, 'sands', 0.155]] as const)('The cart path of course %i', (site, route, most) => {
   const c = courseOf(site), on = venueOf('course', route);
   it('climbs gently, lies level from side to side, and keeps off sand, greens, tees and water', () => {
     for (const p of c.PATHS) for (let k = 6; k < p.pts.length; k++) {

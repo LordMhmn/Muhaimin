@@ -292,7 +292,7 @@ const scenarios = {
   /** Choosing a course in the menu changes the clubhouse behind it, in every room, with nothing of the other clubs left in sight. */
   async rooms(b, port) {
     const room = (q, name) => q.click(`.menu-bar nav >> text="${name}"`), p = await open(b, port, { venue: 'course' }), seen = () => p.evaluate(() => { const l = window.__game.lounge, on = []; for (const [k, c] of Object.entries(l.clubs)) for (const [room, g] of Object.entries(c.rooms)) if (g.visible) on.push(`${k}:${room}`); return on.join(); });
-    for (const [name, site] of [['Cobble Cove', 1], ['Magnolia National', 2], ['Auldhaven', 3], ['Heron Lagoon', 4], ['Palmera', 0]]) {
+    for (const [name, site] of [['Cobble Cove', 1], ['Magnolia National', 2], ['Auldhaven', 3], ['Heron Lagoon', 4], ['Longleaf Sands', 5], ['Palmera', 0]]) {
       if (!(await p.locator(`.menu-card >> text="${name}"`).first().isVisible().catch(() => false))) await room(p, 'Play'); await intoClub(p); await choose(p, 'Course', name); await p.waitForFunction((k) => { const c = window.__game.lounge.clubs[k]; return c?.rooms.lobby?.visible && c.hole?.visible; }, site); check((await seen()) === `${site}:lobby`, `${name}: its own reception, and only that`); await p.screenshot({ path: `${OUT}/rooms-${site}.png` });
       await room(p, 'Shop'); await p.waitForFunction((k) => window.__game.lounge.clubs[k]?.rooms.shop?.visible, site); check((await seen()) === `${site}:shop`, `${name}: its own shop`); await room(p, 'Play'); await intoClub(p);
     }
@@ -333,6 +333,17 @@ const scenarios = {
     await p.keyboard.press('f'); await until(p, (x) => x.mode === 'ball' && x.down > 0.98, 'over the ball in the sand'); await p.evaluate(() => window.__game.setClub('SW')); await swing(p, { y: 220 }); s = await until(p, (x) => x.round.strokes >= 2, 'finished'); check(Math.hypot(s.round.lie.x - pot.x, s.round.lie.z - pot.z) > 4, 'the ball comes out over the wall'); await until(p, (x) => x.mode === 'walk', 'walk');
     await p.keyboard.down('w'); await sleep(200); const m0 = (await stats(p)).me; await until(p, (x) => Math.hypot(x.me.x - m0.x, x.me.z - m0.z) > 8, 'walked out of the pot'); await p.keyboard.up('w'); check(true, 'and the player walks out of the pot');
     await on(99); await p.waitForSelector('[aria-label=Scorecard][role=dialog]'); const card = await p.locator('.paper').innerText(); check(card.includes('Auldhaven') && !card.includes('Palmera'), 'the card carries the name of the club'); await p.screenshot({ path: `${OUT}/links-card.png` });
+    check(p.errors.length === 0, `no page errors ${p.errors}`);
+  },
+  /** The sixth course: off the first tee to sand instead of rough, on to a green like an upturned bowl, and home. */
+  async longleaf(b, port) {
+    const p = await open(b, port, { venue: 'course', name: 'Aisha', ctx: { viewport: { width: 640, height: 380 } } }); await choose(p, 'Course', 'Longleaf Sands'); await choose(p, 'Where to play', '18 holes'); await begin(p, 'Just me', 'Play alone'); await p.waitForSelector('.hud', { timeout: 120000 }); await skipIntro(p);
+    let s = await stats(p); check(s.venue === 'course' && s.round.hole === 90 && s.round.route === 'sands', 'the first tee of the sixth course'); check(/Hole 1 · Par 4 · \d{3} m/.test(await p.textContent('.tracker')), 'which reads as hole 1'); await p.screenshot({ path: `${OUT}/longleaf.png` });
+    const life = await p.evaluate(() => window.__game.wild.seen); check(life.squirrels.length > 0 && life.quail.length > 0 && life.woodpeckers.length > 0, 'its own animals are about');
+    await p.keyboard.press('g'); await sleep(500); await p.keyboard.press('f'); await until(p, (x) => x.mode === 'ball' && x.down > 0.98, 'over the ball'); const tee = (await stats(p)).round.lie; await swing(p, { y: 220 }); s = await until(p, (x) => x.round.strokes >= 1, 'finished'); check(s.round.strokes === 1 && Math.hypot(s.round.lie.x - tee.x, s.round.lie.z - tee.z) > 30, 'a drive finds the ground, not water'); await until(p, (x) => x.mode === 'walk', 'walk');
+    const on = async (h) => { for (let i = 0; i < 20; i++) { const r = (await stats(p)).round; if (r.done || r.hole >= h) return; await p.evaluate(() => window.__game.pickUp()); await until(p, (x) => x.round.hole > r.hole || x.round.done, 'the next hole'); } }; await on(94); await sleep(500); s = await stats(p); check(s.round.hole === 94 && !s.round.done, 'on to the fifth, the hardest');
+    await p.evaluate(() => { const g = window.__game, t = g.pinSpot(); g.setRound({ ...g.round, lie: { x: t.x + 4, z: t.z } }); g.goToBall(); }); await sleep(600); await p.keyboard.down('s'); await sleep(200); const m0 = (await stats(p)).me; await until(p, (x) => Math.hypot(x.me.x - m0.x, x.me.z - m0.z) > 2, 'walking on the green'); await p.keyboard.up('s'); check(true, 'its green can be walked'); await p.screenshot({ path: `${OUT}/longleaf-green.png` });
+    await on(117); await p.waitForSelector('[aria-label=Scorecard][role=dialog]'); const card = await p.locator('.paper').innerText(); check(card.includes('Longleaf Sands') && !card.includes('Palmera'), 'the card carries the name of the club'); await p.screenshot({ path: `${OUT}/longleaf-card.png` });
     check(p.errors.length === 0, `no page errors ${p.errors}`);
   },
   /** The fifth course: round to its island green, a ball in the lake and what that costs, on to the green and home. */
@@ -607,7 +618,7 @@ const scenarios = {
     await swing(a, { y: 220 }); await until(a, (s) => s.phase === 'flight', 'A flies'); check(true, 'the first drive is away'); await a.waitForFunction(() => window.__game.hold(), null, { timeout: 60000 }); check(true, `the first to hit waits: "${await a.evaluate(() => window.__game.hold())}"`);
     await swing(c, { y: 220 }); await until(c, (s) => s.phase === 'flight', 'B flies'); check(true, 'and the second');
     const lies = async () => Promise.all([a, c].map((p) => p.evaluate(() => { const g = window.__game; return [g.round, ...[...g.remotes.values()].map((r) => r.state.round)].map((r) => `${r.hole}|${r.strokes}|${r.lie.x.toFixed(2)}|${r.lie.z.toFixed(2)}`); })));
-    const end = Date.now() + 90000; let l; do { await sleep(500); l = (await lies()).flat(); } while ((new Set(l).size !== 1 || !/^0\|1\|/.test(l[0])) && Date.now() < end); check(new Set(l).size === 1 && /^0\|1\|/.test(l[0]), `all three play their second from the best drive (${l[0]})`); await blind(a, false); await sleep(1500); await a.screenshot({ path: `${OUT}/scramble.png` });
+    const end = Date.now() + 90000; let l; do { await sleep(120); l = (await lies()).flat(); } while ((new Set(l).size !== 1 || !/^0\|1\|/.test(l[0])) && Date.now() < end); check(new Set(l).size === 1 && /^0\|1\|/.test(l[0]), `all three play their second from the best drive (${l[0]})`); await blind(a, false); await sleep(1500); await a.screenshot({ path: `${OUT}/scramble.png` });
     check(a.errors.length + c.errors.length === 0, `no page errors ${a.errors} ${c.errors}`);
   },
   /** Tee times: the menu shows them live, a friend gets the same sky, and the floodlit ground is bright enough to play on. */

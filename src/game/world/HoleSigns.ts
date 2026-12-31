@@ -11,7 +11,7 @@ import { canvas } from './textures';
  * The sign beside each tee, one kind to a course. Palmera: a carved hardwood board under a little palm-thatch roof. Cobble Cove: a
  * bronze plate let into a stack of beach cobbles. Magnolia National: a white painted board with an arched top between turned posts.
  * Auldhaven: an old milestone, one slab of sandstone with its shoulders cut off and the words cut into it. Heron Lagoon: a teal board
- * hung between two weathered dock pilings with copper caps.
+ * hung between two weathered dock pilings with copper caps. Longleaf Sands: a cream board on two iron hooks under the arm of one green post, on a foot of brick.
  */
 type V = [number, number, number];
 const font = (w: number, s: number, serif = false) => (serif ? `${w} ${s}px Georgia, "Times New Roman", serif` : `${w} ${s}px "Barlow Condensed", "Arial Narrow", sans-serif`);
@@ -77,14 +77,21 @@ function lagoonBoard(h: HoleCard): THREE.CanvasTexture {
   g.strokeStyle = COPPER; g.lineWidth = 4; g.beginPath(); g.roundRect(20, 20, W - 40, H - 40, 16); g.stroke(); g.fillStyle = COPPER; g.fillRect(268, 70, 3, 172); g.fillRect(58, 276, W - 116, 3); words(g, h, (t, x, y, ink) => cut(g, t, x, y, ink, true), { serif: false, ink: CREAM, soft: '#f0c795', faint: '#d8c9a6', foot: 392, middle: false });
   g.save(); g.translate(532, 402); g.strokeStyle = g.fillStyle = COPPER; g.lineCap = 'round'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -38); g.moveTo(8, 0); g.lineTo(7, -36); g.stroke(); g.beginPath(); g.ellipse(-3, -46, 20, 8.500, -0.34, 0, 7); g.fill(); g.lineWidth = 5; g.beginPath(); g.moveTo(12, -52); g.bezierCurveTo(29, -63, 6, -74, 17, -87); g.stroke(); g.lineWidth = 3; g.beginPath(); g.moveTo(18, -88); g.lineTo(38, -86); g.stroke(); g.lineWidth = 2.4; for (const [y, a, b] of [[2, -34, 44], [9, -20, 30]]) { g.beginPath(); g.moveTo(a, y); g.lineTo(b, y); g.stroke(); } g.restore(); return done(c);
 }
-const FACES = [hardwood, bronze, painted, cutStone, lagoonBoard] as const;
+/** Red and green on cream boards, a green line round them, and a pine cone between two sprays of needles at the foot. */
+function porchBoard(h: HoleCard): THREE.CanvasTexture {
+  const [c, g] = face(), r = rng(h.n * 53 + 9), GREEN = '#22432f', RED = '#a3262b'; g.fillStyle = '#efe4c8'; g.fillRect(0, 0, W, H); for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '150,124,78' : '255,252,238'},${0.03 + r() * 0.05})`; g.fillRect(r() * W, r() * H, 80 + r() * 280, 1 + r() * 1.6); } for (const y of [H / 3, (H * 2) / 3]) { g.fillStyle = 'rgba(96,74,40,.28)'; g.fillRect(0, y, W, 1.6); }
+  g.strokeStyle = GREEN; g.lineWidth = 15; g.strokeRect(7, 7, W - 14, H - 14); g.lineWidth = 2.6; g.strokeRect(23, 23, W - 46, H - 46); g.fillStyle = GREEN; g.fillRect(268, 70, 2.6, 172); g.fillRect(58, 276, W - 116, 2.6);
+  words(g, h, (t, x, y, ink) => { g.fillStyle = ink; g.fillText(t, x, y); }, { serif: true, ink: GREEN, soft: RED, faint: '#6a5a3c', foot: 394, middle: false });
+  g.save(); g.translate(528, 388); g.strokeStyle = GREEN; g.lineCap = 'round'; g.lineWidth = 2; for (const k of [-1, 1]) for (let i = 0; i < 9; i++) { const a = 0.1 - i * 0.1; g.beginPath(); g.moveTo(0, -16); g.quadraticCurveTo(k * 24, -20 + a * 34, k * (50 - i), 2 + a * 40); g.stroke(); } g.fillStyle = '#8a4f28'; for (let j = 0; j < 6; j++) for (let i = 0; i < 4; i++) { const w = 15 * Math.sin(Math.PI * (0.2 + j * 0.125)), x = (i - 1.5) * w * 0.5 + (j % 2 ? w * 0.16 : -w * 0.16), y = -24 + j * 8; g.fillStyle = (i + j) % 2 ? '#8a4f28' : '#6b3a1c'; g.beginPath(); g.ellipse(x, y, w * 0.34, 5.4, 0, 0, 7); g.fill(); } g.restore(); return done(c);
+}
+const FACES = [hardwood, bronze, painted, cutStone, lagoonBoard, porchBoard] as const;
 
 const WOOD: V = [0.2, 0.095, 0.036], DARK: V = [0.1, 0.045, 0.018], WHITE: V = [0.84, 0.83, 0.78];
 /** Builds the frame into `s` and returns the lettered face, which carries its own picture. */
 export function holeSign(s: Solids, site: SiteId, h: HoleCard, p: Stand, ground: (x: number, z: number) => number): THREE.Mesh {
   const ry = (-p.yaw * Math.PI) / 180, cs = Math.cos(ry), sn = Math.sin(ry), r = rng(h.n * 97 + site * 11), at = (side: number, f = 0): [number, number] => [p.x + cs * side + sn * f, p.z - sn * side + cs * f];
   const y0 = ground(p.x, p.z), foot = (side: number, f = 0) => ground(...at(side, f)), put = (g: THREE.BufferGeometry, c: V, side: number, y: number, f = 0, rx = 0, turn = 0, rz = 0) => { const [x, z] = at(side, f); if (rx || rz) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz))); s.add(g, c, x, y, z, 0, ry + turn, 0); };
-  const board: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.868), new THREE.MeshStandardMaterial({ map: FACES[site](h), roughness: site === 1 ? 0.42 : 0.62, metalness: site === 1 ? 0.35 : 0, envMapIntensity: 0.7 })); let up = 1.02, out = 0.05, back = 0;
+  const board: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.868), new THREE.MeshStandardMaterial({ map: FACES[site](h), roughness: site === 1 ? 0.42 : 0.62, metalness: site === 1 ? 0.35 : 0, envMapIntensity: 0.7 })); let up = 1.02, out = 0.05, back = 0, across = 0;
   if (site === 0) {
     for (const k of [-0.72, 0.72]) { const y = foot(k), top = y0 + 1.72; put(cyl(0.052, 0.062, top - y + 0.35, 14), WOOD, k, (top + y - 0.35) / 2); for (const v of [1.52, 0.42]) put(cyl(0.066, 0.066, 0.05, 14), [0.42, 0.27, 0.1], k, y0 + v); }
     put(new RoundedBoxGeometry(1.36, 0.98, 0.07, 2, 0.02), DARK, 0, y0 + up); put(box(1.5, 0.07, 0.09), WOOD, 0, y0 + 1.57);
@@ -107,6 +114,12 @@ export function holeSign(s: Solids, site: SiteId, h: HoleCard, p: Stand, ground:
     // Two round pilings, one a little shorter, each under a cone of copper gone brown; the board between them on two rails.
     for (const [k, tall] of [[-0.74, 1.66], [0.74, 1.6]]) { const y = foot(k), t = 0.92 + r() * 0.2; put(cyl(0.083, 0.094, y0 + tall - y + 0.35, 18), [0.225 * t, 0.180 * t, 0.130 * t], k, (y0 + tall + y - 0.35) / 2); put(cyl(0.098, 0.098, 0.055, 18), [0.36, 0.175, 0.085], k, y0 + tall); put(cyl(0.006, 0.098, 0.075, 18), [0.42, 0.205, 0.10], k, y0 + tall + 0.065); for (const v of [0.62, 1.36]) put(cyl(0.0905, 0.0915, 0.035, 18), [0.05, 0.047, 0.043], k, y0 + v); }
     for (const v of [0.545, 1.45]) put(new RoundedBoxGeometry(1.42, 0.066, 0.085, 2, 0.012), [0.200, 0.150, 0.100], 0, y0 + v); put(new RoundedBoxGeometry(1.29, 0.9, 0.05, 2, 0.012), [0.016, 0.075, 0.085], 0, y0 + 0.998); up = 0.998; out = 0.0265;
+  } else if (site === 5) {
+    // One green post on a foot of brick, an arm with a brace, and the board hanging from it on two hooks.
+    const GREEN: V = [0.030, 0.090, 0.050], IRON: V = [0.05, 0.047, 0.043], k = -0.84, y = Math.min(foot(k), foot(k, 0.18), foot(k, -0.18)), top = y0 + 1.72, base = 0.44;
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 4; i++) { const t = 0.8 + r() * 0.45, a = (i * Math.PI) / 2, o = 0.115, w = 0.205; put(box(w, 0.056, 0.095), [0.30 * t, 0.095 * t, 0.055 * t], k + Math.sin(a) * o + Math.cos(a) * 0.045 * (j % 2 ? 1 : -1), y0 + base - 0.034 - j * 0.066, Math.cos(a) * o - Math.sin(a) * 0.045 * (j % 2 ? 1 : -1), 0, a); } put(box(0.27, y0 + base - y + 0.2, 0.27), [0.42, 0.37, 0.30], k, (y0 + base + y - 0.2) / 2 - 0.006); put(new RoundedBoxGeometry(0.38, 0.055, 0.38, 2, 0.012), [0.50, 0.455, 0.37], k, y0 + base + 0.024);
+    put(new RoundedBoxGeometry(0.105, top - y0 - base, 0.105, 2, 0.012), GREEN, k, (top + y0 + base) / 2); put(new RoundedBoxGeometry(0.145, 0.03, 0.145, 2, 0.01), GREEN, k, top + 0.012); put(new THREE.ConeGeometry(0.09, 0.075, 4).rotateY(Math.PI / 4), GREEN, k, top + 0.064); put(new RoundedBoxGeometry(1.62, 0.078, 0.078, 2, 0.012), GREEN, k + 0.86, y0 + 1.585); put(new THREE.SphereGeometry(0.05, 14, 10), [0.36, 0.030, 0.034], k + 1.7, y0 + 1.585); put(box(0.34, 0.05, 0.05), GREEN, k + 0.155, y0 + 1.43, 0, 0, 0, 0.785);
+    for (const v of [-0.46, 0.46]) { put(new THREE.TorusGeometry(0.020, 0.0055, 6, 14), IRON, v + 0.06, y0 + 1.53); put(cyl(0.0055, 0.0055, 0.055, 6), IRON, v + 0.06, y0 + 1.488); put(box(0.05, 0.05, 0.062), IRON, v + 0.06, y0 + 1.444); } put(new RoundedBoxGeometry(1.29, 0.92, 0.05, 2, 0.01), GREEN, 0.06, y0 + 0.99); up = 0.99; out = 0.0265; across = 0.06;
   } else {
     for (const k of [-0.76, 0.76]) { const y = foot(k), top = y0 + 1.62; put(box(0.1, top - y + 0.35, 0.1), WHITE, k, (top + y - 0.35) / 2); put(box(0.14, 0.035, 0.14), WHITE, k, top); put(new THREE.SphereGeometry(0.06, 18, 12), [0.04, 0.2, 0.1], k, top + 0.07); put(box(0.13, 0.16, 0.13), WHITE, k, y + 0.06); }
     // The board rises to an arch in the middle, edged in green.
@@ -116,7 +129,7 @@ export function holeSign(s: Solids, site: SiteId, h: HoleCard, p: Stand, ground:
     // Low flowers at the foot of it.
     for (let i = 0; i < 9; i++) { const k = (i / 8 - 0.5) * 1.36, y = ground(...at(k)), w = 0.13 + r() * 0.03; put(new THREE.IcosahedronGeometry(w, 1).scale(1.15, 0.8, 1.05), [0.035 + r() * 0.02, 0.12 + r() * 0.04, 0.035], k, y + 0.03); const pink = i % 3 !== 1; for (let j = 0; j < 9; j++) { const u = r() * 6.28, v = 0.35 + r() * 0.9, t = 0.85 + r() * 0.3; put(new THREE.OctahedronGeometry(0.021 + r() * 0.01, 0), pink ? [0.72 * t, 0.14 * t, 0.34 * t] : [0.8 * t, 0.76 * t, 0.7 * t], k + Math.cos(u) * Math.sin(v) * w * 1.12, y + 0.03 + Math.cos(v) * w * 0.82, Math.sin(u) * Math.sin(v) * w * 1.05); } }
   }
-  const [x, z] = at(0, out); board.position.set(x, y0 + up, z); board.rotation.set(back, ry, 0, 'YXZ'); board.castShadow = false; board.receiveShadow = true; board.userData.sign = () => FACES[site](h); return board;
+  const [x, z] = at(across, out); board.position.set(x, y0 + up, z); board.rotation.set(back, ry, 0, 'YXZ'); board.castShadow = false; board.receiveShadow = true; board.userData.sign = () => FACES[site](h); return board;
 }
 /** Where a bird can settle on a sign: how far to the side of its middle, and how high above the ground there. */
 export const SIGN_PERCHES: readonly [side: number, up: number][] = [[-0.76, 1.75], [0, 1.483], [0.76, 1.75]];

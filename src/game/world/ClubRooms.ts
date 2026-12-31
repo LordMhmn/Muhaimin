@@ -14,6 +14,7 @@ import { headcover } from '../covers';
 import { lounge, soft, mul, GREEN, TEAK, TRIM } from './Clubhouse';
 import { AULD_LOOK, auldLobby } from './AuldRooms';
 import { LAGOON_LOOK, lagoonLobby } from './LagoonRooms';
+import { SANDS_LOOK, sandsLobby } from './SandsRooms';
 import { COVE, coveLobby } from './CoveRooms';
 import { PINES, pinesLobby } from './PineRooms';
 import { STONE, box, cyl } from './Props';
@@ -28,7 +29,7 @@ const PALMERA: Look = {
   fitting(f) { f.floor(parquet([142, 88, 50], true), 3.4, 2.05, 0xb59a80); shell(f, [0.2, 0.285, 0.215], OAK, 1.12, null, [0.78, 0.74, 0.65], mul(OAK, 0.9)); f.rug(rugArt('#6d2023', '#1b2a3a', '#d9bd86'), 3.4, 2.1, 0.35, -1.2); },
   light: sconce, hang: pendant,
 };
-const LOOKS: Record<SiteId, Look> = { 0: PALMERA, 1: COVE, 2: PINES, 3: AULD_LOOK, 4: LAGOON_LOOK };
+const LOOKS: Record<SiteId, Look> = { 0: PALMERA, 1: COVE, 2: PINES, 3: AULD_LOOK, 4: LAGOON_LOOK, 5: SANDS_LOOK };
 
 /** Folded polos, a pile at a time. */
 const TONES = ['#1f3a63', '#eceae4', '#1f5c46', '#d8b98a', '#8f2a2c', '#8fc3d6', '#8b9097', '#e9b9c2'].map(rgb);
@@ -59,7 +60,7 @@ function palmeraLobby(): THREE.Group {
   return f.finish();
 }
 
-const LOBBIES: Record<SiteId, () => THREE.Group> = { 0: palmeraLobby, 1: coveLobby, 2: pinesLobby, 3: auldLobby, 4: lagoonLobby };
+const LOBBIES: Record<SiteId, () => THREE.Group> = { 0: palmeraLobby, 1: coveLobby, 2: pinesLobby, 3: auldLobby, 4: lagoonLobby, 5: sandsLobby };
 export const lobby = (site: SiteId): THREE.Group => LOBBIES[site]();
 
 /** The club's own shop: one wall of oak shelves, a rail of polos and a counter. */

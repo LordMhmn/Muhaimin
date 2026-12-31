@@ -2,7 +2,7 @@ import type { SiteId } from '../../shared/course';
 
 /**
  * The emblem of each club, drawn for this game: a palm before the rainforest hills and the warm sea for Palmera; beach stones
- * piled up over a cold breaking wave for Cobble Cove; a magnolia in bloom for Magnolia National; the old bridge over the burn for Auldhaven; a heron in the reeds before a coral sun for Heron Lagoon. Flat shapes that read at 40 pixels.
+ * piled up over a cold breaking wave for Cobble Cove; a magnolia in bloom for Magnolia National; the old bridge over the burn for Auldhaven; a heron in the reeds before a coral sun for Heron Lagoon; a pine cone on a spray of long needles for Longleaf Sands. Flat shapes that read at 40 pixels.
  */
 const frond = 'M0 0C3-6 10-8 17-3 11-4 5-2 0 0Z';
 const petal = 'M0 1C-9-4-10-15 0-23 10-15 9-4 0 1Z';
@@ -27,5 +27,8 @@ const ART = [
     <clipPath id="crest-4"><path d="M40 7.500C59 7.500 69.500 19.500 69.500 38 69.500 57.500 57 72.500 40 72.500 23 72.500 10.500 57.500 10.500 38 10.500 19.500 21 7.500 40 7.500Z" /></clipPath><g clipPath="url(#crest-4)"><path d="M0 0H80V80H0Z" fill="#f9e3bd" /><circle cx="50" cy="35" r="15" fill="#ee7f5c" /><path d="M0 50H80V80H0Z" fill="#2a8088" /><path d="M41 54H62M44 59.500H58" stroke="#f3a583" strokeWidth="2" strokeLinecap="round" />
       <g fill="none" stroke="#12464e" strokeLinecap="round"><path d="M31 67V50M36 67V49" strokeWidth="1.800" /><path d="M41 38C50 33 37 26 42 18" strokeWidth="4" /></g><path d="M44 36C40 48 27 50 13 53 20 42 31 34 44 36Z" fill="#12464e" /><path d="M39.500 17C40 12.500 45.500 12.500 47 15.500L60 17.500 46.500 19.500C43 21.500 39.500 20.500 39.500 17Z" fill="#12464e" /><path d="M41 14.500C36 13 33 14.500 30 17.500 34 17 37 17.500 40 17.500Z" fill="#12464e" />
       <g stroke="#0d3a34" strokeWidth="2.200" strokeLinecap="round" fill="none"><path d="M57 74C58 62 59 54 63 46M62 74C63 64 65 58 70 52M19 74C18 66 16 62 13 58" /></g></g></>,
+  <><path d="M14 4H66Q76 4 76 14V66Q76 76 66 76H14Q4 76 4 66V14Q4 4 14 4Z" fill="#f1e6ca" stroke="#22432f" strokeWidth="4" />
+    <path d="M11 62Q26 55 40 58T69 55V65Q69 69 65 69H15Q11 69 11 65Z" fill="#dcb477" /><g fill="none" stroke="#2f6a45" strokeWidth="2" strokeLinecap="round">{[-78, -66, -54, -42, -30, 30, 42, 54, 66, 78].map((a) => <path key={a} d="M0 0Q2-18 0-33" transform={`translate(40 26) rotate(${a}) translate(0 -2)`} />)}{[-112, -98, 98, 112].map((a) => <path key={a} d="M0 0Q2-16 0-27" transform={`translate(40 26) rotate(${a})`} />)}</g>
+    <path d="M40 22C52 26 55 38 52 47 50 55 45 60 40 63 35 60 30 55 28 47 25 38 28 26 40 22Z" fill="#6b3a1c" /><g fill="#a3602f">{[[40, 27, 5], [34, 33, 5.4], [46, 33, 5.4], [40, 38, 6], [31.500, 41, 4.600], [48.500, 41, 4.600], [35, 46, 5.4], [45, 46, 5.4], [40, 52, 5], [40, 58, 3.4]].map(([x, y, w]) => <path key={`${x}-${y}`} d={`M${x - w} ${y}Q${x} ${y - 5.500} ${x + w} ${y}Q${x} ${y + 4.500} ${x - w} ${y}Z`} />)}</g><path d="M40 22V11" stroke="#6b3a1c" strokeWidth="4" strokeLinecap="round" /></>,
 ] as const;
 export const Crest = ({ site }: { site: SiteId }) => <svg className="crest" viewBox="0 0 80 80" aria-hidden="true">{ART[site]}</svg>;

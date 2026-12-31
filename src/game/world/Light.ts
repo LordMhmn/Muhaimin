@@ -56,6 +56,7 @@ type Air = Partial<Omit<Look, 'sky'>> & { sky?: Partial<SkyLook> };
  * down over the water. Magnolia National has southern spring: a clear deep blue, a few small clouds and warm golden light.
  * Auldhaven lies far north: the sun never climbs high, the light is thin and pale gold, and wide grey-bellied clouds drive in off the sea.
  * Heron Lagoon is flat, hot and wet: a high white sun, a sky bleached near the horizon, and thunderheads standing over the trees; at dusk everything goes coral and violet.
+ * Longleaf Sands is dry upland air in the fall: a soft clear blue, hardly a cloud, and long amber light that comes in low between the trunks.
  */
 const AIR: Record<Place, Record<Hour, Air>> = {
   0: {
@@ -97,6 +98,15 @@ const AIR: Record<Place, Record<Hour, Air>> = {
     dusk: { sun: [-0.82, 0.26, 0.51], haze: [0.86, 0.42, 0.38], glow: [0.98, 0.36, 0.22], glint: [1, 0.52, 0.36], light: [1, 0.50, 0.32], above: [0.56, 0.45, 0.80], below: [0.27, 0.17, 0.16],
       sky: { zenith: [0.080, 0.075, 0.27], mid: [0.50, 0.22, 0.38], halo: [1.3, 0.44, 0.24], lit: [1.38, 0.56, 0.44], dark: [0.28, 0.18, 0.34], lining: [1.15, 0.42, 0.26], cirrus: [1.3, 0.46, 0.46], puffs: [0.95, 0.05], streaks: [1.5, 0.7] } },
     night: { sun: [-0.44, 0.62, 0.60], haze: [0.026, 0.034, 0.054], above: [0.34, 0.47, 0.82], fog: 0.0007, sky: { zenith: [0.0050, 0.0092, 0.027], mid: [0.0150, 0.0190, 0.042], puffs: [0.95, 0.05], streaks: [0.8, 0.4] } },
+  },
+  5: {
+    day: { sun: [0.62, 0.46, 0.60], haze: [0.72, 0.72, 0.68], glow: [0.86, 0.64, 0.36], rays: [1, 0.82, 0.50], light: [1, 0.85, 0.60], power: 5.1, above: [0.62, 0.74, 0.98], below: [0.44, 0.35, 0.20], fill: 0.60, fog: 0.00054, clouds: 0.18,
+      sky: { zenith: [0.075, 0.205, 0.46], mid: [0.27, 0.45, 0.66], halo: [1.15, 0.90, 0.56], lit: [1.32, 1.24, 1.10], dark: [0.55, 0.57, 0.62], puffs: [1, 0.6], streaks: [1.5, 0.9] } },
+    dawn: { sun: [0.86, 0.31, 0.40], haze: [0.90, 0.68, 0.50], glow: [1.0, 0.60, 0.28], light: [1, 0.74, 0.42], power: 4.7, above: [0.62, 0.68, 0.92], below: [0.38, 0.28, 0.18], fog: 0.0011,
+      sky: { zenith: [0.110, 0.220, 0.42], mid: [0.66, 0.50, 0.44], halo: [1.25, 0.76, 0.36], lit: [1.30, 0.92, 0.64], cirrus: [1.15, 0.82, 0.62], puffs: [1, 0.6], streaks: [1.8, 1.0] } },
+    dusk: { sun: [-0.78, 0.25, 0.57], haze: [0.84, 0.48, 0.30], glow: [1.0, 0.46, 0.16], light: [1, 0.56, 0.26], above: [0.54, 0.46, 0.74], below: [0.32, 0.20, 0.13],
+      sky: { zenith: [0.075, 0.115, 0.28], mid: [0.60, 0.34, 0.28], halo: [1.35, 0.52, 0.17], lit: [1.32, 0.66, 0.40], cirrus: [1.35, 0.54, 0.34], puffs: [1, 0.6], streaks: [2.3, 1.1] } },
+    night: { sun: [0.50, 0.58, 0.64], haze: [0.028, 0.026, 0.042], above: [0.38, 0.42, 0.74], fog: 0.0006, sky: { zenith: [0.0050, 0.0060, 0.020], mid: [0.0165, 0.0135, 0.032], puffs: [1, 0.6], streaks: [1.2, 0.6] } },
   },
 };
 const placed = (l: Look, a: Air): Look => ({ ...l, ...a, sky: { ...l.sky, ...a.sky } });
@@ -140,6 +150,8 @@ const GRADES: Record<Place, Grade> = {
   3: { rich: 0.98, turn: 0.02, cool: 0.02, shade: [0.94, 0.99, 1.08], shine: [1.075, 1.02, 0.90], bite: 0.17 },
   // Florida: hot and bright. Fresh green, water gone turquoise in the shade, coral in the light.
   4: { rich: 1.18, turn: 0.035, cool: 0, shade: [0.92, 1.03, 1.08], shine: [1.085, 1.005, 0.935], bite: 0.10 },
+  // The Carolina sandhills in the fall: russet and buff, green only where it is mown, amber in the light and brown in the shade.
+  5: { rich: 1.08, turn: 0.07, cool: 0, shade: [1.05, 0.995, 0.955], shine: [1.10, 1.01, 0.86], bite: 0.15 },
 };
 export const GRADING = { uMix: { value: live(new THREE.Matrix3()) }, /** Tint of the shade, and how much contrast. */ uShade: { value: live(new THREE.Vector4()) }, uShine: { value: live(new THREE.Vector3()) } };
 /** The colours of a course; of none for the rooms of the menu and the pictures in the shop. At night it is half as strong, for the floodlights are the same everywhere. */

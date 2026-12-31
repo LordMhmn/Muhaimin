@@ -5,7 +5,7 @@ export interface Ground {
   /** Mown stripes, dark and light, and what is done to them. */ fair: string; onFair?: string; green: string; collar: string; tee: string; sand: string; /** The surface of the path. */ slab: string; /** Wet ground by fresh water. */ bank: string;
   /** The country from afar, dark and light. */ leaf: string;
 }
-export type OwnKind = 'auld' | 'lagoon';
+export type OwnKind = 'auld' | 'lagoon' | 'sands';
 export const GROUNDS: Record<OwnKind, Ground> = {
   // Old links turf on sand: fine and tight, bleached by the wind, with dry gold wherever it is not cut. Greens hardly greener than the fairways they run out of.
   auld: {
@@ -23,5 +23,14 @@ export const GROUNDS: Record<OwnKind, Ground> = {
     cut: 'vec3(.080,.148,.032), vec3(.112,.186,.043)', wild: 'mix(vec3(.190,.120,.062), vec3(.105,.122,.040), smoothstep(.36, .62, n2.r * .6 + n1.g * .4))',
     fair: 'vec3(.096,.184,.036), vec3(.136,.232,.050)', green: 'vec3(.120,.236,.050), vec3(.140,.262,.058)', collar: 'vec3(.098,.186,.040)', tee: 'vec3(.102,.192,.038), vec3(.128,.220,.047)', sand: 'vec3(.80,.765,.66)', slab: 'vec3(.475,.440,.370)', bank: 'vec3(.085,.092,.040)',
     leaf: 'vec3(.060,.098,.030), vec3(.135,.180,.058)',
+  },
+  // Sandhills: no long grass at all. Beside the fairways lies pale sand trodden hard, strewn with needles and spotted with wiregrass; under the pines a floor of russet straw. The fairways are browned at their edges.
+  sands: {
+    rough: 'vec3(.500,.400,.255), vec3(.640,.540,.370)',
+    through: `{ rough = mix(rough, rough / mix(vec3(1.), detail, .9) * mix(vec3(1.), vec3(dot(detail, vec3(.333))), .5), .9); float needles = smoothstep(.40, .66, n1.g * .6 + n2.r * .5); rough = mix(rough, vec3(.300,.158,.074) * (.7 + n1.r * .6) * mix(vec3(1.), detail, .6), needles * .55); float weed = smoothstep(.48, .74, n2.g * .42 + n1.b * .58); rough = mix(rough, vec3(.300,.262,.130) * (.7 + n1.g * .6) * mix(vec3(1.), detail, .7), weed * .5); }`,
+    cut: 'vec3(.215,.215,.088), vec3(.300,.268,.120)', wild: 'mix(vec3(.235,.105,.046), vec3(.400,.205,.092), smoothstep(.3, .7, n1.g * .5 + texture2D(uNoise, p * .31).b * .5)) * mix(vec3(1.), vec3(dot(detail, vec3(.333))), .5)',
+    fair: 'vec3(.128,.186,.052), vec3(.150,.210,.060)', onFair: 'fair = mix(fair, vec3(.255,.232,.100) * (.8 + n1.g * .4) * detail, max(smoothstep(-3.4, .4, s.b + (n1.r - .5) * 3.) * .75, smoothstep(.46, .78, n2.g * .55 + n1.b * .45) * .3));',
+    green: 'vec3(.132,.226,.062), vec3(.150,.248,.070)', collar: 'vec3(.128,.186,.052)', tee: 'vec3(.134,.192,.054), vec3(.152,.212,.062)', sand: 'vec3(.84,.745,.585)', slab: 'vec3(.455,.375,.275)', bank: 'vec3(.120,.100,.048)',
+    leaf: 'vec3(.085,.100,.036), vec3(.235,.185,.080)',
   },
 };

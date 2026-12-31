@@ -69,7 +69,7 @@ export function posts(v: Venue): Post[] {
   for (const h of [0, 3, 7]) add('trim', spot(h, -6.2, -(TEE_WIDTH + 1.4)), spot(h, -6.5, -(TEE_WIDTH + 3.6)), h !== 3);
   add('water', spot(2, HOLES[2].length + 11, -7), spot(2, HOLES[2].length, 0)); add('water', spot(7, HOLES[7].length + 10, 8), spot(7, HOLES[7].length, 0), true);
   // One on the path by the clubhouse, one seeing players off the last green.
-  { const own = houseAt(v.site ?? 0), hq = v.site ? { x: own.x, d: -own.z } : CLUBHOUSE; let best = { x: hq.x, z: -hq.d }, d = 1e9; for (let i = 0; i < 400; i++) { const a = i * 2.4, r = 20 + (i % 20), x = hq.x + Math.cos(a) * r, dd = hq.d + Math.sin(a) * r, k = Math.abs(pathSdf(x, dd) - 0.4) + r * 0.01; if (k < d && v.surface(x, -dd) !== 'water') { d = k; best = { x, z: -dd }; } } add('sweep', best, { x: hq.x, z: -hq.d }, true); }
+  { const own = houseAt(v.site ?? 0), hq = v.site ? { x: own.x, d: -own.z } : CLUBHOUSE; let best = { x: hq.x, z: -hq.d }, d = 1e9; for (let i = 0; i < 1200; i++) { const a = i * 2.4, r = 20 + (i < 400 ? i % 20 : (i % 40) /* a house set well back from its path */), x = hq.x + Math.cos(a) * r, dd = hq.d + Math.sin(a) * r, k = Math.abs(pathSdf(x, dd) - 0.4) + r * 0.01; if (k < d && v.surface(x, -dd) !== 'water') { d = k; best = { x, z: -dd }; } } add('sweep', best, { x: hq.x, z: -hq.d }, true); }
   add('idle', spot(8, HOLES[8].length + 7, -HOLES[8].green.rx - 3.5), spot(8, HOLES[8].length - 40, 0));
   return list;
 }
