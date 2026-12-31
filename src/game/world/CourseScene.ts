@@ -9,7 +9,7 @@ import { buildClubhouse, housePlants } from './Clubhouse';
 import { buildCove } from './CoveHouse';
 import { buildPines } from './PineHouse';
 import { Land, STEP, areaOf, buildPools, courseMaps } from './CourseLand';
-import { Solids, WOOD, WOOD_DARK, box, cyl, islands, type Props } from './Props';
+import { Solids, box, cyl, islands, type Props } from './Props';
 import { LIGHT, SUN } from './Light';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
 import { turf, type CourseMaps, type TreeShadow } from './Terrain';
@@ -23,6 +23,7 @@ import { TEE_PAINT, teeMarker } from './TeeMarkers';
 import { headPlants } from './HeadPlants';
 import { pinePlants } from './PinePlants';
 import { scoreBoards } from './ScoreBoard';
+import { plankBridge } from './PlankBridge';
 import { stoneBridge } from './StoneBridge';
 import { buildAuld } from './AuldHouse';
 import { auldTown } from './AuldTown';
@@ -108,17 +109,7 @@ function props({ BOARDS, BRIDGES, HOLES, PINS, SIGNS, TEES, edgeOf, groundHeight
   scoreBoards(group, s, BOARDS, HOLES, plan.site * 18, groundHeight);
   for (const b of plan.site === 2 ? BRIDGES : []) stoneBridge(s, b, plan.arch!, (x, d) => groundHeight(x, -d));
   if (plan.site === 3) for (const b of BRIDGES) group.add(burnBridge(b, plan.arch!, (x, d) => groundHeight(x, -d), b.foot ?? BRIDGE_HALF_WIDTH, fine));
-  for (const b of plan.site === 2 || plan.site === 3 ? [] : BRIDGES.filter((o) => o.half < 20)) {
-    const n = Math.ceil((b.half * 2) / 0.24), hump = (v: number) => b.y0 + ((b.y1 - b.y0) * (v + b.half)) / (2 * b.half) + 0.28 * (1 - (v / b.half) ** 2), at = (v: number, u: number): [number, number] => [b.x + Math.sin(b.hd) * v + Math.cos(b.hd) * u, -(b.d + Math.cos(b.hd) * v - Math.sin(b.hd) * u)];
-    for (let k = 0; k < n; k++) { const v = -b.half + ((k + 0.5) / n) * b.half * 2, [x, z] = at(v, 0), t = 0.8 + ((k * 37) % 10) * 0.04; s.add(box(BRIDGE_HALF_WIDTH * 2, 0.07, 0.215), [0.34 * t, 0.215 * t, 0.12 * t], x, hump(v) - 0.035, z, 0, -b.hd); }
-    for (const u of [-1, 1]) {
-      const posts = Math.max(2, Math.round(b.half / 0.9)); let last: [number, number, number] | null = null;
-      for (let k = 0; k <= posts; k++) { const v = -b.half + (k / posts) * b.half * 2, [x, z] = at(v, u * (BRIDGE_HALF_WIDTH + 0.02)), y = hump(v); s.add(box(0.11, 1.5, 0.11), WOOD, x, y + 0.2, z, 0, -b.hd);
-        if (last) { const l = Math.hypot(x - last[0], y - last[1], z - last[2]), rail = box(0.08, 0.09, l); const g = rail.applyMatrix4(new THREE.Matrix4().lookAt(new THREE.Vector3(...last), new THREE.Vector3(x, y, z), new THREE.Vector3(0, 1, 0))); s.add(g, WOOD, (x + last[0]) / 2, (y + last[1]) / 2 + 0.86, (z + last[2]) / 2); }
-        last = [x, y, z]; }
-      const [x, z] = at(0, u * 1.5); s.add(box(0.14, 0.26, b.half * 2), WOOD_DARK, x, (b.y0 + b.y1) / 2 + 0.02, z, 0, -b.hd);
-    }
-  }
+  if (plan.site !== 2 && plan.site !== 3) for (const b of BRIDGES) if (b.half < 20) plankBridge(s, plan.site, b, plan.arch ?? 0.28, (x, d) => groundHeight(x, -d), fine);
   // White stakes mark out of bounds.
   HOLES.forEach((h, i) => { for (let a = 10; a < h.length; a += 24) for (const side of [-1, 1]) { const p = onHole(i, a, side * ((plan.walk ?? 42) - 0.4)); if (Math.abs(edgeOf(p.x, p.d) + 0.4) < 0.3 && surfaceAt(p.x, -p.d) !== 'water') s.add(box(0.06, 1, 0.06), [0.86, 0.86, 0.84], p.x, groundHeight(p.x, -p.d) + 0.4, -p.d); } });
   const solids = new THREE.Mesh(s.geometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMapIntensity: 0.55, side: THREE.DoubleSide })); solids.castShadow = solids.receiveShadow = true; group.add(inSquares(solids, openCell(plan.site)));

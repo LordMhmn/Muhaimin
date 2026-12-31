@@ -4,7 +4,7 @@ import type { Course } from '../../../shared/course';
 import { CHAIR_OUT, PINES as H, type Fitted } from '../../../shared/houses';
 import { rng } from '../../../shared/math';
 import type { Clubhouse } from './Clubhouse';
-import { Skin, beam, detail, facing, lantern, lettered, mul, pattern, peak, raise, sash, soft, within, type Put, type V } from './HouseKit';
+import { Skin, beam, detail, facing, lantern, wallLantern, lettered, mul, pattern, peak, raise, sash, soft, within, type Put, type V } from './HouseKit';
 import { Solids, box, cyl } from './Props';
 import type { Plant } from './Scatter';
 
@@ -62,7 +62,7 @@ function shell(s: Solids, brick: Skin, slate: Skin, paving: Skin, panes: Solids,
   // The terrace: basket-laid brick inside a stone border.
   const [a, b, c, d] = H.terrace; paving.face([[a, P, c], [b, P, c], [b, P, d], [a, P, d]], [1, 0, 0], [0, 0, 1]); brick.block(a, b, c, d, -0.9, P - 0.01); for (const u of [a, b]) put(box(0.34, 0.06, d - c + 0.3), LIMESTONE, u, P - 0.012, (c + d) / 2); put(box(b - a + 0.34, 0.06, 0.34), LIMESTONE, 0, P - 0.012, d); put(box(0.3, 0.02, d - 9.2), LIMESTONE, -1.2, P + 0.002, (d + 9.2) / 2); put(box(0.3, 0.02, d - 9.2), LIMESTONE, 1.2, P + 0.002, (d + 9.2) / 2);
   // Lanterns hung along the porch, and on either side of the door.
-  for (const [u, v] of [[-7.3, 3.4], [-4.2, 3.4], [4.2, 3.4], [7.3, 3.4], [0, 5.4]]) { put(cyl(0.007, 0.007, 0.34, 6), INK, u, CEIL - 0.15, v); lantern((g, k, x, y, z, ...q) => put(g, k, x + u, y, z + v, ...q), (g, k, x, y, z, ...q) => glow(g, k, x + u, y, z + v, ...q), INK, CEIL - 0.55, 0, u ? 0.19 : 0.26); } for (const k of sides) { put(box(0.05, 0.05, 0.16), INK, k * 1.5, G + 1.95, 1.6); lantern((g, c, x, y, z, ...q) => put(g, c, x + k * 1.5, y, z + 1.69, ...q), (g, c, x, y, z, ...q) => glow(g, c, x + k * 1.5, y, z + 1.69, ...q), INK, G + 1.78, 0, 0.15); }
+  for (const [u, v] of [[-7.3, 3.4], [-4.2, 3.4], [4.2, 3.4], [7.3, 3.4], [0, 5.4]]) { put(cyl(0.007, 0.007, 0.34, 6), INK, u, CEIL - 0.15, v); lantern((g, k, x, y, z, ...q) => put(g, k, x + u, y, z + v, ...q), (g, k, x, y, z, ...q) => glow(g, k, x + u, y, z + v, ...q), INK, CEIL - 0.55, 0, u ? 0.19 : 0.26); } for (const k of sides) wallLantern(put, glow, INK, k * 1.5, G + 1.78, 1.52, 0.15);
 }
 
 /** A white rocking chair with a slatted back and a woven seat. */

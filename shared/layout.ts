@@ -475,7 +475,7 @@ function shaped(x: number, z: number): number {
   const w = poolAt(x, d);
   if (w) {
     const bank = w.creek ? 5 : 10;
-    if (w.sdf < bank) { wall = plan.walls && !w.creek ? plan.walls(x, d) : 0; h = lerp(w.level + 0.35 + 0.25 * wall, h, smoothstep(0, bank, w.sdf)); h -= lerp((w.creek ? 1.1 : 2.4) * smoothstep(0.3, w.creek ? -1.6 : -5, w.sdf), 2.4 * smoothstep(-0.1, -0.5, w.sdf), wall); }
+    if (w.sdf < bank) { wall = plan.walls && !w.creek ? plan.walls(x, d) : 0; h = lerp(w.level + 0.35 + 0.25 * wall, h, smoothstep(0, bank, w.sdf)); h -= lerp((w.creek ? 1.1 : 2.4) * smoothstep(0.3, w.creek ? -1.6 : -5, w.sdf), 2.4 * smoothstep(-0.6, -0.72, w.sdf), wall); }
   }
   // The shore: a low bank down to a strip of sand, then the sea bed.
   const c = shoreAt(x, d); if (land) { if (c < 20) h = c > 0 ? Math.min(h, 0.05 + 0.4 * c + 0.14 * Math.max(0, c - 2.5) ** 2) : Math.min(h, 0.14 * Math.max(c, -40) - 0.1); } // a ledge of sand at the foot of every cliff
@@ -543,15 +543,17 @@ const BRIDGES: Bridge[] = [];
 for (const l of PATHS) {
   let from = -1; const pts: Spot2[] = [];
   for (let k = 0; k < l.pts.length - 1; k++) for (let j = 0; j < 6; j++) pts.push({ x: lerp(l.pts[k].x, l.pts[k + 1].x, j / 6), d: lerp(l.pts[k].d, l.pts[k + 1].d, j / 6) });
-  pts.forEach((p, k) => {
+  for (const [k, p] of pts.entries()) {
     const wet = (poolAt(p.x, p.d)?.sdf ?? 9) < 0.8;
     if (wet && from < 0) from = k;
     if (!wet && from >= 0) {
       const a = pts[Math.max(0, from - 2)], b = pts[Math.min(pts.length - 1, k + 1)], half = Math.hypot(a.x - b.x, a.d - b.d) / 2;
+      // Where two paths share one crossing, one bridge carries both.
+      const mx = (a.x + b.x) / 2, md = (a.d + b.d) / 2; if (BRIDGES.some((o) => Math.hypot(o.x - mx, o.d - md) < 1.4)) { from = -1; continue; }
       BRIDGES.push({ x: (a.x + b.x) / 2, d: (a.d + b.d) / 2, hd: Math.atan2(b.x - a.x, b.d - a.d), half, y0: groundHeight(a.x, -a.d) + 0.06, y1: groundHeight(b.x, -b.d) + 0.06 });
       from = -1;
     }
-  });
+  }
 }
 for (const [x, d, hd, half, foot] of plan.spans ?? []) { const s = Math.sin(hd * DEG) * half, c = Math.cos(hd * DEG) * half; BRIDGES.push({ x, d, hd: hd * DEG, half, foot, y0: groundHeight(x - s, c - d) + 0.04, y1: groundHeight(x + s, -c - d) + 0.04 }); }
 for (const [x, d, hd, half] of plan.crossings ?? []) { const s = Math.sin(hd * DEG) * (half + 0.4), c = Math.cos(hd * DEG) * (half + 0.4); BRIDGES.push({ x, d, hd: hd * DEG, half, y0: groundHeight(x - s, c - d) + 0.03, y1: groundHeight(x + s, -c - d) + 0.03 }); }

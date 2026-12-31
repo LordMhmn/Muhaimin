@@ -4,6 +4,7 @@ import type { Course } from '../../../shared/layout';
 import { smoothstep } from '../../../shared/math';
 import type { Quality } from '../quality';
 import { SDF, type CourseMaps } from './Terrain';
+import { GRASS_ENDS } from './Bulkheads';
 import { waterMaterial } from './Water';
 
 /** The part of the world the holes of a course cover, with a margin. */
@@ -21,7 +22,7 @@ export async function courseMaps(course: Course, metres: number, breathe: (f: nu
       const x = x0 + ((i + 0.5) / w) * (x1 - x0), k = (j * w + i) * 4, l = layout(x, d);
       if (l.edge > 6) { a[k] = a[k + 1] = a[k + 2] = a[k + 3] = b[k] = b[k + 1] = b[k + 3] = 255; continue; }
       a[k] = enc(greenSdf(x, d)); a[k + 1] = enc(bunkerSdf(x, d)); a[k + 2] = enc(l.fairway); a[k + 3] = enc(teeSdf(x, d));
-      b[k] = enc(pathSdf(x, d)); b[k + 1] = byte(floor ? floor(x, d) : smoothstep(-15, 0, l.edge)); b[k + 2] = byte(l.across / 100 + 0.5); b[k + 3] = byte(((poolAt(x, d)?.sdf ?? 12) + 4) / 16);
+      b[k] = enc(pathSdf(x, d)); b[k + 1] = byte(floor ? floor(x, d) : smoothstep(-15, 0, l.edge)); b[k + 2] = byte(l.across / 100 + 0.5); b[k + 3] = byte(((poolAt(x, d)?.sdf ?? 12) + 4 + (course.plan.walls ? 5 * course.plan.walls(x, d) : 0)) / 16); // no mud where the bank is held by timber
     }
     if (performance.now() - stamp > 60) { await breathe(j / h); stamp = performance.now(); }
   }
@@ -68,11 +69,32 @@ export class Land {
       pos[k] = n.x + i * step; pos[k + 1] = h[c]; pos[k + 2] = -(n.d + j * step); nor[k] = nx / l; nor[k + 1] = (2 * step) / l; nor[k + 2] = nz / l;
     }
     this.ring.forEach((a, i) => { const k = (row * row + i) * 3; for (let e = 0; e < 3; e++) { pos[k + e] = pos[a * 3 + e]; nor[k + e] = nor[a * 3 + e]; } pos[k + 1] -= step * 0.7 + 0.1; });
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setIndex(this.index);
+    const held = this.c.plan.walls && n.size <= 64 ? this.behindTimber(n, pos, nor, step) : null;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(held?.pos ?? pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(held?.nor ?? nor, 3)); g.setIndex(held?.index ?? this.index);
     // The graphics card has its own copy by then; a whole nine of these would be a lot to hold twice.
     for (const a of [g.attributes.position, g.attributes.normal] as THREE.BufferAttribute[]) a.onUpload(function (this: THREE.BufferAttribute) { this.array = NOTHING; });
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(n.x + n.size / 2, (low + high) / 2, -(n.d + n.size / 2)), Math.hypot(n.size * 0.71, (high - low) / 2) + 1);
     n.mesh = new THREE.Mesh(g, n.size <= 128 && this.c.PINS.some((p) => p.x > n.x - 1 && p.x < n.x + n.size + 1 && p.d > n.d - 1 && p.d < n.d + n.size + 1) ? this.cut : this.mat); n.mesh.matrixAutoUpdate = false; n.mesh.receiveShadow = n.size <= 64; n.mesh.visible = false; n.mesh.name = 'terrain'; this.group.add(n.mesh); this.made.push(n); return true;
+  }
+
+  /** Where a wall of timber holds the bank, the grass runs level to it and is cut off along it, and the bed of the lake is a floor of its own below. */
+  private behindTimber(n: Node, pos: Float32Array, nor: Float32Array, step: number): { pos: Float32Array; nor: Float32Array; index: THREE.BufferAttribute } | null {
+    const { poolAt, plan, groundHeight } = this.c, row = N + 1, sdf = (x: number, d: number) => poolAt(x, d)?.sdf ?? 9, deep = new Float32Array(row * row).fill(9), bed: number[] = []; let any = false;
+    for (let j = 0; j < row; j++) for (let i = 0; i < row; i++) { const x = n.x + i * step, d = n.d + j * step, s = sdf(x, d); if (s < step * 3 && s > -step * 3 - 1 && plan.walls!(x, d) > 0.45) { deep[j * row + i] = s + GRASS_ENDS; any = true; } }
+    if (!any) return null;
+    const P = Array.from(pos), Q = Array.from(nor), idx: number[] = [], put = (x: number, y: number, z: number, a: number, b: number, c: number) => { P.push(x, y, z); Q.push(a, b, c); return P.length / 3 - 1; }, floor = new Map<number, number>();
+    for (let k = 0; k < row * row; k++) { const f = deep[k]; bed[k] = pos[k * 3 + 1]; if (f > 8.9 || f - GRASS_ENDS > 0.12) continue; // the height of the bank, straight back from here
+      const x = P[k * 3], d = -P[k * 3 + 2], s = f - GRASS_ENDS, e = 0.3, gx = sdf(x + e, d) - sdf(x - e, d), gd = sdf(x, d + e) - sdf(x, d - e), l = Math.hypot(gx, gd) || 1, by = 0.14 - s, u = x + (gx / l) * by, v = d + (gd / l) * by; P[k * 3 + 1] = groundHeight(u, -v); }
+    for (let j = 0; j < row; j++) for (let i = 0; i < row; i++) { const k = j * row + i; if (deep[k] > 8.9 || deep[k] < -1.2 * step) continue; const i0 = Math.max(0, i - 1), i1 = Math.min(N, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(N, j + 1), y = (q: number) => P[q * 3 + 1], a = (y(j * row + i0) - y(j * row + i1)) / ((i1 - i0) * step), b = (y(j1 * row + i) - y(j0 * row + i)) / ((j1 - j0) * step), l = Math.hypot(a, 1, b); Q[k * 3] = a / l; Q[k * 3 + 1] = 1 / l; Q[k * 3 + 2] = b / l; }
+    const under = (k: number) => { let v = floor.get(k); if (v === undefined) { const w = poolAt(pos[k * 3], -pos[k * 3 + 2]); floor.set(k, (v = put(pos[k * 3], Math.min(bed[k], (w?.level ?? 0) - 1.2), pos[k * 3 + 2], 0, 1, 0))); } return v; };
+    const src = this.index.array; for (let t = 0; t < src.length; t += 3) {
+      const tri = [src[t], src[t + 1], src[t + 2]]; if (tri.some((k) => k >= row * row)) { if (tri.every((k) => deep[k < row * row ? k : this.ring[k - row * row]] > 0)) idx.push(...tri); continue; } if (tri.every((k) => deep[k] > 0)) { idx.push(...tri); continue; }
+      if (tri.some((k) => deep[k] > 8.9 && poolAt(pos[k * 3], -pos[k * 3 + 2]) && plan.walls!(pos[k * 3], -pos[k * 3 + 2]) <= 0.45)) { idx.push(...tri); continue; }
+      idx.push(under(tri[0]), under(tri[1]), under(tri[2])); if (tri.every((k) => deep[k] <= 0)) continue;
+      const poly: number[] = []; for (let e = 0; e < 3; e++) { const a = tri[e], b = tri[(e + 1) % 3], fa = Math.min(deep[a], step * 1.5), fb = Math.min(deep[b], step * 1.5); if (fa > 0) poly.push(a); if (fa > 0 !== fb > 0) { const k = fa / (fa - fb), m = (o: number, A: number[]) => A[a * 3 + o] + (A[b * 3 + o] - A[a * 3 + o]) * k; poly.push(put(m(0, P), m(1, P), m(2, P), m(0, Q), m(1, Q), m(2, Q))); } }
+      for (let e = 1; e + 1 < poly.length; e++) idx.push(poly[0], poly[e], poly[e + 1]);
+    }
+    return { pos: new Float32Array(P), nor: new Float32Array(Q), index: new THREE.BufferAttribute(new Uint16Array(idx), 1) };
   }
 
   /** How many tiles are kept before the ones out of sight are let go. */ private room = 640;

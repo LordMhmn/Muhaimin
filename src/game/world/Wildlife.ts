@@ -4,17 +4,10 @@ import { PALMERA } from '../../../shared/palmera';
 import type { Venue } from '../../../shared/venue';
 import { Sculpt, eased, loft, smooth, type RGB, type Ring } from '../body';
 import type { GameAudio } from '../sound/Audio';
+import { fan, wader, wing } from './Beasts';
 
 const INK: RGB = [0.014, 0.014, 0.017], CREAM: RGB = [0.86, 0.83, 0.74], GOLD: RGB = [0.95, 0.5, 0.04], RED: RGB = [0.75, 0.12, 0.02], WHITE: RGB = [0.88, 0.89, 0.88], GREY: RGB = [0.08, 0.08, 0.085];
-/** One half of a wing, flat, reaching out along +Z from a hinge at the origin; `finger` splits the tip into feathers. */
-export function wing(len: number, root: number, tip: number, c: RGB, edge: RGB | null, finger: number): THREE.BufferGeometry {
-  const pos: number[] = [], col: number[] = [], n = finger ? 6 : 5, put = (x: number, z: number, y: number, k: RGB) => { pos.push(x, y, z); col.push(...k); };
-  for (let i = 0; i < n; i++) {
-    const u0 = i / n, u1 = (i + 1) / n, w0 = root + (tip - root) * u0, w1 = root + (tip - root) * u1, z0 = u0 * len, z1 = u1 * len, back0 = finger && u0 > 0.3 ? w0 * (0.72 + (i % 2) * finger) : w0 * 0.74, back1 = finger && u0 > 0.3 ? back0 * 0.92 : w1 * 0.74, a = [w0 * 0.26, z0], b = [w1 * 0.26, z1], c1 = [-back1, z1 - (finger ? 0.012 : 0)], d = [-back0, z0];
-    for (const [p, k] of [[a, c], [b, c], [c1, edge ?? c], [a, c], [c1, edge ?? c], [d, edge ?? c]] as [number[], RGB][]) put(p[0], p[1], 0, k);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
-}
+export { wing } from './Beasts';
 /** A limb or a body: eased between its rings like cloth, and closed at both ends by a dome, so that nothing living ends in a flat cut. */
 export function flesh(rings: Ring[], sides = 14, steps = 3): THREE.BufferGeometry {
   const cap = (i: number): Ring[] => { const e = rings[i], n = rings[i ? i - 1 : 1], up = Math.sign(e[0] - n[0]), r = Math.min(e[1], e[2]); return r < 0.004 ? [] : ([[0.4, 0.92], [0.72, 0.7], [0.93, 0.36], [1, 0.04]] as const).map(([y, k]): Ring => [e[0] + up * r * y * 0.85, e[1] * k, e[2] * k, e[3], e[4]]); };
@@ -27,19 +20,19 @@ export const along = (s: Sculpt, rings: Ring[], c: RGB, sides = 14) => s.add(fle
 function hornbill(): THREE.BufferGeometry {
   const s = new Sculpt(); along(s, [[-0.3, 0.03, 0.05], [-0.18, 0.09, 0.1], [0.02, 0.115, 0.12], [0.2, 0.075, 0.08], [0.34, 0.04, 0.045], [0.45, 0.05, 0.05], [0.53, 0.045, 0.045], [0.58, 0.02, 0.02]], INK);
   s.add(new THREE.SphereGeometry(0.1, 12, 8), WHITE, [-0.18, -0.045, 0], [0, 0, 0], [1.4, 0.75, 0.9]);
-  for (const [x, c, l] of [[-0.42, WHITE, 0.26], [-0.605, INK, 0.11], [-0.7, WHITE, 0.08]] as [number, RGB, number][]) s.add(new THREE.BoxGeometry(l, 0.012, 0.17 - x * 0.05), c, [x, 0.01, 0]);
+  fan(s, 7, 0.46, 0.075, 0.16, (x) => (x < -0.4 ? WHITE : x < -0.27 ? INK : WHITE), [-0.27, 0.01, 0], 0);
   s.add(new THREE.ConeGeometry(0.034, 0.3, 10), CREAM, [0.7, -0.03, 0], [0, 0, -Math.PI / 2 - 0.2], [1.25, 1, 0.8]).add(smooth([[0, 0.034, 0.028], [0.08, 0.036, 0.028, 0.012], [0.15, 0.026, 0.02, 0.04], [0.21, 0.008, 0.008, 0.085]], 10), GOLD, [0.55, 0.035, 0], [0, 0, -0.95]).add(loft([[0, 0.035, 0.029], [0.03, 0.036, 0.03]], 10), RED, [0.549, 0.03, 0], [0, 0, -0.95]).add(new THREE.SphereGeometry(0.009, 6, 5), RED, [0.52, 0.022, 0.04]).add(new THREE.SphereGeometry(0.009, 6, 5), RED, [0.52, 0.022, -0.04]);
   return s.geometry();
 }
 /** A bird in the air: a body and two hinged wings on each side. */
 export class Flyer extends THREE.Group {
-  private arms: THREE.Mesh[] = []; private hands: THREE.Mesh[] = [];
+  private arms: THREE.Mesh[] = []; private hands: THREE.Mesh[] = []; /** Its wings as they lie when it stands, shown in place of the open ones. */ folded: THREE.Object3D | null = null;
   constructor(body: THREE.BufferGeometry, inner: THREE.BufferGeometry, outer: THREE.BufferGeometry, joint: number, m: THREE.Material, at: [number, number, number]) {
     super(); const b = new THREE.Mesh(body, m); b.castShadow = true; this.add(b);
     for (const k of [1, -1]) { const a = new THREE.Mesh(inner, m), h = new THREE.Mesh(outer, m); a.scale.z = k; a.position.set(at[0], at[1], at[2] * k); h.position.z = joint; a.add(h); this.add(a); this.arms.push(a); this.hands.push(h); }
   }
   /** `beat` in radians; `fold` 1 tucks the wings away. */
-  flap(beat: number, depth: number, fold = 0): void { this.arms.forEach((a, i) => { const k = i ? -1 : 1, up = Math.sin(beat) * depth + 0.06; a.rotation.set(-k * up * (1 - fold), k * -1.35 * fold, 0); this.hands[i].rotation.set(-(Math.sin(beat - 0.9) * depth * 0.85 - 0.04) * (1 - fold), -2.6 * fold * 0.9, 0); }); }
+  flap(beat: number, depth: number, fold = 0): void { if (this.folded) this.folded.visible = fold >= 1; this.arms.forEach((a, i) => { a.visible = !this.folded || fold < 1; const k = i ? -1 : 1, up = Math.sin(beat) * depth + 0.06; a.rotation.set(-k * up * (1 - fold), k * -1.35 * fold, 0); this.hands[i].rotation.set(-(Math.sin(beat - 0.9) * depth * 0.85 - 0.04) * (1 - fold), -2.6 * fold * 0.9, 0); }); }
 }
 /** What the game asks of the animals of a place. */
 export interface Animals { readonly group: THREE.Group; startle(x: number, z: number, r?: number): void; flyBy(cam: THREE.PerspectiveCamera): void; sleep(on: boolean): void; update(dt: number, cam: THREE.PerspectiveCamera, me: { x: number; z: number }): void; readonly seen: object }
@@ -55,11 +48,10 @@ export class Wildlife implements Animals {
     const body = hornbill(), inner = wing(0.42, 0.36, 0.36, INK, INK, 0), outer = wing(0.48, 0.36, 0.2, INK, WHITE, 0.3);
     this.horn = Array.from({ length: 3 }, () => { const f = new Flyer(body, inner, outer, 0.42, this.mat, [0.08, 0.06, 0.07]); f.visible = false; f.scale.setScalar(1.35); this.group.add(dozing(f)); return f; });
     if (v.id === 'course') {
-      const s = new Sculpt(); along(s, [[-0.26, 0.012, 0.02], [-0.14, 0.05, 0.05], [0.02, 0.075, 0.07], [0.13, 0.045, 0.04], [0.17, 0.02, 0.02]], WHITE); const eb = s.geometry(), ei = wing(0.26, 0.2, 0.2, WHITE, null, 0), eo = wing(0.3, 0.2, 0.08, WHITE, null, 0);
-      const neck = new Sculpt().add(smooth([[0, 0.028, 0.026], [0.09, 0.02, 0.019, 0.05], [0.19, 0.016, 0.016, 0.01], [0.3, 0.015, 0.015, 0.045], [0.35, 0.022, 0.02, 0.07], [0.375, 0.008, 0.008, 0.085]], 9), WHITE).add(new THREE.ConeGeometry(0.009, 0.13, 6), GOLD, [0.155, 0.345, 0], [0, 0, -Math.PI / 2 - 0.08]).geometry(), legs = new Sculpt(); for (const k of [-1, 1]) legs.add(new THREE.CylinderGeometry(0.006, 0.006, 0.4, 5), INK, [k * 0.02, -0.2, k * 0.028]); const lg = legs.geometry();
+      const k = wader({ coat: WHITE, neck: WHITE, head: WHITE, bill: GOLD, leg: INK, dark: null }), ei = wing(0.26, 0.2, 0.2, WHITE, null, 0), eo = wing(0.3, 0.2, 0.08, WHITE, null, 0); for (const g of [k.body, k.folded, k.legs, k.neck]) g.scale(0.8, 0.8, 0.8);
       for (const p of POOLS.filter((o) => o.kind === 'lake')) for (const [n, i] of [1, Math.floor(p.pts.length * 0.6)].entries()) {
         const q = p.pts[Math.min(i, p.pts.length - 1)]; let best: THREE.Vector3 | null = null; for (let k = 0; k < 24 && !best; k++) { const a = k * 1.7 + n; for (let r = q.r * 0.5; r < q.r + 6; r += 0.4) { const x = q.x + Math.cos(a) * r, d = q.d + Math.sin(a) * r, w = poolAt(x, d); if (w && w.sdf > -0.5 && w.sdf < 0.3) { best = new THREE.Vector3(x, Math.max(groundHeight(x, -d), w.level - 0.12), -d); break; } } } if (!best) continue;
-        const bird = new Flyer(eb, ei, eo, 0.26, this.mat, [0.03, 0.04, 0.04]), nk = new THREE.Mesh(neck, this.mat), l = new THREE.Mesh(lg, this.mat); nk.position.set(0.13, 0.02, 0); bird.add(nk, l); bird.scale.setScalar(1.25); this.group.add(dozing(bird)); this.egrets.push({ bird, neck: nk, legs: l, home: best, yaw: Math.random() * 6.28, state: 'stand', t: Math.random() * 9, from: best.clone(), turn: 1, peck: 3 });
+        const bird = new Flyer(k.body, ei, eo, 0.26, this.mat, [0.03, 0.04, 0.04]), nk = new THREE.Mesh(k.neck, this.mat), l = new THREE.Mesh(k.legs, this.mat), f = new THREE.Mesh(k.folded, this.mat); nk.position.set(0.112, 0.016, 0); f.castShadow = nk.castShadow = true; bird.add(nk, l, f); bird.folded = f; bird.scale.setScalar(1.25); this.group.add(dozing(bird)); this.egrets.push({ bird, neck: nk, legs: l, home: best, yaw: Math.random() * 6.28, state: 'stand', t: Math.random() * 9, from: best.clone(), turn: 1, peck: 3 });
       }
       this.flowers = BUSHES.filter((b) => b.kind === 2 || b.kind === 3).map((b) => ({ x: b.x, y: b.y + b.h, z: b.z }));
     }

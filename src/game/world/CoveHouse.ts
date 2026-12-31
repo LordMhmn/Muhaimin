@@ -4,7 +4,7 @@ import type { Course } from '../../../shared/course';
 import { CHAIR_OUT, COVE as H, type Fitted } from '../../../shared/houses';
 import { rng } from '../../../shared/math';
 import type { Clubhouse } from './Clubhouse';
-import { Skin, beam, detail, facing, lantern, lettered, mul, pattern, peak, raise, sash, soft, within, type Put, type V } from './HouseKit';
+import { Skin, beam, detail, facing, lantern, wallLantern, lettered, mul, pattern, peak, raise, sash, soft, within, type Put, type V } from './HouseKit';
 import { Solids, box, cyl } from './Props';
 import type { Plant } from './Scatter';
 
@@ -69,7 +69,7 @@ function shell(s: Solids, wall: Skin, stone: Skin, roof: Skin, panes: Solids, la
   for (const u of [-2.62, 1.42]) { stone.block(u - 0.27, u + 0.27, 13.63, 14.17, -0.4, P + 0.78); put(soft(0.64, 0.08, 0.64, 0.02), CAP, u, P + 0.81, 13.9); lantern((g, k, x, y, z, ...q) => put(g, k, x + u, y, z + 13.9, ...q), (g, k, x, y, z, ...q) => glow(g, k, x + u, y, z + 13.9, ...q), IRON, P + 1.005, 0, 0.2); }
   // Lanterns: over the deck, by the doors and on either side of the great window.
   for (const u of PENDANTS) { put(cyl(0.008, 0.008, 0.5, 6), IRON, u, G + 2.62, 2.9); lantern((g, k, x, y, z, ...q) => put(g, k, x + u, y, z + 2.9, ...q), (g, k, x, y, z, ...q) => glow(g, k, x + u, y, z + 2.9, ...q), IRON, G + 2.18, 0, 0.21); }
-  for (const [u, v] of [[-5.0, 1], [-2.0, 1], [3.6, 6.5], [9.4, 6.5]]) { put(box(0.1, 0.05, 0.2), IRON, u, G + 2.08, v + 0.1); lantern((g, k, x, y, z, ...q) => put(g, k, x + u, y, z + v + 0.18, ...q), (g, k, x, y, z, ...q) => glow(g, k, x + u, y, z + v + 0.18, ...q), IRON, G + 1.82, 0, 0.16); }
+  for (const [u, v] of [[-5.0, 1], [-2.0, 1], [3.6, 6.5], [9.4, 6.5]]) wallLantern(put, glow, IRON, u, G + 1.82, v, 0.16);
   put(box(3.1, 0.62, 0.06), mul(TIMBER, 0.7), -3.5, G + 2.02, 4.92); for (const u of [-4.7, -2.3]) put(cyl(0.01, 0.01, 0.2, 6), IRON, u, G + 2.42, 4.92);
 }
 

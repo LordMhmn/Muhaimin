@@ -4,8 +4,9 @@ import { courseOf } from '../../../shared/course';
 import { SEA } from '../../../shared/layout';
 import { rng } from '../../../shared/math';
 import type { Venue } from '../../../shared/venue';
-import { Sculpt, loft, type RGB, type Ring } from '../body';
+import { Sculpt, type RGB } from '../body';
 import type { GameAudio } from '../sound/Audio';
+import { deer, foot, pelican, type Hoofed } from './Beasts';
 import { Flyer, along, flesh, wing, type Animals } from './Wildlife';
 import { rockTop, stones } from './Rocks';
 
@@ -48,24 +49,13 @@ function cormorant(dry: boolean): THREE.BufferGeometry {
   const s = new Sculpt(); s.add(flesh([[-0.12, 0.03, 0.06, -0.16], [0.05, 0.075, 0.08, -0.08], [0.25, 0.1, 0.1, 0], [0.42, 0.06, 0.06, 0.04]], 12, 3), BLACK, [0, 0.14, 0]).add(flesh([[0, 0.05, 0.05], [0.12, 0.03, 0.03, 0.05], [0.24, 0.024, 0.024, 0.02], [0.32, 0.034, 0.03, 0.05], [0.36, 0.01, 0.012, 0.08]], 10, 3), BLACK, [0.04, 0.52, 0]).add(new THREE.ConeGeometry(0.013, 0.12, 6), COAL, [0.17, 0.86, 0], [0, 0, -1.35]).add(ball(0.02), BILL, [0.115, 0.835, 0]).add(new THREE.BoxGeometry(0.03, 0.26, 0.09), BLACK, [-0.2, 0.02, 0], [0, 0, -0.5]);
   for (const z of [1, -1]) if (dry) s.add(spread(z), (_x, y) => (y > 0.52 ? BLACK : COAL), [0, 0, 0]); else s.add(ball(0.12), COAL, [-0.06, 0.36, z * 0.07], [z * 0.1, 0, -0.45], [0.55, 1.75, 0.32]); return s.geometry();
 }
-/** Brown pelican: heavy body, head drawn back on the shoulders, the great bill resting on the neck. */
-function pelican(): THREE.BufferGeometry {
-  const s = new Sculpt(); along(s, [[-0.42, 0.02, 0.06], [-0.25, 0.09, 0.11], [0.02, 0.16, 0.16], [0.24, 0.11, 0.11], [0.34, 0.05, 0.05]], [0.13, 0.11, 0.095]); s.add(flesh([[0, 0.06, 0.055], [0.1, 0.048, 0.045, 0.06], [0.2, 0.05, 0.045, 0.03], [0.27, 0.02, 0.02, 0.04]], 10, 3), [0.72, 0.68, 0.54], [0.24, 0.03, 0]).add(new THREE.ConeGeometry(0.035, 0.44, 8), [0.36, 0.3, 0.24], [0.5, 0.17, 0], [0, 0, -1.75], [1.6, 1, 0.7]).add(ball(0.05), [0.2, 0.15, 0.1], [0.42, 0.125, 0], [0, 0, -0.2], [2.4, 0.7, 0.55]); for (const z of [1, -1]) s.add(ball(0.03), COAL, [-0.34, -0.05, z * 0.04], [0, 0, 0], [2, 0.5, 0.8]); return s.geometry();
-}
 /** Western gull, white with a slate back. */
 function gull(standing: boolean): THREE.BufferGeometry {
-  const s = new Sculpt(); along(s, [[-0.3, 0.012, 0.05], [-0.16, 0.06, 0.065], [0.02, 0.095, 0.09], [0.16, 0.065, 0.06], [0.24, 0.05, 0.048], [0.31, 0.04, 0.04], [0.345, 0.012, 0.014]], WHITE); s.add(new THREE.ConeGeometry(0.014, 0.08, 7), BILL, [0.38, -0.01, 0], [0, 0, -1.7]); for (const z of [1, -1]) { s.add(ball(0.008), BLACK, [0.31, 0.02, z * 0.034]); if (standing) s.add(ball(0.1), GREY, [-0.07, 0.03, z * 0.055], [0, z * 0.06, 0.1], [2.3, 0.62, 0.42]).add(ball(0.04), BLACK, [-0.3, 0.02, z * 0.03], [0, 0, 0.1], [2.1, 0.35, 0.4]).add(new THREE.CylinderGeometry(0.007, 0.007, 0.2, 5), [0.6, 0.36, 0.3], [0.02, -0.16, z * 0.035]); } return s.geometry();
+  const s = new Sculpt(); along(s, [[-0.3, 0.012, 0.05], [-0.16, 0.06, 0.065], [0.02, 0.095, 0.09], [0.16, 0.065, 0.06], [0.24, 0.05, 0.048], [0.31, 0.04, 0.04], [0.345, 0.012, 0.014]], WHITE); s.add(new THREE.ConeGeometry(0.014, 0.08, 7), BILL, [0.38, -0.01, 0], [0, 0, -1.7]); for (const z of [1, -1]) { s.add(ball(0.008), BLACK, [0.31, 0.02, z * 0.034]); if (standing) s.add(ball(0.1), GREY, [-0.07, 0.03, z * 0.055], [0, z * 0.06, 0.1], [2.3, 0.62, 0.42]).add(ball(0.04), BLACK, [-0.3, 0.02, z * 0.03], [0, 0, 0.1], [2.1, 0.35, 0.4]).add(new THREE.CylinderGeometry(0.007, 0.007, 0.2, 5), [0.6, 0.36, 0.3], [0.02, -0.16, z * 0.035]); if (standing) foot(s, [0.6, 0.36, 0.3], 0.02, -0.262, z * 0.035, 0.05, 0.005); } return s.geometry();
 }
-/** Black-tailed deer in its parts, so it can walk and graze. */
-function deer(m: THREE.Material): { group: THREE.Group; neck: THREE.Object3D; legs: THREE.Object3D[] } {
-  const group = new THREE.Group(), body = new Sculpt(), mesh = (g: THREE.BufferGeometry) => { const o = new THREE.Mesh(g, m); o.castShadow = true; return o; }, coat = (_x: number, y: number): RGB => (y < -0.13 ? CREAM : DEER);
-  body.add(flesh([[-0.56, 0.05, 0.06, 0.05], [-0.46, 0.15, 0.13, 0.02], [-0.22, 0.175, 0.15], [0.1, 0.185, 0.15, 0.03], [0.36, 0.175, 0.13, 0.01], [0.5, 0.09, 0.075, -0.06]], 16, 4), (x) => (x > 0.13 ? CREAM : DEER), [0, 0, 0], lay).add(ball(0.05), BLACK, [-0.55, 0.03, 0], [0, 0, 0.35], [0.8, 1.7, 0.7]).add(ball(0.07), CREAM, [-0.53, -0.05, 0], [0, 0, 0.3], [0.7, 1.3, 1]); const b = mesh(body.geometry()); b.position.y = 0.78; group.add(b);
-  const head = new Sculpt().add(flesh([[-0.06, 0.1, 0.075], [0.18, 0.068, 0.055, 0.07], [0.4, 0.055, 0.048, 0.15], [0.5, 0.06, 0.055, 0.19]], 12, 3), coat).add(flesh([[-0.08, 0.05, 0.045], [0.02, 0.07, 0.06], [0.12, 0.052, 0.045], [0.24, 0.034, 0.032], [0.28, 0.016, 0.02]], 12, 3), DEER, [0.24, 0.53, 0], [0, 0, -1.85]).add(ball(0.02), BLACK, [0.51, 0.455, 0]);
-  for (const z of [1, -1]) head.add(ball(0.05), DEER, [0.15, 0.64, z * 0.09], [z * 0.75, 0, 0.35], [0.45, 1.9, 0.75]).add(ball(0.011), BLACK, [0.29, 0.56, z * 0.055]); const n = new THREE.Group(), nm = mesh(head.geometry()); n.add(nm); n.position.set(0.42, 0.85, 0); n.scale.set(0.95, 0.84, 1); group.add(n);
-  const legs = [[0.34, 1], [0.34, -1], [-0.38, 1], [-0.38, -1]].map(([x, z]) => { const g = new Sculpt().add(loft([[0.05, 0.075, 0.055], [-0.18, 0.05, 0.036], [-0.34, 0.026, 0.024], [-0.62, 0.017, 0.017], [-0.67, 0.026, 0.022]] as Ring[], 9), DEER).add(loft([[-0.665, 0.025, 0.021], [-0.72, 0.03, 0.025]] as Ring[], 8), BLACK), o = mesh(g.geometry()); o.position.set(x, 0.72, z * 0.085); group.add(o); return o; });
-  return { group, neck: n, legs };
-}
-interface Doe { o: ReturnType<typeof deer>; home: { x: number; z: number }; x: number; z: number; yaw: number; to: { x: number; z: number } | null; wait: number; up: number; pace: number; step: number }
+/** Black-tailed deer, so called for the top of the tail. */
+const doe = (m: THREE.Material): Hoofed => deer(m, { coat: DEER, pale: CREAM, white: CREAM, horn: CREAM, tail: BLACK, buck: false });
+interface Doe { o: Hoofed; home: { x: number; z: number }; x: number; z: number; yaw: number; to: { x: number; z: number } | null; wait: number; up: number; pace: number; step: number }
 const angle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class HeadLife implements Animals {
@@ -85,10 +75,10 @@ export class HeadLife implements Animals {
     many(seal(), seals, 'seal'); many(lion(), lions, 'lion'); many(cormorant(false), birds, 'bird'); many(cormorant(true), drying, 'bird'); many(gull(true), stood, 'bird'); many(otter(), otters, 'otter');
     const frond = new Sculpt(); for (let i = 0; i < 9; i++) { const a = i * 2.4, l = 0.7 + (i % 3) * 0.35; frond.add(new THREE.PlaneGeometry(l, 0.16).rotateX(-Math.PI / 2), i % 2 ? [0.09, 0.065, 0.018] : [0.145, 0.1, 0.03], [Math.cos(a) * l * 0.55, i * 0.004, Math.sin(a) * l * 0.55], [0, -a, 0]); if (i % 3 === 0) frond.add(new THREE.SphereGeometry(0.055, 7, 5), [0.17, 0.12, 0.04], [Math.cos(a) * 0.4, 0.03, Math.sin(a) * 0.4]); }
     this.kelp = new THREE.InstancedMesh(frond.geometry(), this.mat, beds.length); this.kelp.frustumCulled = false; beds.forEach((b, i) => { const { o } = this; o.position.set(b.x, 0.03, b.z); o.rotation.set(0, b.yaw, 0); o.scale.setScalar(1 + (i % 5) * 0.28); o.updateMatrix(); this.kelp.setMatrixAt(i, o.matrix); }); this.group.add(this.kelp);
-    const pb = pelican(), pi = wing(0.5, 0.36, 0.34, [0.15, 0.125, 0.105], COAL, 0), po = wing(0.62, 0.34, 0.16, [0.12, 0.1, 0.085], BLACK, 0.28); this.line = Array.from({ length: light ? 4 : 7 }, () => { const f = new Flyer(pb, pi, po, 0.5, this.mat, [0.07, 0.08, 0.1]); f.visible = false; this.group.add(dozing(f)); return f; });
+    const pb = pelican([0.13, 0.11, 0.095], [0.72, 0.68, 0.54]), pi = wing(0.5, 0.36, 0.34, [0.15, 0.125, 0.105], COAL, 0), po = wing(0.62, 0.34, 0.16, [0.12, 0.1, 0.085], BLACK, 0.28); this.line = Array.from({ length: light ? 4 : 7 }, () => { const f = new Flyer(pb, pi, po, 0.5, this.mat, [0.07, 0.08, 0.1]); f.visible = false; this.group.add(dozing(f)); return f; });
     const gb = gull(false), gi = wing(0.32, 0.2, 0.19, GREY, WHITE, 0), go = wing(0.4, 0.19, 0.05, GREY, BLACK, 0); for (let i = 0; i < (light ? 3 : 6); i++) { const bird = new Flyer(gb, gi, go, 0.32, this.mat, [0.05, 0.05, 0.06]); this.group.add(dozing(bird)); this.gulls.push({ bird, turn: r() * 6.28, r: 16 + r() * 26, h: 9 + r() * 14, call: 3 + r() * 20, at: new THREE.Vector3() }); }
     // Three small herds at the edge of the trees, away from the line of play.
-    for (const [h, a, s] of light ? [[10, 250, 24], [13, 330, -26]] : [[1, 250, 27], [10, 250, 24], [13, 330, -26]]) for (let k = 0; k < (light ? 2 : 3); k++) { const p = C.onHole(h, a + k * 5 - 5, s + (k % 2) * 3), o = deer(this.mat); o.group.scale.setScalar(k === 2 ? 0.82 : 1); this.group.add(dozing(o.group)); this.does.push({ o, home: { x: p.x, z: -p.d }, x: p.x, z: -p.d, yaw: r() * 6.28, to: null, wait: 2 + r() * 8, up: 0, pace: 0, step: r() * 6 }); }
+    for (const [h, a, s] of light ? [[10, 250, 24], [13, 330, -26]] : [[1, 250, 27], [10, 250, 24], [13, 330, -26]]) for (let k = 0; k < (light ? 2 : 3); k++) { const p = C.onHole(h, a + k * 5 - 5, s + (k % 2) * 3), o = doe(this.mat); o.group.scale.setScalar(k === 2 ? 0.82 : 1); this.group.add(dozing(o.group)); this.does.push({ o, home: { x: p.x, z: -p.d }, x: p.x, z: -p.d, yaw: r() * 6.28, to: null, wait: 2 + r() * 8, up: 0, pace: 0, step: r() * 6 }); }
     this.bloom = C.BUSHES.filter((b) => b.kind === 1 || b.kind === 4).map((b) => ({ x: b.x, y: b.y + b.h, z: b.z }));
     // Monarch: burnt orange, black at the edge.
     const w: number[] = [], c: number[] = []; for (const [p, k] of [[[0, 0, 0, 0.034, 0, 0.014, 0.03, 0, 0.044], [0.85, 0.27, 0.02]], [[0, 0, 0, 0.03, 0, 0.044, 0.002, 0, 0.034], [0.72, 0.2, 0.015]], [[0, 0, 0, 0.002, 0, 0.034, -0.03, 0, 0.012], [0.8, 0.24, 0.02]], [[0.034, 0, 0.014, 0.041, 0, 0.044, 0.03, 0, 0.044], [0.02, 0.015, 0.012]]] as [number[], RGB][]) { w.push(...p); c.push(...k, ...k, ...k); }
