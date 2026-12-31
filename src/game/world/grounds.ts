@@ -1,5 +1,6 @@
 /** What the ground of each newer course is made of: every colour the turf is drawn with, in linear light. `Terrain.ts` works them in; a course has one of these or one of the three older kinds. */
 export interface Ground {
+  /** How much of the folding in a steep face of sand is smoothed out of its shading, with a shadow under the lip instead. */ still?: number;
   /** Dark and light of the long grass. */ rough: string; /** Anything that grows through it, worked on `rough`; n1, n2, s, p, detail, dist and way are to hand. */ through?: string;
   /** The first cut, dark and light. */ cut: string; /** The floor beyond the holes, a whole colour. */ wild: string;
   /** Mown stripes, dark and light, and what is done to them. */ fair: string; onFair?: string; green: string; collar: string; tee: string; sand: string; /** The surface of the path. */ slab: string; /** Wet ground by fresh water. */ bank: string;
@@ -35,8 +36,9 @@ export const GROUNDS: Record<OwnKind, Ground> = {
   },
   // Hill turf at the end of summer: rough cut thick, dark and lush, running up into fescue left to stand and gone to straw. Greens shaved so close that they shine.
   steel: {
+    still: 0.62,
     rough: 'vec3(.052,.098,.026), vec3(.092,.150,.038)',
-    through: `{ float hay = smoothstep(.36, .62, n2.g * .55 + n1.r * .45) * smoothstep(4., 9., s.b); rough = mix(rough, vec3(.400,.310,.145) * (.62 + n1.g * .76) * mix(vec3(1.), detail, .85), hay * .55); float worn = smoothstep(.66, .84, n2.r * .5 + n1.b * .5); rough = mix(rough, vec3(.150,.165,.062) * (.72 + n1.g * .5) * mix(vec3(1.), detail, .7), worn * .5); }`,
+    through: `{ float deep = smoothstep(1.6, 2.3, s.b), shag = texture2D(uNoise, p * .043).r * .5 + texture2D(uNoise, p.yx * .11 + .13).b * .5; rough *= mix(1., mix(.66, 1.22, smoothstep(.32, .68, shag)), deep * (1. - .7 * smoothstep(35., 160., dist))) * mix(vec3(1.), vec3(.86, .95, .84), deep); float mop = texture2D(uNoise, p * .31).b * .5 + texture2D(uNoise, p.yx * .83 + .4).r * .5; rough *= 1. + (smoothstep(.3, .7, mop) - .5) * .5 * deep * smoothstep(7., 15., dist) * (1. - smoothstep(60., 140., dist)); } { float hay = smoothstep(.36, .62, n2.g * .55 + n1.r * .45) * smoothstep(2.8, 3.9, s.b); rough = mix(rough, vec3(.400,.310,.145) * (.62 + n1.g * .76) * mix(vec3(1.), detail, .85), hay * .3); float worn = smoothstep(.66, .84, n2.r * .5 + n1.b * .5); rough = mix(rough, vec3(.150,.165,.062) * (.72 + n1.g * .5) * mix(vec3(1.), detail, .7), worn * .5 * (1. - smoothstep(1.4, 2.2, s.b) * .8)); }`,
     cut: 'vec3(.064,.120,.030), vec3(.090,.152,.038)', wild: 'mix(vec3(.135,.140,.052), vec3(.400,.315,.155), smoothstep(.36, .68, n2.r * .55 + n1.g * .45)) * mix(vec3(1.), detail, .95)',
     fair: 'vec3(.086,.168,.040), vec3(.124,.214,.054)', green: 'vec3(.128,.232,.066), vec3(.146,.256,.075)', collar: 'vec3(.090,.172,.044)', tee: 'vec3(.092,.174,.044), vec3(.116,.202,.052)', sand: 'vec3(.83,.745,.60)', slab: 'vec3(.350,.345,.335)', bank: 'vec3(.080,.088,.042)',
     leaf: 'vec3(.062,.090,.030), vec3(.200,.205,.082)',

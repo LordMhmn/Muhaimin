@@ -4,6 +4,7 @@ import type { Venue } from '../../../shared/venue';
 import { DEG } from '../../../shared/math';
 import type { Wind } from '../../../shared/wind';
 import type { Quality } from '../quality';
+import { Shag } from './Shag';
 import { buildLieGrass, buildTerrain, type TreeShadow } from './Terrain';
 import { bakeSky, type Sky } from './Sky';
 import { Floods } from './Floods';
@@ -54,6 +55,7 @@ export class World {
     this.scene.add(this.skyLight);
   }
 
+  /** Tufts all round the player, on the one course whose rough is that deep. */ private shag?: Shag;
   /** Whose sky it is under. */ private get place(): Place { return this.venue.id === 'course' ? (this.venue.site ?? 0) as Place : 0; }
   /** Builds in steps so the loading screen can breathe between them. */
   async build(progress: (f: number, label: string) => void): Promise<void> {
@@ -91,7 +93,7 @@ export class World {
     this.motes = new Motes(q.motes, this.time); scene.add(this.motes.points); this.rain = new Rain(Math.round(q.motes * 8) + 900, this.time); this.rain.group.visible = raining(LIGHT.sky); this.motes.points.visible = !raining(LIGHT.sky); scene.add(this.rain.group);
     this.lie = buildLieGrass(q.grassBlades);
     this.grown = this.lie.instanceMatrix.array.slice() as Float32Array;
-    scene.add(this.lie);
+    scene.add(this.lie); if (this.venue.thick) { this.shag = new Shag(this.venue, q.level, this.time); scene.add(this.shag.mesh); }
     progress(0.92, 'Almost there'); await pause();
   }
 
@@ -134,11 +136,22 @@ export class World {
     this.lie.instanceMatrix.needsUpdate = true;
   }
 
+  /** Thick rough stands up round the ball and falls in over it, most where it is deepest, and dies away outwards into the grass of the ground. */
+  private thicken(deep: number): void {
+    (this.lie.material as THREE.MeshStandardMaterial).color.setScalar(deep ? 0.66 : 1); if (!deep) return;
+    const a = this.lie.instanceMatrix.array as Float32Array, tall = deep > 1 ? 4.4 : 3;
+    for (let i = 0; i < a.length; i += 16) {
+      const x = a[i + 12], z = a[i + 14], r = Math.hypot(x, z) || 0.001, k = tall * Math.max(0.12, 1 - (r / 2.5) ** 1.5), h = a[i + 5] * k; for (const j of [0, 2, 8, 10]) a[i + j] *= 1.7;
+      // Right at the ball the blades stand clear of it and bend in over the top.
+      if (r < 0.075) { const out = Math.max(r, 0.024), over = (deep > 1 ? 0.034 : 0.02) * (1 - r / 0.1); a[i + 12] = (x / r) * out; a[i + 14] = (z / r) * out; a[i + 4] = (-x / r) * (over / 0.02); a[i + 6] = (-z / r) * (over / 0.02); }
+      a[i + 5] = h;
+    }
+  }
   /** Grow the close-up grass around a ball, lying along the slope there. */
   focus(x: number, y: number, z: number): void {
     const p = this.lie.position, n = this.venue.normal(x, z), on = this.venue.surface(x, z);
-    if (x !== p.x || z !== p.z) { this.lie.instanceMatrix.array.set(this.grown); this.lie.instanceMatrix.needsUpdate = true; }
-    p.set(x, y, z); this.lie.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(n.x, n.y, n.z));
+    if (x !== p.x || z !== p.z) { this.lie.instanceMatrix.array.set(this.grown); this.thicken(on === 'rough' ? this.venue.thick?.(x, z) ?? 0 : 0); this.lie.instanceMatrix.needsUpdate = true; }
+    this.shag?.clear(x, z); p.set(x, y, z); this.lie.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(n.x, n.y, n.z));
     this.lie.visible = on !== 'sand' && on !== 'beach' && on !== 'water' && on !== 'path';
     this.light(x, z);
   }
@@ -159,7 +172,7 @@ export class World {
   bush(x: number, z: number): boolean { return this.venue.bush?.(x, z) ?? false; }
   /** Headlights, once it is dark enough to want them. */
   headlights(at: { x: number; z: number; yaw: number } | null): void { if (at && LIGHT.lamps.value.x > 0) FLOOD.beam.value.set(at.x, at.z, at.yaw, 0.35 + 0.65 * LIGHT.lamps.value.x); else FLOOD.beam.value.w = 0; }
-  drone(cam: THREE.PerspectiveCamera | null, land = 2, light = false): void { this.course?.drone(cam, land, light); if (light) { const on = !cam; if (cam) this.near = this.lie.visible; this.lie.visible = on && this.near; this.motes.points.visible = on && !raining(LIGHT.sky); } }
+  drone(cam: THREE.PerspectiveCamera | null, land = 2, light = false): void { this.course?.drone(cam, land, light); if (light) { const on = !cam; if (cam) this.near = this.lie.visible; this.lie.visible = on && this.near; if (this.shag) this.shag.mesh.visible = on; this.motes.points.visible = on && !raining(LIGHT.sky); } }
   private near = false;
   /** Where the crisp shadows are; given back later to put them there again. */
   shine(to?: [THREE.Vector3, THREE.Vector3]): [THREE.Vector3, THREE.Vector3] {
@@ -168,12 +181,13 @@ export class World {
   /** Redraws the reflection in the nearest lake. `away` are things only the player's own eyes see. */
   reflect(cam: THREE.PerspectiveCamera, w: number, h: number, away: THREE.Object3D[]): void {
     this.mirror?.update(cam, w, h, (m) => {
-      const shown = [...away, this.lie, this.motes.points, this.rain.group].map((o) => [o, o.visible] as const); for (const [o] of shown) o.visible = false; this.course?.mirrored(m); if (this.wet) this.wet.visible = false;
+      const shown = [...away, this.lie, ...(this.shag ? [this.shag.mesh] : []), this.motes.points, this.rain.group].map((o) => [o, o.visible] as const); for (const [o] of shown) o.visible = false; this.course?.mirrored(m); if (this.wet) this.wet.visible = false;
       this.renderer.render(this.scene, m); this.course?.mirrored(null); if (this.wet) this.wet.visible = true; for (const [o, on] of shown) o.visible = on;
     });
   }
   update(t: number, cam: THREE.PerspectiveCamera, px = 600): void {
-    if (this.rain.group.visible) this.rain.update(cam, this.venue.height(cam.position.x, cam.position.z), Math.min(0.1, Math.max(0, t - this.then)), this.wind); this.then = t; this.time.value = t; LIGHT.lamps.value.w = t; this.floods.update(px); this.course?.update(cam); this.motes.update(cam, this.venue.height(cam.position.x, cam.position.z), t, this.wind, px);
+    const lag = Math.min(14, Math.max(1.2, (t - this.then) * 120));
+    if (this.rain.group.visible) this.rain.update(cam, this.venue.height(cam.position.x, cam.position.z), Math.min(0.1, Math.max(0, t - this.then)), this.wind); this.then = t; this.time.value = t; LIGHT.lamps.value.w = t; this.floods.update(px); this.course?.update(cam); this.shag?.update(cam.position.x, cam.position.z, lag); this.motes.update(cam, this.venue.height(cam.position.x, cam.position.z), t, this.wind, px);
     waveFlags(this.props.flags, t, this.wind.to * DEG, Math.min(1, 0.2 + this.wind.speed / 6), cam.position);
   }
 }

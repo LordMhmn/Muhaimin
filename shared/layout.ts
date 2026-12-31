@@ -80,6 +80,7 @@ export interface Plan {
   /** Ponds by their outline and streams by their middle and half width (x, d and r in turn), for a hole counted from nought. */ waters?: ['lake' | 'creek', number, number[]][];
   /** Metres from the middle of a hole to out of bounds, 42 if not said. */ walk?: number; /** How much the ground is forest floor, 0 to 1, where the woods are mapped. */ floor?(x: number, d: number): number; /** Rise in the middle of a bridge. */ arch?: number; /** Holes with a scoreboard behind the green. */ boards?: number[]; /** Colour of the flags. */ flag?: string;
   /** 1 where a lake is held by an upright wall of timber, 0 where it has a bank. */ walls?(x: number, d: number): number; /** How deep the sand lies, 1.15 m if not said. */ dig?: number;
+  /** The rough is grown thick, all but one mown strip beside the short grass. */ thick?: boolean;
   /** Bunkers are pots: small and deep, with an upright wall of stacked turf all round and a flat floor. */ pots?: boolean; /** Footbridges away from the path: x, d, compass bearing, half length, half width. */ spans?: [number, number, number, number, number][];
   /** Bridges that carry the cart path over dry land, a railway say: x, d, compass bearing, half length. */ crossings?: [number, number, number, number][]; /** Land inside the course that is out of bounds: metres in from its edge, negative outside. */ shut?(x: number, d: number): number;
   grow(g: Garden): void; house: House | null;
@@ -710,6 +711,11 @@ const COURSE: Venue = {
   floods: FLOODS, id: 'course', site: plan.site, wade: (x, z) => { const w = poolAt(x, -z); return !!w && w.sdf < 0.5; }, raked: plan.pots ? (x, z) => bunkerSdf(x, -z) > -2.3 : undefined, height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: waterLevelAt,
   trunks: TREES, trunksNear: (x, z) => near.trunk.at(x, z), bushesNear: (x, z) => bushCells.at(x, -z),
   bush: (x, z) => bushCells.at(x, -z).some((b) => inBush(b, x, z)),
+  thick: plan.thick ? (x, z) => {
+    const d = -z, off = fairwaySdf(x, d); if (off < 1.6 || greenSdf(x, d) < 1.4 || teeSdf(x, d) < 3 || pathSdf(x, d) < 0.8) return 0;
+    // No two lies alike: here it stands up and there it has swallowed the ball, more often the further from the mown grass.
+    const n = Math.sin(Math.round(x * 1.7) * 127.1 + Math.round(d * 1.7) * 311.7) * 43758.5453; return n - Math.floor(n) < 0.18 + 0.2 * smoothstep(3, 14, off) ? 2 : 1;
+  } : undefined,
   cupNear: (x, z) => { for (const p of PINS) if (Math.abs(p.x - x) < 1 && Math.abs(-p.d - z) < 1) return { x: p.x, z: -p.d }; return null; },
   targets: PINS, greenSdf, bunkerSdf,
   inBounds: (x, z) => edgeOf(x, -z) < 0,

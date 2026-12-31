@@ -10,7 +10,7 @@ import type { Profile } from '../shared/protocol';
 import type { Hand } from '../shared/swing';
 import type { Round } from '../shared/round';
 import type { VenueId } from '../shared/venue';
-import type { PlannedShape, Shape } from '../shared/swing';
+import type { Lie, PlannedShape, Shape } from '../shared/swing';
 import type { GameState, Music } from '../shared/game';
 import type { Daily, Earned } from '../shared/rewards';
 import type { TourNow } from '../shared/tour';
@@ -55,7 +55,7 @@ export interface UiState {
   /** One of the owner's trick clubs is in hand. */ magnet: boolean; /** Those clubs hole out; if not, they put the ball in the best place short of it. */ intoHole: boolean; /** Milliseconds to the server and back, and null where there is none or it is not answering. */ ping: number | null;
   /** The curve the player means to put on it, and the launch angle, as a share of the club's own. */ shape: PlannedShape; loft: number;
   /** The tee time, chosen in the menu and then the room's. */ hour: Hour; /** The weather, chosen in the menu the same way, and what it is where they are. */ skyWanted: Sky | 'any'; sky: Sky; /** Which holes, the same way. */ route: Route; /** Which place to play, chosen in the menu and then where they are. */ venue: VenueId;
-  /** The poor lie the next shot is played from. */ badLie: { name: string; lie: 'rough' | 'jungle' | 'sand' } | null;
+  /** The poor lie the next shot is played from. */ badLie: { name: string; lie: Lie } | null;
   /** Putting: metres to the hole, how many centimetres higher it is, and whether the putt can be given. */ green: { m: number; rise: number; given: boolean } | null;
   /** On the course. */ round: Round | null;
   /** A seat of the clubhouse close enough to sit in, and whether they are sitting in one. */ chairNear: number | null; resting: boolean;

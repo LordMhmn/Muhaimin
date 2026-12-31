@@ -31,7 +31,7 @@ import { PLAIN_RULES, PLAYERS_MAX, WATCHERS_MAX, cleanTune, type Rules } from '.
 import { LOOKS, type ClientMessage, type Look, type Outfit, type Spot } from '../shared/protocol';
 import { Flight, type SavedFlight } from './flight';
 import { PICKUPS_MAX, beats, nineIsDone, nineToPar, payFor, payForWin, payNow, shotDeed, type Bests, type Daily, type Deed, type Earned, type Pay } from '../shared/rewards';
-import { ballAt, cleanLoft, evaluateSwing, fromLie, measured, sanitiseSwing, type Hand } from '../shared/swing';
+import { ballAt, cleanLoft, evaluateSwing, fromLie, grabbed, measured, sanitiseSwing, type Hand } from '../shared/swing';
 
 /** This runs on the server, and inside the browser for a game that needs no server. Nothing here may depend on Node. */
 export interface Socket { readonly readyState: number; readonly OPEN: number; send(text: string): void; close(code?: number, reason?: string): void }
@@ -421,7 +421,7 @@ export class Room {
     st.club = club;
     st.aim = wrapAim(aim);
     const grade = evaluateSwing(swing, club, st.hand, st.aim, cleanLoft(tall), st.bot ? undefined : st.kit);
-    grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club);
+    grade.launch = fromLie(this.venue, grade.launch, spot.x, spot.z, st.aim, club); if (!magnet) grade.launch = grabbed(this.venue, grade.launch, spot.x, spot.z, club);
     // The owner's own clubs and the trick putter are for fun: the nine is no record and earns nothing.
     if (trickery && st.round && !m.tricked?.includes(NINES[Math.floor(st.round.hole / 9)])) { (m.tricked ??= []).push(NINES[Math.floor(st.round.hole / 9)]); send(m.socket, { t: 'say', text: `${magnet ? trickOf(club).name : 'Your own clubs'}: this nine will not count for records, handicap or goals` }); }
     // The browser says which second it swung in, so that both feel the same wind; a second or two of delay is all it may differ by.

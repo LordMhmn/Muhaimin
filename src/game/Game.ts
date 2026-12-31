@@ -23,7 +23,7 @@ import { box, clearance, type VenueId } from '../../shared/venue';
 import { venueOf } from '../../shared/venues';
 import { range as laser, type Reading, playsLike, playsTo } from '../../shared/yardage';
 import { BODY_RADIUS, PLACE_REACH, RUN_SPEED, canStand, floorAt, onGrid, placeProblem, standing, walk } from '../../shared/walk';
-import { CLUB_DISTANCE, distanceOf, SHAPES, SHAPE_PATH, ballAt, LEVEL_GREEN, evaluateSwing, fromLie, handSign, lieAt, loftFor, loftStep, measured, pegAt, pureSwing, puttRoll, puttSize, type PlannedShape, type Sample, type SwingGrade, type SwingInput } from '../../shared/swing';
+import { CLUB_DISTANCE, distanceOf, SHAPES, SHAPE_PATH, ballAt, LEVEL_GREEN, evaluateSwing, fromLie, grabbed, handSign, lieAt, loftFor, loftStep, measured, pegAt, pureSwing, puttRoll, puttSize, type PlannedShape, type Sample, type SwingGrade, type SwingInput } from '../../shared/swing';
 import { NetClient } from '../net/client';
 import { getState, type Resting, isTurned, persist, setState, toast, type Settings, type RosterEntry, type ShotCard } from '../store';
 import { carried, modelOf, type Kit as Clubs } from '../../shared/gear';
@@ -760,7 +760,7 @@ export class Game {
     const n = ++this.counter;
     this.lastShotAt = performance.now(); this.poseValue = 0;
     const grade = evaluateSwing(swing, club, profile.hand, aim, loft, profile.kit);
-    const magnet = getState().magnet && !!this.round && !getState().tour, place = magnet && club !== 'PT' && !getState().intoHole; grade.launch = fromLie(here.venue, grade.launch, this.spot.x, this.spot.z, aim, club);
+    const magnet = getState().magnet && !!this.round && !getState().tour, place = magnet && club !== 'PT' && !getState().intoHole; grade.launch = fromLie(here.venue, grade.launch, this.spot.x, this.spot.z, aim, club); if (!magnet) grade.launch = grabbed(here.venue, grade.launch, this.spot.x, this.spot.z, club);
     this.sendMove(true); // the server must know about the ball before the shot
     const at = this.second, wind = this.windNow(at); if (magnet) grade.launch = tricked(here.venue, grade.launch, club, this.spot.x, this.spot.z, this.round!.hole, !place, this.myClubs);
     const sent: ShotSent = { t: 'shot', n, club, aim, swing, height: loft, at, ...(magnet ? { magnet } : {}), ...(place ? { place } : {}) }, online = this.net.send(sent);

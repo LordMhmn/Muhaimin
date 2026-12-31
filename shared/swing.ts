@@ -246,18 +246,24 @@ export function ballAt(v: Venue, x: number, z: number, clubId: ClubId): Vec3 {
 export const pegAt = (v: Venue, x: number, z: number, clubId: ClubId): number => { const { tee } = getClub(clubId); return tee && v.peg(x, z) ? tee : 0; };
 export function ballOrigin(bay: number, clubId: ClubId): Vec3 { const p = bayPosition(bay); return ballAt(RANGE, p.x, p.z, clubId); }
 
-type Lie = 'rough' | 'jungle' | 'sand';
+export type Lie = 'rough' | 'thick' | 'buried' | 'jungle' | 'sand';
 /** Share of its carry each club loses from a poor lie, in percent. Low lofts and long shafts catch the most grass and sand; wedges are built for it. */
 export const LIE_LOSS: Record<Lie, Record<ClubId, number>> = {
   rough: { DR: 32, '3W': 26, '5W': 22, '7W': 18, '3H': 17, '4H': 15, '5H': 14, '4I': 20, '5I': 18, '6I': 16, '7I': 14, '8I': 12, '9I': 10, PW: 8, GW: 7, SW: 6, LW: 6, PT: 0 },
+  thick: { DR: 58, '3W': 52, '5W': 47, '7W': 43, '3H': 41, '4H': 39, '5H': 37, '4I': 44, '5I': 41, '6I': 38, '7I': 35, '8I': 31, '9I': 27, PW: 23, GW: 20, SW: 18, LW: 18, PT: 0 },
+  buried: { DR: 76, '3W': 71, '5W': 67, '7W': 64, '3H': 62, '4H': 60, '5H': 58, '4I': 63, '5I': 59, '6I': 55, '7I': 50, '8I': 46, '9I': 42, PW: 37, GW: 33, SW: 30, LW: 30, PT: 0 },
   jungle: { DR: 55, '3W': 48, '5W': 43, '7W': 39, '3H': 36, '4H': 34, '5H': 32, '4I': 38, '5I': 35, '6I': 32, '7I': 29, '8I': 26, '9I': 23, PW: 20, GW: 18, SW: 17, LW: 17, PT: 0 },
   sand: { DR: 60, '3W': 50, '5W': 45, '7W': 43, '3H': 42, '4H': 41, '5H': 38, '4I': 38, '5I': 34, '6I': 30, '7I': 26, '8I': 23, '9I': 20, PW: 16, GW: 13, SW: 10, LW: 11, PT: 0 },
 };
-const LIE_SPIN: Record<Lie, number> = { rough: 0.68, jungle: 0.5, sand: 0.75 };
+const LIE_SPIN: Record<Lie, number> = { rough: 0.68, thick: 0.45, buried: 0.3, jungle: 0.5, sand: 0.75 };
+/** How far thick grass may turn the club in the hands, in degrees either way. */
+const GRAB: Partial<Record<Lie, number>> = { thick: 5, buried: 9 };
 /** The poor lie at a spot, if it is one, and what this club loses there. */
 export function lieAt(v: Venue, x: number, z: number, clubId: ClubId): { lie: Lie; name: string; loss: number } | null {
   if (v.id === 'range' || clubId === 'PT') return null; const on = v.surface(x, z), lie = on === 'beach' ? 'sand' : on;
-  if ((lie === 'rough' || lie === 'jungle') && v.bush?.(x, z)) return { lie: 'jungle', name: 'In a bush', loss: LIE_LOSS.jungle[clubId] };
+  const deep = v.thick?.(x, z) ?? 0;
+  if ((lie === 'rough' || lie === 'jungle') && v.bush?.(x, z)) return deep ? { lie: 'buried', name: 'In the fescue', loss: LIE_LOSS.buried[clubId] } : { lie: 'jungle', name: 'In a bush', loss: LIE_LOSS.jungle[clubId] };
+  if (lie === 'rough' && deep) { const l = deep > 1 ? 'buried' : 'thick'; return { lie: l, name: deep > 1 ? 'Buried lie' : 'Thick rough', loss: LIE_LOSS[l][clubId] }; }
   return lie === 'rough' || lie === 'jungle' || lie === 'sand' ? { lie, name: lie === 'jungle' ? 'Deep rough' : on === 'beach' ? 'Beach' : lie === 'sand' ? 'Bunker' : 'Rough', loss: LIE_LOSS[lie][clubId] } : null;
 }
 /** Ball speed that gets through, worked out so the carry really is short by the share in the table. */
@@ -289,6 +295,16 @@ export function fromLie(v: Venue, launch: Launch, x: number, z: number, aimDeg: 
     speed: launch.speed * lie.speed, launchDeg: clubId === 'PT' ? launch.launchDeg : launch.launchDeg + slope, azimuthDeg: launch.azimuthDeg + lean * 0.28,
     backspin: launch.backspin * lie.spin, sidespin: launch.sidespin * lie.spin + lean * 55,
   };
+}
+
+/**
+ * Thick grass wraps round the club as it comes through, so the ball starts a little off line and comes out a little hot or dead.
+ * Which way depends on that very tuft and on how hard the swing was: nobody is told, and the browser and the server agree on it.
+ */
+export function grabbed(v: Venue, l: Launch, x: number, z: number, clubId: ClubId): Launch {
+  const bad = lieAt(v, x, z, clubId), most = bad && GRAB[bad.lie]; if (!most) return l;
+  const toss = (k: number) => { const n = Math.sin(Math.round(x * 20) * 12.9898 + Math.round(z * 20) * 78.233 + Math.round(l.speed * 6) * 4.1414 + k * 37.719) * 43758.5453; return (n - Math.floor(n)) * 2 - 1; };
+  return { ...l, azimuthDeg: l.azimuthDeg + toss(1) * most, speed: l.speed * (1 + toss(2) * most * 0.02), launchDeg: l.launchDeg + toss(3) * most * 0.5 };
 }
 
 /** Hit with the trick putter: off a green it goes up in the air, and from anywhere it ends in the hole. */

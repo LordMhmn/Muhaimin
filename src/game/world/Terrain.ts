@@ -115,7 +115,7 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           rough = mix(mix(${own ? own.cut : 'vec3(.052,.112,.022), vec3(.066,.134,.029)'}, macro) * detail, rough, smoothstep(1.5 - w, 1.7 + w, s.b));
           // Jungle floor on the hills and berms.
           ${course ? `vec4 x = texture2D(uExtra, mapAt(p)); float wild = x.g, path = (x.r * 2. - 1.) * 4.; vec2 way = vec2((x.b - .5) * 100., 0.);` : 'float wild = smoothstep(16., 40., abs(p.x) - 44.); vec2 way = vec2(p.x, d);'}
-          rough = mix(rough, ${own ? own.wild : links ? 'mix(vec3(.072,.075,.028), vec3(.215,.165,.062), smoothstep(.35, .68, n2.r * .6 + n1.g * .4))' : pines ? 'mix(vec3(.15,.072,.034), vec3(.30,.155,.075), smoothstep(.3, .72, n1.g * .5 + texture2D(uNoise, p * .31).b * .5)) * mix(vec3(1.), vec3(dot(detail, vec3(.333))), .5)' : 'vec3(.035,.075,.018)'} * (.6 + n1.r), wild * ${pines ? '1.' : course ? '.9' : '.7'});
+          rough = mix(rough, ${own ? own.wild : links ? 'mix(vec3(.072,.075,.028), vec3(.215,.165,.062), smoothstep(.35, .68, n2.r * .6 + n1.g * .4))' : pines ? 'mix(vec3(.15,.072,.034), vec3(.30,.155,.075), smoothstep(.3, .72, n1.g * .5 + texture2D(uNoise, p * .31).b * .5)) * mix(vec3(1.), vec3(dot(detail, vec3(.333))), .5)' : 'vec3(.035,.075,.018)'} * (.6 + n1.r), wild * ${pines ? '1.' : own?.still ? '.45 * smoothstep(2.6, 3.9, s.b)' : course ? '.9' : '.7'});
 
           // Mown stripes: long down-range passes on the fairway, a tight checker on the greens.
           float stripe = smoothstep(-.12, .12, sin(way.x * .785 + sin(way.y * .012) * .8));
@@ -146,7 +146,7 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           // Shaded lip where turf rolls over into the bunker.
           c *= 1. - .35 * (1. - smoothstep(0., .55, abs(s.g - .05)));
           gSand = 1. - smoothstep(-w, w, s.g);
-          c = mix(c, sand, gSand);
+          ${own?.still ? 'sand *= 1. - .34 * smoothstep(-.55, -.05, s.g);' : ''} c = mix(c, sand, gSand);
 
           ${course ? `
           float wet = x.a * 16. - 4.; c = mix(c, ${own ? own.bank : pines ? 'vec3(.085,.10,.042)' : 'vec3(.15,.125,.07)'} * (.7 + n1.g * .5), (1. - ${pines ? 'smoothstep(-.35, .3, wet + (n1.r - .5) * .35)' : 'smoothstep(.15, 1.1, wet + (n1.r - .5) * .9)'}) * (1. - gSand));
@@ -167,6 +167,8 @@ export function turf(grass: { map: THREE.Texture; mean: THREE.Color }, noise: TH
           ${cup ? 'c *= mix(.55, 1., smoothstep(uCup.z, uCup.z + .012, lip));' : course ? '' : `c *= mix(.55, 1., smoothstep(${HOLE_RADIUS.toFixed(4)}, ${(HOLE_RADIUS + 0.012).toFixed(4)}, lip));`}
           diffuseColor.rgb = c;
         }`)
+      .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        ${own?.still ? `normal = normalize(mix(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz), gSand * ${own.still.toFixed(2)}));` : ''}`)
       .replace('#include <lights_fragment_end>', /* glsl */ `#include <lights_fragment_end>
         { float ts = treeShade(); if (uLamps.z > 0.) { vec2 drift = vW.xz * .0026 + uLamps.w * vec2(.00025, .00016); ts *= 1. - uLamps.z * smoothstep(.46, .66, texture2D(uNoise, drift).r * .72 + texture2D(uNoise, drift * 2.7).g * .28); } // clouds passing over
           reflectedLight.directDiffuse *= ts; reflectedLight.directSpecular *= ts;

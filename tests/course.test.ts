@@ -95,7 +95,7 @@ describe('getting round', () => {
   });
   it('rough and sand cost every club the share of its carry that is on the card, long clubs most', () => {
     const { x, d } = onHole(0, 150, 0), base = lieAt(COURSE, x, -d, '7I'); expect(base).toBeNull();
-    for (const lie of ['rough', 'jungle', 'sand'] as const) { const v = { ...LEVEL_GREEN, id: 'course', surface: (_x: number, z: number) => (z > -1 ? lie : 'fairway'), peg: () => false } as unknown as typeof COURSE;
+    for (const lie of ['rough', 'thick', 'buried', 'jungle', 'sand'] as const) { const deep = lie === 'thick' ? 1 : lie === 'buried' ? 2 : 0, v = { ...LEVEL_GREEN, id: 'course', thick: () => deep, surface: (_x: number, z: number) => (z > -1 ? (deep ? 'rough' : lie) : 'fairway'), peg: () => false } as unknown as typeof COURSE;
       for (const c of ['DR', '5W', '4I', '7I', 'PW', 'SW'] as const) { const l = fromLie(v, evaluateSwing(pureSwing(), c, 'right', 0).launch, 0, 0, 0, c), r = simulateShot(l, { x: 0, y: 0.0214, z: 0 }, 0, v); expect(100 * (1 - r.carry / CLUB_DISTANCE[c]), `${lie} ${c}`).toBeGreaterThan(LIE_LOSS[lie][c] - 2.5); expect(100 * (1 - r.carry / CLUB_DISTANCE[c]), `${lie} ${c}`).toBeLessThan(LIE_LOSS[lie][c] + 2.5); }
       expect(LIE_LOSS[lie].DR).toBeGreaterThan(LIE_LOSS[lie]['7I'] * 1.5); expect(LIE_LOSS[lie]['7I']).toBeGreaterThan(LIE_LOSS[lie].SW); }
   });

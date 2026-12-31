@@ -515,7 +515,7 @@ function Bag({ game, close }: { game: Game; close: () => void }) {
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className="bag panel" role="dialog" aria-label="Golf bag" ref={ref} tabIndex={-1}>
-        <h2>Your bag <small>carry in {inYards() ? 'yards' : 'metres'}{bad ? `, from ${bad.lie === 'sand' ? 'sand' : bad.name.toLowerCase()}` : ''}</small></h2>
+        <h2>Your bag <small>carry in {inYards() ? 'yards' : 'metres'}{bad ? `, ${bad.lie === 'sand' ? 'from sand' : /in the|in a/i.test(bad.name) ? bad.name.toLowerCase() : `from ${bad.name.toLowerCase()}`}` : ''}</small></h2>
         <ul>
           {CLUBS.filter((c) => carried(kit).includes(c.id)).map((c) => (
             <li key={c.id}>

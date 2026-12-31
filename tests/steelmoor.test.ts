@@ -5,7 +5,7 @@ import { drive, parkNear } from '../shared/cart';
 import { litAt } from '../shared/hours';
 import { simulateShot } from '../shared/physics';
 import { afterShot, newRound, strokesTotal } from '../shared/round';
-import { ballAt, evaluateSwing, fromLie } from '../shared/swing';
+import { ballAt, evaluateSwing, fromLie, grabbed, lieAt, pureSwing } from '../shared/swing';
 import { standing, walk } from '../shared/walk';
 import { venueOf } from '../shared/venues';
 const land = courseOf(6), v = venueOf('course', 'steel'), N = Array.from({ length: 18 }, (_, i) => i + 108);
@@ -40,8 +40,18 @@ describe('Steelmoor', () => {
   });
   it('can be got round by a computer golfer, who gets out of the bunkers and finishes every hole', () => {
     for (const seed of [7, 11, 23]) { let r = newRound(0, 'steel'), shots = 0, sand = 0; const rand = dice(seed);
-      while (!r.done && shots < 170) { if (surfaceAt(r.lie.x, r.lie.z) === 'sand') sand++; const p = planShot(r.hole, r.lie, 12, undefined, rand), l = fromLie(v, evaluateSwing(p.swing, p.club, 'right', p.aim).launch, r.lie.x, r.lie.z, p.aim, p.club); r = afterShot(r, 0, simulateShot(l, ballAt(v, r.lie.x, r.lie.z, p.club), p.aim, v)).round; shots++; expect(surfaceAt(r.lie.x, r.lie.z)).not.toBe('water'); expect(r.strokes, `hole ${r.hole - 107}`).toBeLessThan(15); }
+      while (!r.done && shots < 170) { if (surfaceAt(r.lie.x, r.lie.z) === 'sand') sand++; const p = planShot(r.hole, r.lie, 12, undefined, rand), l = grabbed(v, fromLie(v, evaluateSwing(p.swing, p.club, 'right', p.aim).launch, r.lie.x, r.lie.z, p.aim, p.club), r.lie.x, r.lie.z, p.club); r = afterShot(r, 0, simulateShot(l, ballAt(v, r.lie.x, r.lie.z, p.club), p.aim, v)).round; shots++; expect(surfaceAt(r.lie.x, r.lie.z)).not.toBe('water'); expect(r.strokes, `hole ${r.hole - 107}`).toBeLessThan(15); }
       expect(r.done).toBe(true); expect(strokesTotal(r)).toBeLessThan(115); expect(strokesTotal(r)).toBeGreaterThan(65); expect(sand).toBeLessThan(30); }
   }, 60000);
+  it('grows rough like no other course: a mown strip, then thick grass that costs more, turns the club and stops a ball dead', () => {
+    const names: Record<string, number> = {}; let twist = 0, n = 0;
+    for (const i of N) for (let a = 40; a < CARDS[i].length - 20; a += 6) for (const s of [-34, -28, -22, 22, 28, 34]) { const p = onHole(i, a, s), x = p.x, z = -p.d; if (surfaceAt(x, z) !== 'rough') continue; const l = lieAt(v, x, z, '7I')!; names[l.name] = (names[l.name] ?? 0) + 1; if (l.lie !== 'thick' && l.lie !== 'buried') continue;
+      const go = { speed: 40, launchDeg: 20, azimuthDeg: 0, backspin: 3000, sidespin: 0 }, g = grabbed(v, go, x, z, '7I'); expect(Math.abs(g.azimuthDeg)).toBeLessThan(9.01); expect(grabbed(v, go, x, z, '7I')).toEqual(g); twist += g.azimuthDeg; n++; }
+    expect(n).toBeGreaterThan(500); expect(Math.abs(twist / n)).toBeLessThan(0.5); expect(names['Thick rough']).toBeGreaterThan(names['Buried lie']); expect(names['Buried lie']).toBeGreaterThan(n * 0.15);
+    for (const o of [0, 1, 2, 3, 4, 5] as const) { const c = courseOf(o).COURSE; expect(c.thick, `course ${o}`).toBeUndefined(); }
+    // The same chip run into both kinds: the thick one holds it at once.
+    const chip = (deep: number) => { const g = { height: () => 0, normal: () => ({ x: 0, y: 1, z: 0 }), surface: () => 'rough' as const, thick: () => deep, waterLevel: () => -99, trunks: [], trunksNear: () => [] }, r = simulateShot(evaluateSwing({ ...pureSwing(), length: 0.5 }, 'PW', 'right', 0).launch, { x: 0, y: 0.0214, z: 0 }, 0, g); return r.total - r.carry; };
+    expect(chip(1)).toBeLessThan(chip(0) * 0.65);
+  });
   it('gives a playable lie for a ball lost anywhere near a hole', () => { for (const i of N) for (let a = 0; a < CARDS[i].length; a += 17) for (const s of [-50, -24, -10, 0, 12, 26, 50]) { const p = onHole(i, a, s), l = fairLie(i, p.x, -p.d); expect(surfaceAt(l.x, l.z)).not.toBe('water'); } });
 });

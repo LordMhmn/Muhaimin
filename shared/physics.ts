@@ -34,6 +34,8 @@ export interface Ground {
   /** Trees close enough to touch from here. */
   trunksNear(x: number, z: number): Palm[];
   bushesNear?(x: number, z: number): Bush[];
+  /** How thick the rough is where a course grows it deeper than usual: 0 as anywhere, 1 thick, 2 so deep that the ball is out of sight from the side. */
+  thick?(x: number, z: number): number;
   /** Holes the ball can drop into. */
   cupNear?(x: number, z: number): { x: number; z: number } | null;
 }
@@ -68,6 +70,8 @@ const SURFACES: Record<Surface, SurfaceProps> = {
   path: { bounce: 1.5, least: 0.55, dent: 0, grip: 0.35, roll: 0.1, soften: 0.03 },
   jungle: { bounce: 0.38, least: 0.08, dent: 0.2, grip: 0.65, roll: 1, soften: 0.62 },
 };
+/** Rough grown so thick that a ball drops into it and stays there. */
+const THICK: SurfaceProps = { bounce: 0.4, least: 0.07, dent: 0.15, grip: 0.62, roll: 1, soften: 0.62 };
 
 export type BallPhase = 'fly' | 'roll' | 'rest' | 'water' | 'holed';
 export interface BallEvent { type: 'bounce' | 'splash' | 'trunk' | 'leaves' | 'bush' | 'rest' | 'cup'; surface: Surface; speed: number; pos: Vec3 }
@@ -201,7 +205,7 @@ export class BallSim {
 
   /** Wet grass and sand are softer and slower; a wet path is as hard as ever. */
   private turf(s: Surface): SurfaceProps {
-    const p = SURFACES[s], w = this.env.wet; if (!w || s === 'path' || s === 'water') return p;
+    const p = s === 'rough' && this.ground.thick?.(this.pos.x, this.pos.z) ? THICK : SURFACES[s], w = this.env.wet; if (!w || s === 'path' || s === 'water') return p;
     return { ...p, bounce: p.bounce * (1 - 0.14 * w), least: p.least * (1 - 0.3 * w), roll: p.roll * (1 + (s === 'green' ? 0.22 : 0.3) * w), soften: p.soften * (1 + 0.25 * w) };
   }
   private bounce(ground: number): void {

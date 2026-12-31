@@ -142,6 +142,6 @@ const grow: Plan['grow'] = ({ HOLES, POOLS, TREES, BUSHES, bushCells, onHole, gr
 let made: Course | null = null;
 /** The course, laid out the first time anybody goes there. */
 export const steelmoor = (): Course => (made ??= makeCourse({
-  site: 6, holes: HOLES, box: [-540, 900, -6460, -5420], loops: [{ from: 0, to: 17, ease: 8 }], walk: 56, park: (h) => PARK[h] ?? 1, shore: () => ({ coast: [], cape: [] }), land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: RIMS, fairways: FAIRWAYS }, waters: WATERS, dig: 1.45,
+  site: 6, holes: HOLES, box: [-540, 900, -6460, -5420], loops: [{ from: 0, to: 17, ease: 8 }], walk: 56, thick: true, park: (h) => PARK[h] ?? 1, shore: () => ({ coast: [], cape: [] }), land: LAND, lanes: LANES, shapes: { greens: GREENS, sands: RIMS, fairways: FAIRWAYS }, waters: WATERS, dig: 1.45,
   floor: (x, d) => fescue(x, d), arch: 0.45, flag: '#c8102e', spans: [], crossings: [[420.2, -6205, 76, 29], [406.4, -6150, 76, 29]], shut: (x, d) => (CUTTING - railAt(x, d)) * 3, grow, house: STEELMOOR,
 }));

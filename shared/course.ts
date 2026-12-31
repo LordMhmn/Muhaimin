@@ -48,7 +48,7 @@ export const SITES = [
   { name: 'Auldhaven', club: 'Auldhaven Old Links, Fife', first: 54, eighteen: 'auld', nines: ['auldout', 'auldin'], rating: 36.55, slope: 132, about: 'Seven double greens, a hundred deep pots and a town at the end of it. The wind sets the par.' },
   { name: 'Heron Lagoon', club: 'Heron Lagoon Golf Club, Florida', first: 72, eighteen: 'lagoon', nines: ['lagoonout', 'lagoonin'], rating: 38.2, slope: 155, about: 'Palms, long wastes of sand and water nearly everywhere. The seventeenth is an island.' },
   { name: 'Longleaf Sands', club: 'Longleaf Sands Golf Club, Carolina', first: 90, eighteen: 'sands', nines: ['sandsout', 'sandsin'], rating: 38.25, slope: 144, about: 'Tall pines on bare sand, no long grass at all, and greens shaped like upturned bowls. Easy to hit it, hard to score.' },
-  { name: 'Steelmoor', club: 'Steelmoor Country Club, Pennsylvania', first: 108, eighteen: 'steel', nines: ['steelout', 'steelin'], rating: 38.75, slope: 147, about: 'Open hills above a steel town, cut in two by a railway. Deep bunkers, church pews, and the fastest greens anywhere.' },
+  { name: 'Steelmoor', club: 'Steelmoor Country Club, Pennsylvania', first: 108, eighteen: 'steel', nines: ['steelout', 'steelin'], rating: 38.75, slope: 147, about: 'Open hills above a steel town, cut in two by a railway. Church pews, rough that swallows the ball, and the fastest greens anywhere.' },
 ] as const satisfies { name: string; club: string; first: number; eighteen: Route; nines: readonly Route[]; rating: number; slope: number; about: string }[];
 export type { SiteId } from './venue';
 export const siteOf = (hole: number): SiteId => Math.floor(hole / 18) as SiteId;
@@ -93,7 +93,7 @@ export const cardOf = (route: Route) => {
 const A = PALMERA.COURSE, on = (x: number, z: number): Venue => at(x, -z).COURSE;
 /** Every course as one place to play. */
 export const COURSE: Venue = {
-  id: 'course', wade: (x, z) => on(x, z).wade!(x, z), raked: (x, z) => !!on(x, z).raked?.(x, z), height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: (x, z) => on(x, z).waterLevel!(x, z),
+  id: 'course', wade: (x, z) => on(x, z).wade!(x, z), raked: (x, z) => !!on(x, z).raked?.(x, z), thick: (x, z) => on(x, z).thick?.(x, z) ?? 0, height: groundHeight, normal: groundNormal, surface: surfaceAt, waterLevel: (x, z) => on(x, z).waterLevel!(x, z),
   trunks: A.trunks, trunksNear: (x, z) => on(x, z).trunksNear!(x, z), bushesNear: (x, z) => on(x, z).bushesNear!(x, z), bush: (x, z) => on(x, z).bush!(x, z), cupNear: (x, z) => on(x, z).cupNear!(x, z),
   targets: A.targets, floods: A.floods, greenSdf, bunkerSdf, inBounds: (x, z) => on(x, z).inBounds(x, z), indoors: (x, z) => on(x, z).indoors!(x, z), deck: (x, z) => on(x, z).deck(x, z), solidsNear: (x, z) => on(x, z).solidsNear(x, z), peg: (x, z) => on(x, z).peg(x, z),
   start: (i, h = 0) => of(h).COURSE.start(i, h % 18), parking: (i, h = 0) => of(h).COURSE.parking(i, h % 18),
