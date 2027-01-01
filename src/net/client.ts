@@ -8,7 +8,12 @@ import { PROTOCOL, type ClientMessage, type JoinMode, type Profile, type ServerM
 
 export type NetStatus = 'solo' | 'connecting' | 'online' | 'reconnecting';
 interface Saved { room: string; token: string }
-const KEY = 'palmera.session';
+const KEY = 'palmera.session', ROUND = 'palmera.round';
+/** A round that was still going on when this browser last heard of it. */
+export interface Unfinished extends Saved { route: Route; hole: number; par: number; at: number }
+const DAY_MS = 24 * 3_600_000;
+export const unfinished = (): Unfinished | null => { try { const u = JSON.parse(localStorage.getItem(ROUND) ?? 'null') as Unfinished | null; return u && u.room && u.token && Date.now() - u.at < DAY_MS ? u : null; } catch { return null; } };
+export const forgetRound = () => { try { localStorage.removeItem(ROUND); } catch { /* private mode */ } };
 
 const load = (): Saved | null => { try { return JSON.parse(sessionStorage.getItem(KEY) ?? 'null'); } catch { return null; } };
 const save = (s: Saved | null) => { try { if (s) sessionStorage.setItem(KEY, JSON.stringify(s)); else sessionStorage.removeItem(KEY); } catch { /* private mode */ } };
@@ -39,11 +44,11 @@ export class NetClient {
   /** Resolves once inside a room, or rejects with a readable reason. */
   join(mode: JoinMode, profile: Profile, venue: VenueId, hour: Hour, route: Route, code?: string, rules?: Rules, watch = false, tour?: string): Promise<void> {
     this.tour = tour; this.profile = profile; this.watching = watch; this.rules = rules; this.venue = venue; this.hour = hour; this.route = route; this.wanted = true; this.tries = 0;
-    const old = load();
+    const kept = unfinished(), here = load(), old = here && here.room === code?.toUpperCase() ? here : kept;
     // Refreshing the page puts you back in your own bay.
     const token = old && mode === 'code' && old.room === code?.toUpperCase() ? old.token : undefined;
     this.set('connecting');
-    return this.open(mode, code, token).catch((e) => { this.wanted = false; this.close(); this.set('solo'); throw e; });
+    return this.open(mode, code, token).catch((e) => { if (token && /No game is open|playing alone/.test(String(e))) { save(null); forgetRound(); e = new Error('That round is no longer kept. You can start a new one.'); } this.wanted = false; this.close(); this.set('solo'); throw e; });
   }
 
   /** The same game, computer golfers and all, without a server. */
@@ -101,7 +106,7 @@ export class NetClient {
         if (!this.wanted) return;
         if (/No game is open|taken|round is full/.test(String(e))) {
           // The room ended while we were away. Public players move on; private players choose again.
-          this.session = null; save(null);
+          this.session = null; save(null); forgetRound();
           // A tournament card is kept by the server, so it can be carried on with in a new room.
           if (this.tour) { try { await this.open('tour'); return; } catch { /* fall through */ } }
           if (this.isPublic) { try { await this.open('quick'); return; } catch { /* fall through */ } }
@@ -123,8 +128,10 @@ export class NetClient {
     }, 5000); setTimeout(() => this.raw({ t: 'ping', c: performance.now() }), 400);
   }
   private raw(m: ClientMessage): boolean { if (this.local) { this.local.say(JSON.parse(JSON.stringify(m))); return true; } if (this.ws?.readyState !== WebSocket.OPEN) return false; this.ws.send(JSON.stringify(m)); return true; }
+  /** Notes how far the round has got, for when the page has to be loaded again. */
+  note(at: { route: Route; hole: number; par: number } | null): void { if (this.local || this.watching || this.tour || !this.session) return; if (!at) { forgetRound(); return; } try { localStorage.setItem(ROUND, JSON.stringify({ ...this.session, ...at, at: Date.now() })); } catch { /* private mode */ } }
   /** False when offline, so the caller can carry on locally. */
   send(m: ClientMessage): boolean { return this.status === 'online' && this.raw(m); }
   private close(): void { const w = this.ws; this.ws = null; clearInterval(this.beat); if (w) { w.onclose = null; w.close(); } }
-  leave(): void { if (this.local) { const l = this.local; this.local = null; l.room.remove(l.me); this.set('solo'); return; } this.raw({ t: 'leave' }); this.wanted = false; this.session = null; save(null); clearTimeout(this.retry); this.close(); this.set('solo'); }
+  leave(): void { if (this.local) { const l = this.local; this.local = null; l.room.remove(l.me); this.set('solo'); return; } this.raw({ t: 'leave' }); this.note(null); this.wanted = false; this.session = null; save(null); clearTimeout(this.retry); this.close(); this.set('solo'); }
 }

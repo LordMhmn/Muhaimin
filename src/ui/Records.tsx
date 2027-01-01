@@ -32,6 +32,6 @@ export function RecordSheet({ records, site: at, close }: { records: Records | n
     <div className="seg" role="radiogroup" aria-label="Holes">{routes.map((r, i) => <button type="button" key={r} role="radio" aria-checked={k === i} onClick={() => setK(i)}>{i ? ROUTES[r].name : '18 holes'}</button>)}</div>
     {top ? <div className="record-top"><Trophy /><div><small>Course record, par {cardOf(route).par}</small><b>{top.name}</b><span>{dayOf(top.at)}</span></div><strong>{top.strokes}<em>{against(route, top.strokes)}</em></strong></div> : <p className="soft record-none">{records ? 'Nobody has finished these holes yet. The first full card sets the record.' : 'Fetching the leaderboard…'}</p>}
     {rows.length > 1 && <ol className="record-rows" start={2}>{rows.slice(1).map((r, i) => line(r, i + 1))}</ol>}
-    <p className="soft">Each member’s best round counts, over a whole nine or eighteen. Scrambles do not count, nor do rounds with the owner’s own clubs.</p>
+    <p className="soft">Each member’s best round counts, over a whole nine or eighteen. Scrambles do not count, nor do rounds with the owner’s own clubs, or a nine where a hole was picked up before a shot was played.</p>
   </div></div>;
 }

@@ -57,7 +57,7 @@ function openRoom(isPublic: boolean, venue: VenueId, alone = false, rules?: Rule
   let code: string;
   do code = Array.from({ length: 4 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join(''); while (rooms.has(code));
   const room = new Room(code, isPublic, venue, closed, ledger, alone, rules, hour, route);
-  room.sky = sky; rooms.set(code, room);
+  room.sky = sky; room.park = (s) => put(code, s); rooms.set(code, room);
   return room;
 }
 
@@ -84,14 +84,18 @@ const shelf = openShelf<SavedRoom>(process.env.DATABASE_URL, process.env.GAMES_D
 /** For this long after starting, the server before this one may still be running games. */
 const OVERLAP_MS = Number(process.env.OVERLAP_MS ?? 150_000);
 const settlingIn = () => Date.now() - started < OVERLAP_MS;
+/** Games being put away because everybody's browser went away in the middle. They can be taken up again for a day. */
+const putting = new Map<string, Promise<void>>();
+function put(code: string, game: SavedRoom): void { const job = shelf.leave([[code, game]]).catch((e) => console.error('Could not keep a round:', (e as Error).message)).finally(() => { if (putting.get(code) === job) putting.delete(code); }); putting.set(code, job); }
+/** A tournament's clock does not stop for long. */ const TOUR_MS = 10 * 60_000;
 /** Looks for a game the last server left. Everybody in it asks at the same moment, and it is only there once. */
 function recover(code: string): Promise<void> {
   if (rooms.has(code) || !/^[A-Z0-9]{4}$/.test(code)) return Promise.resolve();
   let job = fetching.get(code); if (job) return job;
   job = (async () => {
     try {
-      const saved = await shelf.take(code); if (!saved || rooms.has(code)) return; await accounts.catchUp().catch(() => undefined); // scores written while this server was starting
-      const room = Room.unpack(saved, closed, ledger); if (room) rooms.set(code, room);
+      await putting.get(code); const saved = await shelf.take(code); if (!saved || rooms.has(code) || (saved.tour && Date.now() - (saved.at ?? 0) > TOUR_MS)) return; await accounts.catchUp().catch(() => undefined); // scores written while this server was starting
+      const room = Room.unpack(saved, closed, ledger); if (room) { room.park = (s) => put(code, s); rooms.set(code, room); setTimeout(() => { if (rooms.get(code) === room && !room.people.length) room.shut(); }, 60_000).unref(); }
     } catch (e) { console.error('Could not look for a saved game:', (e as Error).message); } finally { fetching.delete(code); }
   })(); fetching.set(code, job); return job;
 }
@@ -191,6 +195,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
         session = { room: known, member: returning };
         return;
       }
+      if (known && token && known.holds(token, who?.id ?? null)) { session = { room: known, member: known.back(token, ws, profile, seat) }; return; }
       // Guests of a closed club stay on the range. Whoever was playing already came back above.
       const kept = accounts.closed && !who, MEMBERS = 'The courses are for members. Guests can play on the driving range.'; if (kept && msg.mode !== 'code' && msg.mode !== 'tour' && venueId(msg.venue) === 'course') return fail('bad-request', MEMBERS);
       const sky = msg.page === 2 && venueId(msg.venue) === 'course' ? settled(cleanSky(msg.sky)) : undefined; let room: Room | null | undefined; /** Computer golfers only, and whoever opened it watching. */ const show = msg.watch === true && (msg.mode === 'create' || msg.mode === 'alone') && cleanRules(msg.rules).bots.length > 0;
@@ -238,9 +243,9 @@ for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     if (closing) return; closing = true;
     // First the games are safe, and only then do the players look for the next server.
     const games = [...rooms.values()].filter((r) => r.people.length).map((r): [string, SavedRoom] => [r.code, r.pack()]), wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-    const put = async () => { for (let i = 0; i < 4; i++) { try { await shelf.leave(games); return; } catch (e) { console.error('Could not put the games away:', (e as Error).message); await wait(300); } } };
+    const leave = async () => { for (let i = 0; i < 4; i++) { try { await shelf.leave(games); return; } catch (e) { console.error('Could not put the games away:', (e as Error).message); await wait(300); } } };
     void (async () => {
-      await Promise.race([put(), wait(9000)]); for (const c of wss.clients) c.close(1001, 'server restarting');
+      await Promise.race([Promise.all([leave(), ...putting.values()]), wait(9000)]); for (const c of wss.clients) c.close(1001, 'server restarting');
       await Promise.race([accounts.store.flush(), wait(8000)]); await Promise.race([shelf.close(), wait(1000)]); http.close(() => process.exit(0)); setTimeout(() => process.exit(0), 1200).unref();
     })();
   });

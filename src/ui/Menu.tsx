@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import type { Gift } from '../../shared/account';
 import { botPerson, newSeed } from '../../shared/bot';
 import { BOTS_MAX, PLAYERS_MAX, FORMATS, ORDERS, cleanRules, type Rules } from '../../shared/game';
-import { ROUTES, SITES, cardOf, isEighteen, siteOn, type Route, type SiteId } from '../../shared/course';
+import { CARDS, ROUTES, SITES, cardOf, isEighteen, siteOn, type Route, type SiteId } from '../../shared/course';
 import { HOURS, type Hour } from '../../shared/hours';
 import { SKIES } from '../../shared/sky';
 import { indexText } from '../../shared/handicap';
+import { parText } from '../../shared/round';
 import type { Figure, JoinMode, Profile } from '../../shared/protocol';
 import type { Game } from '../game/Game';
 import { ask, keep, lookOf } from '../net/account';
+import { forgetRound, unfinished } from '../net/client';
 import { starter } from '../outfits';
 import { getState, persist, setState, useStore } from '../store';
 import { GolferSheet, Keep } from './Golfers';
@@ -86,9 +88,19 @@ export function Menu({ game }: { game: Game }) {
       {at === 'shop' && <Shop game={game} p={p} set={setP} first={shelf} sign={() => setHouse('in')} />}
       {at === 'owner' && <Owner />}
       {!!me?.gifts?.length && !house && <Gifts gifts={me.gifts} />}
+      {me && !house && !me.gifts?.length && <Unfinished go={(room) => play('code', room)} />}
       {house && <Clubhouse game={game} host={host} way={house === 'club' ? 'in' : house} close={() => setHouse(null)} bring={(seed) => { setHouse(null); setView('lobby'); setAsked(seed); }} join={(c, watch) => { setHouse(null); play('code', c, undefined, watch); }} />}
     </div>
   );
+}
+/** A round that stopped in the middle because the page went away. After the graphics were lost it goes on by itself. */
+function Unfinished({ go }: { go: (room: string) => void }) {
+  const [u, setU] = useState(unfinished), joining = useStore((s) => s.joining), failed = useStore((s) => s.menuError);
+  useEffect(() => { let back = false; try { back = sessionStorage.getItem('palmera.back') === '1'; sessionStorage.removeItem('palmera.back'); } catch { /* private mode */ } if (back && u) go(u.room); }, []);
+  useEffect(() => { if (failed) setU(unfinished()); }, [failed]);
+  if (!u) return null; const k = siteOn(u.route), { n } = CARDS[u.hole];
+  return <div className="scrim"><div className="sheet panel gift" role="dialog" aria-label="Your unfinished round"><h2>Carry on with your round?</h2><p>{SITES[k].name}, hole {n}. You are {u.par === 0 ? 'level par' : `${parText(u.par)} so far`}.</p>{failed && <p className="soft" role="alert">{failed}</p>}
+    <div className="row"><button type="button" className="btn primary" disabled={joining} onClick={() => go(u.room)}>{joining ? 'Taking you back…' : 'Carry on'}</button><button type="button" className="btn" disabled={joining} onClick={() => { forgetRound(); setU(null); setState({ menuError: null }); }}>Give it up</button></div></div></div>;
 }
 /** What the owner of the game has sent, until it has been seen. */
 function Gifts({ gifts }: { gifts: Gift[] }) {

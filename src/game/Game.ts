@@ -19,7 +19,7 @@ import { pickClub } from '../../shared/bot';
 import { mustWait, tuneTitle, type Music, type Rules, type Tune } from '../../shared/game';
 import { Speaker } from './Speaker';
 import { edgeOf, CARDS, GIMME, pinOf, ROUTES, courseOf, lineOfPlay, nearestTee, poolAt, siteOf, siteOn } from '../../shared/course';
-import { afterShot, besideLie, canConcede, concede, newRound, pickUp, UNDO_MS, played, scoreName, type Outcome, type Round } from '../../shared/round';
+import { afterShot, besideLie, canConcede, concede, newRound, pickUp, UNDO_MS, played, scoreName, toPar, type Outcome, type Round } from '../../shared/round';
 import { box, clearance, type VenueId } from '../../shared/venue';
 import { venueOf } from '../../shared/venues';
 import { range as laser, type Reading, playsLike, playsTo } from '../../shared/yardage';
@@ -264,7 +264,7 @@ export class Game {
     this.net.onMessage = (m) => this.onServer(m); this.net.onPing = (ms) => setState({ ping: Math.round(ms) });
     this.adaptive.floor = s.quality === 'auto' ? 0.62 : 0.78; this.sized.observe(canvas);
     addEventListener('wheel', this.onWheel, { passive: false }); addEventListener('keydown', this.onKey); addEventListener('keyup', this.onKeyUp); addEventListener('blur', this.letGo);
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setState({ fatal: 'The graphics device was reset. Reload the page to keep playing.' }); });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (getState().round && !getState().spectating) { try { sessionStorage.setItem('palmera.back', '1'); } catch { /* private mode */ } } setState({ fatal: getState().round && getState().account ? 'Your device ran short of graphics memory. Your round is kept: reload to go on from the same hole.' : 'Your device ran short of graphics memory. Reload the page to keep playing.' }); });
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -456,8 +456,8 @@ export class Game {
     setState({ venue: at, seat: null, shape: 'Straight', loft: 1, loose: false, joining: false, screen: 'playing', phase: 'address', mode: 'walk', aiming: false, current: null, history: [] });
     this.startAt(this.bay);
     this.refreshRoster();
-    if (isTurned()) toast('Turn your phone sideways to play'); if (getState().spectating || (tour && this.round && (this.round.strokes || played(this.round)))) this.goToBall();
-    if (tour && this.round) setState({ written: [...this.round.scores] }); // holes from an earlier sitting are already on the card
+    if (isTurned()) toast('Turn your phone sideways to play'); const went = this.round && !this.round.done && (this.round.strokes || played(this.round)); if (getState().spectating || went) this.goToBall();
+    if (went && this.round) setState({ written: [...this.round.scores] }); // holes from an earlier sitting are already on the card
     this.showcase(null); this.showOff(false); this.rig.intro(); this.pointer.grab(); if (at === 'range') toast('Putting green on your right, chipping green on your left'); if (at === 'course' && this.day.sky && this.day.sky !== 'sunny') { const [, name, note] = SKIES.find(([k]) => k === this.day.sky)!; toast(`${name}. ${note}`); }
   }
   leave(): void {
@@ -1086,7 +1086,9 @@ export class Game {
 
   // ------------------------------------------------------------ the round
   private lieKey(s: Spot): string { return `${s.x.toFixed(3)},${s.z.toFixed(3)}`; }
-  private setRound(round: Round | null): void { const scored = String(round?.scores) !== String(this.round?.scores); this.round = round; setState((s) => ({ round, written: s.written.map((w, i) => (round?.scores[i] == null ? null : w)) })); if (getState().mode === 'walk') this.placeBall(); if (scored) this.refreshRoster(); }
+  private setRound(round: Round | null): void { const scored = String(round?.scores) !== String(this.round?.scores); this.round = round; setState((s) => ({ round, written: s.written.map((w, i) => (round?.scores[i] == null ? null : w)) })); if (getState().mode === 'walk') this.placeBall(); if (scored) this.refreshRoster(); this.noteRound(); }
+  /** So that a page loaded again can go back to it. A tournament keeps its own card. */
+  private noteRound(): void { const r = this.round; if (!r || getState().tour || getState().spectating) return; if (r.done) this.net.note(null); else if (r.strokes || played(r)) this.net.note({ route: r.route, hole: r.hole, par: toPar(r) }); }
   /** Straight to the next shot, cart and all, instead of walking or driving there. */
   goToBall(): void {
     const s = getState(), r = this.round; if (s.spectating && s.screen === 'playing' && s.mode === 'walk') { this.net.send({ t: 'round', do: 'go' }); return; } if (!r || r.done || r.wait || s.screen !== 'playing' || s.mode !== 'walk' || s.phase !== 'address' || this.rig.mode === 'intro') return;

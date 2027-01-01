@@ -17,7 +17,7 @@ import { BAY_COUNT } from '../shared/range';
 import { SEATS, SEAT_REACH, cleanSeat } from '../shared/houses';
 import { parkByTee } from '../shared/route';
 import { loadBag, CART_BOOST, CART_REACH, CART_SPEED, cartFits, cartGap, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
-import { afterShot, besideLie, canConcede, concede, newRound, pickUp, UNDO_MS, strokesTotal, toPar, type Round } from '../shared/round';
+import { afterShot, besideLie, canConcede, concede, newRound, pickUp, played, UNDO_MS, strokesTotal, toPar, type Round } from '../shared/round';
 import { CARDS, ROUTES, courseOf, isEighteen, siteOn, teeOk, type Route } from '../shared/course';
 import { NINES, type Nine } from '../shared/handicap';
 import { STILL, weather, windAt } from '../shared/wind';
@@ -64,9 +64,13 @@ export interface Member {
 }
 /** A room put away while one server hands over to the next. A change to what is in here needs a new number: a game in an older form is let go rather than half understood. */
 export const SAVED = 1;
-export interface SavedRoom { v: number; code: string; isPublic: boolean; place: VenueId; alone: boolean; rules: Rules; hour: Hour; route: Route; seed: number; dawn: number; shots: number; live: { event: ShotEvent; at: number }[]; sky?: Sky; pays?: Pay; tour?: string; members: Omit<Member, 'socket' | 'dropTimer'>[]; flight: SavedFlight | null }
+/** The card of somebody whose browser went away in the middle of a round the others are still playing. */
+export interface Held { account: string | null; round: Round; keep: Partial<Pick<Member, 'skipped' | 'tricked' | 'logged' | 'lifted' | 'paid'>> }
+export interface SavedRoom { v: number; code: string; isPublic: boolean; place: VenueId; alone: boolean; rules: Rules; hour: Hour; route: Route; seed: number; dawn: number; shots: number; live: { event: ShotEvent; at: number }[]; sky?: Sky; pays?: Pay; tour?: string; /** When it was put away. */ at?: number; held?: [string, Held][]; members: Omit<Member, 'socket' | 'dropTimer'>[]; flight: SavedFlight | null }
 /** After a change of server people have this long to come back before the others are told they have gone. */
 const SETTLE_MS = 9000;
+/** How long a line may be down before its player counts as gone. Tests are in a hurry. */
+const GRACE_MS = Number((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.GRACE_MS) || RECONNECT_GRACE_MS;
 /** Steps saved up while messages are delayed. */
 const STRIDE_MAX = 14;
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -98,15 +102,15 @@ export class Room {
   pack(): SavedRoom {
     this.settled();
     const flight = this.flight?.pack() ?? null; this.flight?.close();
-    return { v: SAVED, code: this.code, isPublic: this.isPublic, place: this.place, alone: this.alone, rules: this.flight?.rules ?? PLAIN_RULES, hour: this.hour, route: this.route, seed: this.seed, dawn: this.dawn, shots: this.shotCounter, live: this.live, pays: this.pays, ...(this.sky ? { sky: this.sky } : {}), ...(this.tour ? { tour: this.tour } : {}), flight,
+    return { v: SAVED, at: Date.now(), held: [...this.held], code: this.code, isPublic: this.isPublic, place: this.place, alone: this.alone, rules: this.flight?.rules ?? PLAIN_RULES, hour: this.hour, route: this.route, seed: this.seed, dawn: this.dawn, shots: this.shotCounter, live: this.live, pays: this.pays, ...(this.sky ? { sky: this.sky } : {}), ...(this.tour ? { tour: this.tour } : {}), flight,
       members: [...this.members.values()].map(({ socket: _s, dropTimer, ...m }) => { if (dropTimer) clearTimeout(dropTimer); return m; }) };
   }
   static unpack(s: SavedRoom, onEmpty: (r: Room) => void, ledger: Ledger): Room | null {
-    if (s.v !== SAVED) return null; const r = new Room(s.code, s.isPublic, s.place, onEmpty, ledger, s.alone, s.rules, s.hour, s.route); r.seed = s.seed; r.dawn = s.dawn; r.shotCounter = s.shots; r.live = s.live; r.sky = s.sky; r.pays = s.pays ?? r.pays; r.tour = s.tour ?? null;
+    if (s.v !== SAVED) return null; const r = new Room(s.code, s.isPublic, s.place, onEmpty, ledger, s.alone, s.rules, s.hour, s.route); r.seed = s.seed; r.dawn = s.dawn; r.shotCounter = s.shots; r.live = s.live; r.sky = s.sky; r.pays = s.pays ?? r.pays; r.tour = s.tour ?? null; r.held = new Map(s.held ?? []);
     for (const m of s.members) {
       m.state.outfit = dressed(m.state.outfit); const back: Member = { ...m, socket: null, dropTimer: null }; r.members.set(m.state.id, back); if (m.state.bot) continue;
       // For the others nobody has left, unless they are still missing in a few seconds.
-      back.dropTimer = setTimeout(() => { back.state.connected = false; r.broadcast({ t: 'player', id: m.state.id, connected: false }); r.flight?.settle(); back.dropTimer = setTimeout(() => r.remove(back), RECONNECT_GRACE_MS); }, SETTLE_MS);
+      back.dropTimer = setTimeout(() => { back.state.connected = false; r.broadcast({ t: 'player', id: m.state.id, connected: false }); r.flight?.settle(); back.dropTimer = setTimeout(() => r.lapsed(back), GRACE_MS); }, SETTLE_MS);
     }
     if (s.flight) r.flight?.unpack(s.flight); return r;
   }
@@ -186,7 +190,25 @@ export class Room {
     m.socket = null;
     this.look(m, null); m.state.connected = false; this.adrift(m, true);
     this.broadcast({ t: 'player', id: m.state.id, connected: false }); this.flight?.settle();
-    m.dropTimer = setTimeout(() => this.remove(m), RECONNECT_GRACE_MS);
+    m.dropTimer = setTimeout(() => this.lapsed(m), GRACE_MS);
+  }
+  /** Keeps the whole game for later, where the server has somewhere to put it. */ park: ((saved: SavedRoom) => void) | null = null;
+  /** Cards kept for people whose browser went away, by the word they come back with. */ private held = new Map<string, Held>();
+  /** Gone without saying goodbye: a tablet that had to load the page again, a flat battery. A round that was begun waits for them. Tournaments keep their own cards. */
+  lapsed(m: Member): void {
+    const r = m.state.round; if (!this.park || this.tour || m.state.watcher || !r || r.done || (!r.strokes && !played(r))) { this.remove(m); return; }
+    this.settled(m); const now = m.state.round!; if (now.done) { this.remove(m); return; }
+    if (this.people.length > 1) { const { skipped, tricked, logged, lifted, paid } = m; this.held.set(m.token, { account: m.account, round: now, keep: { skipped, tricked, logged, lifted, paid } }); this.remove(m); return; }
+    if (m.account) this.ledger.tally(m.account, m.state.shots, m.far ?? 0); m.state.shots = 0; m.dropTimer = null; this.shut();
+  }
+  /** Nobody is left: put away if somebody may come back to it. */
+  shut(): void { if (this.park) this.park(this.pack()); this.flight?.close(); this.members.clear(); this.onEmpty(this); }
+  /** A card kept for whoever has this word, and is still who they were. */
+  holds(token: string | undefined, account: string | null): boolean { const h = token ? this.held.get(token) : undefined; return !!h && h.account === account; }
+  /** Back in the round with the card they had. Where everybody plays together they join at the hole being played. */
+  back(token: string, ws: Socket, profile: Profile, who: Who): Member {
+    const h = this.held.get(token)!; this.held.delete(token); const m = this.seatNew(ws, profile, who, this.full); if (m.state.watcher) { m.kept = h.round; } else if (this.flight?.state.together) { m.state.round = newRound(m.state.bay, this.route); this.flight.arrived(m, false, h.round); } else m.state.round = h.round;
+    Object.assign(m, h.keep); this.broadcast({ t: 'joined', player: m.state }, m); this.flight?.invite(); this.flight?.settle(); this.welcome(m); return m;
   }
 
   remove(m: Member): void {
@@ -196,7 +218,7 @@ export class Room {
     if (!this.members.delete(m.state.id)) return;
     this.adrift(m, true); if (m.account) this.ledger.tally(m.account, m.state.shots, m.far ?? 0);
     this.broadcast({ t: 'left', id: m.state.id });
-    if (!this.people.length) { this.flight?.close(); this.members.clear(); this.onEmpty(this); } else this.flight?.gone(m);
+    if (!this.people.length) { if (this.held.size) this.shut(); else { this.flight?.close(); this.members.clear(); this.onEmpty(this); } } else this.flight?.gone(m);
   }
 
   update(m: Member, club: unknown, aim: unknown, hand: unknown): void {

@@ -70,3 +70,20 @@ describe('a game put away', () => {
   it('is let go when it was written in an older form', () => { const { room, m } = people(), s = room.pack(); expect(Room.unpack({ ...s, v: SAVED + 1 }, () => {}, ledger)).toBeNull(); room.remove(m); });
   it('is on the shelf once', async () => { const shelf = openShelf<{ n: number }>(undefined, join(DIR, 'shelf')); await shelf.leave([['WXYZ', { n: 3 }]]); expect(await shelf.take('WXYZ')).toEqual({ n: 3 }); expect(await shelf.take('WXYZ')).toBeNull(); expect(await shelf.take('NONE')).toBeNull(); });
 });
+
+describe('a round whose player went away without a word', () => {
+  const ledger = { finished: () => null, tally() {}, did: () => null } as unknown as Ledger, sock = (sent: ServerMessage[] = []) => ({ readyState: 1, OPEN: 1, bufferedAmount: 0, close() {}, send: (s: string) => sent.push(JSON.parse(s)) }) as unknown as WebSocket, who = (id: string) => ({ id, index: null, card: id }), P = { ...PROFILE, cartColour: 'white' } as never;
+  const open = () => { const kept: SavedRoom[] = [], room = new Room('GOLF', false, 'course', () => { ended++; }, ledger, false, undefined, 'day', 'auld'); let ended = 0; room.park = (s) => kept.push(JSON.parse(JSON.stringify(s))); return { room, kept, ended: () => ended }; };
+  const halfway = (m: { state: { round: unknown } }) => { const r = m.state.round as { scores: (number | null)[]; hole: number; strokes: number }; m.state.round = { ...r, scores: r.scores.map((s, i) => (i >= r.hole && i < r.hole + 11 ? 5 : s)), hole: r.hole + 11, strokes: 2 }; return structuredClone(m.state.round); };
+  it('is put away whole when it was alone, and goes on as it was', () => {
+    const { room, kept, ended } = open(), m = room.join(sock(), P, who('a')), was = halfway(m); room.lapsed(m); expect(ended()).toBe(1); expect(kept).toHaveLength(1);
+    const again = Room.unpack(kept[0], () => {}, ledger)!, back = again.byToken(m.token)!; again.resume(back, sock(), P, who('a')); expect(back.state.round).toEqual(was); again.remove(back);
+  });
+  it('is kept as a card when others play on, for the same person only, even after they have all gone', () => {
+    const { room, kept } = open(), a = room.join(sock(), P, who('a')), b = room.join(sock(), P, who('b')), was = halfway(a); a.skipped = ['auldout']; room.lapsed(a); expect(room.members.has(b.state.id)).toBe(true); expect(room.holds(a.token, 'b')).toBe(false); expect(room.holds(a.token, 'a')).toBe(true);
+    room.remove(b); expect(kept).toHaveLength(1); const r = Room.unpack(kept[0], () => {}, ledger)!; expect(r.holds(a.token, 'a')).toBe(true); const back = r.back(a.token, sock(), P, who('a')); expect(back.state.round).toEqual(was); expect(back.skipped).toEqual(['auldout']); expect(r.holds(a.token, 'a')).toBe(false); r.remove(back);
+  });
+  it('is not kept when nothing was played, when it is over, or after saying goodbye', () => {
+    const { room, kept } = open(), m = room.join(sock(), P, who('a')); room.lapsed(m); const two = open(), n = two.room.join(sock(), P, who('a')); halfway(n); two.room.remove(n); const three = open(), o = three.room.join(sock(), P, who('a')); halfway(o); (o.state.round as { done: boolean }).done = true; three.room.lapsed(o); expect([kept, two.kept, three.kept].map((k) => k.length)).toEqual([0, 0, 0]);
+  });
+});
