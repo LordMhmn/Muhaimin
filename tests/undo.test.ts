@@ -27,6 +27,15 @@ describe('a hole picked up by mistake', () => {
     pick(room, m); expect(round(m).hole).toBe(1); expect(round(m).scores[0]).toBe(CARDS[0].par * 2); expect(said[0].at(-1)).toEqual({ t: 'lifted', ms: UNDO_MS });
     vi.advanceTimersByTime(9000); undo(room, m); expect(round(m)).toEqual(was); expect(m.lifted).toBeUndefined(); undo(room, m); expect(round(m)).toEqual(was);
   });
+  it('with no shot hit on the hole, leaves the same first shot from the same tee', () => {
+    const { room, who: [m] } = table(1); const was = copy(round(m)); expect(was.strokes).toBe(0); pick(room, m); undo(room, m); expect(round(m)).toEqual(was); hit(room, m); expect(round(m).hole).toBe(0); expect(round(m).strokes).toBeGreaterThan(0);
+  });
+  it('never takes back a shot: a bad one still counts, and the next is played from where it went', () => {
+    const { room, who: [m] } = table(1), tee = { ...round(m).lie }; hit(room, m); const bad = copy(round(m)); expect(bad.lie).not.toEqual(tee);
+    undo(room, m); expect(round(m)).toEqual(bad); // without picking up there is nothing to undo
+    for (let i = 0; i < 4; i++) { pick(room, m); undo(room, m); undo(room, m); expect(round(m)).toEqual(bad); } // nor by doing it over and over
+    hit(room, m); const next = copy(round(m)); expect(next.strokes).toBeGreaterThan(bad.strokes); undo(room, m); expect(round(m)).toEqual(next); pick(room, m); undo(room, m); expect(round(m)).toEqual(next);
+  });
   it('brings back somebody who has gone on to the next tee', () => {
     const { room, who: [m] } = table(1); pick(room, m); dispatch(room, m, { t: 'round', do: 'go' }); const lie = { x: m.state.x, z: m.state.z }; undo(room, m); expect(round(m).hole).toBe(0); expect(Math.hypot(m.state.x - lie.x, m.state.z - lie.z)).toBeGreaterThan(20); expect(Math.hypot(m.state.x - round(m).lie.x, m.state.z - round(m).lie.z)).toBeLessThan(5); expect(m.skipped).toBeUndefined();
   });
