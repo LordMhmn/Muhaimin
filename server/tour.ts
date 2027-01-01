@@ -1,6 +1,6 @@
 /** Runs the tournaments: who has entered, how their cards stand, and who is paid. The cards live with the accounts. */
 import { today, type Daily, type Earned } from '../shared/rewards';
-import { BACK_IN, DAY, award, ENTRANTS_MIN, beforeEvent, cardKey, cutOf, eventOf, eventsAt, holesDone, npcBoard, paidPlaces, placeText, poolOf, prizes, rank, rulesFor, skyOf, stillOpen, tryOf, type Standing, type TourEvent, type TourNow, type TourView } from '../shared/tour';
+import { afterEvent, BACK_IN, DAY, award, ENTRANTS_MIN, beforeEvent, cardKey, cutOf, eventOf, eventsAt, holesDone, npcBoard, paidPlaces, placeText, poolOf, prizes, rank, rulesFor, skyOf, stillOpen, tryOf, type Standing, type TourEvent, type TourNow, type TourView } from '../shared/tour';
 import { newRound, parText, strokesTotal, toPar, type Round } from '../shared/round';
 import { Refusal, type Account, type Accounts } from './accounts';
 
@@ -56,10 +56,10 @@ export class Tours {
   standing(id: string, accountId: string): TourNow | null { const e = eventOf(id), a = this.accounts.byId.get(accountId); return e && a ? this.at(e, a, id) : null; }
   /** What is on, and how this member stands in each. A card begun in one that has just closed can still be finished. */
   list(a: Account | null): TourView[] {
-    const ms = this.now(), open = eventsAt(ms), late = a ? Object.entries(a.tours ?? {}).flatMap(([id, t]) => { const e = eventOf(id); return e && !t.round.done && !this.dead(t) && e.closes <= ms && stillOpen(e, ms, true) ? [e] : []; }) : [];
+    const ms = this.now(), open = eventsAt(ms), late = a ? Object.entries(a.tours ?? {}).flatMap(([id, t]) => { const e = eventOf(id); return e && !t.round.done && !this.dead(t) && !open.some((o) => o.id === e.id) && stillOpen(e, ms, true) ? [e] : []; }) : [];
     return [...open, ...late].map((e) => {
       const l = a ? this.tries(a, e) : [], going = l.find((x) => !x.t.round.done && !this.dead(x.t)), top = e.kind === 'npc' ? undefined : a && this.best(a, e, true), t = going?.t ?? top ?? l.at(-1)?.t, board = this.board(e, a, going?.key), { fee, tries } = rulesFor(e), { players: entered, taken } = this.entered(e), least = Math.max(ENTRANTS_MIN, entered), me = board.find((s) => s.you), was = beforeEvent(e), won = e.kind === 'npc' ? [] : this.members(was, undefined, true).slice(0, 3);
-      return { id: e.id, kind: e.kind, level: e.level, name: e.name, route: e.route, sky: skyOf(e), closes: e.closes, tries, used: l.length, pool: poolOf(e, taken), fee, entered,
+      return { id: e.id, kind: e.kind, level: e.level, ...(e.site === undefined ? {} : { site: e.site }), name: e.name, route: e.route, ...(e.kind === 'npc' ? {} : { next: afterEvent(e).route }), sky: skyOf(e), closes: e.closes, tries, used: l.length, pool: poolOf(e, taken), fee, entered,
         // With hardly anybody in yet, it shows what the least number would share.
         prizes: prizes(e, least, least, taken + (least - entered) * fee), players: board.length, places: paidPlaces(e.kind, board.length), board: board.slice(0, 100), last: won.map((s) => ({ name: s.name, par: s.par })),
         mine: t ? { thru: holesDone(t.round), par: toPar(t.round), done: t.round.done, place: me?.place ?? 0, coins: t.paid ?? null, ...(t.out ? { out: true } : {}), ...(this.dead(t) ? { void: true } : {}) } : null };

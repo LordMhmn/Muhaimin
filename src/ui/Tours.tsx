@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { CARDS, ROUTES } from '../../shared/course';
+import { CARDS, ROUTES, SITES, isEighteen, siteOn, type Route } from '../../shared/course';
 import { parText } from '../../shared/round';
-import { ENTRANTS_MIN, levelOf, placeText, type Standing, type TourNow, type TourView } from '../../shared/tour';
+import { ENTRANTS_MIN, boardOf, openOf, placeText, type Standing, type TourNow, type TourView } from '../../shared/tour';
 import { skyName } from '../../shared/sky';
 import type { Game } from '../game/Game';
 import { ask } from '../net/account';
@@ -13,11 +13,13 @@ import { Coin, Trophy } from './icons';
 
 /** Days, hours or minutes, whichever says enough. */
 export const spanText = (ms: number): string => { const m = Math.max(1, Math.ceil(ms / 60_000)), h = Math.floor(m / 60); return h >= 48 ? `${Math.floor(h / 24)} days` : h ? `${h} h ${m % 60} min` : `${m} min`; };
-const FIELD_TEXT = { easy: 'high handicappers from the club', medium: 'good amateurs', hard: 'scratch golfers on their way to turning pro' };
+const FIELD_TEXT = { easy: 'club golfers', medium: 'good amateurs', hard: 'the best players around' };
+/** The course, and which part of it. */
+const placeOf = (r: Route): string => (isEighteen(r) ? `${SITES[siteOn(r)].name}, eighteen holes` : `${SITES[siteOn(r)].name}, ${ROUTES[r].name}`);
 const numbered = (n: number) => ['None', 'One', 'Two', 'Three', 'Four', 'Five'][n] ?? `${n}`;
 /** What leaving does, said wherever it matters. */ export const LEAVING = 'If you leave before the last hole, that try is lost and the fee is not returned. If your connection drops you have 15 minutes to come back.';
-const rulesOf = (v: TourView): string => v.level ? `Nine holes against 48 ${FIELD_TEXT[v.level]}. The better half makes the cut, and everyone who makes it is paid the moment they finish. ${v.tries === 1 ? 'One play' : `${numbered(v.tries)} plays`} a day, each with its own fee and its own field.`
-  : `${v.kind === 'day' ? 'One nine, a new one every day.' : 'Eighteen holes, Monday to Sunday.'} Every ${coinText(v.fee)} coin entry fee is added to the pool. The ${v.kind === 'day' ? 'first three' : 'first five'} share it, the winner most. ${v.tries === 1 ? 'One try each.' : `Up to ${numbered(v.tries).toLowerCase()} tries, each with its own fee. Your best round counts.`} It needs ${ENTRANTS_MIN} players: if nobody else enters, your fee comes back.`;
+const rulesOf = (v: TourView): string => v.level ? `Nine holes against 48 ${FIELD_TEXT[v.level]}${openOf(v) ? ` with handicaps from ${openOf(v)!.from} to ${openOf(v)!.to}` : ''}. The better half makes the cut, and everyone who makes it is paid the moment they finish. ${v.tries === 1 ? 'One play' : `${numbered(v.tries)} plays`} a day, each with its own fee and its own field.`
+  : `${v.kind === 'day' ? 'Everybody plays the same nine, on a new course every day.' : 'Everybody plays the same course, Monday to Sunday, and a new one the week after.'} Every ${coinText(v.fee)} coin entry fee is added to the pool. The ${v.kind === 'day' ? 'first three' : 'first five'} share it, the winner most. ${v.tries === 1 ? 'One try each.' : `Up to ${numbered(v.tries).toLowerCase()} tries, each with its own fee. Your best round counts.`} It needs ${ENTRANTS_MIN} players: if nobody else enters, your fee comes back.`;
 /** The prizes worth listing: all of them, or of a long list the ones that tell the story. */
 const rowsOf = (v: TourView): number[] => (v.prizes.length <= 5 ? v.prizes.map((_, i) => i + 1) : [1, 2, 3, 5, 10, v.prizes.length]);
 /** One line of a leaderboard. */
@@ -27,19 +29,20 @@ function Line({ s, holes, last }: { s: Standing; holes: number; last?: boolean }
 const holesOf = (v: TourView) => ROUTES[v.route].last - ROUTES[v.route].first + 1;
 /** The menu page: what is on, what it pays, and how it stands. */
 export function Tours({ game, sign, off }: { game: Game; sign: () => void; off: () => void }) {
-  const [all, setAll] = useState<TourView[] | null>(null), [bad, setBad] = useState<string | null>(null), [at, setAt] = useState<string>('easy'), [now, setNow] = useState(Date.now);
+  const [all, setAll] = useState<TourView[] | null>(null), [bad, setBad] = useState<string | null>(null), [at, setAt] = useState<string>(''), [now, setNow] = useState(Date.now);
   const me = useStore((s) => s.account), joining = useStore((s) => s.joining), error = useStore((s) => s.menuError);
   useEffect(() => {
     let on = true; const look = () => ask('tours').then((r) => { if (on) { setAll(r.tours ?? []); setNow(Date.now()); setBad(null); } }).catch((e: Error) => { if (on) setBad(e.message); });
     void look(); const id = setInterval(look, 20_000); return () => { on = false; clearInterval(id); };
   }, [me?.username]);
   // The newest of each kind goes by its kind, so that the page stays on it when one closes and the next one opens.
-  const seen = new Set<string>(), list = (all ?? []).map((v) => { const own = v.level ?? v.kind, key = seen.has(own) ? v.id : own; seen.add(own); return { key, v }; });
-  const groups: Group<string>[] = [{ name: 'Tournaments', kinds: list.length ? list.map(({ key, v }) => [key, `${key === v.id ? 'Last ' : ''}${v.level ? levelOf(v.level).title : v.name}`] as const) : [['easy', 'Tournaments']] }];
+  const seen = new Set<string>(), list = (all ?? []).map((v) => { const own = boardOf(v), key = seen.has(own) || (v.level && v.site === undefined) ? v.id : own; seen.add(own); return { key, v }; });
+  const kinds = (npc: boolean) => list.filter(({ v }) => (v.kind === 'npc') === npc).map(({ key, v }) => [key, `${key === v.id ? 'Last ' : ''}${v.site !== undefined ? SITES[v.site].name : v.name}`] as const);
+  const groups: Group<string>[] = list.length ? [{ name: 'Every course', kinds: kinds(true) }, { name: 'Members’ cups', kinds: kinds(false) }] : [{ name: 'Tournaments', kinds: [['', 'Tournaments']] }];
   const v = (list.find((l) => l.key === at) ?? list[0])?.v, holes = v ? holesOf(v) : 9, mine = v?.mine ?? null, going = !!mine && !mine.done && !mine.void, left = v ? v.tries - v.used : 0, poor = !!v && v.fee > (me?.coins ?? 0), closed = !!v && v.closes <= now;
   const settings = useStore((s) => s.settings), profile = useStore((s) => s.profile), enter = () => { if (!v) return; off(); void game.play('tour', profile, 'course', undefined, undefined, false, v.id); };
   return (
-    <Room name="Tournaments" groups={groups} at={list.some((l) => l.key === at) ? at : list[0]?.key ?? 'easy'} go={setAt} title={v?.name ?? 'Tournaments'} side={v && <span className="soft">{closed ? 'Closed to new players' : `Closes in ${spanText(v.closes - now)}`}</span>}
+    <Room name="Tournaments" groups={groups} at={list.some((l) => l.key === at) ? at : list[0]?.key ?? ''} go={setAt} title={v?.name ?? 'Tournaments'} side={v && <span className="soft">{closed ? 'Closed to new players' : `Closes in ${spanText(v.closes - now)}`}</span>}
       foot={v && <>
         <div className="foot-words">{!me ? <span className="soft">Members only. An account is free.</span> : going ? <><b>{mine.thru ? `${parText(mine.par)} after ${mine.thru} of ${holes}` : 'Your card is open'}</b><small className="soft">{mine.out ? 'Too many holes picked up to be placed' : mine.thru && mine.place ? `${placeText(mine.place)} of ${v.players}` : 'Nothing finished yet'}</small></>
           : mine ? <Result mine={mine} v={v} left={left} closed={closed} /> : <><b>{v.fee ? `${coinText(v.fee)} coins to enter` : 'Free to enter'}</b><small className="soft">{poor ? `You have ${coinText(me.coins ?? 0)}` : v.tries === 1 ? 'One try only' : `${numbered(v.tries)} tries`}</small></>}</div>
@@ -48,7 +51,8 @@ export function Tours({ game, sign, off }: { game: Game; sign: () => void; off: 
       {bad && !v && <p className="error" role="alert">{bad}</p>}{!all && !bad && <p className="soft">One moment…</p>}
       {v && <div className="tour">
         <div className="tour-pool"><Trophy /><p><b><Coin />{coinText(v.pool)}</b><small>{v.level ? 'prize pool' : `prize pool, ${v.entered === 1 ? '1 player' : `${v.entered} players`} in`}, {coinText(v.prizes[0])} to the winner</small></p></div>
-        <p className="soft">{ROUTES[v.route].name}, par {CARDS.slice(ROUTES[v.route].first, ROUTES[v.route].last + 1).reduce((s, h) => s + h.par, 0)}. {rulesOf(v)}</p>
+        <p className="soft"><b>{placeOf(v.route)}</b>, par {CARDS.slice(ROUTES[v.route].first, ROUTES[v.route].last + 1).reduce((s, h) => s + h.par, 0)}. {rulesOf(v)}</p>
+        {v.next && <p className="soft">{v.kind === 'day' ? 'Tomorrow' : 'Next week'}: {SITES[siteOn(v.next)].name}.</p>}
         <p className="soft"><b>Weather: {skyName(v.sky).toLowerCase()}.</b> {LEAVING}</p>
         <label className="switch"><input type="checkbox" checked={settings.crowd} onChange={(e) => game.applySettings({ ...settings, crowd: e.target.checked })} /><span>Spectators follow your round</span></label>
         {(!v.level || !mine?.thru || mine.void) && <><h3>What it pays</h3><ul className="board pays-list">{rowsOf(v).map((n) => <li key={n}><span>{v.level && n === v.prizes.length ? 'Last to make the cut' : placeText(n)}</span><small className="won"><Coin />{coinText(v.prizes[n - 1])}</small></li>)}</ul><p className="soft">Those level on the same score share the prizes for their places.</p></>}

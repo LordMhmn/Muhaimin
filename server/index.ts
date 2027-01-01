@@ -215,7 +215,7 @@ wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     if (!session) return;
     const { room, member } = session;
     switch (msg.t) {
-      case 'leave': if (room.tour && member.account && !member.state.watcher) tours.quit(member.account, room.tour); room.remove(member); session = null; break;
+      case 'leave': room.settled(member); if (room.tour && member.account && !member.state.watcher) tours.quit(member.account, room.tour); room.remove(member); session = null; break;
       case 'away': session = null; room.disconnected(member, ws); ws.close(); break;
       default: dispatch(room, member, msg);
     }
