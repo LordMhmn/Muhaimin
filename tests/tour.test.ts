@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CARDS, ROUTES, SITES, isEighteen, siteOn } from '../shared/course';
+import { CARDS, ROUTES, isEighteen, siteOn } from '../shared/course';
 import { newRound, pickUp, type Round } from '../shared/round';
 import { randomGuest } from '../shared/wardrobe';
 import { DAY, HOUR, LEVELS, OPENS, ROUND_FROM, TOUR_RULES, afterEvent, award, beforeEvent, cardKey, cutOf, eventOf, eventsAt, fieldOf, npcBoard, paidPlaces, poolOf, prizes, rank, rulesFor, setTourBook, skyOf, stillOpen, type TourEvent } from '../shared/tour';
@@ -18,7 +18,7 @@ async function club(...names: string[]) { const all = new Accounts(store, new Po
 describe('the calendar', () => {
   it('has one against the computer on every course every day, easiest first, and one a day and one a week for members', () => {
     const l = eventsAt(T); expect(l.map((e) => e.id)).toEqual([...[3, 0, 5, 1, 2, 4, 6].map((n) => `npc-2027-06-09-c${n}`), 'day-2027-06-09', 'week-2027-06-07']); expect(eventsAt(T + 14 * HOUR).map((e) => e.id)).toEqual(l.map((e) => e.id));
-    for (const e of l.slice(0, 7)) { expect(siteOn(e.route)).toBe(e.site); expect(isEighteen(e.route)).toBe(false); expect(e.name).toBe(`${SITES[e.site!].name} Open`); } expect(new Set(l.slice(0, 7).map((e) => e.site)).size).toBe(7);
+    for (const e of l.slice(0, 7)) { expect(siteOn(e.route)).toBe(e.site); expect(isEighteen(e.route)).toBe(false); expect(e.name).toBe(OPENS.find((o) => o.site === e.site)!.name); } expect(new Set(l.slice(0, 7).map((e) => e.site)).size).toBe(7);
     expect(new Date(l[8].opens).getUTCDay()).toBe(1); for (const e of l) { expect(e.opens <= T && T < e.closes).toBe(true); expect(eventOf(e.id)).toEqual(e); expect(eventOf(cardKey(e.id, 2))).toEqual(e); expect(beforeEvent(e)).toMatchObject({ closes: e.opens, name: e.name, kind: e.kind }); expect(afterEvent(e)).toMatchObject({ opens: e.closes, name: e.name }); }
     for (const bad of ['npc-2027-06-09', 'npc-2027-06-09-3', 'npc-2027-06-09-c7', 'week-2027-06-09', 'day-2027-13-40', 'day-2027-02-31', 'npc-2027-02-31-0', '', null, 7]) expect(eventOf(bad)).toBeNull();
   });
@@ -33,7 +33,7 @@ describe('the calendar', () => {
 });
 describe('the computer golfers', () => {
   it('are all different, and better from easy to hard', () => {
-    const N = 40, cut = [0, 0, 0], best = [0, 0, 0]; for (let k = 0; k < N; k++) for (let i = 0; i < 3; i++) { const e = eventsAt(T + k * DAY)[i * 3], f = fieldOf(e); expect(f).toHaveLength(48); expect(new Set(f.map((g) => g.name)).size).toBe(48); expect(f.every((g) => g.scores.length === 9 && g.handicap >= LEVELS[i].from && g.handicap <= LEVELS[i].to)).toBe(true); const l = npcBoard(e, { name: 'Me', round: card(e, 0) }); cut[i] += cutOf('npc', l)! / N; best[i] += l[0].par / N; }
+    const N = 40, cut = [0, 0, 0], best = [0, 0, 0]; for (let k = 0; k < N; k++) for (let i = 0; i < 3; i++) { const e = eventsAt(T + k * DAY)[i * 3], f = fieldOf(e); expect(f).toHaveLength(48); expect(new Set(f.map((g) => g.name)).size).toBe(48); expect(f.every((g) => g.scores.length === 9 && g.handicap >= LEVELS[i].from && g.handicap <= LEVELS[i].to)).toBe(true); const l = npcBoard(e, { name: 'Me', round: card(e, 0) }); cut[i] += cutOf({ kind: 'npc' }, l)! / N; best[i] += l[0].par / N; }
     expect(cut[0]).toBeGreaterThan(7); expect(cut[1]).toBeGreaterThan(4); expect(cut[1]).toBeLessThan(8); expect(cut[2]).toBeGreaterThan(-1.5); expect(cut[2]).toBeLessThan(2); expect(best[2]).toBeLessThan(best[1]); expect(best[1]).toBeLessThan(0.5); expect(best[2]).toBeGreaterThan(-7);
   });
   it('are shown only as far as the player has got', () => { const e = eventsAt(T)[0], l = npcBoard(e, { name: 'Me', round: card(e, 1, 4) }); expect(l).toHaveLength(49); expect(l.every((s) => s.thru === 4)).toBe(true); expect(npcBoard(e, null).every((s) => s.par === 0)).toBe(true); });
@@ -44,8 +44,8 @@ describe('prizes', () => {
     for (const e of l) { const p = prizes(e, 49, 0); expect(rulesFor(e).tries).toBe(2); expect(p).toHaveLength(25); expect(Math.abs(p.reduce((a, b) => a + b, 0) - rulesFor(e).prizes)).toBeLessThan(150); for (let i = 1; i < 25; i++) expect(p[i]).toBeLessThanOrEqual(p[i - 1]); }
   });
   it('grow with how hard it is, and everybody inside the cut gets some, in the hard one too', () => {
-    expect(LEVELS.map((l) => l.prizes.reduce((a, b) => a + b, 0))).toEqual([3000, 6000, 10_000]); for (const { prizes: p } of LEVELS) { expect(p).toHaveLength(paidPlaces('npc', 49)); for (let i = 1; i < p.length; i++) expect(p[i]).toBeLessThanOrEqual(p[i - 1]); }
-    for (let k = 0; k < 20; k++) for (const e of eventsAt(T + k * DAY).slice(0, 7)) for (const par of [-3, 0, 4, 12]) { const l = award(e, npcBoard(e, { name: 'Me', round: card(e, par) })), cut = cutOf('npc', l)!, least = prizes(e, 49, 0).at(-1)!; for (const s of l) if (s.par <= cut) expect(s.coins).toBeGreaterThanOrEqual(least); else expect(s.coins).toBe(0); }
+    expect(LEVELS.map((l) => l.prizes.reduce((a, b) => a + b, 0))).toEqual([3000, 6000, 10_000]); for (const { prizes: p } of LEVELS) { expect(p).toHaveLength(paidPlaces({ kind: 'npc' }, 49)); for (let i = 1; i < p.length; i++) expect(p[i]).toBeLessThanOrEqual(p[i - 1]); }
+    for (let k = 0; k < 20; k++) for (const e of eventsAt(T + k * DAY).slice(0, 7)) for (const par of [-3, 0, 4, 12]) { const l = award(e, npcBoard(e, { name: 'Me', round: card(e, par) })), cut = cutOf({ kind: 'npc' }, l)!, least = prizes(e, 49, 0).at(-1)!; for (const s of l) if (s.par <= cut) expect(s.coins).toBeGreaterThanOrEqual(least); else expect(s.coins).toBe(0); }
   });
   it('among members are a guaranteed pool and every fee, for three winners a day and five a week', () => {
     const [d, w] = eventsAt(T).slice(7), pay = (e: TourEvent, n: number) => award(e, rank(Array.from({ length: n }, (_, i) => ({ name: `${i}`, par: i, thru: 9 })))).map((s) => s.coins!);

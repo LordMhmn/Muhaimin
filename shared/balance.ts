@@ -14,7 +14,7 @@ const stat = (m: Model, most: number): Knob[] => statsFor(m.kind).map(([k, name]
 const price = (id: string, part: string, name: string): Knob => ({ key: `price:${priceKey(id)}`, page: 'shop', part, name, base: madePrice(id), min: 0, max: 100_000, step: 5 });
 const paid = (key: string, part: string, name: string, base: number): Knob => ({ key: `pay:${key}`, page: 'earn', part, name, base, min: 0, max: 10_000, step: 5 });
 const LINES = [['finish', 'Finish the round'], ['beat', 'Beat the computer golfers, or other members'], ['under', 'Finish under par'], ['record', 'Your best round under par']] as const;
-const TOURS: [Board, string][] = [...OPENS.map((o): [Board, string] => [`c${o.site}`, `${SITES[o.site].name} Open, against the computer`]), ['day', 'Daily Cup'], ['week', 'Weekly Cup']];
+const TOURS: [Board, string][] = [...OPENS.map((o): [Board, string] => [`c${o.site}`, `${o.name}, ${SITES[o.site].name}`]), ['day', 'Daily Cup'], ['week', 'Weekly Cup']];
 const tour = (b: Board, part: string): Knob[] => { const npc = b !== 'day' && b !== 'week', k = (n: keyof TourRules, name: string, min: number, max: number, step: number): Knob => ({ key: `tour:${b}:${n}`, page: 'tour', part, name, base: TOUR_RULES[b][n], min, max, step });
   return [k('fee', 'Entry fee', 0, 10_000, 10), k('prizes', npc ? 'All the prizes together' : 'In the pool before anybody pays', 0, 200_000, 100), k('tries', 'Tries each', 1, 9, 1), ...(npc ? [k('skill', 'Strokes added to the golfers’ scores', -6, 9, 0.5)] : [])]; };
 /** What goes by one price wherever it hangs is listed once: a cover fits any club, a bag's second colour costs the same as its trim, and bags go by their kind. */

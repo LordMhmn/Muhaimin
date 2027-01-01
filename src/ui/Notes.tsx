@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { answer, putAway, remind, type Note, type NoteKind } from '../net/notes';
-import { useStore } from '../store';
-import { Check, Close, Coin, People, Person } from './icons';
+import { setState, useStore } from '../store';
+import { Bell, Check, Close, Coin, People, Person, Trophy } from './icons';
 
-const ICONS: Record<NoteKind, () => React.JSX.Element> = { ask: Person, friend: Check, party: People, joined: People, gift: Coin };
+const ICONS: Record<NoteKind, () => React.JSX.Element> = { ask: Person, friend: Check, party: People, joined: People, gift: Coin, word: Bell, tour: Trophy };
 /** Seconds each stays. One that wants an answer waits longer. */
-const STAY = 7, ASKING = 16, DONE = 4;
+const STAY = 7, ASKING = 16, NEWS = 14, DONE = 4;
 
 /** The cards at the side. They keep out of the way over the ball, and their time stands still meanwhile. */
 export function Notes() {
@@ -15,9 +15,9 @@ export function Notes() {
 }
 
 function Card({ n }: { n: Note }) {
-  const el = useRef<HTMLElement>(null), [busy, setBusy] = useState(false), Icon = ICONS[n.kind];
+  const el = useRef<HTMLElement>(null), screen = useStore((s) => s.screen), [busy, setBusy] = useState(false), Icon = ICONS[n.kind];
   useEffect(() => {
-    let left = n.done ? DONE : n.yes ? ASKING : STAY;
+    let left = n.done ? DONE : n.yes ? ASKING : n.kind === 'word' || n.kind === 'tour' ? NEWS : STAY;
     const t = setInterval(() => { const c = el.current; if (!c || document.hidden || c.matches(':hover, :focus-within') || !c.checkVisibility({ visibilityProperty: true })) return; left -= 0.25; if (left <= 0) putAway(n.id); }, 250);
     return () => clearInterval(t);
   }, [n]);
@@ -27,6 +27,7 @@ function Card({ n }: { n: Note }) {
       <span className="note-mark"><Icon /></span>
       <p>{n.name && <b>{n.name}</b>} {n.text}</p>
       <button type="button" className="note-close" aria-label="Close" onClick={() => putAway(n.id, true)}><Close /></button>
+      {n.tour && screen === 'menu' && <div className="note-ends"><button type="button" className="btn primary" onClick={() => { setState({ tourAt: n.tour }); putAway(n.id, true); }}>See it</button></div>}
       {n.yes && !n.done && <div className="note-ends"><button type="button" className="btn primary" disabled={busy} onClick={() => say(true)}>{n.yes.label}</button><button type="button" className="btn" disabled={busy} onClick={() => say(false)}>{n.no!.label}</button></div>}
     </article>
   );

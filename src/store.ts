@@ -78,6 +78,7 @@ export interface UiState {
   /** Stepped back from the ball: swings are measured but nothing is hit. */
   practice: boolean; rehearsal: Rehearsal | null;
   /** A hole just picked up, which can be taken back until then. */ lifted: { until: number; hole: number } | null;
+  /** The tournament to open the page at. */ tourAt?: string;
   toast: { id: number; text: string } | null; /** What friends and the club have to say, at the side of the screen. */ notes: Note[];
   /** The leaderboard of the tournament being played. */ tour: TourNow | null;
   /** On the course only to watch. */ spectating: boolean; /** Coins won since this round began, shown until put away. */ earned: Earned[] | null; /** Computer golfers saved, and those met lately. */ golfers: { saved: number[]; met: number[] }; /** Bags put away under a name. */ bags: SavedBag[]; /** The day's goals and the purse, as the server last told them. */ daily: Daily | null; coins: number; /** Goes up when the owner has changed prices or clubs. */ balance: number;

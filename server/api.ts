@@ -52,8 +52,8 @@ export function api(accounts: Accounts, social: Social, tours: Tours, renamed: (
         }
         case 'POST /api/shop': said = accounts.buy(a, b.item); break;
         // For the owner of the game. Anybody else is told there is nothing here.
-        case 'GET /api/office': out(res, 200, { office: social.office(a) }); return;
-        case 'POST /api/office': if (!accounts.isOwner(a)) throw new Refusal('Nothing here.', 404); said = b.do === 'say' ? social.announce(a, b.text) : b.do === 'balance' ? accounts.retune(a, b.values) : b.do === 'keys' ? accounts.makeKeys(a, b.count, b.note) : b.do === 'dropkey' ? accounts.dropKey(a, b.code) : accounts.hand(a, other(), b.coins, b.give, b.take, b.note); out(res, 200, { me: social.me(a), said, office: social.office(a), balance: accounts.numbers() }); return;
+        case 'GET /api/office': out(res, 200, { office: { ...social.office(a), hosted: tours.hosted(a) } }); return;
+        case 'POST /api/office': if (!accounts.isOwner(a)) throw new Refusal('Nothing here.', 404); said = b.do === 'host' ? `It is set. ${social.herald(tours.host(a, b))}` : b.do === 'retell' ? social.proclaim(tours.again(a, b.id)) : b.do === 'calloff' ? `Called off. ${social.proclaim(`The ${tours.callOff(a, b.id).name} has been called off. Every fee is back`)}` : b.do === 'say' ? social.announce(a, b.text) : b.do === 'balance' ? accounts.retune(a, b.values) : b.do === 'keys' ? accounts.makeKeys(a, b.count, b.note) : b.do === 'dropkey' ? accounts.dropKey(a, b.code) : accounts.hand(a, other(), b.coins, b.give, b.take, b.note); out(res, 200, { me: social.me(a), said, office: { ...social.office(a), hosted: tours.hosted(a) }, balance: accounts.numbers() }); return;
         case 'POST /api/password': enter(await accounts.changePassword(a, b.old, b.next)); return;
         case 'POST /api/email': switch (b.do) {
           case 'set': said = await accounts.setEmail(ip, a, b.email, b.password); break; case 'confirm': said = accounts.confirm(a, b.code); break; case 'remove': await accounts.dropEmail(a, b.password); break; default: throw new Refusal('Unknown request.');

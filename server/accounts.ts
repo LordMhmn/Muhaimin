@@ -10,7 +10,7 @@ import type { Route } from '../shared/course';
 import type { Post } from './mail';
 import { EVERYTHING, isPrivate, needsBag, priceFor, allowed, allowedKit, allowedStuff, cleanStuff, isFirst, itemId, itemOf, owns, wearing } from '../shared/shop';
 import { dressed } from '../shared/wardrobe';
-import { setTourBook } from '../shared/tour';
+import { setHosted, setTourBook, type Hosted } from '../shared/tour';
 import { type Change, type Values, applyBalance, cleanValues, knobOf } from '../shared/balance';
 import { OWNER_ITEMS } from '../shared/gear';
 import { OLD_PAINT } from './clean';
@@ -26,6 +26,7 @@ export interface Account {
   /** Newest last. */ rounds: PlayedRound[]; stats: { shots: number; longest: number; rounds: number }; index: number | null;
   /** Won by playing; accounts from before there were any have none. */ coins?: number; /** Best to par over nine holes and eighteen. */ bests?: Bests; daily?: Daily; /** Their lowest score on each course and nine, and the day of it. */ cards?: Partial<Record<Route, Best>>;
   /** What they bought or were given. Accounts from before there was a shop have none until `belongings` has seen them. */ items?: string[]; gifts?: Gift[]; /** On the owner's account: every key made for signing up, newest last. */ keys?: SignKey[]; /** The key this account was made with. */ key?: string; /** What the owner of the game has handed out, newest last. */ handed?: Office['log']; /** The numbers the owner has changed, and when. */ balance?: { values: Values; log: Change[]; /** The tournament numbers since each time they changed: those already open go on with the ones they opened with. */ tours?: { at: number; v: Values }[] };
+  /** On the owner's account: the tournaments they host, newest last. */ hosted?: Hosted[];
   /** Their cards in tournaments, by the tournament's id. */ tours?: Record<string, Entry>;
   /** Who accepted them as a friend, until they have been told. */ news?: { at: number; who: string }[];
   friends: string[]; /** Ids of people who asked to be friends. */ asking: string[];
@@ -57,7 +58,7 @@ export class Accounts {
   constructor(readonly store: Store<Account>, readonly post: Post, private owner?: string) {}
   async open() { for (const a of await this.store.load()) { this.byId.set(a.id, a); this.byUser.set(a.username, a); for (const t of Object.keys(a.sessions)) this.byToken.set(t, a); } this.weigh(); }
   /** While a new version of the server takes over, the old one still saves for a moment. Picks up what it wrote. */
-  async catchUp() { for (const n of await this.store.news()) { const a = this.byId.get(n.id); if (a) { for (const t of Object.keys(a.sessions)) this.byToken.delete(t); Object.assign(a, n); } const now = a ?? n; if (!a) { if (this.byUser.has(n.username)) continue; this.byId.set(n.id, n); this.byUser.set(n.username, n); } for (const t of Object.keys(now.sessions)) this.byToken.set(t, now); } }
+  async catchUp() { for (const n of await this.store.news()) { const a = this.byId.get(n.id); if (a) { for (const t of Object.keys(a.sessions)) this.byToken.delete(t); Object.assign(a, n); } const now = a ?? n; if (!a) { if (this.byUser.has(n.username)) continue; this.byId.set(n.id, n); this.byUser.set(n.username, n); } for (const t of Object.keys(now.sessions)) this.byToken.set(t, now); if (now.id === this.owner) this.weigh(); } }
   save(a: Account) { this.store.put(a); }
   find(username: unknown): Account | undefined { return typeof username === 'string' ? this.byUser.get(username.trim().toLowerCase().replace(/^@/, '')) : undefined; }
 
@@ -192,7 +193,7 @@ export class Accounts {
   /** With the clubs that are the owner's alone. */
   things(a: Account): string[] { return this.isOwner(a) ? [...this.belongings(a), ...OWNER_ITEMS] : this.belongings(a); }
   /** The owner's numbers, put to work when the server starts and each time they change. */
-  weigh(): void { applyBalance(this.numbers()); setTourBook((this.owner && this.byId.get(this.owner)?.balance?.tours) || []); }
+  weigh(): void { applyBalance(this.numbers()); setTourBook((this.owner && this.byId.get(this.owner)?.balance?.tours) || []); setHosted((this.owner && this.byId.get(this.owner)?.hosted) || []); }
   numbers(): Values { return (this.owner && this.byId.get(this.owner)?.balance?.values) || {}; }
   /** `null` puts a number back to how the game was made. */
   retune(a: Account, change: unknown): string {

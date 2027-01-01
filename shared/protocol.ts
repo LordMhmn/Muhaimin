@@ -4,7 +4,7 @@ import type { ShotResult } from './physics';
 import type { Hand, SwingGrade, SwingInput } from './swing';
 import type { CartPose } from './cart';
 import type { Round } from './round';
-import type { TourNow } from './tour';
+import type { TourNow, Told } from './tour';
 import type { GameState, Music, Rules, Tune } from './game';
 import type { VenueId } from './venue';
 import type { Hour } from './hours';
@@ -133,7 +133,7 @@ export type ServerMessage =
   | { t: 'game'; game: GameState }
   | { t: 'music'; id: string; music: Music | null }
   /** Something everyone in the group should know. */
-  | { t: 'say'; text: string }
+  | { t: 'say'; text: string; /** From the owner to everybody: shown as a card. */ word?: number; /** About a hosted tournament. */ told?: Told }
   /** The hole just picked up can be taken back for this many milliseconds; 0 when it no longer can. */ | { t: 'lifted'; ms: number }
   | { t: 'joined'; player: PlayerState }
   | { t: 'left'; id: string }

@@ -52,6 +52,8 @@ export function Menu({ game }: { game: Game }) {
   // The golfer standing on the tee tries everything on straight away.
   const setP = (n: Profile) => { set(n); game.preview(n); if (me || SOLO) { setState({ profile: n }); persist('palmera.profile', n); } keep({ look: lookOf(n) }); };
   useEffect(() => { fromTour = false; const n = getState().nextProfile; if (n) { setState({ nextProfile: null }); setP(n); } }, []);
+  // Sent here by a card about a tournament.
+  const tourAt = useStore((s) => s.tourAt), sent = useRef(tourAt); useEffect(() => { if (tourAt && tourAt !== sent.current && me) { setHouse(null); setView('tour'); } sent.current = tourAt; }, [tourAt]);
   // A game for the party: friends only, with everything else as it was last time.
   const host = () => { const last = lastGame(); persist('palmera.game', { ...last, who: 'private' }); if (getState().venue !== 'course') setState({ venue: 'course' }); setHouse(null); setView('lobby'); setHosted((n) => n + 1); };
   useEffect(() => { set(saved); }, [saved]); // signing in brings the account's own clothes and name

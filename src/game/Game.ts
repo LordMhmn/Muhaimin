@@ -1,3 +1,4 @@
+import { hear } from '../net/notes';
 import { TRICKS, tricked } from '../../shared/trick';
 import type { Hour } from '../../shared/hours';
 import { SKIES, lawOf, raining, settled, type Sky } from '../../shared/sky';
@@ -919,7 +920,7 @@ export class Game {
         const r = this.remotes.get(m.id); if (r) { Object.assign(r.state, { x: m.x, z: m.z, yaw: m.yaw, lift: 0, seat: null, ball: null, cart: m.cart, round: m.round }); this.placeRemoteBall(r); } break;
       }
       case 'game': { const was = getState().game; setState({ game: m.game }); if (m.game.turn === this.meId && was?.turn !== m.game.turn && this.remotes.size) toast('Your turn'); break; }
-      case 'say': toast(m.text); return;
+      case 'say': if (m.word || m.told) hear(m.text, m.word, m.told); else toast(m.text); return;
       case 'tour': setState({ tour: m.tour }); return;
       case 'earned': setState((s) => ({ coins: m.coins, daily: m.daily, earned: m.items.length ? [...(s.earned ?? []), ...m.items] : s.earned, ...(s.account ? { account: { ...s.account, coins: m.coins, daily: m.daily } } : {}) })); if (m.items.length) this.audio.coins(); return;
       case 'music': if (m.id === this.meId) this.music = m.music; else { const r = this.remotes.get(m.id); if (r) r.state.music = m.music; } return;

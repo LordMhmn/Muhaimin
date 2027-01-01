@@ -97,7 +97,10 @@ function recover(code: string): Promise<void> {
 }
 
 // Prizes. Not while the server before this one may still be paying them.
-setInterval(() => { if (!settlingIn() && !closing) tours.settle(); }, Number(process.env.SETTLE_MS) || 60_000).unref();
+setInterval(() => { if (!settlingIn() && !closing) for (const d of tours.settle()) social.proclaim(`${d.winners.join(' and ')} won the ${d.name}, and ${d.coins.toLocaleString('en')} coins${d.winners.length > 1 ? ' each' : ''}`); }, Number(process.env.SETTLE_MS) || 60_000).unref();
+
+// Everybody hears it when a hosted tournament opens.
+setInterval(() => { for (const h of tours.opened()) social.herald(h); }, 10_000).unref();
 
 // ---------------------------------------------------------------- http
 const MIME: Record<string, string> = {

@@ -5,6 +5,7 @@ import { ask } from '../net/account';
 import { coinText } from './Goals';
 import { itemText } from './Goods';
 import { openProfile } from './Profile';
+import { Host } from './Host';
 import { Balance, type BalanceTab } from './Balance';
 import { Room, type Group } from './Room';
 import { Close, Coin, Plus } from './icons';
@@ -12,7 +13,7 @@ import { Close, Coin, Plus } from './icons';
 const KINDS = [['', 'All'], ['club', 'Clubs'], ...[...SLOTS, ...STUFF_SLOTS].map(([k, name]) => [k, name] as const)] as const;
 const NAMED = ALL_ITEMS.map((id) => ({ id, text: itemText(id), slot: itemOf(id)!.slot as string }));
 const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const GROUPS: Group<string>[] = [{ name: 'Players', kinds: [['give', 'Give'], ['keys', 'Sign-up keys'], ['say', 'Announce'], ['log', 'History']] }, { name: 'Balance', kinds: [['clubs', 'Clubs'], ['shop', 'Shop'], ['earn', 'Earnings'], ['tour', 'Tournaments'], ['changes', 'Changes']] }];
+const GROUPS: Group<string>[] = [{ name: 'Players', kinds: [['give', 'Give'], ['keys', 'Sign-up keys'], ['log', 'History']] }, { name: 'Everybody', kinds: [['host', 'Tournament'], ['say', 'Announce']] }, { name: 'Balance', kinds: [['clubs', 'Clubs'], ['shop', 'Shop'], ['earn', 'Earnings'], ['tour', 'Tournaments'], ['changes', 'Changes']] }];
 /** For the owner of the game: coins and things to give, players to look up, and a word to everybody. The server checks every request. */
 export function Owner() {
   const [office, setOffice] = useState<Office | null>(null), [who, setWho] = useState<string | null>(null), [find, setFind] = useState(''), [coins, setCoins] = useState(''), [kind, setKind] = useState(''), [seek, setSeek] = useState(''), [give, setGive] = useState<string[]>([]), [note, setNote] = useState(''), [word, setWord] = useState(''), [said, setSaid] = useState<string | null>(null), [bad, setBad] = useState(false), [busy, setBusy] = useState(false), [tab, setTab] = useState<string>('give');
@@ -22,9 +23,9 @@ export function Owner() {
   const found = useMemo(() => { const w = seek.trim().toLowerCase().split(/\s+/); return NAMED.filter((i) => (!kind || i.slot === kind) && w.every((k) => i.text.toLowerCase().includes(k))); }, [kind, seek]), n = Math.trunc(Number(coins)) || 0;
   const hand = async (sign: 1 | -1) => { if (await send({ username: who, coins: sign * Math.abs(n), give: sign > 0 ? give : [], note })) { setCoins(''); setGive([]); setNote(''); } };
   const go = (k: string) => { setTab(k); setSaid(null); };
-  if (GROUPS[1].kinds.some(([k]) => k === tab)) return <Balance groups={GROUPS} at={tab as BalanceTab} go={go} office={office} said={said} bad={bad} busy={busy} send={send} />;
+  if (GROUPS[2].kinds.some(([k]) => k === tab)) return <Balance groups={GROUPS} at={tab as BalanceTab} go={go} office={office} said={said} bad={bad} busy={busy} send={send} />;
   return (
-    <Room name="Owner's office" groups={GROUPS} at={tab} go={go} title={tab === 'give' ? (to ? 'Give' : 'Players') : tab === 'keys' ? 'Sign-up keys' : tab === 'say' ? 'Tell everybody' : 'What was given'}
+    <Room name="Owner's office" groups={GROUPS} at={tab} go={go} title={tab === 'give' ? (to ? 'Give' : 'Players') : tab === 'keys' ? 'Sign-up keys' : tab === 'say' ? 'Tell everybody' : tab === 'host' ? 'Host a tournament' : 'What was given'}
       side={tab === 'give' && to ? <button type="button" className="textlink" onClick={() => setWho(null)}>All players</button> : office && tab === 'give' ? <span className="soft">{office.players.length} {office.players.length === 1 ? 'player' : 'players'}</span> : undefined}
       foot={said || (tab === 'give' && to) ? <>{said && <p className={bad ? 'error' : 'soft'} role="status">{said}</p>}{tab === 'give' && to && <div className="row"><button type="button" className="btn primary" disabled={busy || (!n && !give.length)} onClick={() => void hand(1)}>Give</button><button type="button" className="btn" disabled={busy || !n} onClick={() => void hand(-1)}>Take coins away</button></div>}</> : undefined}>
       <div className="office">
@@ -45,7 +46,8 @@ export function Owner() {
           <label className="field"><span>Note with the gift</span><input value={note} maxLength={120} placeholder="Optional" autoComplete="off" onChange={(e) => setNote(e.target.value)} /></label>
         </>}
         {tab === 'keys' && <Keys office={office} busy={busy} send={send} />}
-        {tab === 'say' && <><label className="field"><span>Shown on screen to everybody playing</span><input value={word} maxLength={140} placeholder="Tournament starts in ten minutes" autoComplete="off" onChange={(e) => setWord(e.target.value)} /></label><button type="button" className="btn primary" disabled={busy || !word.trim()} onClick={() => void send({ do: 'say', text: word }).then((ok) => { if (ok) setWord(''); })}>Send</button></>}
+        {tab === 'host' && <Host office={office} busy={busy} send={send} />}
+        {tab === 'say' && <><label className="field"><span>Shown on screen to everybody playing, and to members in the menu</span><input value={word} maxLength={140} placeholder="Tournament starts in ten minutes" autoComplete="off" onChange={(e) => setWord(e.target.value)} /></label><button type="button" className="btn primary" disabled={busy || !word.trim()} onClick={() => void send({ do: 'say', text: word }).then((ok) => { if (ok) setWord(''); })}>Send</button></>}
         {tab === 'log' && (office?.log.length ? <ul className="log">{office.log.map((l, i) => <li key={i}><span><b>{l.taken ? 'Taken from' : 'Given to'} {l.to}</b><small>{[l.coins ? `${coinText(l.coins)} coins` : '', ...l.items.slice(0, 4).map(itemText), l.items.length > 4 ? `${l.items.length - 4} more` : ''].filter(Boolean).join(' · ')}{l.note ? ` “${l.note}”` : ''}</small></span><time>{day(l.at)}</time></li>)}</ul> : <p className="soft">Nothing given yet.</p>)}
       </div>
     </Room>
