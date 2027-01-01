@@ -78,6 +78,14 @@ export function learnLighter(from: QualityLevel): boolean {
 }
 
 /**
+ * After a phone or tablet has lost its graphics: one step lighter for next time, whether the level was found or chosen. Gives what the
+ * setting becomes, or null where nothing changes: a computer, or a device already on the lightest. Any level can still be chosen again.
+ */
+export function afterLoss(setting: QualityLevel | 'auto', level: QualityLevel, touch = isPocket()): QualityLevel | 'auto' | null {
+  if (!touch || level === 'low') return null; if (setting === 'auto') return learnLighter(level) ? 'auto' : null; return level === 'high' ? 'medium' : 'low';
+}
+
+/**
  * Trades sharpness for frame rate while playing. Changing the size of the picture costs a skipped frame by itself, so it is done in
  * two bold steps rather than many small ones, never in the middle of a swing, and it is taken back where it turns out not to help:
  * on a phone that shows no more than 30 pictures a second to save its battery, or when it is not the picture that takes the time.

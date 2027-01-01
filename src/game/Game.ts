@@ -48,7 +48,7 @@ import { YardageBook } from './YardageBook';
 import { plansFor, type BookData, type OwnDistance } from './bookPages';
 import { prepare, waiting, work } from './charts';
 import { lighten, lightnessAt, type Lightness } from './lighter';
-import { AdaptiveResolution, qualityOf, detectQuality, isPhone, isPocket, learnLighter, type Quality, type QualityLevel } from './quality';
+import { AdaptiveResolution, qualityOf, detectQuality, afterLoss, isPhone, isPocket, learnLighter, type Quality, type QualityLevel } from './quality';
 import './world/looks';
 import { Gallery } from './world/Gallery';
 import { Staff } from './world/Staff';
@@ -264,7 +264,7 @@ export class Game {
     this.net.onMessage = (m) => this.onServer(m); this.net.onPing = (ms) => setState({ ping: Math.round(ms) });
     this.adaptive.floor = s.quality === 'auto' ? 0.62 : 0.78; this.sized.observe(canvas);
     addEventListener('wheel', this.onWheel, { passive: false }); addEventListener('keydown', this.onKey); addEventListener('keyup', this.onKeyUp); addEventListener('blur', this.letGo);
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (getState().round && !getState().spectating) { try { sessionStorage.setItem('palmera.back', '1'); } catch { /* private mode */ } } setState({ fatal: getState().round && getState().account ? 'Your device ran short of graphics memory. Your round is kept: reload to go on from the same hole.' : 'Your device ran short of graphics memory. Reload the page to keep playing.' }); });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); const set = getState().settings, next = document.hidden ? null : afterLoss(set.quality, this.quality.level), lighter = next ? ' Graphics will be one step lighter from now on, and you can change that in the settings.' : ''; if (next && next !== set.quality) persist('palmera.settings', { ...set, quality: next }); if (getState().round && !getState().spectating) { try { sessionStorage.setItem('palmera.back', '1'); } catch { /* private mode */ } } setState({ fatal: (getState().round && getState().account ? 'Your device ran short of graphics memory. Your round is kept: reload to go on from the same hole.' : 'Your device ran short of graphics memory. Reload the page to keep playing.') + lighter }); });
   }
 
   // ------------------------------------------------------------ lifecycle

@@ -42,3 +42,11 @@ describe('sharpness while playing', () => {
 describe('levels on a phone', () => {
   it('are clearly apart, in sharpness and in what grows', () => { const [l, m, h] = (['low', 'medium', 'high'] as const).map((q) => qualityOf(q, true)); for (const [a, b] of [[l, m], [m, h]]) { expect(b.maxPixelRatio / a.maxPixelRatio).toBeGreaterThan(1.3); expect(b.grassBlades).toBeGreaterThan(a.grassBlades * 1.8); expect(b.canopy).toBeGreaterThan(a.canopy * 1.4); } expect(l.post).toBeNull(); expect(h.treeShadow).toBeLessThan(qualityOf('high', false).treeShadow); });
 });
+
+describe('after the graphics were lost', () => {
+  it('goes one step lighter on a phone or tablet, and never on a computer', async () => {
+    const { afterLoss } = await import('../src/game/quality'); expect(afterLoss('high', 'high', true)).toBe('medium'); expect(afterLoss('medium', 'medium', true)).toBe('low'); expect(afterLoss('low', 'low', true)).toBeNull(); expect(afterLoss('high', 'high', false)).toBeNull();
+    const kept: Record<string, string> = {}, had = globalThis.localStorage; Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { setItem: (k: string, v: string) => { kept[k] = v; }, getItem: () => null } });
+    try { expect(afterLoss('auto', 'medium', true)).toBe('auto'); expect(Object.values(kept)).toEqual(['low']); } finally { Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: had }); }
+  });
+});
