@@ -49,7 +49,8 @@ export class YardageBook extends THREE.Group {
   }
 
   setProfile(p: Profile): void {
-    const glove = glovesOn(p.outfit, p.hand)[0], flesh = rgb(p.outfit.skin), skin = glove?.base ?? flesh, k = p.hand === 'right' ? 1 : -1, s = new Sculpt();
+    // The book is held in the trail hand, on the outer side: the right for a right-hander, which as a rule has no glove on.
+    const glove = glovesOn(p.outfit, p.hand)[1], flesh = rgb(p.outfit.skin), skin = glove?.base ?? flesh, k = p.hand === 'right' ? 1 : -1, s = new Sculpt();
     // The free hand grips the outer edge: palm and fingers behind, thumb resting on the page.
     s.add(new THREE.SphereGeometry(1, 20, 14), skin, [W / 2 + 0.012, -0.052, -0.022], [0, 0.35, -0.3], [0.03, 0.045, 0.019]);
     for (let i = 0; i < 4; i++) s.add(new THREE.CapsuleGeometry(0.0085, 0.05, 5, 10), shade(skin, 0.94), [W / 2 - 0.02, -0.02 - i * 0.0185, -0.0145], [0, 0, Math.PI / 2 - 0.12]);

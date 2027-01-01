@@ -57,8 +57,10 @@ export const isEighteen = (route: Route): boolean => ROUTES[route].last - ROUTES
 
 /** East of the first course there is nothing but sea until the second; the third lies far to the west; the newer ones are a long way north. */
 const EAST = 1900, WEST = -2200, NORTH = 3300, SOUTH = -3300, LAID = [() => PALMERA, headland, magnolia, auldhaven, lagoon, longleaf, steelmoor] as const;
-export const courseOf = (site: SiteId): Course => LAID[site]();
-const at = (x: number, d: number) => (d > NORTH ? (x < WEST ? auldhaven() : x > EAST ? longleaf() : lagoon()) : d < SOUTH ? steelmoor() : x > EAST ? headland() : x < WEST ? magnolia() : PALMERA), of = (hole: number) => courseOf(siteOf(hole));
+/** The server starts with every course laid out already (server/laid.ts). */
+const READY = (globalThis as { laid?: Course[] }).laid;
+export const courseOf = (site: SiteId): Course => (site && READY?.[site]) || LAID[site]();
+const at = (x: number, d: number) => (d > NORTH ? courseOf(x < WEST ? 3 : x > EAST ? 5 : 4) : d < SOUTH ? courseOf(6) : x > EAST ? courseOf(1) : x < WEST ? courseOf(2) : PALMERA), of = (hole: number) => courseOf(siteOf(hole));
 
 export const onHole = (hole: number, a: number, s: number) => of(hole).onHole(hole % 18, a, s);
 export const placeOn = (hole: number, x: number, z: number) => of(hole).placeOn(hole % 18, x, z);

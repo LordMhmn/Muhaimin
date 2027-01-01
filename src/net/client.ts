@@ -59,8 +59,9 @@ export class NetClient {
       try { ws = new WebSocket(serverUrl()); } catch { reject(new Error('Could not reach the multiplayer server.')); return; }
       this.close();
       this.ws = ws;
-      const timer = window.setTimeout(() => { fail('The multiplayer server did not respond.'); ws.close(); }, 8000);
-      ws.onopen = () => this.raw({ t: 'join', v: PROTOCOL, mode, venue: this.venue, hour: this.hour, sky: this.sky, route: this.route, code, token, profile: this.profile, rules: this.rules, watch: this.watching || undefined, tour: mode === 'tour' ? this.tour : undefined, page: 2 });
+      const late = () => { fail('The multiplayer server did not respond.'); ws.close(); }; let timer = window.setTimeout(late, 12000);
+      // Once it has picked up it is there, if busy: it may be laying out the course.
+      ws.onopen = () => { clearTimeout(timer); timer = window.setTimeout(late, 45000); this.raw({ t: 'join', v: PROTOCOL, mode, venue: this.venue, hour: this.hour, sky: this.sky, route: this.route, code, token, profile: this.profile, rules: this.rules, watch: this.watching || undefined, tour: mode === 'tour' ? this.tour : undefined, page: 2 }); };
       ws.onmessage = (e) => {
         if (this.ws !== ws) return;
         this.lastSeen = performance.now();

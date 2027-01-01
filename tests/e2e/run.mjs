@@ -4,10 +4,12 @@
  */
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 
 let pw;
 try { pw = await import('playwright'); } catch { pw = createRequire('/')('playwright'); }
+/** Started as it is on the web, with the courses laid out beforehand. */
+const SERVER = existsSync('dist-server/courses.blob') ? ['--snapshot-blob', 'dist-server/courses.blob'] : ['dist-server/index.mjs'];
 const { chromium, devices } = pw.default ?? pw;
 const OUT = 'test-results'; mkdirSync(OUT, { recursive: true });
 /** Each fault once, with where it came from. */
@@ -16,7 +18,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const check = (ok, what) => { if (!ok) throw new Error(`FAILED: ${what}`); console.log(`  ok  ${what}`); };
 
 function startServer(port) {
-  const p = spawn(process.execPath, ['dist-server/index.mjs'], { env: { ...process.env, PORT: String(port) } });
+  const p = spawn(process.execPath, SERVER, { env: { ...process.env, PORT: String(port) } });
   return new Promise((ok) => p.stdout.on('data', () => ok(p)));
 }
 
@@ -544,7 +546,7 @@ const scenarios = {
   },
   /** The owner gives, a member buys, and both look at who plays how. On a server of its own, because the owner is set when it starts. */
   async shop(b) {
-    const port = 21000 + (process.pid % 900), DATA_FILE = `${OUT}/shop-${process.pid}.json`, boot = async (OWNER_ID = '') => { const s = spawn(process.execPath, ['dist-server/index.mjs'], { env: { ...process.env, PORT: String(port), DATABASE_URL: '', DATA_FILE, OWNER_ID }, stdio: 'ignore' }); for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch { /* not yet */ } await sleep(150); } return s; };
+    const port = 21000 + (process.pid % 900), DATA_FILE = `${OUT}/shop-${process.pid}.json`, boot = async (OWNER_ID = '') => { const s = spawn(process.execPath, SERVER, { env: { ...process.env, PORT: String(port), DATABASE_URL: '', DATA_FILE, OWNER_ID }, stdio: 'ignore' }); for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch { /* not yet */ } await sleep(150); } return s; };
     let server = await boot(); const join = async (n) => (await fetch(`http://localhost:${port}/api/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: n, password: 'longpassword1', name: n }) })).headers.get('set-cookie').split(';')[0].split('=');
     try {
       const pass = { boss: await join('boss'), pat: await join('pat') }; await sleep(800); server.kill(); await sleep(900); const kept = JSON.parse(readFileSync(DATA_FILE, 'utf8')); server = await boot((Array.isArray(kept) ? kept : Object.values(kept.accounts ?? kept)).find((a) => a.username === 'boss').id);
@@ -566,7 +568,7 @@ const scenarios = {
   },
   /** A closed club: the owner makes a key, a guest finds the range only, and the key makes one account. */
   async keys(b) {
-    const port = 28000 + (process.pid % 900), DATA_FILE = `${OUT}/keys-${process.pid}.json`, boot = async (OWNER_ID = '') => { const s = spawn(process.execPath, ['dist-server/index.mjs'], { env: { ...process.env, PORT: String(port), DATABASE_URL: '', DATA_FILE, OWNER_ID }, stdio: 'ignore' }); for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch { /* not yet */ } await sleep(150); } return s; }, base = `http://localhost:${port}/`;
+    const port = 28000 + (process.pid % 900), DATA_FILE = `${OUT}/keys-${process.pid}.json`, boot = async (OWNER_ID = '') => { const s = spawn(process.execPath, SERVER, { env: { ...process.env, PORT: String(port), DATABASE_URL: '', DATA_FILE, OWNER_ID }, stdio: 'ignore' }); for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch { /* not yet */ } await sleep(150); } return s; }, base = `http://localhost:${port}/`;
     let server = await boot(); try {
       const [name, value] = (await fetch(`${base}api/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'boss', password: 'longpassword1', name: 'Boss' }) })).headers.get('set-cookie').split(';')[0].split('='); await sleep(800); server.kill(); await sleep(900); const kept = JSON.parse(readFileSync(DATA_FILE, 'utf8')); server = await boot((Array.isArray(kept) ? kept : Object.values(kept.accounts ?? kept))[0].id);
       const come = async (phone, cookie, url = base) => { const c = await b.newContext(phone ? { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 720 } }); if (cookie) await c.addCookies([{ name, value, url: base }]); await c.addInitScript(() => { localStorage.setItem('palmera.settings', JSON.stringify({ quality: 'low' })); localStorage.setItem('palmera.venue', '"course"'); }); const p = await c.newPage(); p.setDefaultTimeout(40000); p.errors = []; p.on('pageerror', (e) => note(p.errors, e)); await p.goto(url); await p.waitForSelector('.menu', { timeout: 60000 }); return p; };
@@ -593,7 +595,7 @@ const scenarios = {
   },
   /** A tournament: in from the menu, a stroke, the page refreshed, round to the prize, and a second play that is left in the middle. On a server of its own, so that the player has coins. */
   async tour(b) {
-    const port = 22000 + (process.pid % 900), DATA_FILE = `${OUT}/tour-${process.pid}.json`, boot = async () => { const s = spawn(process.execPath, ['dist-server/index.mjs'], { env: { ...process.env, PORT: String(port), DATABASE_URL: '', DATA_FILE, OWNER_ID: '', OVERLAP_MS: '1' }, stdio: 'ignore' }); for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch { /* not yet */ } await sleep(150); } return s; };
+    const port = 22000 + (process.pid % 900), DATA_FILE = `${OUT}/tour-${process.pid}.json`, boot = async () => { const s = spawn(process.execPath, SERVER, { env: { ...process.env, PORT: String(port), DATABASE_URL: '', DATA_FILE, OWNER_ID: '', OVERLAP_MS: '1' }, stdio: 'ignore' }); for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch { /* not yet */ } await sleep(150); } return s; };
     let server = await boot(); try {
     await fetch(`http://localhost:${port}/api/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'touring', password: 'longpassword1', name: 'touring' }) }); await sleep(800); server.kill(); await sleep(900); const kept = JSON.parse(readFileSync(DATA_FILE, 'utf8')); (Array.isArray(kept) ? kept : Object.values(kept.accounts ?? kept)).forEach((a) => { a.coins = 130; }); writeFileSync(DATA_FILE, JSON.stringify(kept)); server = await boot();
     const guest = await open(b, port, { ctx: { viewport: { width: 960, height: 600 } } }); await guest.click('.menu-bar nav >> text=Tournaments'); await guest.waitForSelector('.tour-pool'); check((await guest.locator('.rail button').count()) === 5 && /3,000/.test(await guest.textContent('.tour-pool')), 'a guest sees the five that are on'); check((await guest.locator('.room-foot >> text=Sign in').count()) === 1, 'and is asked to sign in'); await guest.close();
@@ -689,7 +691,7 @@ const scenarios = {
   /** The cart speaker: the radio, then YouTube with a stand-in for its player, since the real one cannot be reached from a test machine. */
   async music(b) {
     // On a server of its own, so that the player has the coins for a radio.
-    const port = 23000 + (process.pid % 900), DATA_FILE = `${OUT}/music-${process.pid}.json`, boot = async () => { const s = spawn(process.execPath, ['dist-server/index.mjs'], { env: { ...process.env, PORT: String(port), DATABASE_URL: '', DATA_FILE, OWNER_ID: '' }, stdio: 'ignore' }); for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch { /* not yet */ } await sleep(150); } return s; };
+    const port = 23000 + (process.pid % 900), DATA_FILE = `${OUT}/music-${process.pid}.json`, boot = async () => { const s = spawn(process.execPath, SERVER, { env: { ...process.env, PORT: String(port), DATABASE_URL: '', DATA_FILE, OWNER_ID: '' }, stdio: 'ignore' }); for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch { /* not yet */ } await sleep(150); } return s; };
     let server = await boot(); try {
     await fetch(`http://localhost:${port}/api/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'tuneful', password: 'longpassword1', name: 'tuneful' }) }); await sleep(800); server.kill(); await sleep(900); const kept = JSON.parse(readFileSync(DATA_FILE, 'utf8')); (Array.isArray(kept) ? kept : Object.values(kept.accounts ?? kept)).forEach((a) => { a.coins = 1000; }); writeFileSync(DATA_FILE, JSON.stringify(kept)); server = await boot();
     const p = await open(b, port, { venue: 'course', ctx: { viewport: { width: 960, height: 600 } } }); await p.context().request.post(`http://localhost:${port}/api/signin`, { data: { username: 'tuneful', password: 'longpassword1' } }); await p.reload(); await p.waitForSelector('.bar-coins'); await p.route('https://www.youtube.com/iframe_api', (r) => r.fulfill({ contentType: 'text/javascript', body: `window.tube=[];window.YT={Player:class{constructor(el,o){this.o=o;this.log=[];this.vol=-1;tube.push(this);el.textContent='video';setTimeout(()=>o.events.onReady(),20)}loadVideoById(v){this.log.push(v)}loadPlaylist(v){this.log.push(v)}setVolume(v){this.vol=v}mute(){}unMute(){}playVideo(){}pauseVideo(){this.log.push('pause')}seekTo(){}getCurrentTime(){return 0}getDuration(){return 100}destroy(){this.gone=true}}};onYouTubeIframeAPIReady()` }));
@@ -725,7 +727,7 @@ const scenarios = {
   },
   /** Carrying the same bag as somebody else: bought in one go, taken off the purse, and in the bag at once. */
   async copybag(b) {
-    const port = 26000 + (process.pid % 900), DATA_FILE = `${OUT}/copy-${process.pid}.json`, boot = async () => { const s = spawn(process.execPath, ['dist-server/index.mjs'], { env: { ...process.env, PORT: String(port), DATABASE_URL: '', DATA_FILE, OWNER_ID: '' }, stdio: 'ignore' }); for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch { /* not yet */ } await sleep(150); } return s; };
+    const port = 26000 + (process.pid % 900), DATA_FILE = `${OUT}/copy-${process.pid}.json`, boot = async () => { const s = spawn(process.execPath, SERVER, { env: { ...process.env, PORT: String(port), DATABASE_URL: '', DATA_FILE, OWNER_ID: '' }, stdio: 'ignore' }); for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch { /* not yet */ } await sleep(150); } return s; };
     let server = await boot(); try {
     await fetch(`http://localhost:${port}/api/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'mimic', password: 'longpassword1', name: 'mimic' }) }); await sleep(800); server.kill(); await sleep(900); const kept = JSON.parse(readFileSync(DATA_FILE, 'utf8')); (Array.isArray(kept) ? kept : Object.values(kept.accounts ?? kept)).forEach((a) => { a.coins = 9000; }); writeFileSync(DATA_FILE, JSON.stringify(kept)); server = await boot();
     const p = await open(b, port, { venue: 'course', ctx: { viewport: { width: 1200, height: 680 } } }); await p.context().request.post(`http://localhost:${port}/api/signin`, { data: { username: 'mimic', password: 'longpassword1' } }); await p.reload(); await p.waitForSelector('.bar-coins'); await intoClub(p);
@@ -738,7 +740,7 @@ const scenarios = {
   },
   /** The television in a cart: the video window lies exactly over its glass from the seat, and is a window again anywhere else. */
   async tv(b) {
-    const port = 24000 + (process.pid % 900), DATA_FILE = `${OUT}/tv-${process.pid}.json`, boot = async () => { const s = spawn(process.execPath, ['dist-server/index.mjs'], { env: { ...process.env, PORT: String(port), DATABASE_URL: '', DATA_FILE, OWNER_ID: '' }, stdio: 'ignore' }); for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch { /* not yet */ } await sleep(150); } return s; };
+    const port = 24000 + (process.pid % 900), DATA_FILE = `${OUT}/tv-${process.pid}.json`, boot = async () => { const s = spawn(process.execPath, SERVER, { env: { ...process.env, PORT: String(port), DATABASE_URL: '', DATA_FILE, OWNER_ID: '' }, stdio: 'ignore' }); for (let i = 0; i < 100; i++) { try { if ((await fetch(`http://localhost:${port}/health`)).ok) break; } catch { /* not yet */ } await sleep(150); } return s; };
     let server = await boot(); try {
     await fetch(`http://localhost:${port}/api/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'telly', password: 'longpassword1', name: 'telly' }) }); await sleep(800); server.kill(); await sleep(900); const kept = JSON.parse(readFileSync(DATA_FILE, 'utf8')); (Array.isArray(kept) ? kept : Object.values(kept.accounts ?? kept)).forEach((a) => { a.coins = 4000; }); writeFileSync(DATA_FILE, JSON.stringify(kept)); server = await boot();
     const p = await open(b, port, { venue: 'course', ctx: { viewport: { width: 1200, height: 680 } } }); await p.context().request.post(`http://localhost:${port}/api/signin`, { data: { username: 'telly', password: 'longpassword1' } }); await p.evaluate(() => localStorage.setItem('palmera.tubeAt', JSON.stringify({ x: 0.3, y: 0.6 }))); await p.reload(); await p.waitForSelector('.bar-coins');

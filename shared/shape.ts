@@ -7,6 +7,9 @@ export interface Shape { x: number; d: number; x0: number; x1: number; d0: numbe
 /** Cuts the corners twice, so an outline of a few points bends like the real edge. */
 const round = (p: number[]): number[] => { for (let k = 0; k < 2; k++) { const o: number[] = [], n = p.length; for (let i = 0; i < n; i += 2) { const x = p[i], d = p[i + 1], u = p[(i + 2) % n], v = p[(i + 3) % n]; o.push(x * 0.75 + u * 0.25, d * 0.75 + v * 0.25, x * 0.25 + u * 0.75, d * 0.25 + v * 0.75); } p = o; } return p; };
 
+/** Set while the courses are laid out ahead of time (server/laid.ts): the grids made on the way are then let go, being quick to make again where somebody plays. */
+export const spare: { grids: (() => void)[] | null } = { grids: null };
+
 /** `holes` are islands of something else inside it, such as trees in a fairway. */
 export function shape(outline: number[], step: number, holes: number[][] = []): Shape {
   const rings = [outline, ...holes].map(round); let x0 = Infinity, x1 = -Infinity, d0 = Infinity, d1 = -Infinity;
@@ -27,7 +30,7 @@ export function shape(outline: number[], step: number, holes: number[][] = []): 
     x: (x0 + x1) / 2, d: (d0 + d1) / 2, x0, x1, d0, d1, line: rings[0],
     sdf(x, d) {
       const u = (x - gx) / step, v = (d - gd) / step; if (u < 0 || v < 0 || u >= nx - 1 || v >= nd - 1) return REACH;
-      grid ??= fill(); const i = Math.floor(u), j = Math.floor(v), c = j * nx + i, f = u - i; return lerp(lerp(grid[c], grid[c + 1], f), lerp(grid[c + nx], grid[c + nx + 1], f), v - j);
+      if (!grid) { grid = fill(); spare.grids?.push(() => { grid = null; }); } const i = Math.floor(u), j = Math.floor(v), c = j * nx + i, f = u - i; return lerp(lerp(grid[c], grid[c + 1], f), lerp(grid[c + nx], grid[c + nx + 1], f), v - j);
     },
   };
 }

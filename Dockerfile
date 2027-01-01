@@ -14,4 +14,4 @@ COPY --from=build /app/dist-server ./dist-server
 USER node
 EXPOSE 8787
 HEALTHCHECK CMD wget -qO- http://localhost:$PORT/health || exit 1
-CMD ["node", "dist-server/index.mjs"]
+CMD ["sh", "-c", "node --snapshot-blob dist-server/courses.blob check 2>/dev/null && exec node --snapshot-blob dist-server/courses.blob || exec node dist-server/index.mjs"]
