@@ -24,6 +24,7 @@ import { far, farText, farUnit, inYards, inchText, near, nearText, nearUnit, ris
 import { EarnedCard, GoalSheet } from './Goals';
 import { TourBoard } from './Tours';
 import { useSnug } from './snug';
+import { useUndo } from './undo';
 import { CourseMap } from './CourseMap';
 import { shortOrPast } from '../game/AimGuide';
 
@@ -79,6 +80,7 @@ export function Hud({ game }: { game: Game }) {
       {!spectating && <><ClubCard game={game} open={() => setBag(true)} />{practice ? <PracticePanel /> : <ShotPanel />}</>}
       {spectating && <Gallery game={game} touch={touch} card={() => setCard(true)} />}
       <Toast />
+      {!card && <UndoPickUp game={game} touch={touch} />}
       <Lost />
       {bag && <Bag game={game} close={() => setBag(false)} />}
       {card && (course || spectating) && <Scorecard game={game} close={() => setCard(false)} />}
@@ -689,6 +691,11 @@ function Lost() {
   return <div className="gone-off" role="status"><i className="lost-ball" aria-hidden /><span><b>{off ? 'No internet connection' : secs > 20 ? 'Waking the server' : 'Reconnecting'}</b><small>{off ? 'You can keep playing. We rejoin when you are back.' : secs > 20 ? 'This can take a minute. You can keep playing.' : 'You can keep playing meanwhile'}</small></span></div>;
 }
 
+/** For a few seconds after a hole is picked up: that was not meant. */
+function UndoPickUp({ game, touch }: { game: Game; touch: boolean }) {
+  const [l, secs] = useUndo(); if (!l) return null;
+  return <div className="undo" role="status"><span>Hole {CARDS[l.hole].n} picked up</span><button className="btn primary" onClick={() => game.undoPickUp()}>Undo{!touch && <kbd>Z</kbd>}<small>{secs}</small></button></div>;
+}
 function Toast() {
   const t = useStore((s) => s.toast);
   useEffect(() => {

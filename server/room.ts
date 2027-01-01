@@ -17,7 +17,7 @@ import { BAY_COUNT } from '../shared/range';
 import { SEATS, SEAT_REACH, cleanSeat } from '../shared/houses';
 import { parkByTee } from '../shared/route';
 import { loadBag, CART_BOOST, CART_REACH, CART_SPEED, cartFits, cartGap, cartRoom, parkNear, parked, seatAt, stepOut, type CartPose } from '../shared/cart';
-import { afterShot, besideLie, canConcede, concede, newRound, pickUp, strokesTotal, toPar, type Round } from '../shared/round';
+import { afterShot, besideLie, canConcede, concede, newRound, pickUp, UNDO_MS, strokesTotal, toPar, type Round } from '../shared/round';
 import { CARDS, ROUTES, courseOf, isEighteen, siteOn, teeOk, type Route } from '../shared/course';
 import { NINES, type Nine } from '../shared/handicap';
 import { STILL, weather, windAt } from '../shared/wind';
@@ -29,7 +29,7 @@ import type { Sky } from '../shared/sky';
 import { PLACE_REACH, RUN_SPEED, canStand, safeSpot, onGrid, placeProblem } from '../shared/walk';
 import { PLAIN_RULES, PLAYERS_MAX, WATCHERS_MAX, cleanTune, type Rules } from '../shared/game';
 import { LOOKS, type ClientMessage, type Look, type Outfit, type Spot } from '../shared/protocol';
-import { Flight, type SavedFlight } from './flight';
+import { Flight, type Before, type SavedFlight } from './flight';
 import { PICKUPS_MAX, beats, nineIsDone, nineToPar, payFor, payForWin, payNow, shotDeed, type Bests, type Daily, type Deed, type Earned, type Pay } from '../shared/rewards';
 import { ballAt, cleanLoft, evaluateSwing, fromLie, grabbed, measured, sanitiseSwing, type Hand } from '../shared/swing';
 
@@ -96,6 +96,7 @@ export class Room {
 
   /** Stops the game where it is and gives everything another server needs to carry on with it. */
   pack(): SavedRoom {
+    this.settled();
     const flight = this.flight?.pack() ?? null; this.flight?.close();
     return { v: SAVED, code: this.code, isPublic: this.isPublic, place: this.place, alone: this.alone, rules: this.flight?.rules ?? PLAIN_RULES, hour: this.hour, route: this.route, seed: this.seed, dawn: this.dawn, shots: this.shotCounter, live: this.live, pays: this.pays, ...(this.sky ? { sky: this.sky } : {}), ...(this.tour ? { tour: this.tour } : {}), flight,
       members: [...this.members.values()].map(({ socket: _s, dropTimer, ...m }) => { if (dropTimer) clearTimeout(dropTimer); return m; }) };
@@ -189,6 +190,7 @@ export class Room {
   }
 
   remove(m: Member): void {
+    this.settled(m);
     for (const o of this.members.values()) if (o !== m && o.state.seat === m.state.id) this.seat(o, null, true); // nobody is left sitting in a cart that has gone
     if (m.dropTimer) clearTimeout(m.dropTimer);
     if (!this.members.delete(m.state.id)) return;
@@ -296,7 +298,7 @@ export class Room {
   /** A player stops for now, or for good, and stays to watch. Their card is kept in case they come back. */
   sitOut(m: Member): void {
     const st = m.state; if (st.watcher || !st.round || !this.flight) return; if (this.tour) { send(m.socket, { t: 'say', text: 'A tournament card cannot be put down. Leave the round to end this try' }); return; }
-    m.kept = st.round.done ? undefined : { ...st.round, wait: false }; st.watcher = true; st.round = null; st.ball = null; st.bay = this.freeBay(true); this.flight.gone(m); this.broadcast({ t: 'joined', player: st });
+    this.settled(m); m.kept = st.round.done ? undefined : { ...st.round, wait: false }; st.watcher = true; st.round = null; st.ball = null; st.bay = this.freeBay(true); this.flight.gone(m); this.broadcast({ t: 'joined', player: st });
     for (const o of this.members.values()) if (o !== m) send(o.socket, { t: 'say', text: `${st.name} has stopped playing and is watching` });
   }
   /** Where a spectator is taken: near whoever is playing, off to the side. */
@@ -309,15 +311,39 @@ export class Room {
       st.cart = parkNear(this.venue, { x, z }, a, this.carts(m)) ?? st.cart; this.broadcast({ t: 'moved', id: st.id, x, z, yaw: st.yaw, cart: st.cart, round: null }); return;
     }
   }
+  /** Holes picked up that can still be taken back. Until that is over nothing is paid for them or written in the record. */
+  private lifts = new Map<Member, { was: Round; before: Before | null; skipped?: Nine[]; lifted?: number[]; timer: ReturnType<typeof setTimeout> }>();
+  /** They stand now: this player's, or everybody's. */
+  settled(only?: Member): void {
+    for (const [m, l] of [...this.lifts]) {
+      if (only && m !== only) continue; clearTimeout(l.timer); this.lifts.delete(m); send(m.socket, { t: 'lifted', ms: 0 });
+      for (const [o, was] of l.before?.rounds ?? []) if (o !== m && this.members.has(o.state.id)) this.reward(o, was, []);
+      this.reward(m, l.was, [], true); this.record(m); if (m.state.round?.done) this.scored(m);
+    }
+  }
+  private lift(m: Member): void {
+    const st = m.state, was = st.round!; if (was.done) return; this.settled(m); this.playedOn(was);
+    const l = { was, before: this.flight?.before(m) ?? null, skipped: m.skipped && [...m.skipped], lifted: m.lifted && [...m.lifted], timer: setTimeout(() => this.settled(m), UNDO_MS + 1200) }, k = Math.floor(was.hole / 9);
+    if (!was.strokes) (m.skipped ??= []).push(NINES[k]); m.lifted ??= []; m.lifted[k] = (m.lifted[k] ?? 0) + 1; st.round = pickUp(was, st.bay); st.ball = null; this.lifts.set(m, l);
+    if (!st.round.done) this.scored(m); this.tellRound(m); this.flight?.ended(m, false); if (st.bot) this.settled(m); else send(m.socket, { t: 'lifted', ms: UNDO_MS });
+  }
+  /** Back on the hole as if it had never been picked up, and back at the ball if they have gone on from it. */
+  private undo(m: Member): void {
+    const l = this.lifts.get(m), st = m.state; if (!l || !st.round) { send(m.socket, { t: 'lifted', ms: 0 }); return; }
+    clearTimeout(l.timer); this.lifts.delete(m); m.skipped = l.skipped; m.lifted = l.lifted; st.round = l.was; st.ball = null; if (l.before) this.flight?.takeBack(m, l.before);
+    send(m.socket, { t: 'lifted', ms: 0 }); this.scored(m); if (Math.hypot(st.x - l.was.lie.x, st.z - l.was.lie.z) > 12) this.round(m, 'go'); else this.tellRound(m);
+  }
+  /** Somebody in a game played together has gone on to another hole: what was picked up before it stands. */
+  private playedOn(by: Round | null): void { for (const [o, l] of [...this.lifts]) if (this.flight?.passed(l.was.hole, by)) this.settled(o); }
   round(m: Member, what: unknown): void {
     const st = m.state, was = st.round; if (!st.round) { if (st.watcher && what === 'go') this.gallery(m); else if (st.watcher && what === 'again' && this.flight?.show && this.flight.again()) for (const o of this.members.values()) if (o.state.watcher && o.state.connected) this.gallery(o); return; }
     if (what === 'again' && this.tour) return; // one card each
+    if (what === 'pickup') { this.lift(m); return; } if (what === 'undo') { this.undo(m); return; } if (what === 'again') this.settled();
     if (what === 'again' && this.flight?.set) { if (!this.flight.again()) { send(m.socket, { t: 'say', text: 'Somebody is still playing' }); return; } }
     else if (what === 'again') { st.round = newRound(st.bay, this.route); this.forget(m); }
-    else if (what === 'pickup') { if (st.round.done) return; if (!st.round.strokes) (m.skipped ??= []).push(NINES[Math.floor(st.round.hole / 9)]); const k = Math.floor(st.round.hole / 9); m.lifted ??= []; m.lifted[k] = (m.lifted[k] ?? 0) + 1; st.round = pickUp(st.round, st.bay); st.ball = null; }
-    else if (what === 'concede') { if (!canConcede(st.round)) return; st.round = concede(st.round, st.bay); st.ball = null; }
+    else if (what === 'concede') { if (!canConcede(st.round)) return; this.settled(m); this.playedOn(st.round); st.round = concede(st.round, st.bay); st.ball = null; }
     else if (what !== 'go' || st.round.done) return;
-    if (what === 'pickup' || what === 'concede') { this.reward(m, was, [], what === 'pickup'); this.record(m); this.scored(m); this.tellRound(m); this.flight?.ended(m); return; }
+    if (what === 'concede') { this.reward(m, was, []); this.record(m); this.scored(m); this.tellRound(m); this.flight?.ended(m); return; }
     // Taken to the next shot, cart and all. Anyone riding along is let out where they are.
     for (const o of this.members.values()) if (o.state.seat === st.id && o !== m) this.seat(o, null, true);
     this.getUp(m); st.seat = null; st.ball = null; m.stride = STRIDE_MAX;
@@ -356,7 +382,7 @@ export class Room {
    * members who have finished, once nobody is still on the last hole. Only a round that counts is worth beating.
    */
   private wins(): void {
-    if (this.flight?.state.format === 'scramble') return; const all = [...this.members.values()], bots = all.filter((o) => o.state.bot && o.state.round).map((o) => o.state.round!);
+    if (this.flight?.state.format === 'scramble' || this.lifts.size) return; const all = [...this.members.values()], bots = all.filter((o) => o.state.bot && o.state.round).map((o) => o.state.round!);
     if (!bots.length) {
       const people = all.filter((o) => o.account && o.state.round); if (people.some((o) => !o.state.round!.done && o.state.round!.hole === ROUTES[o.state.round!.route].last)) return;
       for (const m of people) if (m.paid && !m.won && m.state.round!.done && beats(m.state.round!, people.filter((o) => o.account !== m.account && o.paid && o.state.round!.done).map((o) => o.state.round!))) { m.won = true; const r = m.state.round!; this.pay(m, [{ t: 'win' }], () => [payForWin(r, true)]); }
@@ -415,7 +441,7 @@ export class Room {
     if (now - m.lastShotAt < MIN_SHOT_GAP_MS) return reject('too-soon');
     const held = this.flight?.mayPlay(m); if (held) return reject(held);
     m.lastClientShot = count;
-    m.lastShotAt = now;
+    m.lastShotAt = now; this.settled(m); this.playedOn(m.state.round);
 
     const st = m.state;
     st.club = club;

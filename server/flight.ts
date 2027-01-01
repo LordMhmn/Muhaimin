@@ -32,6 +32,7 @@ interface Brain {
 /** A game put away while the server changes over. */
 export interface SavedFlight { state: GameState; inAir: number; honours: string[]; slow: string[]; tries: [string, Try][]; bots: [string, Pick<Brain, 'skill' | 'was' | 'hitAt' | 'hitTo'>][] }
 
+export interface Before { rounds: [Member, Round][]; tries: Map<Member, Try> }
 export class Flight {
   state: GameState;
   private brains = new Map<Member, Brain>(); private tries = new Map<Member, Try>(); private slow = new Set<Member>(); private honours: Member[] = [];
@@ -114,11 +115,20 @@ export class Flight {
   }
 
   /** A hole ended without a stroke: picked up, or a putt given. In a scramble that is the whole team's score. */
-  ended(m: Member): void {
-    if (this.state.format === 'scramble') { this.tries.clear(); for (const o of this.here) if (o !== m) this.give(o, this.at(m)); }
+  ended(m: Member, pay = true): void {
+    if (this.state.format === 'scramble') { this.tries.clear(); for (const o of this.here) if (o !== m) this.give(o, this.at(m), pay); }
     this.settle();
   }
-  private give(o: Member, r: Round): void { const was = this.at(o), moved = r.hole !== this.at(o).hole || r.done; o.state.round = { ...r, wait: false, lie: r.done || !moved ? { ...r.lie } : teeSpot(r.hole, o.state.bay) }; o.state.ball = null; this.room.tellRound(o); this.room.reward(o, was, []); }
+  /** How things stand before a hole is picked up. In a scramble it is everybody's. */
+  before(m: Member): Before { const team = this.state.format === 'scramble'; return { rounds: this.here.filter((o) => o === m || team).map((o) => [o, this.at(o)]), tries: new Map(this.tries) }; }
+  /** Back to that. */
+  takeBack(m: Member, was: Before): void {
+    for (const [o, r] of was.rounds) if (o.state.round && this.room.members.has(o.state.id)) { o.state.round = r; if (o !== m) { o.state.ball = null; this.room.tellRound(o); } }
+    if (this.state.format === 'scramble') this.tries = new Map(was.tries); if (this.state.together) this.state.won[this.at(m).hole] = null; this.settle();
+  }
+  /** Too late to take back a hole once somebody has played on from it in a game played together. */
+  passed(hole: number, by: Round | null): boolean { return this.state.together && !!by && by.hole > hole; }
+  private give(o: Member, r: Round, pay = true): void { const was = this.at(o), moved = r.hole !== this.at(o).hole || r.done; o.state.round = { ...r, wait: false, lie: r.done || !moved ? { ...r.lie } : teeSpot(r.hole, o.state.bay) }; o.state.ball = null; this.room.tellRound(o); if (pay) this.room.reward(o, was, []); }
   /** Somebody playing only with the computer need not watch every ball land. With `ahead` they ask for more: everybody straight to where they should be. */
   skip(m: Member, ahead = false): void {
     if (this.here.some((o) => o !== m && !this.brains.has(o) && !this.at(o).done)) return; const now = Date.now(); this.inAir = 0; if (this.landing) clearTimeout(this.landing); this.landing = null;

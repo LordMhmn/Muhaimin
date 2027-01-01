@@ -131,6 +131,9 @@ input::placeholder { color: rgb(var(--lit) / .45); }
 @keyframes gone { to { opacity: 0; transform: translateY(-10px); } }
 @keyframes land { from { transform: scale(1.08); opacity: .4; } }
 
+.undo { position: absolute; z-index: 6; left: 50%; top: calc(var(--safe-t) + 150px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 15px; border-radius: 12px; background: var(--panel-solid); white-space: nowrap; pointer-events: auto; animation: undo-in .25s ease-out; }
+.undo .btn { display: flex; align-items: center; gap: 8px; min-height: 44px; } .undo small { min-width: 1.4em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
+@keyframes undo-in { from { opacity: 0; } }
 .toast { position: absolute; top: calc(var(--safe-t) + 56px); left: 0; right: 0; text-align: center; }
 .toast span { display: inline-block; background: var(--panel-solid); border-radius: 10px; padding: 8px 15px; animation: rise .25s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(-6px); } }

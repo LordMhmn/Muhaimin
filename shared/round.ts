@@ -43,6 +43,7 @@ export function afterShot(was: Round, slot: number, s: ShotResult): { round: Rou
 /** On the green and inside the concede circle: close enough to pick up and count one more. */
 export const canConcede = (r: Round | null): boolean => !!r && !r.done && !r.wait && r.strokes > 0 && greenSdf(r.lie.x, -r.lie.z) < 0 && Math.hypot(pinOf(r.hole).x - r.lie.x, pinOf(r.hole).d + r.lie.z) <= GIMME;
 export const concede = (r: Round, slot: number): Round => (canConcede(r) ? finish(r.tally ? { ...r, tally: { ...r.tally, now: r.tally.now + 1, made: r.tally.made + 1 } } : r, slot, r.strokes + 1) : r);
+/** How long a picked-up hole can be taken back, unless the next tee shot comes first. */ export const UNDO_MS = 10_000;
 /** Give up on the hole and write down double par, or one more than already played if that is worse. */
 export const pickUp = (r: Round, slot: number): Round => (r.done ? r : finish(r, slot, Math.max(CARDS[r.hole].par * 2, r.strokes + 1)));
 

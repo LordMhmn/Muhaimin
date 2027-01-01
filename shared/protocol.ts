@@ -109,7 +109,7 @@ export type ClientMessage =
   | { t: 'seat'; cart: string | null }
   | ({ t: 'drive' } & CartPose)
   /** On the course: be taken to the next shot, pick up and take the score, or start the nine again. */
-  | { t: 'round'; do: 'go' | 'pickup' | 'concede' | 'again' }
+  | { t: 'round'; do: 'go' | 'pickup' | 'undo' | 'concede' | 'again' }
   /** Watching: take a free place in the round. */
   | { t: 'enter'; /** From the first tee, not from the hole the others are on. */ fresh?: boolean }
   | { t: 'emote'; e: Emote }
@@ -134,6 +134,7 @@ export type ServerMessage =
   | { t: 'music'; id: string; music: Music | null }
   /** Something everyone in the group should know. */
   | { t: 'say'; text: string }
+  /** The hole just picked up can be taken back for this many milliseconds; 0 when it no longer can. */ | { t: 'lifted'; ms: number }
   | { t: 'joined'; player: PlayerState }
   | { t: 'left'; id: string }
   | { t: 'player'; id: string; club?: ClubId; aim?: number; hand?: Hand; name?: string; handicap?: number | null; connected?: boolean; gone?: boolean }

@@ -7,6 +7,7 @@ import type { Game } from '../game/Game';
 import { setState, useStore } from '../store';
 import { far, farUnit, inYards } from '../units';
 import { useDialog } from './Hud';
+import { useUndo } from './undo';
 import { Close } from './icons';
 
 const mark = (v: number, par: number) => (v <= par - 2 ? 'eagle' : v === par - 1 ? 'birdie' : v === par + 1 ? 'bogey' : v > par + 1 ? 'double' : '');
@@ -87,7 +88,7 @@ export function Scorecard({ game, close }: { game: Game; close: () => void }) {
   const index = account?.index ?? null, given = index === null ? null : strokesGiven(index, r.route), n = played(r), others = team ? [] : roster.filter((p) => !p.you && p.round), full = next < 0 && n > 0;
   const pad = at >= 0 ? Array.from({ length: Math.max(8, done[at] ?? 0, CARDS[at].par * 2) }, (_, i) => i + 1) : [];
   const card = cardOf(r.route), site = SITES[siteOn(r.route)], long = isEighteen(r.route);
-  const row = across(r.route);
+  const row = across(r.route), [lifted, secs] = useUndo();
   return (
     <div className="scrim" onPointerDown={(e) => e.target === e.currentTarget && close()}>
       <div className={`paper ${long ? 'long' : ''}`} role="dialog" aria-label="Scorecard" ref={ref} tabIndex={-1}>
@@ -111,6 +112,7 @@ export function Scorecard({ game, close }: { game: Game; close: () => void }) {
         {r.done && r.tally && r.tally.holes > 0 && <Figures t={r.tally} team={team} />}
         <footer>
           <p className="sum"><small>Gross</small><i>{full ? `${strokesTotal(r)}, ${parText(toPar(r))}` : ''}</i></p><p className="sum"><small>Nett</small><i>{full && index !== null ? `${nettTotal(r, index)}, ${parText(nettToPar(r, index))}` : ''}</i></p>{r.done && <p className="sum sign"><small>Signed</small><i>{full ? name : ''}</i></p>}
+          {lifted && <button className="btn" onClick={() => { close(); game.undoPickUp(); }}>Undo the pick up ({secs})</button>}
           {r.done && tour ? <button className="btn" onClick={() => { close(); game.leave(); }}>Back to the clubhouse</button> : r.done ? <button className="btn" onClick={() => { close(); game.playAgain(); }}>Play {long ? 'the eighteen' : 'the nine'} again</button>
             : <button className="btn" disabled={phase !== 'address'} onClick={() => { close(); game.pickUp(); }}>Pick up on hole {CARDS[r.hole].n} and take {Math.max(CARDS[r.hole].par * 2, r.strokes + 1)}</button>}
         </footer>

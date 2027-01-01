@@ -1,3 +1,4 @@
+import { UNDO_MS } from '../shared/round';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -116,9 +117,9 @@ describe('accounts', () => {
   it('write finished nines into the record, but not empty ones, and keep a round alone private', async () => {
     const a = await fresh('solo', 'Solo'), g = await play(a, 'alone'), w = await g.next('welcome'); expect(w.alone).toBe(true);
     const nosy = await play(null, 'code', w.room); expect((await nosy.next('error')).code).toBe('not-found'); nosy.ws.close();
-    for (let i = 0; i < 9; i++) { g.send({ t: 'round', do: 'pickup' }); await g.next('round'); } await new Promise((r) => setTimeout(r, 100)); expect((await a.ask('me')).me.nines).toBe(0);
-    g.send({ t: 'round', do: 'again' }); await g.next('moved'); let n = 0;
+    for (let i = 0; i < 9; i++) { g.send({ t: 'round', do: 'pickup' }); await g.next('round'); } g.send({ t: 'round', do: 'again' }); await g.next('moved'); await new Promise((r) => setTimeout(r, 100)); expect((await a.ask('me')).me.nines).toBe(0); let n = 0;
     for (let i = 0; i < 9; i++) { g.send({ t: 'round', do: 'go' }); const m = await g.next('moved'); g.send({ t: 'move', x: m.x, z: m.z, yaw: 0, lift: 0, ball: { x: m.round!.lie.x, z: m.round!.lie.z } }); g.send({ t: 'shot', n: ++n, club: 'SW', aim: 0, at: 0, swing: { ...pureSwing(), length: 0.3 } }); await g.next('shot'); await new Promise((r) => setTimeout(r, 1500)); g.send({ t: 'round', do: 'pickup' }); await g.next('round'); }
+    await new Promise((r) => setTimeout(r, UNDO_MS + 1500)); // the last one could still be taken back until now
     const p = await g.next('player'); expect(p.handicap).toBeNull(); const me = (await a.ask('me')).me; expect(me.nines).toBe(1); expect(me.rounds[0].scores).toEqual(CARDS.slice(0, 9).map((c) => c.par * 2)); g.send({ t: 'leave' }); await new Promise((r) => setTimeout(r, 100)); expect((await a.ask('me')).me.stats).toMatchObject({ shots: 9, rounds: 1 });
     expect((await a.ask('delete', { password: 'wrong wrong' })).status).toBe(401); await a.ask('delete', { password: 'correct horse' }); expect((await a.ask('signin', { username: 'solo', password: 'correct horse' })).status).toBe(401);
   }, 40000);

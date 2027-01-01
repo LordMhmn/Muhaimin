@@ -18,7 +18,7 @@ import { pickClub } from '../../shared/bot';
 import { mustWait, tuneTitle, type Music, type Rules, type Tune } from '../../shared/game';
 import { Speaker } from './Speaker';
 import { edgeOf, CARDS, GIMME, pinOf, ROUTES, courseOf, lineOfPlay, nearestTee, poolAt, siteOf, siteOn } from '../../shared/course';
-import { afterShot, besideLie, canConcede, concede, newRound, pickUp, played, scoreName, type Outcome, type Round } from '../../shared/round';
+import { afterShot, besideLie, canConcede, concede, newRound, pickUp, UNDO_MS, played, scoreName, type Outcome, type Round } from '../../shared/round';
 import { box, clearance, type VenueId } from '../../shared/venue';
 import { venueOf } from '../../shared/venues';
 import { range as laser, type Reading, playsLike, playsTo } from '../../shared/yardage';
@@ -462,7 +462,7 @@ export class Game {
   leave(): void {
     if (getState().room) history.replaceState(null, '', location.pathname);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-    this.setGoal(null); this.recallDrone(); this.setSky(getState().skyWanted); this.net.leave(); this.clearRemotes(); this.mine = this.up = null; this.closeClip(); this.setRound(null); this.ping.hide(); this.pinged = null; this.music = null; this.speaker.stop(); this.pending = null;
+    this.setGoal(null); this.recallDrone(); setState({ lifted: null }); this.setSky(getState().skyWanted); this.net.leave(); this.clearRemotes(); this.mine = this.up = null; this.closeClip(); this.setRound(null); this.ping.hide(); this.pinged = null; this.music = null; this.speaker.stop(); this.pending = null;
     setState({ screen: 'menu', spectating: false, tour: null, earned: null, game: null, myId: 'me', tunable: null, privately: false, seat: null, cartNear: null, loose: false, room: null, roster: [], current: null, history: [], shots: 0, best: 0, phase: 'address', watching: null, tool: 'none', practice: false, rehearsal: null, mode: 'walk', aiming: false });
     this.pointer.let(); this.letGo(); this.getUp(false); setState({ chairNear: null }); this.rig.riding = false; this.body?.stand(); this.rig.stepBack = 0; this.book.show(false); this.goHome(); this.setAim(0); this.startAt(this.bay); this.showOff(true);
     this.onLive?.(null); void this.refresh();
@@ -763,7 +763,7 @@ export class Game {
     const magnet = getState().magnet && !!this.round && !getState().tour, place = magnet && club !== 'PT' && !getState().intoHole; grade.launch = fromLie(here.venue, grade.launch, this.spot.x, this.spot.z, aim, club); if (!magnet) grade.launch = grabbed(here.venue, grade.launch, this.spot.x, this.spot.z, club);
     this.sendMove(true); // the server must know about the ball before the shot
     const at = this.second, wind = this.windNow(at); if (magnet) grade.launch = tricked(here.venue, grade.launch, club, this.spot.x, this.spot.z, this.round!.hole, !place, this.myClubs);
-    const sent: ShotSent = { t: 'shot', n, club, aim, swing, height: loft, at, ...(magnet ? { magnet } : {}), ...(place ? { place } : {}) }, online = this.net.send(sent);
+    const sent: ShotSent = { t: 'shot', n, club, aim, swing, height: loft, at, ...(magnet ? { magnet } : {}), ...(place ? { place } : {}) }, online = this.net.send(sent); if (getState().lifted) setState({ lifted: null });
     const card = this.card(n, club, grade);
     const shot: MyShot = this.mine = { n, card, flight: null, launch: grade.launch, aim, official: null, round: null, settledAt: null, hitAt: this.clock, origin: this.origin, wind, sent, from: { ...this.spot } };
     this.unheard = this.net.status === 'solo' ? null : shot; setState({ watching: null });
@@ -912,6 +912,7 @@ export class Game {
       }
       case 'rest': { if (m.id === this.meId) { if (m.chair === null) this.getUp(false); else if (m.chair !== this.chair) this.sitDown(m.chair, false); return; } const r = this.remotes.get(m.id); if (r) { r.state.chair = m.chair; if (m.chair !== null) r.state.ball = null; this.placeRemoteBall(r); } return; }
       case 'drive': { const { t: _t, id, ...pose } = m; if (id === this.meId) { this.cart = pose; this.cartYaw = pose.yaw; } else { const r = this.remotes.get(id); if (r) r.state.cart = pose; } return; }
+      case 'lifted': setState({ lifted: m.ms && this.liftedFrom ? { until: Date.now() + m.ms, hole: this.liftedFrom.hole } : null }); return;
       case 'round': if (m.id === this.meId) { if (this.up) this.pending = m.round; else { this.setRound(m.round); this.pickedFor = ''; if (getState().mode === 'ball' && getState().phase === 'address') this.stepAway(); } } else { const r = this.remotes.get(m.id); if (r) r.state.round = m.round; } break;
       case 'moved': {
         if (m.id === this.meId) { this.setRound(m.round); if (m.round) setState({ spectating: false }); this.arrive(m, m.cart); break; }
@@ -1106,7 +1107,13 @@ export class Game {
     this.world.settle(this.cam); this.refreshRoster();
   }
   /** Take double par and move on, or start the nine again once it is finished. */
-  pickUp(): void { const r = this.round; if (!r || this.up || getState().phase !== 'address') return; if (getState().mode === 'ball') this.stepAway(); if (!this.net.send({ t: 'round', do: 'pickup' })) this.setRound(pickUp(r, this.bay)); this.refreshRoster(); }
+  pickUp(): void { const r = this.round; if (!r || this.up || getState().phase !== 'address') return; if (getState().mode === 'ball') this.stepAway(); this.liftedFrom = r; if (!this.net.send({ t: 'round', do: 'pickup' })) { this.setRound(pickUp(r, this.bay)); setState({ lifted: { until: Date.now() + UNDO_MS, hole: r.hole } }); } this.refreshRoster(); }
+  private liftedFrom: Round | null = null;
+  /** That was not meant: back on the hole, with the ball where it was. */
+  undoPickUp(): void {
+    if (!getState().lifted || !this.liftedFrom || this.up) return; const r = this.liftedFrom; setState({ lifted: null }); this.pickedFor = ''; if (getState().mode === 'ball') this.stepAway();
+    if (!this.net.send({ t: 'round', do: 'undo' })) { this.setRound(r); if (Math.hypot(this.me.x - r.lie.x, this.me.z - r.lie.z) > 12) this.goToBall(); } toast(`Back on hole ${CARDS[r.hole].n}, ${r.strokes ? `after ${r.strokes} ${r.strokes === 1 ? 'stroke' : 'strokes'}` : 'on the tee'}`); this.refreshRoster();
+  }
   /** Inside the circle round the hole the putt is given: one more stroke, and on to the next tee. */
   concede(): void {
     const r = this.round; if (!r || this.up || !canConcede(r) || getState().phase === 'swinging' || this.rig.pressing) return;
@@ -1387,6 +1394,7 @@ export class Game {
     if (this.rig.mode === 'intro') return;
     let used = true;
     if (this.ballCam.stage === 'keep' && (k === 'KeyB' || k === 'KeyZ')) { once(() => { if (k === 'KeyB') void this.saveClip(); else this.closeClip(); }); e.preventDefault(); return; }
+    if (s.lifted && k === 'KeyZ') { once(() => this.undoPickUp()); e.preventDefault(); return; }
     if (s.emoting && k === 'Escape') { setState({ emoting: false }); e.preventDefault(); return; }
     if (k === 'Tab') { once(() => { if (s.mode === 'walk' && s.tool === 'none') setState({ loose: !s.loose }); }); e.preventDefault(); return; }
     if (s.tool === 'book') {
