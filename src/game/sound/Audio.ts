@@ -93,6 +93,7 @@ export class GameAudio {
   ball(e: BallEvent): void {
     const v = Math.min(1, e.speed / 16), at = e.pos;
     if (e.type === 'splash') this.play('splash', { at, gain: 0.5 + 0.6 * v, carry: 26, air: 0.8 });
+    else if (e.type === 'lip') this.play('cup', { at, gain: 0.12 + 0.25 * Math.min(1, e.speed), rate: 1.7, air: 0.1 });
     else if (e.type === 'trunk') this.play('trunk', { at, gain: 0.25 + 0.9 * v, carry: 28, air: 1 });
     else if (e.type === 'leaves') this.play('leaves', { at, gain: 0.3 + 0.7 * v, carry: 20 });
     else if (e.type === 'bush') this.play('bush', { at, gain: 0.2 + 0.8 * v, rate: 0.9 + v * 0.2, carry: 20 });

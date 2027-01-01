@@ -83,6 +83,7 @@ const LAKES = WATERS.map(([kind, hole, l]): (typeof WATERS)[number] => [kind, ho
 /** Where the water is held by a wall of upright timbers instead of a bank of grass: from, to, and how far either side. */
 const TIMBER: [number, number, number, number, number][] = [
   [-352, 6330, -330, 6290, 34], [-60, 5895, 40, 5930, 34], [545, 6470, 505, 6400, 34], [775, 6780, 772, 6690, 34], [420, 6190, 470, 6100, 40], [350, 6126, 350, 6126, 46], [330, 6130, 298, 6136, 14], [250, 6130, 214, 6290, 62], [214, 6290, 140, 6410, 62], [140, 6410, 50, 6462, 40], [745, 6540, 700, 6400, 44], [402, 6010, 368, 6082, 24], [262, 6112, 240, 6180, 26],
+  /* All the way round the lake of the seventeenth. */ [400, 6112, 400, 6112, 106],
 ];
 /** 1 where the water has a timber wall, 0 where it has a bank. */
 export const walled = (x: number, d: number): number => {

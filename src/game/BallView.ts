@@ -217,7 +217,7 @@ export class Flight {
     this.tracer.uniforms.uRes.value.copy(res); if (this.free) return;
     if (s.phase === 'holed') { this.sink(); return; }
     this.ball.position.copy(p);
-    const floor = groundHeight(p.x, p.z) + BALL_RADIUS * 0.9;
+    const floor = groundHeight(p.x, p.z) + BALL_RADIUS * 0.9 - s.dip;
     if (s.phase !== 'water') this.ball.position.y = Math.max(p.y, floor);
     this.ball.visible = s.phase !== 'water';
   }

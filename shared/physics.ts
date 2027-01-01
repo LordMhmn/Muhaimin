@@ -74,13 +74,15 @@ const SURFACES: Record<Surface, SurfaceProps> = {
 const THICK: SurfaceProps = { bounce: 0.4, least: 0.07, dent: 0.15, grip: 0.62, roll: 1, soften: 0.62 };
 
 export type BallPhase = 'fly' | 'roll' | 'rest' | 'water' | 'holed';
-export interface BallEvent { type: 'bounce' | 'splash' | 'trunk' | 'leaves' | 'bush' | 'rest' | 'cup'; surface: Surface; speed: number; pos: Vec3 }
+export interface BallEvent { type: 'bounce' | 'splash' | 'trunk' | 'leaves' | 'bush' | 'rest' | 'cup' | 'lip'; surface: Surface; speed: number; pos: Vec3 }
 
 const rpm = (Math.PI * 2) / 60;
 /** A real hole is 54 mm in radius. This one is a little wider, because the game is for fun among friends. */
 export const HOLE_RADIUS = 0.07, HOLE_DEPTH = 0.2;
 /** A ball drops if enough of it is over the edge and it is not racing past. */
 const CUP_RADIUS = HOLE_RADIUS * 1.15, CUP_SPEED = 1.85;
+/** How far round a lip-out turns the ball at most, in degrees, and how much of its pace that costs it. */
+const LIP_TURN = 125, LIP_COST = 0.45;
 
 export class BallSim {
   pos: Vec3;
@@ -250,7 +252,7 @@ export class BallSim {
   }
 
   private roll(): void {
-    const p = this.pos, v = this.vel, w = this.spin;
+    const p = this.pos, v = this.vel, w = this.spin; p.y += this.dip; this.dip = 0;
     const surface = this.ground.surface(p.x, p.z);
     if (surface === 'green' && this.drop()) return;
     if (surface !== 'water') { this.dry.x = p.x; this.dry.z = p.z; }
@@ -301,19 +303,40 @@ export class BallSim {
     if (free > ground + 0.012 && s > 2) { p.y = free; this.phase = 'fly'; return; }
     v.y = (ground - before) / STEP;
     p.y = ground;
-    this.hitTrunks(); this.hitBushes();
+    this.hitTrunks(); this.hitBushes(); this.curl();
   }
 
   /** Into the hole? Checked along the whole step, so a quick putt cannot jump over it. */
   private drop(): boolean {
     const p = this.pos, v = this.vel, c = this.ground.cupNear?.(p.x, p.z); if (!c) return false;
     const s = Math.hypot(v.x, v.z), dx = c.x - p.x, dz = c.z - p.z, k = s > 0 ? Math.max(0, Math.min(STEP, (dx * v.x + dz * v.z) / (s * s))) : 0;
-    const miss = Math.hypot(dx - v.x * k, dz - v.z * k);
+    const miss = Math.hypot(dx - v.x * k, dz - v.z * k); if (this.lip) { if (this.lip.left > 0 || Math.hypot(dx, dz) < HOLE_RADIUS * 2) return false; this.lip = null; }
     // Dead centre holds a firmer putt than a catch of the lip.
-    if (miss > CUP_RADIUS || s > CUP_SPEED * (1.15 - 0.55 * (miss / CUP_RADIUS))) return false;
+    if (miss > CUP_RADIUS) return false;
+    if (s > CUP_SPEED * (1.15 - 0.55 * (miss / CUP_RADIUS))) { if (k < STEP && !this.lure) this.catchLip(miss / CUP_RADIUS, s, v.x * dz - v.z * dx < 0 ? -1 : 1); return false; }
     p.x = c.x; p.z = c.z; p.y = this.ground.height(c.x, c.z) - 0.05;
     this.phase = 'holed'; this.vel = { x: 0, y: 0, z: 0 }; this.emit('cup', 'green', s);
     return true;
+  }
+
+  /** A lip-out under way: how much further it turns, of how much in all, which way, and the pace it loses on the way round. */
+  private lip: { left: number; all: number; way: number; keep: number; deep: number } | null = null;
+  /** How far the ball has sunk over the edge of the hole at this moment. */
+  dip = 0;
+  /**
+   * Too quick to drop, but not too quick to notice. While the ball is over the hole it falls a little, and the far edge catches it by as
+   * much as it has fallen. Off the middle that edge lies at a slant, so it is thrown round toward the hole; through the middle it mostly loses pace.
+   */
+  private catchLip(off: number, s: number, way: number): void {
+    const over = (2 * CUP_RADIUS * Math.sqrt(Math.max(0, 1 - off * off))) / s, bite = Math.min(1, (0.5 * G * over * over) / BALL_RADIUS), all = LIP_TURN * DEG * bite ** 0.8 * (0.2 + 0.8 * Math.sin(Math.PI * off * off));
+    this.lip = { left: all, all, way, keep: 1 - LIP_COST * bite, deep: bite * BALL_RADIUS * 0.7 }; this.emit('lip', 'green', s * bite);
+  }
+  /** Round the edge, a little each step, at the size of the hole. */
+  private curl(): void {
+    const l = this.lip, v = this.vel, s = Math.hypot(v.x, v.z); if (!l || l.left <= 0 || this.phase !== 'roll') return;
+    const turn = Math.min(l.left, Math.max((s * STEP) / CUP_RADIUS, l.all * 0.02)), a = turn * l.way, c = Math.cos(a), n = Math.sin(a), f = l.keep ** (turn / l.all), x = v.x, z = v.z; l.left -= turn;
+    v.x = (x * c - z * n) * f; v.z = (x * n + z * c) * f; this.spin.x = v.z / BALL_RADIUS; this.spin.z = -v.x / BALL_RADIUS;
+    this.dip = l.deep * Math.sin(Math.PI * Math.max(0, l.left / l.all)); this.pos.y -= this.dip;
   }
 
   private settle(): void {

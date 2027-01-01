@@ -479,7 +479,8 @@ function shaped(x: number, z: number): number {
   const w = poolAt(x, d);
   if (w) {
     const bank = w.creek ? 5 : 10;
-    if (w.sdf < bank) { wall = plan.walls && !w.creek ? plan.walls(x, d) : 0; h = lerp(w.level + 0.35 + 0.25 * wall, h, smoothstep(0, bank, w.sdf)); h -= lerp((w.creek ? 1.1 : 2.4) * smoothstep(0.3, w.creek ? -1.6 : -5, w.sdf), 2.4 * smoothstep(-0.6, -0.72, w.sdf), wall); }
+    // The bed falls away at once only where the planks stand; past their end the bank slopes as it does elsewhere.
+    if (w.sdf < bank) { wall = plan.walls && !w.creek ? plan.walls(x, d) : 0; h = lerp(w.level + 0.35 + 0.25 * wall, h, smoothstep(0, bank, w.sdf)); h -= lerp((w.creek ? 1.1 : 2.4) * smoothstep(0.3, w.creek ? -1.6 : -5, w.sdf), 2.4 * smoothstep(-0.6, -0.72, w.sdf), smoothstep(0.45, 0.7, wall)); }
   }
   // The shore: a low bank down to a strip of sand, then the sea bed.
   const c = shoreAt(x, d); if (land) { if (c < 20) h = c > 0 ? Math.min(h, 0.05 + 0.4 * c + 0.14 * Math.max(0, c - 2.5) ** 2) : Math.min(h, 0.14 * Math.max(c, -40) - 0.1); } // a ledge of sand at the foot of every cliff
