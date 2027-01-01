@@ -11,11 +11,12 @@ import { buildPines } from './PineHouse';
 import { Land, STEP, areaOf, buildPools, courseMaps } from './CourseLand';
 import { Solids, box, cyl, islands, type Props } from './Props';
 import { LIGHT, SUN } from './Light';
+import { steady } from './Steady';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
 import { turf, type CourseMaps, type TreeShadow } from './Terrain';
 import { inSquares, openCell } from './split';
 import { rooted } from '../still';
-import { FORMS, WOODS, bakeTreeShadow, blobs, broadleaf, foliageMaterial, paddlePlant, palmCrown, shrub as bushShape, solid, treeMaterial } from './Vegetation';
+import { FORMS, WOODS, bakeTreeShadow, broadleaf, foliageMaterial, paddlePlant, palmCrown, shrub as bushShape, solid, treeMaterial } from './Vegetation';
 import { buildSea } from './Water';
 import { border, thicket } from './Borders';
 import { holeSign } from './HoleSigns';
@@ -55,7 +56,7 @@ function trunk(sides: number, rings: number, palm: boolean): THREE.BufferGeometr
 
 function plants({ TREES, BUSHES, edgeOf, groundHeight, ...course }: Course, q: Quality, time: { value: number }): Scatter {
   const AREA = areaOf({ TREES, BUSHES, edgeOf, groundHeight, ...course });
-  const low = q.level === 'low', r = rng(7341), palmMat = foliageMaterial(time, 1.6), bushMat = treeMaterial(time, 0.5, true), treeMat = treeMaterial(time), bark = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const low = q.level === 'low', r = rng(7341), palmMat = foliageMaterial(time, 1.6, true), bushMat = treeMaterial(time, 0.5, true, undefined, true), treeMat = treeMaterial(time, 0.08, false, undefined, true), bark = new THREE.MeshLambertMaterial({ vertexColors: true });
   const tint = (t: number): V => [0.82 + t * 0.42, 0.88 + t * 0.24, 0.8 + t * 0.3];
   const lists: Plant[][] = Array.from({ length: 15 }, () => []), one: V = [1, 1, 1];
   for (const [i, t] of TREES.entries()) {
@@ -77,18 +78,18 @@ function plants({ TREES, BUSHES, edgeOf, groundHeight, ...course }: Course, q: Q
     lists[11 + (n % 2)].push({ x, y: y + Math.min(6, 1 + e * 0.12) - s * 0.1, z: -d, sx: s, sy: s * (0.85 + r() * 0.5), sz: s, turn: r() * 6.28, tint: tint(r()) });
   }
   const deep: V = [0.062, 0.135, 0.026], lime: V = [0.15, 0.255, 0.05];
-  const near = { low: 26, medium: 38, high: 55 }[q.level];
-  const crown = (i: number): PlantKind => ({ near: broadleaf(21 + i, FORMS[i], low ? 190 : 340, low ? 0.34 : 0.28, ...WOODS[i]), far: broadleaf(21 + i, FORMS[i], low ? 40 : 64, 0.56, ...WOODS[i], true), material: treeMat, plants: lists[2 + i], detail: near, reach: 1500, last: { shape: blobs(31 + i, FORMS[i], WOODS[i][0], WOODS[i][1]), beyond: { low: 55, medium: 130, high: 340 }[q.level] } });
-  const shrub = (i: number, a: THREE.BufferGeometry, b: THREE.BufferGeometry, c?: [V, V]): PlantKind => ({ near: a, far: b, material: bushMat, plants: lists[7 + i], detail: near * 0.7, reach: { low: 95, medium: 170, high: 260 }[q.level], shades: false, last: c && { shape: blobs(61 + i, 'bush', c[0], c[1]), beyond: { low: 15, medium: 40, high: 120 }[q.level] } });
+  const near = { low: 26, medium: 40, high: 65 }[q.level];
+  const crown = (i: number): PlantKind => ({ ...steady(broadleaf(21 + i, FORMS[i], low ? 190 : 340, low ? 0.34 : 0.28, ...WOODS[i], false, undefined, true), { few: low ? 40 : 84, near, least: low ? 14 : 22, beyond: { low: 55, medium: 130, high: 340 }[q.level], grow: low ? 2.2 : 2.6 }), shade: broadleaf(21 + i, FORMS[i], low ? 40 : 64, 0.56, ...WOODS[i], true), material: treeMat, plants: lists[2 + i], detail: near, reach: 1500 });
+  const shrub = (i: number, a: THREE.BufferGeometry, b: THREE.BufferGeometry, afar = false): PlantKind => ({ ...(a === b ? { near: a, far: b } : steady(a, { few: b, near: near * 0.7, least: 6, beyond: afar ? { low: 15, medium: 40, high: 120 }[q.level] : undefined, grow: afar ? 2.6 : 1.45 })), material: bushMat, plants: lists[7 + i], detail: near * 0.7, reach: { low: 95, medium: 170, high: 260 }[q.level], shades: false });
   const mound = (seed: number, flower?: V): [THREE.BufferGeometry, THREE.BufferGeometry] => [bushShape(seed, flower ? 'flower' : 'dome', low ? 56 : 110, low ? 0.5 : 0.42, deep, lime, flower), bushShape(seed, flower ? 'flower' : 'dome', 24, 0.74, deep, lime, flower)];
-  const canopy = (i: number): PlantKind => { const g = broadleaf(41 + i, i ? 'round' : 'spreading', low ? 26 : 44, 0.62, ...WOODS[i * 2], true); return { near: g, far: g, material: treeMat, plants: lists[11 + i], detail: 0, reach: 1800, last: { shape: blobs(41 + i, i ? 'round' : 'spreading', WOODS[i * 2][0], WOODS[i * 2][1]), beyond: { low: 60, medium: 140, high: 340 }[q.level] } }; };
+  const canopy = (i: number): PlantKind => ({ ...steady(broadleaf(41 + i, i ? 'round' : 'spreading', low ? 26 : 44, 0.62, ...WOODS[i * 2], true, undefined, true), { few: 0, near: 0, least: low ? 13 : 18, beyond: { low: 60, medium: 140, high: 340 }[q.level], grow: 1.4 }), material: treeMat, plants: lists[11 + i], detail: 0, reach: 1800 });
   return new Scatter([
-    { near: trunk(8, 6, false), far: trunk(5, 1, false), material: bark, plants: lists[0], detail: near, reach: 700 },
-    { near: trunk(8, 14, true), far: trunk(5, 1, true), material: bark, plants: lists[1], detail: near, reach: 700 },
+    { near: trunk(8, 6, false), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 6, false), material: bark, plants: lists[0], detail: near * 2, reach: 700 },
+    { near: trunk(8, 14, true), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 14, true), material: bark, plants: lists[1], detail: near * 2, reach: 700 },
     crown(0), crown(1), crown(2),
-    ...[0, 1].map((i): PlantKind => ({ near: low ? palmCrown(20 + i, 15, 11, false) : palmCrown(10 + i, 17, 18, true), far: palmCrown(20 + i, 12, 8, false), material: palmMat, plants: lists[5 + i], detail: near, reach: 1500, last: { shape: palmCrown(20 + i, 9, 4, false), beyond: { low: 60, medium: 110, high: 190 }[q.level] } })),
-    shrub(0, ...mound(3), [deep, lime]), shrub(1, solid(paddlePlant(9)), solid(paddlePlant(9))), shrub(2, ...mound(4, [0.72, 0.075, 0.13]), [deep, [0.3, 0.17, 0.07]]), shrub(3, ...mound(5, [0.86, 0.36, 0.05]), [deep, [0.34, 0.24, 0.05]]),
-    shrub(6, bushShape(6, 'fern', low ? 14 : 20, 1, [0.07, 0.165, 0.035], [0.17, 0.3, 0.065]), bushShape(6, 'fern', 8, 1.5, [0.07, 0.165, 0.035], [0.17, 0.3, 0.065]), [[0.05, 0.12, 0.026], [0.15, 0.27, 0.055]]),
+    ...[0, 1].map((i): PlantKind => ({ ...steady(low ? palmCrown(20 + i, 15, 11, false) : palmCrown(10 + i, 17, 18, true), { few: low ? 190 : 140, near, least: low ? 60 : 46, beyond: { low: 60, medium: 110, high: 190 }[q.level], grow: low ? 2 : 2.9, leafy: true }), shade: palmCrown(20 + i, 12, 8, false), material: palmMat, plants: lists[5 + i], detail: near, reach: 1500 })),
+    shrub(0, ...mound(3), true), shrub(1, solid(paddlePlant(9)), solid(paddlePlant(9))), shrub(2, ...mound(4, [0.72, 0.075, 0.13]), true), shrub(3, ...mound(5, [0.86, 0.36, 0.05]), true),
+    shrub(6, bushShape(6, 'fern', low ? 14 : 20, 1, [0.07, 0.165, 0.035], [0.17, 0.3, 0.065]), bushShape(6, 'fern', 8, 1.5, [0.07, 0.165, 0.035], [0.17, 0.3, 0.065]), true),
     shrub(7, bushShape(7, 'grass', low ? 7 : 11, 1, [0.1, 0.18, 0.04], [0.27, 0.34, 0.1]), bushShape(7, 'grass', 4, 1.2, [0.1, 0.18, 0.04], [0.27, 0.34, 0.1])),
     canopy(0), canopy(1),
   ]);

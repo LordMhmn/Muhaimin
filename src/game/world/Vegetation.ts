@@ -7,6 +7,7 @@ import {
 import type { Quality } from '../quality';
 import { through } from './looks';
 import { SUN } from './Light';
+import { EASE, STEADY_BODY, STEADY_HEAD } from './Steady';
 
 type V = [number, number, number];
 
@@ -180,8 +181,8 @@ export function leafSheet(px: Uint8Array<ArrayBuffer>, w: number, h: number, col
   const t = new THREE.DataTexture(px, w, h); t.mipmaps = levels as unknown as THREE.DataTexture['mipmaps']; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; t.userData.kept = true; return t;
 }
 /** Leaves cut out of sprays; the solid parts of a tree (limbs, the dark inside) have a negative u and skip the picture. */
-export function treeMaterial(time: { value: number }, sway = 0.08, gives = false, /** Another course's own leaves. */ own?: THREE.Texture): THREE.MeshLambertMaterial {
-  const m = foliageMaterial(time, sway), had = m.onBeforeCompile, kept = !!own?.userData.kept; m.map = own ?? foliageAtlas(); m.alphaTest = 0.42; m.alphaToCoverage = true;
+export function treeMaterial(time: { value: number }, sway = 0.08, gives = false, /** Another course's own leaves. */ own?: THREE.Texture, steadily = false): THREE.MeshLambertMaterial {
+  const m = foliageMaterial(time, sway, steadily), had = m.onBeforeCompile, kept = !!own?.userData.kept; m.map = own ?? foliageAtlas(); m.alphaTest = 0.42; m.alphaToCoverage = true;
   m.onBeforeCompile = (s, r) => {
     had.call(m, s, r);
     if (gives) { s.uniforms.uPush = PUSHERS; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uPush[4];').replace('#include <project_vertex>', /* glsl */ `
@@ -196,7 +197,7 @@ export function treeMaterial(time: { value: number }, sway = 0.08, gives = false
       if (vMapUv.x > -.5) { ${kept ? '' : 'leaf.a *= 1. + mip * .28; '}diffuseColor *= leaf; } }`)
       .replace('#include <alphatest_fragment>', 'float soft = max(fwidth(diffuseColor.a), .02); diffuseColor.a = clamp((diffuseColor.a - .42) / soft + .5, 0., 1.); if (diffuseColor.a <= 0.) discard;');
   };
-  m.customProgramCacheKey = () => `tree${sway}${gives}${own ? 'own' : ''}${kept}`; return m;
+  m.customProgramCacheKey = () => `tree${sway}${gives}${own ? 'own' : ''}${kept}${steadily}`; return m;
 }
 export type TreeForm = 'spreading' | 'round' | 'tiered';
 /** Where a cloud of foliage hangs: x, y, z, half width, half height. */
@@ -207,7 +208,7 @@ export type Cell = [number, number, number, number];
  * A broadleaf crown: limbs reaching out from the trunk to separate clouds of foliage with gaps of sky between them.
  * Unit radius; the trunk comes up through the origin and ends near y = 0.5.
  */
-export function broadleaf(seed: number, form: TreeForm, cards: number, size: number, base: V, tipC: V, coarse = false, own?: { clouds: Cloud[]; cell: Cell; bark: V; thick: number; /** How far below the crown its limbs fork off the trunk. */ fork?: number; /** For far off: no limbs. */ bare?: boolean; /** How big the dark inside of a cloud is, where one can see through the leaves. */ heart?: number }): THREE.BufferGeometry {
+export function broadleaf(seed: number, form: TreeForm, cards: number, size: number, base: V, tipC: V, coarse = false, own?: { clouds: Cloud[]; cell: Cell; bark: V; thick: number; /** How far below the crown its limbs fork off the trunk. */ fork?: number; /** For far off: no limbs. */ bare?: boolean; /** How big the dark inside of a cloud is, where one can see through the leaves. */ heart?: number }, /** With a plainer limb inside every limb, for `steady`. */ twice = false): THREE.BufferGeometry {
   const r = rng(seed), clouds: { c: V; w: number; h: number }[] = [], add = (x: number, y: number, z: number, w: number, h: number) => clouds.push({ c: [x, y, z], w, h });
   const round = (n: number, d: number, y: number, w: number, h: number, wob = 0.12) => { const o = r() * 6.28; for (let i = 0; i < n; i++) { const a = o + (i / n) * 6.28 + (r() - 0.5) * 0.5, k = d * (0.86 + r() * 0.28); add(Math.cos(a) * k, y + (r() - 0.5) * wob * 2, Math.sin(a) * k, w * (0.85 + r() * 0.3), h * (0.85 + r() * 0.3)); } };
   if (own) for (const c of own.clouds) add(...c);
@@ -220,7 +221,7 @@ export function broadleaf(seed: number, form: TreeForm, cards: number, size: num
   let area = 0; for (const k of clouds) area += k.w * (k.w + k.h * 1.5);
   for (const { c, w, h } of clouds) {
     // The dark inside of the cloud, well within the leaves.
-    const core = own ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 0), p = core.attributes.position, inside = mul(base, 0.4 * light(c[1]) + 0.1), fat = own ? 0.6 * (own.heart ?? 1) : 0.5, thickly = own?.heart ?? 1;
+    const core = own || twice ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 0), p = core.attributes.position, inside = mul(base, 0.4 * light(c[1]) + 0.1), fat = own ? 0.6 * (own.heart ?? 1) : twice ? 0.58 : 0.5, thickly = own?.heart ?? 1;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); vert([c[0] + x * w * fat, c[1] + (y * 0.36 * thickly + 0.12) * h, c[2] + z * w * fat], norm(x * 0.6, y * 0.6 + 0.5, z * 0.6), inside, -1, -1); }
     const hue = 0.2 + r() * 0.6, n = Math.max(own?.bare ? 3 : 4, Math.round((cards * w * (w + h * 1.5)) / area));
     for (let i = 0; i < n; i++) {
@@ -237,8 +238,9 @@ export function broadleaf(seed: number, form: TreeForm, cards: number, size: num
     if (own?.bare) continue;
     // A limb out to each cloud, forking off the trunk below it.
     const deep = own?.fork ?? 0.25, from: V = [0, Math.max(-deep, Math.min(0.42, c[1] - (0.25 + deep) * Math.hypot(c[0], c[2]) - 0.12)), 0], bend: V = [c[0] * 0.55, from[1] + (c[1] - from[1]) * 0.35, c[2] * 0.55], sides = coarse ? 3 : own && deep < 0.5 ? 4 : 5, steps = coarse ? 1 : own ? (deep > 0.5 ? 4 : 2) : 3;
-    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(...from), new THREE.Vector3(...bend), new THREE.Vector3(c[0], c[1] - h * 0.2, c[2])), limb = new THREE.TubeGeometry(curve, steps, 1, sides).toNonIndexed(), lp = limb.attributes.position, ln = limb.attributes.normal, lu = limb.attributes.uv;
-    for (let i = 0; i < lp.count; i++) { const t = lu.getX(i), q = curve.getPoint(t), rad = (own?.thick ?? 0.052) * (own ? 1.25 * (1 - t) ** 0.8 + 0.18 : 1 - t * 0.68), nx = ln.getX(i), ny = ln.getY(i), nz = ln.getZ(i); vert([q.x + nx * rad, q.y + ny * rad, q.z + nz * rad], [nx, ny, nz], mul(own?.bark ?? [0.2, 0.155, 0.11], 0.75 + 0.3 * ny), -1, -1); }
+    const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(...from), new THREE.Vector3(...bend), new THREE.Vector3(c[0], c[1] - h * 0.2, c[2])), tube = (rings: number, round: number, mark: number) => { const limb = new THREE.TubeGeometry(curve, rings, 1, round).toNonIndexed(), lp = limb.attributes.position, ln = limb.attributes.normal, lu = limb.attributes.uv;
+    for (let i = 0; i < lp.count; i++) { const t = lu.getX(i), q = curve.getPoint(t), rad = (own?.thick ?? 0.052) * (own ? 1.25 * (1 - t) ** 0.8 + 0.18 : 1 - t * 0.68), nx = ln.getX(i), ny = ln.getY(i), nz = ln.getZ(i); vert([q.x + nx * rad, q.y + ny * rad, q.z + nz * rad], [nx, ny, nz], mul(own?.bark ?? [0.2, 0.155, 0.11], 0.75 + 0.3 * ny), -1, mark ? -mark - rad : -1); } };
+    if (!twice) tube(steps, sides, 0); else if (coarse) tube(1, 3, 3); else { tube(steps, sides, 1.001); tube(2, 3, 3); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return g;
 }
@@ -265,7 +267,7 @@ export function shrub(seed: number, form: ShrubForm, cards: number, size: number
     const domes = [{ x: 0, z: 0, w: 0.6, h: 0.98 }], m = cards < 40 ? 3 : 5, o = r() * 6; for (let i = 0; i < m; i++) { const a = o + (i / m) * 6.28 + (r() - 0.5) * 0.7, d = 0.46 + r() * 0.16; domes.push({ x: Math.cos(a) * d, z: Math.sin(a) * d, w: 0.4 + r() * 0.16, h: 0.46 + r() * 0.34 }); }
     let area = 0; for (const d of domes) area += d.w * (d.w + d.h);
     for (const d of domes) {
-      const core = own ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, 0), p = core.attributes.position, fat = own ? 0.62 : 0.5; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); pos.push(d.x + x * d.w * fat, Math.max(0, d.h * (0.34 + y * 0.34)), d.z + z * d.w * fat); nor.push(...norm(x * 0.6, y * 0.5 + 0.6, z * 0.6)); col.push(...mul(base, 0.34)); uv.push(-1, -1); }
+      const core = new THREE.OctahedronGeometry(1, 0), p = core.attributes.position, fat = own ? 0.62 : 0.58; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); pos.push(d.x + x * d.w * fat, Math.max(0, d.h * (0.34 + y * 0.34)), d.z + z * d.w * fat); nor.push(...norm(x * 0.6, y * 0.5 + 0.6, z * 0.6)); col.push(...mul(base, 0.34)); uv.push(-1, -1); }
       const n = Math.max(4, Math.round((cards * d.w * (d.w + d.h)) / area)), hue = r() * 0.5;
       for (let i = 0; i < n; i++) {
         const y = 1 - ((i + 0.5) / n) * 1.12, a = i * 2.39996 + d.x * 9, s = Math.sqrt(Math.max(0, 1 - y * y)), k0: V = [Math.cos(a) * s, y, Math.sin(a) * s], out = 0.84 + r() * 0.2;
@@ -285,17 +287,6 @@ export function solid(g: THREE.BufferGeometry): THREE.BufferGeometry { g.setAttr
 /** The colours of the woods, darkest inside to the lit tips. */
 export const WOODS: [V, V][] = [[[0.05, 0.112, 0.024], [0.125, 0.225, 0.045]], [[0.062, 0.118, 0.03], [0.165, 0.235, 0.05]], [[0.042, 0.1, 0.026], [0.095, 0.19, 0.042]]];
 export const FORMS: TreeForm[] = ['spreading', 'round', 'tiered'];
-
-/** A crown or bush seen from so far off that only its lumps and its light show: a few faceted clouds, no leaves at all. */
-export function blobs(seed: number, form: TreeForm | 'bush', base: V, tipC: V, clouds?: Cloud[]): THREE.BufferGeometry {
-  const r = rng(seed), pos: number[] = [], nor: number[] = [], col: number[] = [], bush = form === 'bush';
-  const list: [V, number, number][] = clouds ? clouds.map(([x, y, z, w, h]) => [[x, y, z], w * 1.08, h * 1.08]) : bush ? [[[0, 0.36, 0], 0.72, 0.62], [[0.42, 0.24, 0.2], 0.5, 0.42], [[-0.34, 0.24, -0.3], 0.52, 0.42]] : form === 'spreading' ? [[[0, 0.86, 0], 0.62, 0.26], [[0.56, 0.55, 0.2], 0.5, 0.22], [[-0.42, 0.56, 0.45], 0.5, 0.22], [[-0.2, 0.55, -0.6], 0.52, 0.22]] : form === 'round' ? [[[0, 0.92, 0], 0.62, 0.42], [[0.45, 0.42, 0.15], 0.55, 0.4], [[-0.35, 0.45, 0.4], 0.55, 0.4], [[-0.15, 0.42, -0.5], 0.55, 0.4]] : [[[0, 1.12, 0], 0.32, 0.2], [[0, 0.66, 0], 0.62, 0.16], [[0.3, 0.2, 0.1], 0.66, 0.16], [[-0.32, 0.2, -0.08], 0.66, 0.16]];
-  for (const [c, w, h] of list) {
-    const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position, wob = new Map<string, number>(), hue = r() * 0.4; let leaf = 0;
-    for (let i = 0; i < p.count; i++) { if (i % 3 === 0) leaf = (r() - 0.5) * 0.36; const x = p.getX(i), y = p.getY(i), z = p.getZ(i), key = [x, y, z].map((v) => v.toFixed(2)).join(), k = wob.get(key) ?? 0.72 + r() * 0.56; wob.set(key, k); const Y = Math.max(bush ? 0 : -9, c[1] + y * h * k); pos.push(c[0] + x * w * k, Y, c[2] + z * w * k); nor.push(...norm(x * 0.7, y * 0.6 + 0.55, z * 0.7)); const lit = 0.3 + 0.42 * Math.max(0, Math.min(1, (y + 0.5) / 1.4)) + leaf + (r() - 0.5) * 0.2; col.push(...mul(mix(base, tipC, hue * 0.7 + Math.max(0, y) * 0.25), lit)); }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return solid(g);
-}
 
 /** Upright paddle leaves – banana / bird-of-paradise silhouette. Unit height. */
 export function paddlePlant(seed: number): THREE.BufferGeometry {
@@ -320,13 +311,13 @@ export function paddlePlant(seed: number): THREE.BufferGeometry {
 }
 
 /** Lambert foliage that never flips its normals, lets some sun through, and sways. */
-export function foliageMaterial(time: { value: number }, sway: number): THREE.MeshLambertMaterial {
+export function foliageMaterial(time: { value: number }, sway: number, /** For plants out of `steady`. */ steadily = false): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    s.uniforms.uTime = time;
+    s.uniforms.uTime = time; s.uniforms.uEase = EASE;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+      .replace('#include <common>', `#include <common>\nuniform float uTime;${steadily ? STEADY_HEAD : ''}`)
+      .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>${steadily ? STEADY_BODY : ''}
         #ifdef USE_INSTANCING
           vec3 root = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
           float reach = length(transformed.xz) * .6 + max(transformed.y, 0.) * .4;
@@ -337,7 +328,7 @@ export function foliageMaterial(time: { value: number }, sway: number): THREE.Me
     s.fragmentShader = s.fragmentShader.replace(
       '#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;').replace('#include <opaque_fragment>', through(1));
   };
-  return m;
+  m.customProgramCacheKey = () => `leaves${sway}${steadily}`; return m;
 }
 
 interface Spot { x: number; z: number; y: number; s: number; sy: number; tint: number }

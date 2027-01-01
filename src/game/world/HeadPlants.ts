@@ -6,8 +6,9 @@ import { SEA } from '../../../shared/layout';
 import { fbm2, noise2, rng } from '../../../shared/math';
 import type { Quality } from '../quality';
 import type { Area } from './CourseLand';
+import { steady } from './Steady';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
-import { blobs, broadleaf, shrub, treeMaterial, type Cell, type Cloud } from './Vegetation';
+import { broadleaf, shrub, treeMaterial, type Cell, type Cloud } from './Vegetation';
 
 /** What grows on Cobble Cove: cypresses bent by the wind, coast pines, live oaks, and the scrub and grasses of the cliffs. None of it grows at Palmera. */
 type V = [number, number, number];
@@ -59,14 +60,6 @@ const CROWN: ((r: () => number, few: boolean) => Cloud[])[] = [
   (r, few) => { const l: Cloud[] = [[0.08, 1.06, 0.04, 0.26, 0.17]], o = r() * 6, arm = (a: number, d: number, y: number, w: number, h: number) => l.push([Math.cos(o + a) * d, y + (r() - 0.5) * 0.1, Math.sin(o + a) * d, w * (0.9 + r() * 0.2), h]);
     arm(0.2, 0.42, 0.7, 0.32, 0.15); arm(2.5, 0.5, 0.52, 0.36, 0.17); arm(4.4, 0.66, 0.26, 0.36, 0.15); arm(1.2, 0.74, 0.06, 0.34, 0.14); if (few) return l; arm(3.3, 0.6, -0.1, 0.3, 0.13); arm(5.5, 0.42, -0.38, 0.28, 0.12); arm(3.7, 0.24, 0.72, 0.28, 0.14); arm(5.2, 0.34, 0.5, 0.28, 0.13); arm(2.1, 0.5, -0.62, 0.22, 0.09); return l; },
 ];
-/** The same shapes in the fewest masses, for far off. */
-const PLAIN: Cloud[][] = [
-  [[0.04, 0.36, 0, 0.44, 0.17], [0.52, 0.38, 0.16, 0.42, 0.14], [0.56, 0.32, -0.3, 0.4, 0.13], [-0.36, 0.14, 0.24, 0.4, 0.13], [-0.34, 0.16, -0.24, 0.38, 0.13], [0.9, 0.26, -0.04, 0.3, 0.1]],
-  [[0.02, 0.74, 0, 0.36, 0.22], [0.42, 0.34, 0.24, 0.4, 0.2], [-0.42, 0.4, 0.12, 0.38, 0.19], [0.06, 0.36, -0.46, 0.38, 0.19], [0.56, 0.02, -0.26, 0.36, 0.17], [-0.36, -0.02, -0.4, 0.36, 0.17], [-0.2, 0, 0.6, 0.38, 0.17]],
-  [[0, 0.46, 0, 0.5, 0.3], [0.5, 0.06, 0.24, 0.44, 0.3], [-0.5, 0.04, 0.2, 0.44, 0.3], [0, 0.06, -0.54, 0.46, 0.3]],
-  [[0.3, 0.62, 0.02, 0.46, 0.16], [0.74, 0.54, 0.12, 0.4, 0.13], [0.58, 0.5, -0.28, 0.38, 0.12], [-0.28, 0.16, 0.2, 0.44, 0.14], [-0.2, 0.1, -0.36, 0.42, 0.13], [0.2, 0.04, 0.5, 0.34, 0.11]],
-  [[0.08, 1.04, 0.04, 0.26, 0.19], [0.36, 0.7, 0.16, 0.34, 0.17], [-0.42, 0.54, 0.24, 0.36, 0.18], [-0.12, 0.3, -0.6, 0.38, 0.17], [0.5, 0.08, -0.5, 0.34, 0.15], [0.5, 0.02, 0.5, 0.34, 0.15]],
-];
 const LEAF: [V, V][] = [[[0.026, 0.066, 0.027], [0.098, 0.142, 0.041]], [[0.03, 0.074, 0.032], [0.105, 0.17, 0.056]], [[0.04, 0.066, 0.026], [0.118, 0.142, 0.052]]];
 const CELLS = [SPRAY, NEEDLES, OAK], BARK: V[] = [[0.185, 0.16, 0.137], [0.128, 0.09, 0.068], [0.14, 0.126, 0.105]], THICK = [0.026, 0.021, 0.029], FORK = [0.72, 0.3, 0.6];
 
@@ -79,7 +72,7 @@ function trunk(sides: number, rings: number): THREE.BufferGeometry {
 
 export function headPlants(course: Course, area: Area, q: Quality, time: { value: number }): Scatter {
   const { TREES, BUSHES, edgeOf, groundHeight, capeSdf, shoreAt } = course;
-  const low = q.level === 'low', r = rng(9127), own = leaves(), tree = treeMaterial(time, 0.09, false, own), bush = treeMaterial(time, 0.7, true, own), bark = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const low = q.level === 'low', r = rng(9127), own = leaves(), tree = treeMaterial(time, 0.09, false, own, true), bush = treeMaterial(time, 0.7, true, own, true), bark = new THREE.MeshLambertMaterial({ vertexColors: true });
   /** From blue-green to yellow-green: a whole stand leans one way, each tree a little further. */
   const tint = (t: number): V => [0.74 + t * 0.62, 0.84 + t * 0.36, 0.92 + t * 0.06], hue = (x: number, z: number) => Math.max(0, Math.min(1, 0.45 + noise2(x * 0.013 + 3, z * 0.013) * 0.5 + (r() - 0.5) * 0.6)), lists: Plant[][] = Array.from({ length: 15 }, () => []);
   for (const t of TREES) {
@@ -101,25 +94,26 @@ export function headPlants(course: Course, area: Area, q: Quality, time: { value
     const k = noise2(x * 0.011 + 5, d * 0.011 + 1) + fbm2(x * 0.03, d * 0.03, 2) * 0.5; if (k < -0.16) continue; const y = groundHeight(x, -d); if (y < SEA + 5) continue; const old = Math.max(0, Math.min(1, 0.5 + noise2(x * 0.009, d * 0.009 + 5) * 0.9)), s = 2.4 + old * 2 + r() * 2, pine = r() < 0.6; n++;
     lists[pine ? 10 : 11].push({ x, y: y + s * (pine ? 0.75 : 0.5), z: -d, sx: s * (pine ? 1.25 : 1.15), sy: s * (0.9 + r() * 0.75), sz: s, turn: pine ? r() * 6.28 : r() * 0.6 - 0.5, tint: tint(r()) });
   }
-  const near = { low: 26, medium: 38, high: 55 }[q.level];
+  const near = { low: 26, medium: 40, high: 65 }[q.level];
   const crown = (f: number, i: number, cards: number, size: number, shape = f): PlantKind => {
-    const wood = i === 10 || i === 11, make = (few: boolean, c: number, z: number) => broadleaf(131 + shape, 'round', c, z, LEAF[f][0], LEAF[f][1], few, { clouds: CROWN[shape](rng(17 + shape), few), cell: CELLS[f], bark: BARK[f], thick: THICK[f], fork: FORK[f] }), far = make(true, wood ? 40 : low ? 44 : 96, wood ? 0.6 : low ? 0.58 : 0.45);
-    return { near: wood ? far : make(false, low ? Math.round(cards * 0.6) : cards, low ? size * 1.2 : size), far, material: tree, plants: lists[i], detail: wood ? 0 : near, reach: wood ? 2100 : 1500, last: { shape: broadleaf(141 + i, 'round', low ? 13 : 17, low ? 0.76 : 0.7, LEAF[f][0], LEAF[f][1], true, { clouds: PLAIN[shape].slice(0, low ? 4 : 5), cell: CELLS[f], bark: BARK[f], thick: 0, bare: true }), beyond: { low: 55, medium: 130, high: 340 }[q.level] } };
+    const wood = i === 10 || i === 11, make = (few: boolean, c: number, z: number, twice = false) => broadleaf(131 + shape, 'round', c, z, LEAF[f][0], LEAF[f][1], few, { clouds: CROWN[shape](rng(17 + shape), few), cell: CELLS[f], bark: BARK[f], thick: THICK[f], fork: FORK[f] }, twice), far = make(true, wood ? 40 : low ? 44 : 96, wood ? 0.6 : low ? 0.58 : 0.45);
+    const size1 = wood ? wood ? 0.6 : low ? 0.58 : 0.45 : low ? size * 1.2 : size, n = wood ? 40 : low ? 44 : 96;
+    return { ...steady(wood ? make(true, n, size1, true) : make(false, low ? Math.round(cards * 0.6) : cards, size1, true), { few: n, near: wood ? 0 : near, least: low ? 9 : 17, solids: low ? 5 : 7, beyond: { low: 55, medium: 130, high: 340 }[q.level], grow: Math.max(1, (low ? 0.76 : 0.7) / size1) }), shade: far, material: tree, plants: lists[i], detail: wood ? 0 : near, reach: wood ? 2100 : 1500 };
   };
-  const plant = (i: number, a: THREE.BufferGeometry, b: THREE.BufferGeometry, c?: [V, V]): PlantKind => ({ near: a, far: b, material: bush, plants: lists[4 + i], detail: near * 0.7, reach: { low: 90, medium: 165, high: 250 }[q.level], shades: false, last: c && { shape: blobs(161 + i, 'bush', c[0], c[1]), beyond: { low: 15, medium: 40, high: 120 }[q.level] } });
+  const plant = (i: number, a: THREE.BufferGeometry, b: THREE.BufferGeometry, afar = false): PlantKind => ({ ...steady(a, { few: b, near: near * 0.7, least: 9, beyond: afar ? { low: 15, medium: 40, high: 120 }[q.level] : undefined, grow: afar ? 2.2 : 1.45 }), material: bush, plants: lists[4 + i], detail: near * 0.7, reach: { low: 90, medium: 165, high: 250 }[q.level], shades: false });
   const mound = (seed: number, leaf: Cell, base: V, tip: V, size: number, flower?: V, bloom?: Cell, share?: number): [THREE.BufferGeometry, THREE.BufferGeometry] => [shrub(seed, 'dome', low ? 54 : 104, size * (low ? 1.2 : 1), base, tip, flower, { leaf, bloom, share }), shrub(seed, 'dome', 24, size * 1.7, base, tip, flower, { leaf, bloom, share })];
   const tuft = (seed: number, n: number, wide: number, base: V, tip: V): [THREE.BufferGeometry, THREE.BufferGeometry] => [shrub(seed, 'grass', low ? Math.ceil(n * 0.6) : n, wide, base, tip, undefined, { leaf: FESCUE, drift: 0.62 }), shrub(seed, 'grass', 4, wide * 1.3, base, tip, undefined, { leaf: FESCUE, drift: 0.4 })];
   return new Scatter([
-    { near: trunk(9, 7), far: trunk(5, 1), material: bark, plants: lists[0], detail: near, reach: 700 },
+    { near: trunk(9, 7), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 7), material: bark, plants: lists[0], detail: near * 2, reach: 700 },
     crown(0, 1, 470, 0.225), crown(1, 2, 420, 0.27), crown(2, 3, 400, 0.22), crown(0, 12, 470, 0.225, 3), crown(1, 13, 420, 0.27, 4),
-    plant(0, ...mound(203, SAGE, [0.052, 0.084, 0.036], [0.15, 0.185, 0.07], 0.36), [[0.052, 0.084, 0.036], [0.14, 0.17, 0.065]]),
-    plant(1, ...mound(204, SAGE, [0.03, 0.072, 0.03], [0.085, 0.14, 0.05], 0.36, [0.17, 0.24, 0.66], PUFFS, 0.62), [[0.06, 0.09, 0.12], [0.13, 0.18, 0.4]]),
-    plant(2, ...mound(205, FINGERS, [0.075, 0.115, 0.035], [0.25, 0.165, 0.06], 0.42, [0.74, 0.13, 0.42], PUFFS, 0.2), [[0.09, 0.105, 0.035], [0.27, 0.13, 0.09]]),
+    plant(0, ...mound(203, SAGE, [0.052, 0.084, 0.036], [0.15, 0.185, 0.07], 0.36), true),
+    plant(1, ...mound(204, SAGE, [0.03, 0.072, 0.03], [0.085, 0.14, 0.05], 0.36, [0.17, 0.24, 0.66], PUFFS, 0.62), true),
+    plant(2, ...mound(205, FINGERS, [0.075, 0.115, 0.035], [0.25, 0.165, 0.06], 0.42, [0.74, 0.13, 0.42], PUFFS, 0.2), true),
     plant(3, ...tuft(206, 11, 1, [0.17, 0.165, 0.065], [0.46, 0.37, 0.18])),
-    plant(4, ...mound(207, SAGE, [0.06, 0.11, 0.055], [0.13, 0.2, 0.09], 0.38, [0.86, 0.62, 0.06], SPIKES, 0.5), [[0.07, 0.12, 0.05], [0.4, 0.34, 0.06]]),
+    plant(4, ...mound(207, SAGE, [0.06, 0.11, 0.055], [0.13, 0.2, 0.09], 0.38, [0.86, 0.62, 0.06], SPIKES, 0.5), true),
     plant(5, ...tuft(208, 12, 0.8, [0.13, 0.17, 0.09], [0.36, 0.37, 0.2])),
     crown(1, 10, 0, 0.5), crown(0, 11, 0, 0.5),
-    { near: stoneWall(false), far: stoneWall(true), material: bark, plants: lists[14], detail: near * 0.8, reach: { low: 170, medium: 300, high: 480 }[q.level], shades: false },
+    { near: stoneWall(false), far: stoneWall(true), material: bark, plants: lists[14], detail: near * 2, reach: { low: 170, medium: 300, high: 480 }[q.level], shades: false },
   ]);
 }
 

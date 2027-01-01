@@ -5,8 +5,9 @@ import type { Quality } from '../quality';
 import { AULD } from '../../../shared/houses';
 import { border, thicket } from './Borders';
 import type { Area } from './CourseLand';
+import { steady } from './Steady';
 import { Scatter, type Plant, type PlantKind } from './Scatter';
-import { blobs, shrub, leafSheet, treeMaterial, type Cell } from './Vegetation';
+import { shrub, leafSheet, treeMaterial, type Cell } from './Vegetation';
 
 /** What grows on Auldhaven: whins in yellow flower, heather, marram on the dunes, hay-coloured fescue, dock and thistle. There is not a tree on it. */
 type V = [number, number, number];
@@ -50,10 +51,9 @@ function shapes(low: boolean): [THREE.BufferGeometry, THREE.BufferGeometry][] {
     tuft(314, 13, 0.95, SAND, MARRAM, 0.5), tuft(315, 12, 1.05, STRAW, HAY, 0.66), mound(316, DOCK, DOCKS, 0.42, 60, [0.36, 0.16, 0.34], HEADS, 0.16),
   ];
 }
-const FAR: ([V, V] | null)[] = [[[0.085, 0.095, 0.028], [0.44, 0.33, 0.05]], [[0.04, 0.062, 0.025], [0.10, 0.125, 0.042]], [[0.07, 0.05, 0.045], [0.20, 0.105, 0.145]], null, null, null];
 
 export function linksPlants(course: Course, area: Area, q: Quality, time: { value: number }): Scatter {
-  const { BUSHES, edgeOf, groundHeight, shoreAt } = course, low = q.level === 'low', r = rng(4413), bush = treeMaterial(time, 0.8, true, leaves()), tint = (t: number): V => [0.78 + t * 0.5, 0.84 + t * 0.34, 0.86 + t * 0.22], lists: Plant[][] = Array.from({ length: 8 }, () => []);
+  const { BUSHES, edgeOf, groundHeight, shoreAt } = course, low = q.level === 'low', r = rng(4413), bush = treeMaterial(time, 0.8, true, leaves(), true), tint = (t: number): V => [0.78 + t * 0.5, 0.84 + t * 0.34, 0.86 + t * 0.22], lists: Plant[][] = Array.from({ length: 8 }, () => []);
   for (const b of BUSHES) lists[b.kind].push({ x: b.x, y: b.y, z: b.z, sx: b.s, sy: b.h, sz: b.s, turn: b.kind === 3 || b.kind === 4 ? (b.turn % 0.9) - 0.4 : b.turn, tint: tint(b.tint) }); // the grasses all lean with the wind
   for (const { kind, plant } of auldPlants()) lists[kind].push(plant);
   // Where the holes end the whins close in, two and three deep, with marram and hay between.
@@ -66,11 +66,10 @@ export function linksPlants(course: Course, area: Area, q: Quality, time: { valu
     const y = groundHeight(x, -d); if (y < 2.4 || AULD.inView(x, -d) || (x > -4330 && d < 5085)) continue; const k = noise2(x * 0.013 + 3, d * 0.013) + fbm2(x * 0.04, d * 0.04, 2) * 0.5; if (k < 0.02) continue; n++;
     const s = 1.6 + r() * 1.9; lists[noise2(x * 0.05, d * 0.05) + r() * 0.5 > 0.3 ? 6 : 7].push({ x, y: y - 0.1, z: -d, sx: s, sy: s * (0.75 + r() * 0.35), sz: s, turn: r() * 6.28, tint: tint(r()) });
   }
-  const near = { low: 26, medium: 38, high: 55 }[q.level], reach = { low: 100, medium: 180, high: 270 }[q.level], made = shapes(low);
-  const lump = (i: number) => blobs(171 + i, 'bush', ...FAR[i]!);
+  const near = { low: 26, medium: 40, high: 65 }[q.level], reach = { low: 100, medium: 180, high: 270 }[q.level], made = shapes(low);
   return new Scatter([
-    ...made.map(([a, b], i): PlantKind => ({ near: a, far: b, material: bush, plants: lists[i], detail: near * 0.7, reach: i < 2 ? reach * 2.4 : i === 2 ? reach * 1.2 : reach, shades: false, last: FAR[i] ? { shape: lump(i), beyond: { low: 42, medium: 60, high: 120 }[q.level] } : undefined })),
-    ...[0, 1].map((i): PlantKind => ({ near: made[i][1], far: made[i][1], material: bush, plants: lists[6 + i], detail: 0, reach: 1500, shades: false, last: { shape: lump(i), beyond: { low: 45, medium: 110, high: 260 }[q.level] } })),
+    ...made.map(([a, b], i): PlantKind => ({ ...steady(a, { few: b, near: near * 0.7, least: 10, beyond: i < 3 ? { low: 42, medium: 60, high: 120 }[q.level] : undefined, grow: i < 2 ? 2.9 : i < 3 ? 2.2 : 1.45 }), material: bush, plants: lists[i], detail: near * 0.7, reach: i < 2 ? reach * 2.4 : i === 2 ? reach * 1.2 : reach, shades: false })),
+    ...[0, 1].map((i): PlantKind => ({ ...steady(made[i][1], { few: 0, near: 0, least: 10, beyond: { low: 45, medium: 110, high: 260 }[q.level], grow: 1.4 }), material: bush, plants: lists[6 + i], detail: 0, reach: 1500, shades: false })),
   ]);
 }
 
