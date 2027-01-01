@@ -94,7 +94,7 @@ function recover(code: string): Promise<void> {
   let job = fetching.get(code); if (job) return job;
   job = (async () => {
     try {
-      await putting.get(code); const saved = await shelf.take(code); if (!saved || rooms.has(code) || (saved.tour && Date.now() - (saved.at ?? 0) > TOUR_MS)) return; await accounts.catchUp().catch(() => undefined); // scores written while this server was starting
+      await putting.get(code); const saved = await shelf.take(code); if (!saved || rooms.has(code) || (saved.tour && saved.at && Date.now() - saved.at > TOUR_MS)) return; await accounts.catchUp().catch(() => undefined); // scores written while this server was starting
       const room = Room.unpack(saved, closed, ledger); if (room) { room.park = (s) => put(code, s); rooms.set(code, room); setTimeout(() => { if (rooms.get(code) === room && !room.people.length) room.shut(); }, 60_000).unref(); }
     } catch (e) { console.error('Could not look for a saved game:', (e as Error).message); } finally { fetching.delete(code); }
   })(); fetching.set(code, job); return job;
