@@ -401,14 +401,18 @@ function fairwaySdf(x: number, d: number): number {
   if (!mown) for (const n of cellAt(x, d)) { const i = STRIPS[n.strip].hole; if (i === null) continue; const r = along(n, x, d); if (r.off < 40) m = Math.min(m, fairwayOf(i, r.u * r.strip.step - LEAD, r.s, x, d)); }
   return m < 12 && plan.site ? Math.max(m, wildSide(x, d)) : m;
 }
-/** What the turf needs to know from the closest hole, for the price of one search. */
 /** Closed land takes back what the holes beside it would claim; the bridges over it stay open. */
 const closed = (x: number, d: number) => { const s = plan.shut ? plan.shut(x, d) : -99; return s > -30 && !(plan.crossings ?? []).some((c) => { const [u, v] = across(c, x, d); return Math.abs(u) < BRIDGE_HALF_WIDTH && Math.abs(v) < c[3] + 4; }) ? s : -99; };
+/** The hole or holes each mapped fairway is played on: those whose line runs along it, not ones that only pass by or tee off beside it. */
+const played = new Map((mown ?? []).map((s) => { const runs = HOLES.map((h, i) => { let n = 0; for (let a = 0; a <= h.length; a += 4) { const p = onHole(i, a, 0); if (s.sdf(p.x, p.d) < 0) n++; } return n; }), most = Math.max(...runs); return [s, most ? runs.map((n) => n >= Math.min(most * 0.4, 20)) : null] as const; }));
+/** What the turf needs to know from the hole it belongs to, for the price of one search. `across` is how far it lies from that hole's line, which the mower follows. */
 function layout(x: number, d: number): { fairway: number; edge: number; across: number } {
-  let f = FAR, e = Infinity, m = Infinity, s = 0;
+  let f = FAR, e = Infinity, m = Infinity, s = 0, own: readonly boolean[] | null = null, inside = 14; if (mown) for (const q of near.mown.at(x, d)) { const v = q.sdf(x, d); if (v < inside) { inside = v; own = played.get(q)!; } }
   for (const n of cellAt(x, d)) {
     const r = along(n, x, d), i = r.strip.hole; e = Math.min(e, r.off - r.strip.walk); if (i === null) continue;
-    if (r.off < m) { m = r.off; s = r.s; } if (!mown && r.off < 40) f = Math.min(f, fairwayOf(i, r.u * r.strip.step - LEAD, r.s, x, d));
+    const cut = !mown && r.off < 40 ? fairwayOf(i, r.u * r.strip.step - LEAD, r.s, x, d) : FAR; f = Math.min(f, cut);
+    // Mown ground goes by the hole it was mown for, anything else by the closest.
+    const rank = (own && !own[i] ? 1e6 : 0) + (cut < 0 ? cut - 1e6 : r.off); if (rank < m) { m = rank; s = r.s; }
   }
   if (mown) f = mownSdf(x, d);
   if (f < 12 && plan.site) f = Math.max(f, wildSide(x, d));
