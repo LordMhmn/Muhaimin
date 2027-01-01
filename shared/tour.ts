@@ -27,13 +27,13 @@ export const LEVELS: readonly { level: Level; title: string; name: string; from:
  * score on it. The harder the course, the better the field, the higher the fee and the bigger the prizes. `plays` is strokes over nine holes, against Palmera.
  */
 export const OPENS: readonly { site: SiteId; name: string; level: Level; from: number; to: number; fee: number; prizes: number; plays: number }[] = [
-  { site: 3, name: 'Old Harbour Cup', level: 'easy', from: 18, to: 36, fee: 60, prizes: 3000, plays: -3.4 },
+  { site: 3, name: 'Old Harbour Cup', level: 'easy', from: 18, to: 36, fee: 60, prizes: 3000, plays: -3 },
   { site: 0, name: 'Palm Coast Open', level: 'easy', from: 14, to: 30, fee: 90, prizes: 3900, plays: 0 },
-  { site: 5, name: 'Tall Pines Classic', level: 'medium', from: 10, to: 22, fee: 120, prizes: 4900, plays: -1.9 },
-  { site: 1, name: 'Clifftop Trophy', level: 'medium', from: 7, to: 17, fee: 150, prizes: 6000, plays: -0.4 },
-  { site: 2, name: 'Blossom Invitational', level: 'medium', from: 4, to: 12, fee: 200, prizes: 7200, plays: 0 },
-  { site: 4, name: 'Great Heron Championship', level: 'hard', from: 1, to: 8, fee: 250, prizes: 8500, plays: 0.5 },
-  { site: 6, name: 'Iron Crown', level: 'hard', from: 0, to: 4, fee: 300, prizes: 10_000, plays: 0.6 },
+  { site: 5, name: 'Tall Pines Classic', level: 'medium', from: 10, to: 22, fee: 120, prizes: 4900, plays: -1.6 },
+  { site: 1, name: 'Clifftop Trophy', level: 'medium', from: 7, to: 17, fee: 150, prizes: 6000, plays: 0 },
+  { site: 2, name: 'Blossom Invitational', level: 'medium', from: 4, to: 12, fee: 200, prizes: 7200, plays: 0.4 },
+  { site: 4, name: 'Great Heron Championship', level: 'hard', from: 1, to: 8, fee: 250, prizes: 8500, plays: 0.6 },
+  { site: 6, name: 'Iron Crown', level: 'hard', from: 0, to: 4, fee: 300, prizes: 10_000, plays: 1.2 },
 ];
 export const openOf = (e: { site?: SiteId }) => OPENS.find((o) => o.site === e.site);
 /** What the owner may change about each of them. `prizes` is everything there is to win against the computer, or what is in the members' pool before anybody pays; `skill` is strokes over nine holes, more for worse golfers. */
