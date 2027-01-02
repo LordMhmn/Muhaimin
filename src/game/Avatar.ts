@@ -595,6 +595,11 @@ export class Avatar extends THREE.Group {
     if (blend) { wrists.forEach(easedAt); if (stick) { easedAt(stick[0]); easedAt(stick[1]).normalize(); } blend.last = now; }
     this.arms(sh, wrists, out, fwd);
     for (let i = 0; i < 2; i++) { this.palms[i].position.copy(wrists[i]); this.palms[i].quaternion.copy(this.fore[i].quaternion); this.palms[i].scale.set(1, 1, i ? 1 : -1); }
+    if (act === 'clap') { // palm to palm, fingers up and away, one hand a little across the other
+      const k = bump(t, 0, ACT_SECONDS.clap), gap = 0.002 + 0.085 * Math.pow(Math.abs(wave(14.5)), 0.7), up = v3(0, 1, 0);
+      for (let i = 0; i < 2; i++) { const s = i ? 1 : -1; this.grasp(i, C.clone().addScaledVector(fwd, 0.4).addScaledVector(up, -0.1).addScaledVector(right, s * gap), fwd.clone().multiplyScalar(i ? 0.62 : 0.85).addScaledVector(up, i ? 0.8 : 0.55).addScaledVector(right, s * gap * 1.5), right.clone().multiplyScalar(-s), up.clone().addScaledVector(fwd, -0.6), k, false); }
+      this.arms(sh, this.palms.map((p) => p.position.clone()), out, fwd);
+    }
     if (act === 'sad') { // the open hand over the eyes, its palm to the face, and the arm follows the hand
       const k = bump(t, 0, ACT_SECONDS.sad) * smoothstep(0.35, 0.95, t), see = v3(1, 0, 0).applyQuaternion(this.head.quaternion), top = v3(0, 1, 0).applyQuaternion(this.head.quaternion);
       const at = this.head.position.clone().addScaledVector(see, FACE.out).addScaledVector(top, FACE.up).addScaledVector(right, -0.012); this.grasp(0, at, top.clone().multiplyScalar(0.72).addScaledVector(right, 0.7), see.clone().negate(), right.clone().negate(), k, false);
