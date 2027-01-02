@@ -100,12 +100,12 @@ export function longleafPlants(course: Course, area: Area, q: Quality, time: { v
   const plant = (i: number, a: THREE.BufferGeometry, b: THREE.BufferGeometry, afar = false, reach = { low: 95, medium: 180, high: 280 }[q.level]): PlantKind => ({ ...steady(a, { few: b, near: near * 0.7, least: 9, beyond: afar ? { low: 32, medium: 55, high: 120 }[q.level] : undefined, grow: afar ? 2.2 : 1.45 }), material: bush, plants: lists[4 + i], detail: near * 0.7, reach, shades: false });
   const tuft = (seed: number, n: number, wide: number, [base, tip]: [V, V], leaf: Cell, drift?: number): [THREE.BufferGeometry, THREE.BufferGeometry] => [shrub(seed, 'grass', low ? Math.ceil(n * 0.6) : n, wide, base, tip, undefined, { leaf, drift }), shrub(seed, 'grass', low ? 5 : 7, wide * 1.3, base, tip, undefined, { leaf, drift: drift && drift * 1.15 })];
   return new Scatter([
-    { near: trunk(9, 10), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 10), material: bark, plants: lists[0], detail: near * 2, reach: 700 },
+    { near: trunk(9, 10), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 10), material: bark, plants: lists[0], detail: near * 2, reach: 1500, last: { shape: trunk(4, 1), beyond: 420 } },
     crown(0, 1, 380, 0.36), crown(1, 2, 260, 0.34), crown(2, 3, 110, 0.62),
     plant(0, ...tuft(465, 10, 1.15, WIREGRASS, WIRE), undefined, { low: 110, medium: 210, high: 330 }[q.level]), plant(1, ...tuft(466, 13, 0.95, BROOMSEDGE, BROOM, 0.3)),
     plant(2, shrub(464, 'dome', low ? 46 : 84, low ? 0.38 : 0.3, ...GALL, undefined, { leaf: HOLLY }), shrub(464, 'dome', 22, 0.52, ...GALL, undefined, { leaf: HOLLY }), true, { low: 120, medium: 220, high: 340 }[q.level]),
     plant(3, ...tuft(467, 12, 1.0, SEEDED, SEED, 0.26), undefined, { low: 110, medium: 210, high: 330 }[q.level]), plant(4, ...tuft(468, 9, 1.2, GRASSY, WIRE)), plant(5, ...tuft(469, 9, 0.8, STAR, SPIKE, 0.22)),
-    crown(0, 10, 0, 0.5), { near: trunk(4, 1), far: trunk(4, 1), material: bark, plants: lists[11], detail: 0, reach: { low: 260, medium: 420, high: 700 }[q.level], shades: false }, crown(1, 12, 0, 0.5),
+    crown(0, 10, 0, 0.5), { near: trunk(4, 1), far: trunk(4, 1), material: bark, plants: lists[11], detail: 0, reach: 1900, shades: false }, crown(1, 12, 0, 0.5),
   ]);
 }
 

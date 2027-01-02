@@ -84,8 +84,8 @@ function plants({ TREES, BUSHES, edgeOf, groundHeight, ...course }: Course, q: Q
   const mound = (seed: number, flower?: V): [THREE.BufferGeometry, THREE.BufferGeometry] => [bushShape(seed, flower ? 'flower' : 'dome', low ? 56 : 110, low ? 0.5 : 0.42, deep, lime, flower), bushShape(seed, flower ? 'flower' : 'dome', 24, 0.74, deep, lime, flower)];
   const canopy = (i: number): PlantKind => ({ ...steady(broadleaf(41 + i, i ? 'round' : 'spreading', low ? 26 : 44, 0.62, ...WOODS[i * 2], true, undefined, true), { few: 0, near: 0, least: low ? 13 : 18, beyond: { low: 60, medium: 140, high: 340 }[q.level], grow: 1.4 }), material: treeMat, plants: lists[11 + i], detail: 0, reach: 1800 });
   return new Scatter([
-    { near: trunk(8, 6, false), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 6, false), material: bark, plants: lists[0], detail: near * 2, reach: 700 },
-    { near: trunk(8, 14, true), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 14, true), material: bark, plants: lists[1], detail: near * 2, reach: 700 },
+    { near: trunk(8, 6, false), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 6, false), material: bark, plants: lists[0], detail: near * 2, reach: 1500, last: { shape: trunk(4, 1, false), beyond: 420 } },
+    { near: trunk(8, 14, true), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 14, true), material: bark, plants: lists[1], detail: near * 2, reach: 1500, last: { shape: trunk(4, 4, true), beyond: 420 } },
     crown(0), crown(1), crown(2),
     ...[0, 1].map((i): PlantKind => ({ ...steady(low ? palmCrown(20 + i, 15, 11, false) : palmCrown(10 + i, 17, 18, true), { few: low ? 190 : 140, near, least: low ? 60 : 46, beyond: { low: 60, medium: 110, high: 190 }[q.level], grow: low ? 2 : 2.9, leafy: true }), shade: palmCrown(20 + i, 12, 8, false), material: palmMat, plants: lists[5 + i], detail: near, reach: 1500 })),
     shrub(0, ...mound(3), true), shrub(1, solid(paddlePlant(9)), solid(paddlePlant(9))), shrub(2, ...mound(4, [0.72, 0.075, 0.13]), true), shrub(3, ...mound(5, [0.86, 0.36, 0.05]), true),

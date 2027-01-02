@@ -98,11 +98,11 @@ export function steelPlants(course: Course, area: Area, q: Quality, time: { valu
   const plant = (i: number, a: THREE.BufferGeometry, b: THREE.BufferGeometry, afar = false, reach = { low: 100, medium: 190, high: 300 }[q.level]): PlantKind => ({ ...steady(a, { few: b, near: near * 0.7, least: 9, beyond: afar ? { low: 32, medium: 55, high: 120 }[q.level] : undefined, grow: afar ? 2.2 : 1.45 }), material: bush, plants: lists[4 + i], detail: near * 0.7, reach, shades: false });
   const tuft = (seed: number, n: number, wide: number, [base, tip]: [V, V], leaf: Cell, drift?: number): [THREE.BufferGeometry, THREE.BufferGeometry] => [shrub(seed, 'grass', low ? Math.ceil(n * 0.6) : n, wide, base, tip, undefined, { leaf, drift }), shrub(seed, 'grass', 5, wide * 1.3, base, tip, undefined, { leaf, drift: drift && drift * 0.65 })];
   return new Scatter([
-    { near: trunk(10, 8), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 8), material: bark, plants: lists[0], detail: near * 2, reach: 700 },
+    { near: trunk(10, 8), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 8), material: bark, plants: lists[0], detail: near * 2, reach: 1500, last: { shape: trunk(4, 1), beyond: 420 } },
     crown(0, 1, 660, 0.31), crown(1, 2, 560, 0.31), crown(2, 3, 300, 0.31),
     plant(0, ...tuft(565, 11, 1.1, STRAWS, STRAW, 0.42), undefined, { low: 130, medium: 240, high: 380 }[q.level]), plant(1, ...tuft(566, 10, 1.15, GREENS, FESCUE, 0.3)), plant(2, ...tuft(567, 11, 0.95, REDS, STEM, 0.24), undefined, { low: 120, medium: 220, high: 340 }[q.level]), plant(3, ...tuft(568, 9, 0.95, GOLD, ROD, 0.3)),
     plant(4, shrub(564, 'dome', low ? 46 : 84, low ? 0.38 : 0.28, ...BUXUS, undefined, { leaf: BOX }), shrub(564, 'dome', 22, 0.52, ...BUXUS, undefined, { leaf: BOX }), true), plant(5, ...tuft(569, 9, 0.9, MAUVE, ASTER, 0.28)),
-    crown(0, 10, 0, 0.5), crown(1, 11, 0, 0.5), { near: trunk(4, 1), far: trunk(4, 1), material: bark, plants: lists[12], detail: 0, reach: { low: 260, medium: 420, high: 700 }[q.level], shades: false },
+    crown(0, 10, 0, 0.5), crown(1, 11, 0, 0.5), { near: trunk(4, 1), far: trunk(4, 1), material: bark, plants: lists[12], detail: 0, reach: 1900, shades: false },
   ]);
 }
 

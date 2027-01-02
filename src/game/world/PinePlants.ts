@@ -102,13 +102,13 @@ export function pinePlants(course: Course, area: Area, q: Quality, time: { value
   // Azaleas are a landmark: they are drawn far beyond any other shrub, so a bank of them glows from the tee.
   const show = { low: 260, medium: 420, high: 620 }[q.level], azalea = (i: number, flower: V): PlantKind => plant(i, ...mound(303 + i, GLOSS, [0.05, 0.1, 0.03], [0.13, 0.2, 0.06], 0.34, flower, 0.8, { low: 80, medium: 130, high: 210 }[q.level]), true, show);
   return new Scatter([
-    { near: trunk(8, 6), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 6), material: bark, plants: lists[0], detail: near * 2, reach: 700 },
+    { near: trunk(8, 6), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 6), material: bark, plants: lists[0], detail: near * 2, reach: 1500, last: { shape: trunk(4, 1), beyond: 420 } },
     crown(0, 1, 360, 0.29), crown(1, 2, 300, 0.27), crown(2, 3, 420, 0.27), crown(3, 4, 560, 0.2), crown(0, 13, 310, 0.3, 4), crown(0, 14, 310, 0.3, 5),
     azalea(0, [0.84, 0.1, 0.42]), azalea(1, [0.9, 0.86, 0.86]), azalea(2, [0.9, 0.24, 0.17]),
     plant(3, ...mound(306, GLOSS, [0.028, 0.066, 0.024], [0.078, 0.14, 0.045], 0.36, [0.72, 0.06, 0.1], 0.1), true),
     plant(4, shrub(307, 'grass', low ? 8 : 16, 0.72, [0.12, 0.17, 0.06], [0.32, 0.34, 0.16], undefined, { leaf: BLADES }), shrub(307, 'grass', 6, 0.95, [0.12, 0.17, 0.06], [0.32, 0.34, 0.16], undefined, { leaf: BLADES })),
     plant(5, ...mound(308, PLUME, [0.04, 0.09, 0.066], [0.11, 0.18, 0.125], 0.44), true),
-    crown(0, 11, 0, 0.5), { near: trunk(4, 1), far: trunk(4, 1), material: bark, plants: lists[12], detail: 0, reach: { low: 260, medium: 420, high: 700 }[q.level], shades: false },
+    crown(0, 11, 0, 0.5), { near: trunk(4, 1), far: trunk(4, 1), material: bark, plants: lists[12], detail: 0, reach: 1900, shades: false },
   ]);
 }
 

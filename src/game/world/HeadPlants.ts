@@ -74,7 +74,7 @@ export function headPlants(course: Course, area: Area, q: Quality, time: { value
   const { TREES, BUSHES, edgeOf, groundHeight, capeSdf, shoreAt } = course;
   const low = q.level === 'low', r = rng(9127), own = leaves(), tree = treeMaterial(time, 0.09, false, own, true), bush = treeMaterial(time, 0.7, true, own, true), bark = new THREE.MeshLambertMaterial({ vertexColors: true });
   /** From blue-green to yellow-green: a whole stand leans one way, each tree a little further. */
-  const tint = (t: number): V => [0.74 + t * 0.62, 0.84 + t * 0.36, 0.92 + t * 0.06], hue = (x: number, z: number) => Math.max(0, Math.min(1, 0.45 + noise2(x * 0.013 + 3, z * 0.013) * 0.5 + (r() - 0.5) * 0.6)), lists: Plant[][] = Array.from({ length: 15 }, () => []);
+  const tint = (t: number): V => [0.74 + t * 0.62, 0.84 + t * 0.36, 0.92 + t * 0.06], hue = (x: number, z: number) => Math.max(0, Math.min(1, 0.45 + noise2(x * 0.013 + 3, z * 0.013) * 0.5 + (r() - 0.5) * 0.6)), lists: Plant[][] = Array.from({ length: 16 }, () => []);
   for (const t of TREES) {
     const f = t.form!, s = t.crown!; lists[0].push({ x: t.x, y: t.y - 0.3, z: t.z, sx: t.r!, sy: t.height + 0.3 + s * [-0.1, 0.35, 0][f], sz: t.r!, turn: 0, tint: BARK[f], lean: [t.leanX, t.leanZ] });
     // Every other cypress and pine is of a second shape, and each is drawn out or flattened a little of its own.
@@ -92,7 +92,8 @@ export function headPlants(course: Course, area: Area, q: Quality, time: { value
   for (let i = 0, n = 0; n < want && i < want * 9; i++) {
     const x = area.x0 - 160 + r() * (area.x1 - area.x0 + 420), d = area.d0 + r() * (area.d1 - area.d0 + 420), e = edgeOf(x, d); if (e < 7 || (e > 110 && r() < 0.62)) continue; if (capeSdf(x, d) > -45 || shoreAt(x, d) < 45) continue;
     const k = noise2(x * 0.011 + 5, d * 0.011 + 1) + fbm2(x * 0.03, d * 0.03, 2) * 0.5; if (k < -0.16) continue; const y = groundHeight(x, -d); if (y < SEA + 5) continue; const old = Math.max(0, Math.min(1, 0.5 + noise2(x * 0.009, d * 0.009 + 5) * 0.9)), s = 2.4 + old * 2 + r() * 2, pine = r() < 0.6; n++;
-    lists[pine ? 10 : 11].push({ x, y: y + s * (pine ? 0.75 : 0.5), z: -d, sx: s * (pine ? 1.25 : 1.15), sy: s * (0.9 + r() * 0.75), sz: s, turn: pine ? r() * 6.28 : r() * 0.6 - 0.5, tint: tint(r()) });
+    const up = s * (pine ? 1.25 : 0.95); lists[15].push({ x, y: y - 0.6, z: -d, sx: 0.1 * s, sy: up + 0.6 + s * (pine ? 0.45 : 0.3), sz: 0.1 * s, turn: 0, tint: BARK[pine ? 1 : 0] }); // the far hills' trees stand on trunks too, seen as far off as their crowns
+    lists[pine ? 10 : 11].push({ x, y: y + up, z: -d, sx: s * (pine ? 1.25 : 1.15), sy: s * (0.9 + r() * 0.75), sz: s, turn: pine ? r() * 6.28 : r() * 0.6 - 0.5, tint: tint(r()) });
   }
   const near = { low: 26, medium: 40, high: 65 }[q.level];
   const crown = (f: number, i: number, cards: number, size: number, shape = f): PlantKind => {
@@ -104,7 +105,7 @@ export function headPlants(course: Course, area: Area, q: Quality, time: { value
   const mound = (seed: number, leaf: Cell, base: V, tip: V, size: number, flower?: V, bloom?: Cell, share?: number): [THREE.BufferGeometry, THREE.BufferGeometry] => [shrub(seed, 'dome', low ? 54 : 104, size * (low ? 1.2 : 1), base, tip, flower, { leaf, bloom, share }), shrub(seed, 'dome', 24, size * 1.7, base, tip, flower, { leaf, bloom, share })];
   const tuft = (seed: number, n: number, wide: number, base: V, tip: V): [THREE.BufferGeometry, THREE.BufferGeometry] => [shrub(seed, 'grass', low ? Math.ceil(n * 0.6) : n, wide, base, tip, undefined, { leaf: FESCUE, drift: 0.62 }), shrub(seed, 'grass', 4, wide * 1.3, base, tip, undefined, { leaf: FESCUE, drift: 0.4 })];
   return new Scatter([
-    { near: trunk(9, 7), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 7), material: bark, plants: lists[0], detail: near * 2, reach: 700 },
+    { near: trunk(9, 7), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 7), material: bark, plants: lists[0], detail: near * 2, reach: 1500, last: { shape: trunk(4, 1), beyond: 420 } },
     crown(0, 1, 470, 0.225), crown(1, 2, 420, 0.27), crown(2, 3, 400, 0.22), crown(0, 12, 470, 0.225, 3), crown(1, 13, 420, 0.27, 4),
     plant(0, ...mound(203, SAGE, [0.052, 0.084, 0.036], [0.15, 0.185, 0.07], 0.36), true),
     plant(1, ...mound(204, SAGE, [0.03, 0.072, 0.03], [0.085, 0.14, 0.05], 0.36, [0.17, 0.24, 0.66], PUFFS, 0.62), true),
@@ -113,6 +114,7 @@ export function headPlants(course: Course, area: Area, q: Quality, time: { value
     plant(4, ...mound(207, SAGE, [0.06, 0.11, 0.055], [0.13, 0.2, 0.09], 0.38, [0.86, 0.62, 0.06], SPIKES, 0.5), true),
     plant(5, ...tuft(208, 12, 0.8, [0.13, 0.17, 0.09], [0.36, 0.37, 0.2])),
     crown(1, 10, 0, 0.5), crown(0, 11, 0, 0.5),
+    { near: trunk(4, 1), far: trunk(4, 1), material: bark, plants: lists[15], detail: 0, reach: 2100, shades: false },
     { near: stoneWall(false), far: stoneWall(true), material: bark, plants: lists[14], detail: near * 2, reach: { low: 170, medium: 300, high: 480 }[q.level], shades: false },
   ]);
 }

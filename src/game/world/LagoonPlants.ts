@@ -129,14 +129,14 @@ export function lagoonPlants(course: Course, area: Area, q: Quality, time: { val
   const mound = (seed: number, leaf: Cell, [base, tip]: [V, V], size: number, cards: number, flower?: V, share?: number): [THREE.BufferGeometry, THREE.BufferGeometry] => [shrub(seed, 'dome', low ? Math.round(cards * 0.55) : cards, size * (low ? 1.25 : 1), base, tip, flower, { leaf, bloom: OAKEN, share }), shrub(seed, 'dome', 24, size * 1.7, base, tip, flower, { leaf, bloom: OAKEN, share })];
   const tuft = (seed: number, n: number, wide: number, [base, tip]: [V, V], leaf: Cell, drift: number): [THREE.BufferGeometry, THREE.BufferGeometry] => [shrub(seed, 'grass', low ? Math.ceil(n * 0.6) : n, wide, base, tip, undefined, { leaf, drift }), shrub(seed, 'grass', 5, wide * 1.3, base, tip, undefined, { leaf, drift: drift * 0.65 })];
   return new Scatter([
-    { near: trunk(8, 6, false), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 6, false), material: bark, plants: lists[0], detail: near * 2, reach: 700 },
+    { near: trunk(8, 6, false), far: trunk(low ? 5 : 6, low ? 2 : q.level === 'medium' ? 2 : 6, false), material: bark, plants: lists[0], detail: near * 2, reach: 1500, last: { shape: trunk(4, 1, false), beyond: 420 } },
     crown(0, 1, 340, 0.3), palms(2), crown(2, 3, 520, 0.2), crown(3, 4, 300, 0.27),
     plant(0, fans(363, low ? 9 : 17, 0.12, 1.4, 0.8, PALMETTO, 0.08), fans(363, 7, 0.2, 1.3, 1.1, PALMETTO, 0), true, { low: 120, medium: 220, high: 340 }[q.level]),
     plant(1, ...mound(364, OAKEN, MYRTLE, 0.3, 100), true, { low: 120, medium: 220, high: 340 }[q.level]),
     plant(2, ...tuft(365, 12, 1.05, MUHLY, PLUMES, 0.58), undefined, { low: 130, medium: 230, high: 360 }[q.level]), plant(3, ...tuft(366, 12, 1.0, CORD, BLADES, 0.5)), plant(4, ...tuft(367, 9, 0.95, REED, PICKEREL, 0.62)),
     plant(5, ...mound(368, OAKEN, [[0.05, 0.082, 0.026], [0.140, 0.195, 0.056]], 0.3, 90, [0.74, 0.12, 0.03], 0.3), true),
-    crown(0, 11, 0, 0.5), { near: trunk(4, 1, false), far: trunk(4, 1, false), material: bark, plants: lists[12], detail: 0, reach: { low: 260, medium: 420, high: 700 }[q.level], shades: false }, palms(13),
-    { near: trunk(9, low ? 14 : 26, true), far: trunk(5, 4, true), material: bark, plants: lists[14], detail: near * 2, reach: 700 },
+    crown(0, 11, 0, 0.5), { near: trunk(4, 1, false), far: trunk(4, 1, false), material: bark, plants: lists[12], detail: 0, reach: 1900, shades: false }, palms(13),
+    { near: trunk(9, low ? 14 : 26, true), far: trunk(5, 4, true), material: bark, plants: lists[14], detail: near * 2, reach: 1500, last: { shape: trunk(4, 4, true), beyond: 420 } },
   ]);
 }
 
