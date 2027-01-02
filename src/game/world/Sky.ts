@@ -72,7 +72,7 @@ void main(){
     col=mix(col,cc,(1.-through)*smoothstep(.004,.05,h));
   }
   if(uBank>0.&&d.y>-.01){ // fog lying far out on the sea: a soft low wall with a slow uneven top
-    float way=atan(d.z,d.x), top=.06+.05*noise(vec2(way*2.2,3.))+.02*fbm(vec2(way*11.,7.)); col=mix(col,mix(uHaze*1.05,uLit*.72,.35),uBank*.8*smoothstep(top+.045,top-.04,h)); }
+    vec2 way=normalize(d.xz+1e-5); /* round a circle, so that it meets itself due west */ float top=.06+.05*noise(way*2.2+31.)+.02*fbm(way*11.+57.); col=mix(col,mix(uHaze*1.05,uLit*.72,.35),uBank*.8*smoothstep(top+.045,top-.04,h)); }
   if(uCover>0.){ // one grey layer from edge to edge, with darker and lighter folds in it, thickest toward the horizon
     vec2 q=d.xz/(max(d.y,0.)+.2)*.9; float fold=fbm(q*1.5+3.)*.65+fbm(q*vec2(4.2,3.1)+9.)*.35, gap=smoothstep(.30,.30+.55*(1.001-uCover),fold+uCover*.35);
     vec3 sheet=mix(uDark*1.15,uLit*.92,smoothstep(.28,.72,fold)); sheet=mix(sheet,uHaze,exp(-h*7.)*.92); col=mix(col,sheet,gap*smoothstep(-.02,.05,d.y)*min(1.,uCover*1.25)); }
